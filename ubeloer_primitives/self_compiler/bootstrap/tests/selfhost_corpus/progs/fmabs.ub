@@ -1,0 +1,2 @@
+// B3 float method: f64 .abs() -> __ubeloer_fabs (ANDPD sign-clear). |-3.5|*2.0 = 7.
+fn main() -> i32 { let x: f64 = -3.5; (x.abs() * 2.0) as i32 }

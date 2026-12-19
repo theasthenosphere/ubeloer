@@ -1,0 +1,17 @@
+fn ge_target(a: &Vec<u32>, b: &Vec<u32>) -> bool {
+    let mut i: usize = 0;
+    while i < 8 {
+        if a[i] > b[i] { return false; }
+        if a[i] < b[i] { return true; }
+        i = i + 1;
+    }
+    true
+}
+fn main() -> i32 {
+    let mut a: Vec<u32> = Vec::new(); let mut b: Vec<u32> = Vec::new();
+    let mut i: usize = 0;
+    while i < 8 { a.push(0); b.push(0); i = i + 1; }
+    a[7] = 2; b[0] = 1;
+    if !ge_target(&a, &b) || ge_target(&b, &a) { return 1; }
+    0
+}

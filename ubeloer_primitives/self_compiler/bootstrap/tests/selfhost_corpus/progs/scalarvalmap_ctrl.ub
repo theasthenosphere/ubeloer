@@ -1,0 +1,11 @@
+// item OO (R248) CONTROL -- the scalar-value get-bind (R233) MUST stay &scalar. A boxed
+// scalar value takes the scalar arm (is_scalar_v true) BEFORE the new Vec `else`, so sv:
+// &i64 and `*sv` unboxes as before. Guards that the Vec arm did not disturb the scalar
+// deref-elision path. HashMap<String,i64> {k:42} -> *sv == 42.
+fn main() -> i32 {
+    let mut m: HashMap<String, i64> = HashMap::new();
+    m.insert(String::from("k"), 42);
+    let k = String::from("k");
+    let sv = m.get(&k).unwrap();
+    (*sv) as i32
+}

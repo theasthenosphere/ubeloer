@@ -1,0 +1,26 @@
+trait Priced { fn price(&self) -> i64; }
+struct Book { pages: i64 }
+struct Coffee { shots: i64 }
+impl Priced for Book { fn price(&self) -> i64 { self.pages * 2 } }
+impl Priced for Coffee { fn price(&self) -> i64 { self.shots * 5 } }
+
+fn total_price<T: Priced>(item: T) -> i64 { item.price() }
+
+fn checked_div(a: i64, b: i64) -> Result<i64, i64> {
+    if b == 0 { Err(1) } else { Ok(a / b) }
+}
+
+fn compute() -> Result<i64, i64> {
+    let b: Book = Book { pages: 100 };
+    let c: Coffee = Coffee { shots: 3 };
+    let sum: i64 = total_price(b) + total_price(c);
+    let q: i64 = checked_div(sum, 5)?;
+    Ok(q)
+}
+
+fn main() -> i32 {
+    match compute() {
+        Ok(v) => v as i32,
+        Err(e) => 0 - e as i32,
+    }
+}

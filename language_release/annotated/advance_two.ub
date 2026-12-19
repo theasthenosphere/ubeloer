@@ -1,0 +1,6 @@
+// @requires i >= 0 && n >= 0 && i + 2 <= n
+// @ensures result == i + 2
+// @ensures result <= n
+fn advance_two(i: i64, n: i64) -> i64 {
+    return i + 2;
+}

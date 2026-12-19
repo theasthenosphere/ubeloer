@@ -1,0 +1,9 @@
+// R181 BUG-B regression: f64 FIELD-op-FIELD arithmetic, `(p.a + p.b) * 10.0`.
+// Pre-fix, expr_resolves_float (mir/lower.ub) had no ast::Expr::Field arm, so a
+// float-field operand inside a Binary Add resolved NON-float -> lower_binary skipped
+// the float-helper detour -> the op lowered to the INTEGER path on raw f64 bits -> 0.
+// Copying the fields to locals first (`let a=p.a; let b=p.b; (a+b)*10.0`) worked (the
+// Path arm resolves those). The Field arm now resolves float-ness from the native-safe
+// sf_field/sf_field_float flat shadow. Pins canon == stage2 == 40.
+struct P { a: f64, b: f64 }
+fn main() -> i32 { let p = P { a: 1.5, b: 2.5 }; ((p.a + p.b) * 10.0) as i32 }

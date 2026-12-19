@@ -1,0 +1,1 @@
+fn main() -> i32 { let a: u8 = 1; a.wrapping_neg() as i32 }

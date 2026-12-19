@@ -1,0 +1,4 @@
+{fn: main}
+  @ret :: i32 :
+  ~result :: i32 : (DivR@RAX 22 4)
+{/fn: main}

@@ -1,0 +1,15 @@
+// B4 batch 21 root twin: HashMap::get_mut mutable write-back. `m.get_mut(&k)`
+// used to route to a loud-sink noop stub -> the match/deref of its garbage
+// return as an Option cell SIGSEGV'd (exit 139). Routed to __ubeloer_smart_get
+// (the get intrinsic returns the interior pointer to the bucket value slot), so
+// `if let Some(v)=m.get_mut(&k){ *v=x }` stores back through that pointer.
+// key1 10 -> *v=99 -> read-back 99.
+fn main() -> i32 {
+    let mut m: HashMap<i32, i32> = HashMap::new();
+    m.insert(1, 10);
+    m.insert(2, 20);
+    if let Some(v) = m.get_mut(&1) {
+        *v = 99;
+    }
+    match m.get(&1) { Some(x) => *x, None => 0 }
+}

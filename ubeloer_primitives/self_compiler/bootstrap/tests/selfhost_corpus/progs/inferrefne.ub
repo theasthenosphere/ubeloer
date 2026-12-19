@@ -1,0 +1,14 @@
+// R221 -- inferred `!=` deref variant with an UNANNOTATED ref (`a != *rb`). "the" !=
+// "cat" -> +5; "the" != "the" -> no add. Result 5 -- exercises the Ne path through
+// str_eq with an inferred-ref peeled deref (canon Ty::Ref-drop -> wrong pre-R221).
+fn main() -> i32 {
+    let a = String::from("the");
+    let b = String::from("cat");
+    let c = String::from("the");
+    let rb = &b;
+    let rc = &c;
+    let mut r: i32 = 0;
+    if a != *rb { r = r + 5; }
+    if a != *rc { r = r + 100; }
+    r
+}

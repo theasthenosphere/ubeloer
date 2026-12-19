@@ -1,0 +1,10 @@
+// Longer string: annotation collect into String, byte-length 5, content check
+// on first ('h'=104) and last ('o'=111) byte. Hand-oracle: 3.
+fn main() -> i32 {
+    let s: String = "hello".chars().collect();
+    let mut ok: i32 = 0;
+    if s.len() == 5 { ok = ok + 1; }
+    if s.as_bytes()[0] == 104 { ok = ok + 1; }
+    if s.as_bytes()[4] == 111 { ok = ok + 1; }
+    ok
+}

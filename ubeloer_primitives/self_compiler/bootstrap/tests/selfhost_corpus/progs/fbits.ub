@@ -1,0 +1,10 @@
+// @loud-sink regression: f64::from_bits(u64) -> f64. UBELoER carries an f64 as its
+// u64 bit-pattern in a GP register, so from_bits is an IDENTITY reinterpret (mir/
+// lower.ub's lower_call: a 2-segment `<T>::from_bits` 1-arg call lowers to Rvalue::Use
+// of the arg, result typed Ty::Float(F64); type_inference.ub types the call F64 so the
+// downstream `as i32` fires cvttsd2si, NOT a bit-truncating Mov). NO runtime stub.
+// The bits 0x4008000000000000 are IEEE-754 for 3.0; `from_bits(bits) as i32` = 3.
+// Uses a HEX literal (the decimal form 4613937818241073152 hits a pre-existing
+// parse::<i128> big-decimal precision bug, unrelated to from_bits). Pins canon ==
+// stage2 == 3.
+fn main() -> i32 { let bits: u64 = 0x4008000000000000; let x: f64 = f64::from_bits(bits); x as i32 }

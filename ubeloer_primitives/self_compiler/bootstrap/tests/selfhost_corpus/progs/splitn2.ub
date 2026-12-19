@@ -1,0 +1,4 @@
+// batch24: splitn(n, delim) COUNT. "a:b:c".splitn(2,":") -> ["a","b:c"] = 2 parts:
+// after n-1=1 split the remainder is the final part (not split further). Before the
+// fix splitn had no lowering and PANICKED (exit 101). Pins canon == stage2 == 2.
+fn main() -> i32 { let s = String::from("a:b:c"); let mut n = 0; for _p in s.splitn(2, ":") { n = n + 1; } n }

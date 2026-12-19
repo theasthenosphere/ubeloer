@@ -1,0 +1,7 @@
+// {:.0} FLOAT precision -> rounded integer, NO dot. 3.7 {:.0} -> "4".
+// STDOUT "4\n", exit 0. Sidecar-checked (fmtf_precf0.out).
+fn main() -> i32 {
+    let c: f64 = 3.7;
+    println!("{}", format!("{:.0}", c));
+    0
+}

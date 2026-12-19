@@ -1,0 +1,4 @@
+// INTEGER unsigned shift-right (logical SHR) regression guard. Pins the
+// legitimate u32 `>>` path the R173 float-bitwise rejection MUST leave intact.
+// 240 >> 2 = 60 (logical SHR on unsigned). Pins canon == stage2 == 60.
+fn main() -> i32 { let a: u32 = 240; let b: u32 = 2; (a >> b) as i32 }

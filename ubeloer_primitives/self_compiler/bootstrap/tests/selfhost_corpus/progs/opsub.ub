@@ -1,0 +1,4 @@
+// B9-phase1: operator overloading. `a - b` routes to P::sub when impl Sub exists.
+struct P { x: i32, y: i32 }
+impl Sub for P { fn sub(self, o: P) -> P { P { x: self.x - o.x, y: self.y - o.y } } }
+fn main() -> i32 { let a = P { x: 9, y: 8 }; let b = P { x: 4, y: 1 }; let c = a - b; c.x + c.y }

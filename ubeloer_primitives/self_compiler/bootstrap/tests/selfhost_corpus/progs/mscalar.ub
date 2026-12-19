@@ -1,0 +1,19 @@
+// Bug C regression: a scalar (literal) match scrutinee whose arms include
+// enum-variant patterns. Before the fix the enum-variant arm poisoned the
+// scalar-scrutinee detection (is_scalar forced false by has_variant_pattern),
+// so the match emitted Rvalue::Discriminant on the scalar value -> the native
+// codegen LoadMem [base+0] dereferenced the integer as a pointer -> SIGSEGV
+// (the canon crashed building such code, and the generated binary crashed).
+// A scalar value IS its own discriminant, so the variant arm is reached by
+// value-equality on the SwitchInt: K::A == tag 0, K::B == tag 1.
+enum K { A, B }
+
+fn main() -> i32 {
+    // match 0 -> K::A arm (tag 0) -> 100
+    let a = match 0 { K::A => 100, K::B => 50, _ => 9 };
+    // match 1 -> K::B arm (tag 1) -> 8
+    let b = match 1 { K::A => 1, K::B => 8, _ => 9 };
+    // match 7 -> no variant tag matches -> wildcard -> 1
+    let c = match 7 { K::A => 2, K::B => 3, _ => 1 };
+    a + b + c
+}

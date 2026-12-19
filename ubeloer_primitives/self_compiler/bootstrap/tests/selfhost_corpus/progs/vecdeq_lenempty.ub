@@ -1,0 +1,17 @@
+// VecDeque: len / is_empty across pushes and a pop.
+fn main() -> i32 {
+    let mut d: VecDeque<i64> = VecDeque::new();
+    let e0 = d.is_empty();
+    d.push_back(5);
+    d.push_back(6);
+    let n = d.len();
+    let e1 = d.is_empty();
+    d.pop_front();
+    let n2 = d.len();
+    let mut r: i32 = 0;
+    if e0 { r += 100; }
+    if !e1 { r += 20; }
+    r += n as i32;
+    r += n2 as i32;
+    r
+}

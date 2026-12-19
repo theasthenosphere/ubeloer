@@ -1,0 +1,8 @@
+// format! {:X} uppercase hex builds a String. 0xDEADBEEF -> "DEADBEEF".
+// STDOUT "DEADBEEF\n", exit 0. Sidecar-checked (fmtf_hexu.out).
+fn main() -> i32 {
+    let n: i64 = 3735928559;
+    let s: String = format!("{:X}", n);
+    println!("{}", s);
+    0
+}

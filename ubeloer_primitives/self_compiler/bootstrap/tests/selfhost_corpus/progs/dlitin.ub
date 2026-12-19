@@ -1,0 +1,4 @@
+// Stage 3 bounds-check guard (DIRECT str-byte READ): in-bounds inline-literal index is
+// constant-folded to the ORIGINAL unchecked load (zero added cost). "abc".as_bytes()[2]
+// -> byte 'c' = 99.
+fn main() -> i32 { ("abc".as_bytes()[2]) as i32 }

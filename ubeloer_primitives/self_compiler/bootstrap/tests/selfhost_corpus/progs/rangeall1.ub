@@ -1,0 +1,3 @@
+// REGRESSION TWIN: (a..b).all(pred) TRUE case. all starts true; on the first !pred it
+// sets false + breaks. All of 1..6 are > 0 -> true -> 1.
+fn main() -> i32 { if (1..6).all(|x| x > 0) { 1 } else { 0 } }

@@ -1,0 +1,11 @@
+// R154 regression: `Vec::insert(i, x)` must shift right and insert, not no-op.
+// "insert" was absent from the vec-mutator gate, so it misrouted to the HashMap
+// stub __ubeloer_smart_insert (a no-op on a Vec). The mutator arm grows by one
+// (push), shifts [i..len) right, then writes recv[i] = x.
+fn main() -> i32 {
+    let mut v: Vec<i32> = Vec::new();
+    v.push(1);
+    v.push(3);
+    v.insert(1, 2);
+    v[1]
+}

@@ -1,0 +1,12 @@
+// R222 (item I) regression: `.push(char)` on a `&mut String` param must propagate.
+// ap appends one char per call THROUGH &mut out; out = "xyz" (len 3). String::push
+// reallocates like push_str, so the same deref-store write-back is required.
+// Expected exit = 3.
+fn ap(s: &mut String, c: char) { s.push(c); }
+fn main() -> i32 {
+    let mut out = String::from("");
+    ap(&mut out, 'x');
+    ap(&mut out, 'y');
+    ap(&mut out, 'z');
+    out.len() as i32
+}

@@ -1,0 +1,16 @@
+// b13 regression: signed integers print with a leading '-' when negative; PRINT
+// itself is an unsigned int->decimal, so the ARG's static signedness drives the
+// sign path. Covers: negative i64 literal, negative i64 local, negative i32,
+// positive, and a large u64 (high bit set) that must stay a big POSITIVE value.
+// Sidecar-checked stdout. UNFIXED: -5 prints as 18446744073709551611.
+fn main() -> i32 {
+    println!("{}", -5);
+    let a: i64 = -1;
+    println!("{}", a);
+    let b: i32 = -42;
+    println!("{}", b);
+    println!("{}", 7);
+    let u: u64 = 18446744073709551615;
+    println!("{}", u);
+    0
+}

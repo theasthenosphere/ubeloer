@@ -1,0 +1,11 @@
+// EXPANSION-c1 twin (Rust dialect): THE FIX -- method dispatch through a type parameter.
+// `call<T: Show>(x: T) -> i32 { x.show() }` lowered `x.show()` as "T::show" (unresolved ->
+// noop stub -> silent exit 0) pre-c1. The dispatch-monomorphization pass infers T=A at the
+// call site call(A), specializes call -> call__A(x: A) { x.show() }, rewrites the call, and
+// drops the template; the concrete receiver A then resolves A::show. KNOWN-CORRECT exit 5
+// (was 0). Byte-identical to cgen_trait_sigil.ub.
+trait Show { fn show(&self) -> i32; }
+struct A;
+impl Show for A { fn show(&self) -> i32 { 5 } }
+fn call<T: Show>(x: T) -> i32 { x.show() }
+fn main() -> i32 { call(A) }

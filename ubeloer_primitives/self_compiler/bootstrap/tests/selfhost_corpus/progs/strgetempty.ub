@@ -1,0 +1,6 @@
+// str.get(Range) empty-but-VALID slice: 2..2 of "hello" -> Some(""), len 0 (this is
+// a valid empty slice, NOT out of bounds -> must be Some, not None). Returns
+// len+5 so a mis-None (99) or a crash (0) are both distinguishable. Hand-oracle: 5.
+fn main() -> i32 {
+    match "hello".get(2..2) { Some(t) => (t.len() as i32) + 5, None => 99 }
+}

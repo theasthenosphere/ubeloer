@@ -1,0 +1,4 @@
+// Stage 3 bounds-check guard (DIRECT str-byte READ, RUNTIME check): in-bounds dynamic
+// index on a str literal passes the runtime `idx < len` check. i=1 on len-3 -> 'b' = 98
+// (pins that the str_len read returns the real length, not the noop-stub 0).
+fn main() -> i32 { let i = 1; ("abc".as_bytes()[i]) as i32 }

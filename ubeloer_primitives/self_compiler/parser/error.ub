@@ -1,0 +1,137 @@
+// error.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: ParseErrorKind, ParseError, Display for ParseError, Debug for ParseError, Error for ParseError, (+4 methods)
+// Depends on: stdlib, lexer::token::Span
+
+{use: crate::stdlib::{String, Vec, Option}}
+{use: crate::self_compiler::lexer::token::Span}
+pub {enum: ParseErrorKind}
+  @ExpectedToken( String, String ) :
+  @ExpectedOneOf( Vec<String>, String ) :
+  @ExpectedExpression( String ) :
+  @ExpectedType( String ) :
+  @ExpectedPattern( String ) :
+  @ExpectedItem( String ) :
+  @ExpectedIdent( String ) :
+  @UnexpectedEof :
+  @UnexpectedToken( String ) :
+  @InvalidAssignmentTarget :
+{/enum: ParseErrorKind}
+pub {struct: ParseError}
+  @kind :: ParseErrorKind :
+  @span :: Span :
+  @context :: String :
+{/struct: ParseError}
+{impl: ParseError}
+  pub {fn: new}
+    {params}
+      @kind :: ParseErrorKind :
+      @span :: Span :
+      @context :: String :
+    {/params}
+    @ret :: ParseError :
+    ~result (new ParseError kind kind span span context context)
+  {/fn: new}
+{/impl: ParseError}
+{impl: Display for ParseError}
+  {fn: fmt}
+    {params}
+      @self :: refself :
+      @f :: &mut Formatter :
+    {/params}
+    @ret :: FmtResult :
+    @loc (mac format "at {}:{}" (field (field self span) line) (field (field self span) col))
+    {flow: ctx}
+      !kind : if
+      !cond : (call (field self context) is_empty)
+      {then}
+        ~result (fcall String::new)
+      {/then}
+      {else}
+        ~result (mac format " (while parsing {})" (field self context))
+      {/else}
+    {/flow: ctx}
+    {flow: result}
+      !kind : match
+      !scrut : (ref (field self kind))
+      {arm}
+        !pat : ParseErrorKind::ExpectedToken(expected, got)
+        ~body : (mac write f "expected `{}`, found `{}` {}{}" expected got loc ctx)
+      {/arm}
+      {arm}
+        !pat : ParseErrorKind::ExpectedOneOf(expected, got)
+        {body}
+          @parts :: Vec<String> : (call (call (call expected iter) map (closure e : (mac format "`{}`" e))) collect)
+          @choices (call parts join ", ")
+          ~result (mac write f "expected one of [{}], found `{}` {}{}" choices got loc ctx)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : ParseErrorKind::ExpectedExpression(got)
+        ~body : (mac write f "expected expression, found `{}` {}{}" got loc ctx)
+      {/arm}
+      {arm}
+        !pat : ParseErrorKind::ExpectedType(got)
+        ~body : (mac write f "expected type, found `{}` {}{}" got loc ctx)
+      {/arm}
+      {arm}
+        !pat : ParseErrorKind::ExpectedPattern(got)
+        ~body : (mac write f "expected pattern, found `{}` {}{}" got loc ctx)
+      {/arm}
+      {arm}
+        !pat : ParseErrorKind::ExpectedItem(got)
+        ~body : (mac write f "expected item, found `{}` {}{}" got loc ctx)
+      {/arm}
+      {arm}
+        !pat : ParseErrorKind::ExpectedIdent(got)
+        ~body : (mac write f "expected identifier, found `{}` {}{}" got loc ctx)
+      {/arm}
+      {arm}
+        !pat : ParseErrorKind::UnexpectedEof
+        ~body : (mac write f "unexpected end of file {}{}" loc ctx)
+      {/arm}
+      {arm}
+        !pat : ParseErrorKind::UnexpectedToken(got)
+        ~body : (mac write f "unexpected token `{}` {}{}" got loc ctx)
+      {/arm}
+      {arm}
+        !pat : ParseErrorKind::InvalidAssignmentTarget
+        ~body : (mac write f "invalid left-hand side of assignment {}{}" loc ctx)
+      {/arm}
+    {/flow: result}
+  {/fn: fmt}
+{/impl: Display}
+{impl: Debug for ParseError}
+  {fn: fmt}
+    {params}
+      @self :: refself :
+      @f :: &mut Formatter :
+    {/params}
+    @ret :: FmtResult :
+    ~result (mac write f "ParseError({:?} @ {:?}, ctx={:?})" (field self kind) (field self span) (field self context))
+  {/fn: fmt}
+{/impl: Debug}
+{impl: Error for ParseError}
+  {fn: source}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: Option<&dyn Error> :
+    ~result None
+  {/fn: source}
+{/impl: Error}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      118

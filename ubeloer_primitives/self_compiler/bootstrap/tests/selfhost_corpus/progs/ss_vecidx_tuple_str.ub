@@ -1,0 +1,14 @@
+// item SS (parity/oracle) -- a String-element tuple accessed through a Vec INDEX
+// base: `v[0].0.len()` where v: Vec<(String, i64)>. base is ast::Expr::Index,
+// again MISSED by the R246 Path / R252 Ref cores -> "". Distinct from the struct-
+// field capture, here BOTH producers mis-dispatched pre-fix: canon=110 AND
+// stage2=110 (content[4]='n' of "banana"), an ORACLE failure (manifest wants 6),
+// because native infer resolves v[i].0 to neither String on py-built canon NOR on
+// stage2 for the Index base. item SS resolves the Vec element type via the
+// NATIVE-SAFE resolve_vec_elem_type -> Ty::Tuple -> element 0 -> "String", forcing
+// String::len on both producers. "banana".len() == 6.
+fn main() -> i32 {
+    let mut v: Vec<(String, i64)> = Vec::new();
+    v.push((String::from("banana"), 3));
+    v[0].0.len() as i32
+}

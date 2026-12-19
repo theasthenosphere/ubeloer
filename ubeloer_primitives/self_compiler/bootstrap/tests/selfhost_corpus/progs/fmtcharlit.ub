@@ -1,0 +1,12 @@
+// CONTROL (unregressed): a char LITERAL format arg already worked and must stay.
+// format!("{}", 'A') -> "A" (len 1, byte 65). Guards that adding the As-cast arm to
+// fmt_expr_is_char does not disturb the char-literal classification path.
+fn main() -> i32 {
+    let s = format!("{}", 'A');
+    let b = s.as_bytes();
+    if s.len() == 1 && b[0] == 65 {
+        65
+    } else {
+        1
+    }
+}

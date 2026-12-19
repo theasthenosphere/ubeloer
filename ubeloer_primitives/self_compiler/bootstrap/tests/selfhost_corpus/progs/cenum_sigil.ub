@@ -1,0 +1,9 @@
+// GATE-3 slice-4' twin (sigil DECL): the {enum: E} block must build an Item::Enum
+// BYTE-IDENTICAL to cenum.ub's Rust `enum E{A,B(i64)}` -> identical ELF. main stays
+// Rust-dialect (match op-line form deferred to a later slice), so the enum DECL is
+// exercised through real construct + match codegen. E::B(7) -> n=7 -> 7.
+{enum: E}
+  @A :
+  @B(i64) :
+{/enum: E}
+fn main() -> i32 { let e = E::B(7); match e { E::A => 1, E::B(n) => n as i32 } }

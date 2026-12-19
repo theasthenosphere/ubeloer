@@ -1,0 +1,1 @@
+fn main() -> i32 { 1u64.leading_zeros() as i32 }

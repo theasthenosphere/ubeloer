@@ -1,0 +1,8 @@
+// GATE-3 pattern-slice twin (Rust dialect): a match with a TUPLE pattern arm `(a, b)`.
+// -> Pattern::Tuple([Ident(a), Ident(b)]). Proves parse_sigil_pattern's `(a b)` builds the
+// IDENTICAL Pattern::Tuple -> identical ELF as cpat_tuple_sigil. The scrutinee is a tuple
+// returned by the shared helper `mk` (there is no sigil tuple-EXPR head -- parse_sigil_operand
+// is out of scope for this slice -- so both twins obtain the tuple by calling `mk`, whose
+// Rust text is IDENTICAL in both files). mk()=(3,4) -> a+b = 7. Exit = 7.
+fn mk() -> (i32, i32) { (3, 4) }
+fn main() -> i32 { match mk() { (a, b) => a + b } }

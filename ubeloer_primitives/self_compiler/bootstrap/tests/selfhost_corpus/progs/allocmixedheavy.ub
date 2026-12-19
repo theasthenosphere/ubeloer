@@ -1,0 +1,31 @@
+// Allocator regression across ALL three consumers of the fixed allocator:
+// HashMap (buckets), String (push_str growth), and Vec<i32> (push growth), all
+// interleaved so many reallocs land on non-most-recent allocations. Proves the
+// 16-byte header + size-aware alloc/realloc did not perturb observable results.
+// a = m[25] = 50, b = len("x" + 40*"ab") = 81, c = v[99] = 99, d = m.len() = 50.
+// (50 + 81 + 99 + 50) = 280; 280 & 0xff = 24. Hand-oracle: canon == stage2 == 24.
+fn main() -> i32 {
+    let mut m: HashMap<i32, i32> = HashMap::new();
+    let mut i: i32 = 0;
+    while i < 50 {
+        m.insert(i, i * 2);
+        i = i + 1;
+    }
+    let mut s = String::from("x");
+    let mut j: i32 = 0;
+    while j < 40 {
+        s.push_str("ab");
+        j = j + 1;
+    }
+    let mut v: Vec<i32> = Vec::new();
+    let mut k: i32 = 0;
+    while k < 100 {
+        v.push(k);
+        k = k + 1;
+    }
+    let a = match m.get(&25) { Some(x) => *x, None => -1 };
+    let b = s.len() as i32;
+    let c = v[99];
+    let d = m.len() as i32;
+    ((a + b + c + d) & 0xff) as i32
+}

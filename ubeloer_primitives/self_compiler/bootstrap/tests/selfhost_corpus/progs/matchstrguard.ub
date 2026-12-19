@@ -1,0 +1,28 @@
+// A GUARDED match with string arms: the guard must not kill the other string arms.
+//
+// Regression twin for the last site of the string-match class. When ANY arm carries an
+// `if` guard, the match takes the decision-list path, whose own literal handler had the
+// same shape as the original defect -- Int/Bool/Char/Byte classified, String left with
+// `g_have = false`, and the `if g_have` that emits the dispatch test has NO else. So no
+// test was emitted and EVERY string arm fell through to the wildcard.
+// Measured before the fix: 84, where 57 is correct.
+//
+// FINDING THE SITE TOOK A FALSIFICATION: `emit_preceding_literal_guards` has the identical
+// classifier shape and looked like the obvious culprit, but a probe on its first line fired
+// ZERO times for this program -- it is never called here. Shape-matching a classifier is
+// necessary but NOT sufficient; the site was confirmed by probe (3 hits, one per string arm)
+// before the fix was written.
+fn pick(s: &str, g: bool) -> i32 {
+    match s {
+        "a" if g => 1,   // guarded arm
+        "a"      => 2,   // same literal, unguarded -- must still be reachable
+        "b"      => 3,   // a later string arm must survive the guard too
+        _        => 4,
+    }
+}
+fn main() -> i32 {
+    // Weights are powers of two so a wrong dispatch cannot alias a right one.
+    // 1 + 2*4 + 3*16 + 4*64 = 313; exit status is 8-bit, so 313 & 255 = 57.
+    // If every string arm drops to `_`: 4 + 4*4 + 4*16 + 4*64 = 340 -> 84.
+    pick("a", true) + pick("a", false) * 4 + pick("b", true) * 16 + pick("z", true) * 64
+}

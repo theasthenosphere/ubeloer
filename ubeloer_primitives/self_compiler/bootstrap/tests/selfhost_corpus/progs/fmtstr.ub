@@ -1,0 +1,8 @@
+// TWIN: format! renders a &str Display hole via push_str (was DROPPED pre-fix -> the
+// ad74091 safety fix yields a valid but EMPTY String). "say " + "hi" = "say hi" = 6 bytes.
+// Baseline @ad74091: empty String -> len != 6 -> exit 1. Fixed: renders -> len 6 -> 60.
+fn main() -> i32 {
+    let s: &str = "hi";
+    let a = format!("say {}", s);
+    if a.as_bytes().len() == 6 { 60 } else { 1 }
+}

@@ -1,0 +1,17 @@
+fn main() -> i32 {
+    let mut x: Vec<i64> = Vec::new();
+    let mut i: i64 = 0;
+    while i < 12 { x.push(i); i = i + 1; }
+    let mut out: Vec<i64> = Vec::new();
+    let mut h: usize = 0;
+    while h < 2 {
+        let mut t: usize = 0;
+        while t < 3 {
+            out.push(x[t * 4 + h * 2]); out.push(x[t * 4 + h * 2 + 1]);
+            t = t + 1;
+        }
+        h = h + 1;
+    }
+    if out[2] != 4 || out[6] != 2 || out[11] != 11 { return 1; }
+    0
+}

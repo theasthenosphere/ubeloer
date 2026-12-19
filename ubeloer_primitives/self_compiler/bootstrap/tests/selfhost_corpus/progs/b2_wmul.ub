@@ -1,0 +1,1 @@
+fn main() -> i32 { let a: u8 = 20; a.wrapping_mul(20u8) as i32 }

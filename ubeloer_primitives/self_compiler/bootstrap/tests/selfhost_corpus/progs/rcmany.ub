@@ -1,0 +1,2 @@
+// Many clones all observe one underlying value: 4 * 5 == 20.
+fn main() -> i32 { let a = Rc::new(5); let b = a.clone(); let c = b.clone(); let d = c.clone(); *a + *b + *c + *d }

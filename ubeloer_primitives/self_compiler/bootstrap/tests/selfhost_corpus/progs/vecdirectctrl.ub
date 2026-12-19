@@ -1,0 +1,8 @@
+// R239 CONTROL: direct `Vec<T>` indexing must STILL work. Oracle: v[1] = 22.
+fn main() -> i32 {
+    let mut v: Vec<i64> = Vec::new();
+    v.push(11);
+    v.push(22);
+    v.push(33);
+    v[1] as i32
+}

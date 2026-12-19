@@ -1,0 +1,13 @@
+// F2 regression: a match-arm guard on a TUPLE binding pattern `(x, y)`. A tuple
+// pattern is IRREFUTABLE (always destructures) so a guarded tuple arm must be
+// entered unconditionally, with bindings applied before the guard. a=7,b=3:
+// guard x>y (7>3) TRUE -> x-y = 4.  (Before the composite fix both tuple arms fell
+// through to merge and this returned 0.)
+fn main() -> i32 {
+    let a = 7;
+    let b = 3;
+    match (a, b) {
+        (x, y) if x > y => x - y,
+        (x, y) => y - x,
+    }
+}

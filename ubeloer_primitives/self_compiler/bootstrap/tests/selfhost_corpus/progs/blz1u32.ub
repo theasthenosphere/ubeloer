@@ -1,0 +1,1 @@
+fn main() -> i32 { let x:u32=1u32; x.leading_zeros() as i32 }

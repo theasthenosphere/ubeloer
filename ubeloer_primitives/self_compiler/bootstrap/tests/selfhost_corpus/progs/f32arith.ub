@@ -1,0 +1,24 @@
+// REGRESSION TWIN: f32 single-precision arithmetic. Was SILENT-WRONG — f32 +,-,*,/ were
+// done in DOUBLE precision (the float dispatch matched Ty::Float(_) wildcard -> f64 helpers).
+// Fix (widened-carry, single-round-per-op): f32 carried as its f64 widening; only f32-PRODUCING
+// ops round to true single via new __ubeloer_f{add,sub,mul,div}_f32 helpers (cvtsd2ss both;
+// {add,sub,mul,div}ss; cvtss2sd — exactly one rounding, no double-rounding). Width threaded via
+// expr_is_f32 appending "_f32" to the helper name. Self-host-safe: compiler uses only f64 (0 f32
+// arith); helpers emitted by crate_to_elf.ub into every binary (canon+stage2 agree; s4==s5).
+// Values are RUNTIME-derived via ident() to defeat the const-folder.
+// ADD discriminator: 2^24 + 1 rounds back to 2^24 in f32 (24-bit mantissa) -> c == a ONLY in
+// true single precision (in double, 16777217 != 16777216). add_ok=8 after fix, 0 today.
+// sub/mul/div on exact values smoke the new helpers: 8+1+2+4 = 15 (today: 0+1+2+4 = 7).
+fn ident(x: f32) -> f32 { x }
+fn main() -> i32 {
+    let a: f32 = ident(16777216.0);
+    let one: f32 = ident(1.0);
+    let c: f32 = a + one;
+    let add_ok = if c == a { 8 } else { 0 };            // single-precision add
+    let x: f32 = ident(10.0);
+    let y: f32 = ident(4.0);
+    let sub_ok = if (x - y) == ident(6.0) { 1 } else { 0 };
+    let mul_ok = if (x * y) == ident(40.0) { 2 } else { 0 };
+    let div_ok = if (x / y) == ident(2.5) { 4 } else { 0 };
+    add_ok + sub_ok + mul_ok + div_ok                   // 15
+}

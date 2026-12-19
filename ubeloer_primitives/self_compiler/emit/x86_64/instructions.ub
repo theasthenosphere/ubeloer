@@ -1,0 +1,1254 @@
+// instructions.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: push_all, pack_i8, pack_i32, pack_u32, pack_i64, mem_encoding, mem_encoding_idx, emit_mov_r_r, emit_mov_r_imm, emit_lea, emit_lea_idx, emit_add_r_r, … (+60 more)
+// Depends on: mom::microop, emit::x86_64::modrm, emit::x86_64::rex
+
+{use: crate::mom::microop::{PhysReg, RegClass}}
+{use: crate::emit::x86_64::modrm::{encode_modrm, encode_sib, reg_index, reg_low3, reg_ext, modrm_reg_direct, modrm_reg_opext}}
+{use: crate::emit::x86_64::rex::{encode_rex, needs_rex, rex_for_reg_rm, rex_for_opext_rm, rex_for_plus_rd, rex_for_mem}}
+pub {fn: push_all}
+  {params}
+    @dst :: &mut Vec<u8> :
+    @src :: &Vec<u8> :
+  {/params}
+  @__pi :: usize : 0
+  {flow: result}
+    !kind : while
+    !cond : (lt __pi (call src len))
+    {body}
+      !do : (call dst push (index src __pi))
+      !set __pi : (add __pi 1)
+    {/body}
+  {/flow: result}
+{/fn: push_all}
+{fn: pack_i8}
+  {params}
+    @val :: i64 :
+  {/params}
+  @ret :: Vec<u8> :
+  @b :: i8 : (cast val i8)
+  ~result (mac vec (cast b u8))
+{/fn: pack_i8}
+{fn: pack_i32}
+  {params}
+    @val :: i64 :
+  {/params}
+  @ret :: Vec<u8> :
+  @v :: i64 : val
+  @b0 :: u8 : (cast (bitand v 255) u8)
+  @b1 :: u8 : (cast (bitand (shr v 8) 255) u8)
+  @b2 :: u8 : (cast (bitand (shr v 16) 255) u8)
+  @b3 :: u8 : (cast (bitand (shr v 24) 255) u8)
+  ~result (mac vec (cast b0 u8) (cast b1 u8) (cast b2 u8) (cast b3 u8))
+{/fn: pack_i32}
+{fn: pack_u32}
+  {params}
+    @val :: i64 :
+  {/params}
+  @ret :: Vec<u8> :
+  @v :: i64 : (bitand val 4294967295)
+  @b0 :: u8 : (cast (bitand v 255) u8)
+  @b1 :: u8 : (cast (bitand (shr v 8) 255) u8)
+  @b2 :: u8 : (cast (bitand (shr v 16) 255) u8)
+  @b3 :: u8 : (cast (bitand (shr v 24) 255) u8)
+  ~result (mac vec (cast b0 u8) (cast b1 u8) (cast b2 u8) (cast b3 u8))
+{/fn: pack_u32}
+{fn: pack_i64}
+  {params}
+    @val :: i64 :
+  {/params}
+  @ret :: Vec<u8> :
+  @v :: i64 : val
+  @b0 :: u8 : (cast (bitand v 255) u8)
+  @b1 :: u8 : (cast (bitand (shr v 8) 255) u8)
+  @b2 :: u8 : (cast (bitand (shr v 16) 255) u8)
+  @b3 :: u8 : (cast (bitand (shr v 24) 255) u8)
+  @b4 :: u8 : (cast (bitand (shr v 32) 255) u8)
+  @b5 :: u8 : (cast (bitand (shr v 40) 255) u8)
+  @b6 :: u8 : (cast (bitand (shr v 48) 255) u8)
+  @b7 :: u8 : (cast (bitand (shr v 56) 255) u8)
+  ~result (mac vec (cast b0 u8) (cast b1 u8) (cast b2 u8) (cast b3 u8) (cast b4 u8) (cast b5 u8) (cast b6 u8) (cast b7 u8))
+{/fn: pack_i64}
+{fn: mem_encoding}
+  {params}
+    @reg :: &PhysReg :
+    @base :: &PhysReg :
+    @disp :: i64 :
+  {/params}
+  @ret :: Vec<u8> :
+  @base_lo :: usize : (fcall reg_low3 base)
+  @reg_lo :: usize : (fcall reg_low3 reg)
+  @mod_val :: usize
+  @disp_bytes :: Vec<u8>
+  {flow: stmt}
+    !kind : if
+    !cond : (and (eq disp 0) (ne base_lo 5))
+    {then}
+      !set mod_val : 0
+      !set disp_bytes : (fcall Vec::new)
+    {/then}
+    {else}
+      {flow: result}
+        !kind : if
+        !cond : (and (ge disp (neg 128)) (le disp 127))
+        {then}
+          !set mod_val : 1
+          !set disp_bytes : (fcall pack_i8 disp)
+        {/then}
+        {else}
+          !set mod_val : 2
+          !set disp_bytes : (fcall pack_i32 disp)
+        {/else}
+      {/flow: result}
+    {/else}
+  {/flow: stmt}
+  @result :: Vec<u8> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq base_lo 4)
+    {then}
+      @modrm :: u8 : (fcall encode_modrm mod_val reg_lo 4)
+      @sib :: u8 : (fcall encode_sib 0 4 base_lo)
+      !do : (call result push modrm)
+      !do : (call result push sib)
+      !do : (fcall push_all (refmut result) (ref disp_bytes))
+    {/then}
+    {else}
+      {flow: result}
+        !kind : if
+        !cond : (and (eq base_lo 5) (eq disp 0))
+        {then}
+          @modrm :: u8 : (fcall encode_modrm 1 reg_lo base_lo)
+          !do : (call result push modrm)
+          !do : (call result push 0)
+        {/then}
+        {else}
+          @modrm :: u8 : (fcall encode_modrm mod_val reg_lo base_lo)
+          !do : (call result push modrm)
+          !do : (fcall push_all (refmut result) (ref disp_bytes))
+        {/else}
+      {/flow: result}
+    {/else}
+  {/flow: stmt}
+  ~result result
+{/fn: mem_encoding}
+{fn: mem_encoding_idx}
+  {params}
+    @reg :: &PhysReg :
+    @base :: &PhysReg :
+    @index :: &PhysReg :
+    @scale_log2 :: usize :
+    @disp :: i64 :
+  {/params}
+  @ret :: Vec<u8> :
+  @reg_lo :: usize : (fcall reg_low3 reg)
+  @base_lo :: usize : (fcall reg_low3 base)
+  @index_lo :: usize : (fcall reg_low3 index)
+  // Why the FULL register number, not index_lo: the SIB "index cannot be RSP" rule
+  // is `index==100b AND REX.X==0`. rex.ub:154 derives REX.X from reg_ext(idx), i.e.
+  // reg_index(idx) >= 8 -- the full 4-bit number. R12 has reg_index 12, so low3 == 4
+  // but REX.X == 1, making it a PERFECTLY LEGAL SIB index. Testing index_lo would
+  // reject it. Harmless while assert was a noop; live since 85f0837, so the first
+  // optimizer change that widens index allocation to R12 would abort on legal code.
+  // Note this guard is stage2-only -- instructions.py has no indexed-SIB path -- so a
+  // spurious firing would be a canon/stage2 PARITY break, not merely a build abort.
+  !do : (mac assert (ne (fcall reg_index index) 4) "SIB index register cannot be RSP")
+  !do : (mac assert (le scale_log2 3) "scale exponent must be 0..3 (x1/x2/x4/x8)")
+  @mod_val :: usize
+  @disp_bytes :: Vec<u8>
+  {flow: stmt}
+    !kind : if
+    !cond : (and (eq disp 0) (ne base_lo 5))
+    {then}
+      !set mod_val : 0
+      !set disp_bytes : (fcall Vec::new)
+    {/then}
+    {else}
+      {flow: result}
+        !kind : if
+        !cond : (and (ge disp (neg 128)) (le disp 127))
+        {then}
+          !set mod_val : 1
+          !set disp_bytes : (fcall pack_i8 disp)
+        {/then}
+        {else}
+          !set mod_val : 2
+          !set disp_bytes : (fcall pack_i32 disp)
+        {/else}
+      {/flow: result}
+    {/else}
+  {/flow: stmt}
+  @modrm :: u8 : (fcall encode_modrm mod_val reg_lo 4)
+  @sib :: u8 : (fcall encode_sib scale_log2 index_lo base_lo)
+  @result :: Vec<u8> : (fcall Vec::new)
+  !do : (call result push modrm)
+  !do : (call result push sib)
+  !do : (fcall push_all (refmut result) (ref disp_bytes))
+  ~result result
+{/fn: mem_encoding_idx}
+pub {fn: emit_mov_r_r}
+  {params}
+    @dst :: &PhysReg :
+    @src :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_reg_rm true src dst)
+  @modrm :: u8 : (fcall modrm_reg_direct src dst)
+  ~result (mac vec (cast rex u8) (cast 137 u8) (cast modrm u8))
+{/fn: emit_mov_r_r}
+pub {fn: emit_mov_r_imm}
+  {params}
+    @dst :: &PhysReg :
+    @imm :: i64 :
+  {/params}
+  @ret :: Vec<u8> :
+  {flow: stmt}
+    !kind : if
+    !cond : (and (ge imm 0) (le imm 2147483647))
+    {then}
+      @rex :: u8 : (fcall rex_for_opext_rm true dst)
+      @modrm :: u8 : (fcall modrm_reg_opext 0 dst)
+      @result :: Vec<u8> : (mac vec (cast rex u8) (cast 199 u8) (cast modrm u8))
+      !do : (fcall push_all (refmut result) (ref (fcall pack_i32 imm)))
+      !return : result
+    {/then}
+    {else}
+      {flow: result}
+        !kind : if
+        !cond : (and (ge imm (neg 2147483648)) (le imm (neg 1)))
+        {then}
+          @rex :: u8 : (fcall rex_for_opext_rm true dst)
+          @modrm :: u8 : (fcall modrm_reg_opext 0 dst)
+          @result :: Vec<u8> : (mac vec (cast rex u8) (cast 199 u8) (cast modrm u8))
+          !do : (fcall push_all (refmut result) (ref (fcall pack_i32 imm)))
+          !return : result
+        {/then}
+      {/flow: result}
+    {/else}
+  {/flow: stmt}
+  @rex :: u8 : (fcall rex_for_plus_rd true dst)
+  @opcode :: u8 : (cast (add 184 (fcall reg_low3 dst)) u8)
+  @result :: Vec<u8> : (mac vec (cast rex u8) (cast opcode u8))
+  !do : (fcall push_all (refmut result) (ref (fcall pack_i64 imm)))
+  ~result result
+{/fn: emit_mov_r_imm}
+pub {fn: emit_lea}
+  {params}
+    @dst :: &PhysReg :
+    @base :: &PhysReg :
+    @disp :: i64 :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_mem true dst base None)
+  @mem :: Vec<u8> : (fcall mem_encoding dst base disp)
+  @result :: Vec<u8> : (mac vec (cast rex u8) (cast 141 u8))
+  !do : (fcall push_all (refmut result) (ref mem))
+  ~result result
+{/fn: emit_lea}
+pub {fn: emit_lea_idx}
+  {params}
+    @dst :: &PhysReg :
+    @base :: &PhysReg :
+    @index :: &PhysReg :
+    @scale_log2 :: usize :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_mem true dst base (fcall Some index))
+  @mem :: Vec<u8> : (fcall mem_encoding_idx dst base index scale_log2 0)
+  @result :: Vec<u8> : (mac vec (cast rex u8) (cast 141 u8))
+  !do : (fcall push_all (refmut result) (ref mem))
+  ~result result
+{/fn: emit_lea_idx}
+pub {fn: emit_add_r_r}
+  {params}
+    @dst :: &PhysReg :
+    @src :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_reg_rm true src dst)
+  @modrm :: u8 : (fcall modrm_reg_direct src dst)
+  ~result (mac vec (cast rex u8) (cast 1 u8) (cast modrm u8))
+{/fn: emit_add_r_r}
+pub {fn: emit_sub_r_r}
+  {params}
+    @dst :: &PhysReg :
+    @src :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_reg_rm true src dst)
+  @modrm :: u8 : (fcall modrm_reg_direct src dst)
+  ~result (mac vec (cast rex u8) (cast 41 u8) (cast modrm u8))
+{/fn: emit_sub_r_r}
+pub {fn: emit_mul_r_r}
+  {params}
+    @dst :: &PhysReg :
+    @src :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_reg_rm true dst src)
+  @modrm :: u8 : (fcall modrm_reg_direct dst src)
+  ~result (mac vec (cast rex u8) (cast 15 u8) (cast 175 u8) (cast modrm u8))
+{/fn: emit_mul_r_r}
+pub {fn: emit_div_r}
+  {params}
+    @divisor :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_opext_rm true divisor)
+  @modrm :: u8 : (fcall modrm_reg_opext 7 divisor)
+  ~result (mac vec (cast rex u8) (cast 247 u8) (cast modrm u8))
+{/fn: emit_div_r}
+pub {fn: emit_udiv_r}
+  {params}
+    @divisor :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_opext_rm true divisor)
+  @modrm :: u8 : (fcall modrm_reg_opext 6 divisor)
+  ~result (mac vec (cast rex u8) (cast 247 u8) (cast modrm u8))
+{/fn: emit_udiv_r}
+pub {fn: emit_xor_edx_edx}
+  @ret :: Vec<u8> :
+  ~result (mac vec (cast 49 u8) (cast 210 u8))
+{/fn: emit_xor_edx_edx}
+pub {fn: emit_neg_r}
+  {params}
+    @reg :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_opext_rm true reg)
+  @modrm :: u8 : (fcall modrm_reg_opext 3 reg)
+  ~result (mac vec (cast rex u8) (cast 247 u8) (cast modrm u8))
+{/fn: emit_neg_r}
+pub {fn: emit_inc_r}
+  {params}
+    @reg :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_opext_rm true reg)
+  @modrm :: u8 : (fcall modrm_reg_opext 0 reg)
+  ~result (mac vec (cast rex u8) (cast 255 u8) (cast modrm u8))
+{/fn: emit_inc_r}
+pub {fn: emit_dec_r}
+  {params}
+    @reg :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_opext_rm true reg)
+  @modrm :: u8 : (fcall modrm_reg_opext 1 reg)
+  ~result (mac vec (cast rex u8) (cast 255 u8) (cast modrm u8))
+{/fn: emit_dec_r}
+pub {fn: emit_and_r_r}
+  {params}
+    @dst :: &PhysReg :
+    @src :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_reg_rm true src dst)
+  @modrm :: u8 : (fcall modrm_reg_direct src dst)
+  ~result (mac vec (cast rex u8) (cast 33 u8) (cast modrm u8))
+{/fn: emit_and_r_r}
+pub {fn: emit_or_r_r}
+  {params}
+    @dst :: &PhysReg :
+    @src :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_reg_rm true src dst)
+  @modrm :: u8 : (fcall modrm_reg_direct src dst)
+  ~result (mac vec (cast rex u8) (cast 9 u8) (cast modrm u8))
+{/fn: emit_or_r_r}
+pub {fn: emit_xor_r_r}
+  {params}
+    @dst :: &PhysReg :
+    @src :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_reg_rm true src dst)
+  @modrm :: u8 : (fcall modrm_reg_direct src dst)
+  ~result (mac vec (cast rex u8) (cast 49 u8) (cast modrm u8))
+{/fn: emit_xor_r_r}
+pub {fn: emit_and_r_imm}
+  {params}
+    @dst :: &PhysReg :
+    @imm :: i64 :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_opext_rm true dst)
+  @modrm :: u8 : (fcall modrm_reg_opext 4 dst)
+  @result :: Vec<u8> : (mac vec (cast rex u8) (cast 129 u8) (cast modrm u8))
+  !do : (fcall push_all (refmut result) (ref (fcall pack_i32 imm)))
+  ~result result
+{/fn: emit_and_r_imm}
+pub {fn: emit_or_r_imm}
+  {params}
+    @dst :: &PhysReg :
+    @imm :: i64 :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_opext_rm true dst)
+  @modrm :: u8 : (fcall modrm_reg_opext 1 dst)
+  @result :: Vec<u8> : (mac vec (cast rex u8) (cast 129 u8) (cast modrm u8))
+  !do : (fcall push_all (refmut result) (ref (fcall pack_i32 imm)))
+  ~result result
+{/fn: emit_or_r_imm}
+pub {fn: emit_xor_r_imm}
+  {params}
+    @dst :: &PhysReg :
+    @imm :: i64 :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_opext_rm true dst)
+  @modrm :: u8 : (fcall modrm_reg_opext 6 dst)
+  @result :: Vec<u8> : (mac vec (cast rex u8) (cast 129 u8) (cast modrm u8))
+  !do : (fcall push_all (refmut result) (ref (fcall pack_i32 imm)))
+  ~result result
+{/fn: emit_xor_r_imm}
+pub {fn: emit_not_r}
+  {params}
+    @reg :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_opext_rm true reg)
+  @modrm :: u8 : (fcall modrm_reg_opext 6 reg)
+  ~result (mac vec (cast rex u8) (cast 131 u8) (cast modrm u8) (cast 1 u8))
+{/fn: emit_not_r}
+pub {fn: emit_bitnot_r}
+  {params}
+    @reg :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_opext_rm true reg)
+  @modrm :: u8 : (fcall modrm_reg_opext 2 reg)
+  ~result (mac vec (cast rex u8) (cast 247 u8) (cast modrm u8))
+{/fn: emit_bitnot_r}
+pub {fn: emit_shl_r_imm}
+  {params}
+    @dst :: &PhysReg :
+    @count :: usize :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_opext_rm true dst)
+  @modrm :: u8 : (fcall modrm_reg_opext 4 dst)
+  ~result (mac vec (cast rex u8) (cast 193 u8) (cast modrm u8) (cast (bitand count 63) u8))
+{/fn: emit_shl_r_imm}
+pub {fn: emit_shr_r_imm}
+  {params}
+    @dst :: &PhysReg :
+    @count :: usize :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_opext_rm true dst)
+  @modrm :: u8 : (fcall modrm_reg_opext 5 dst)
+  ~result (mac vec (cast rex u8) (cast 193 u8) (cast modrm u8) (cast (bitand count 63) u8))
+{/fn: emit_shr_r_imm}
+pub {fn: emit_sar_r_imm}
+  {params}
+    @dst :: &PhysReg :
+    @count :: usize :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_opext_rm true dst)
+  @modrm :: u8 : (fcall modrm_reg_opext 7 dst)
+  ~result (mac vec (cast rex u8) (cast 193 u8) (cast modrm u8) (cast (bitand count 63) u8))
+{/fn: emit_sar_r_imm}
+pub {fn: emit_shl_r_cl}
+  {params}
+    @dst :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_opext_rm true dst)
+  @modrm :: u8 : (fcall modrm_reg_opext 4 dst)
+  ~result (mac vec (cast rex u8) (cast 211 u8) (cast modrm u8))
+{/fn: emit_shl_r_cl}
+pub {fn: emit_shr_r_cl}
+  {params}
+    @dst :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_opext_rm true dst)
+  @modrm :: u8 : (fcall modrm_reg_opext 5 dst)
+  ~result (mac vec (cast rex u8) (cast 211 u8) (cast modrm u8))
+{/fn: emit_shr_r_cl}
+pub {fn: emit_sar_r_cl}
+  {params}
+    @dst :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_opext_rm true dst)
+  @modrm :: u8 : (fcall modrm_reg_opext 7 dst)
+  ~result (mac vec (cast rex u8) (cast 211 u8) (cast modrm u8))
+{/fn: emit_sar_r_cl}
+pub {fn: emit_cmp_r_r}
+  {params}
+    @lhs :: &PhysReg :
+    @rhs :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_reg_rm true rhs lhs)
+  @modrm :: u8 : (fcall modrm_reg_direct rhs lhs)
+  ~result (mac vec (cast rex u8) (cast 57 u8) (cast modrm u8))
+{/fn: emit_cmp_r_r}
+pub {fn: emit_cmp_r_imm}
+  {params}
+    @lhs :: &PhysReg :
+    @imm :: i64 :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_opext_rm true lhs)
+  @modrm :: u8 : (fcall modrm_reg_opext 7 lhs)
+  @result :: Vec<u8> : (mac vec (cast rex u8) (cast 129 u8) (cast modrm u8))
+  !do : (fcall push_all (refmut result) (ref (fcall pack_i32 imm)))
+  ~result result
+{/fn: emit_cmp_r_imm}
+pub {fn: emit_test_r_r}
+  {params}
+    @lhs :: &PhysReg :
+    @rhs :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_reg_rm true rhs lhs)
+  @modrm :: u8 : (fcall modrm_reg_direct rhs lhs)
+  ~result (mac vec (cast rex u8) (cast 133 u8) (cast modrm u8))
+{/fn: emit_test_r_r}
+pub {fn: emit_br}
+  {params}
+    @target_offset :: i64 :
+  {/params}
+  @ret :: Vec<u8> :
+  @result :: Vec<u8> : (mac vec (cast 233 u8))
+  !do : (fcall push_all (refmut result) (ref (fcall pack_i32 target_offset)))
+  ~result result
+{/fn: emit_br}
+{fn: cc_to_jcc}
+  {params}
+    @cc :: usize :
+  {/params}
+  @ret :: u8 :
+  {flow: result}
+    !kind : match
+    !scrut : cc
+    {arm}
+      !pat : 0
+      ~body : 132
+    {/arm}
+    {arm}
+      !pat : 1
+      ~body : 133
+    {/arm}
+    {arm}
+      !pat : 2
+      ~body : 140
+    {/arm}
+    {arm}
+      !pat : 3
+      ~body : 143
+    {/arm}
+    {arm}
+      !pat : 4
+      ~body : 142
+    {/arm}
+    {arm}
+      !pat : 5
+      ~body : 141
+    {/arm}
+    {arm}
+      !pat : 6
+      ~body : 132
+    {/arm}
+    {arm}
+      !pat : 7
+      ~body : 133
+    {/arm}
+    {arm}
+      !pat : 8
+      ~body : 135
+    {/arm}
+    {arm}
+      !pat : 9
+      ~body : 130
+    {/arm}
+    {arm}
+      !pat : 10
+      ~body : 131
+    {/arm}
+    {arm}
+      !pat : 11
+      ~body : 134
+    {/arm}
+    {arm}
+      !pat : 12
+      ~body : 138
+    {/arm}
+    {arm}
+      !pat : 13
+      ~body : 139
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (mac panic "Unknown condition code")
+    {/arm}
+  {/flow: result}
+{/fn: cc_to_jcc}
+pub {fn: emit_br_if}
+  {params}
+    @cc :: usize :
+    @target_offset :: i64 :
+  {/params}
+  @ret :: Vec<u8> :
+  @cc_byte :: u8 : (fcall cc_to_jcc cc)
+  @result :: Vec<u8> : (mac vec (cast 15 u8) (cast cc_byte u8))
+  !do : (fcall push_all (refmut result) (ref (fcall pack_i32 target_offset)))
+  ~result result
+{/fn: emit_br_if}
+pub {fn: emit_call_direct}
+  {params}
+    @target_offset :: i64 :
+  {/params}
+  @ret :: Vec<u8> :
+  @result :: Vec<u8> : (mac vec (cast 232 u8))
+  !do : (fcall push_all (refmut result) (ref (fcall pack_i32 target_offset)))
+  ~result result
+{/fn: emit_call_direct}
+pub {fn: emit_call_indirect}
+  {params}
+    @reg :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @modrm :: u8 : (fcall modrm_reg_opext 2 reg)
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall reg_ext reg)
+    {then}
+      @rex :: u8 : (fcall rex_for_opext_rm false reg)
+      !return : (mac vec (cast rex u8) (cast 255 u8) (cast modrm u8))
+    {/then}
+  {/flow: stmt}
+  ~result (mac vec (cast 255 u8) (cast modrm u8))
+{/fn: emit_call_indirect}
+pub {fn: emit_ret}
+  @ret :: Vec<u8> :
+  ~result (mac vec (cast 195 u8))
+{/fn: emit_ret}
+pub {fn: emit_push_r}
+  {params}
+    @reg :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @opcode :: u8 : (cast (add 80 (fcall reg_low3 reg)) u8)
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall reg_ext reg)
+    {then}
+      @rex :: u8 : (fcall rex_for_plus_rd false reg)
+      !return : (mac vec (cast rex u8) (cast opcode u8))
+    {/then}
+  {/flow: stmt}
+  ~result (mac vec (cast opcode u8))
+{/fn: emit_push_r}
+pub {fn: emit_pop_r}
+  {params}
+    @reg :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @opcode :: u8 : (cast (add 88 (fcall reg_low3 reg)) u8)
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall reg_ext reg)
+    {then}
+      @rex :: u8 : (fcall rex_for_plus_rd false reg)
+      !return : (mac vec (cast rex u8) (cast opcode u8))
+    {/then}
+  {/flow: stmt}
+  ~result (mac vec (cast opcode u8))
+{/fn: emit_pop_r}
+pub {fn: emit_sub_r_imm}
+  {params}
+    @dst :: &PhysReg :
+    @imm :: i64 :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_opext_rm true dst)
+  @modrm :: u8 : (fcall modrm_reg_opext 5 dst)
+  @result :: Vec<u8> : (mac vec (cast rex u8) (cast 129 u8) (cast modrm u8))
+  !do : (fcall push_all (refmut result) (ref (fcall pack_i32 imm)))
+  ~result result
+{/fn: emit_sub_r_imm}
+pub {fn: emit_add_r_imm}
+  {params}
+    @dst :: &PhysReg :
+    @imm :: i64 :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_opext_rm true dst)
+  @modrm :: u8 : (fcall modrm_reg_opext 0 dst)
+  @result :: Vec<u8> : (mac vec (cast rex u8) (cast 129 u8) (cast modrm u8))
+  !do : (fcall push_all (refmut result) (ref (fcall pack_i32 imm)))
+  ~result result
+{/fn: emit_add_r_imm}
+pub {fn: emit_load_r_mem}
+  {params}
+    @dst :: &PhysReg :
+    @base :: &PhysReg :
+    @disp :: i64 :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_mem true dst base None)
+  @mem :: Vec<u8> : (fcall mem_encoding dst base disp)
+  @result :: Vec<u8> : (mac vec (cast rex u8) (cast 139 u8))
+  !do : (fcall push_all (refmut result) (ref mem))
+  ~result result
+{/fn: emit_load_r_mem}
+pub {fn: emit_load_r_idx}
+  {params}
+    @dst :: &PhysReg :
+    @base :: &PhysReg :
+    @index :: &PhysReg :
+    @scale_log2 :: usize :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_mem true dst base (fcall Some index))
+  @mem :: Vec<u8> : (fcall mem_encoding_idx dst base index scale_log2 0)
+  @result :: Vec<u8> : (mac vec (cast rex u8) (cast 139 u8))
+  !do : (fcall push_all (refmut result) (ref mem))
+  ~result result
+{/fn: emit_load_r_idx}
+pub {fn: emit_store_r_mem}
+  {params}
+    @src :: &PhysReg :
+    @base :: &PhysReg :
+    @disp :: i64 :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_mem true src base None)
+  @mem :: Vec<u8> : (fcall mem_encoding src base disp)
+  @result :: Vec<u8> : (mac vec (cast rex u8) (cast 137 u8))
+  !do : (fcall push_all (refmut result) (ref mem))
+  ~result result
+{/fn: emit_store_r_mem}
+// ATOMIC READ-MODIFY-WRITE EMITTERS (added 2026-07-26).
+// Why these and not hand-written intrinsic bytes: an intrinsic is a `call` the optimizer
+// cannot see inside, so every atomic shipped that way becomes a permanent optimization
+// barrier. Going through the microop path keeps them schedulable and gate-verifiable.
+// All three reuse the SAME rex_for_mem / mem_encoding helpers as the ordinary
+// load/store emitters, so displacement forms (disp0/disp8/disp32) and REX.B extension
+// for r8-r15 bases are handled identically -- no new addressing logic to get wrong.
+//
+// `lock xadd [base+disp], src` -- F0 REX.W 0F C1 /r.
+// Exchanges src with memory and stores the SUM back; src receives the OLD memory value.
+// That old-value return is what makes an atomic add TESTABLE single-threaded, which is
+// why this is the first atomic implemented rather than atomic_load: on x86-TSO an
+// aligned load is already acquire, so a correct atomic_load is observationally identical
+// to a plain load and no oracle can tell them apart.
+pub {fn: emit_lock_xadd_mem}
+  {params}
+    @src :: &PhysReg :
+    @base :: &PhysReg :
+    @disp :: i64 :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_mem true src base None)
+  @mem :: Vec<u8> : (fcall mem_encoding src base disp)
+  @result :: Vec<u8> : (mac vec (cast 240 u8) (cast rex u8) (cast 15 u8) (cast 193 u8))
+  !do : (fcall push_all (refmut result) (ref mem))
+  ~result result
+{/fn: emit_lock_xadd_mem}
+// `lock cmpxchg [base+disp], src` -- F0 REX.W 0F B1 /r.
+// Compares RAX with memory: on equal, stores src; on unequal, loads memory into RAX.
+// The caller is responsible for placing the EXPECTED value in RAX beforehand and for
+// reading the result back out of RAX -- this emitter encodes the instruction only.
+pub {fn: emit_lock_cmpxchg_mem}
+  {params}
+    @src :: &PhysReg :
+    @base :: &PhysReg :
+    @disp :: i64 :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_mem true src base None)
+  @mem :: Vec<u8> : (fcall mem_encoding src base disp)
+  @result :: Vec<u8> : (mac vec (cast 240 u8) (cast rex u8) (cast 15 u8) (cast 177 u8))
+  !do : (fcall push_all (refmut result) (ref mem))
+  ~result result
+{/fn: emit_lock_cmpxchg_mem}
+// `xchg [base+disp], src` -- REX.W 87 /r.
+// NO F0 prefix: xchg with a MEMORY operand is IMPLICITLY locked (SDM Vol 2A, XCHG:
+// "the processor's LOCK# signal is automatically asserted"), which is exactly what makes
+// it a sequentially-consistent store. Emitting a redundant F0 would still assemble, but
+// stating the implicit lock here keeps the next reader from "fixing" its absence.
+pub {fn: emit_xchg_mem}
+  {params}
+    @src :: &PhysReg :
+    @base :: &PhysReg :
+    @disp :: i64 :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_mem true src base None)
+  @mem :: Vec<u8> : (fcall mem_encoding src base disp)
+  @result :: Vec<u8> : (mac vec (cast rex u8) (cast 135 u8))
+  !do : (fcall push_all (refmut result) (ref mem))
+  ~result result
+{/fn: emit_xchg_mem}
+pub {fn: emit_store_byte_mem}
+  {params}
+    @src :: &PhysReg :
+    @base :: &PhysReg :
+    @disp :: i64 :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : 64
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall reg_ext src)
+    {then}
+      !set rex : (bitor rex 4)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall reg_ext base)
+    {then}
+      !set rex : (bitor rex 1)
+    {/then}
+  {/flow: stmt}
+  @mem :: Vec<u8> : (fcall mem_encoding src base disp)
+  @result :: Vec<u8> : (mac vec (cast rex u8) (cast 136 u8))
+  !do : (fcall push_all (refmut result) (ref mem))
+  ~result result
+{/fn: emit_store_byte_mem}
+pub {fn: emit_load_byte_mem}
+  {params}
+    @dst :: &PhysReg :
+    @base :: &PhysReg :
+    @disp :: i64 :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall rex_for_mem true dst base None)
+  @mem :: Vec<u8> : (fcall mem_encoding dst base disp)
+  @result :: Vec<u8> : (mac vec (cast rex u8) (cast 15 u8) (cast 182 u8))
+  !do : (fcall push_all (refmut result) (ref mem))
+  ~result result
+{/fn: emit_load_byte_mem}
+pub {fn: emit_syscall}
+  @ret :: Vec<u8> :
+  ~result (mac vec (cast 15 u8) (cast 5 u8))
+{/fn: emit_syscall}
+pub {fn: emit_trap}
+  @ret :: Vec<u8> :
+  ~result (mac vec (cast 15 u8) (cast 11 u8))
+{/fn: emit_trap}
+pub {fn: emit_brk}
+  @ret :: Vec<u8> :
+  ~result (mac vec (cast 204 u8))
+{/fn: emit_brk}
+pub {fn: emit_nop}
+  @ret :: Vec<u8> :
+  ~result (mac vec (cast 144 u8))
+{/fn: emit_nop}
+pub {fn: emit_cqo}
+  @ret :: Vec<u8> :
+  ~result (mac vec (cast 72 u8) (cast 153 u8))
+{/fn: emit_cqo}
+{fn: xmm_rex}
+  {params}
+    @reg :: &PhysReg :
+    @rm :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @r :: bool : (fcall reg_ext reg)
+  @b :: bool : (fcall reg_ext rm)
+  {flow: stmt}
+    !kind : if
+    !cond : (or r b)
+    {then}
+      !return : (mac vec (fcall encode_rex false r false b))
+    {/then}
+  {/flow: stmt}
+  ~result (fcall Vec::new)
+{/fn: xmm_rex}
+pub {fn: emit_fadd}
+  {params}
+    @dst :: &PhysReg :
+    @src :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: Vec<u8> : (fcall xmm_rex dst src)
+  @modrm :: u8 : (fcall modrm_reg_direct dst src)
+  @result :: Vec<u8> : (mac vec 242)
+  !do : (fcall push_all (refmut result) (ref rex))
+  !do : (call result push 15)
+  !do : (call result push 88)
+  !do : (call result push modrm)
+  ~result result
+{/fn: emit_fadd}
+pub {fn: emit_fsub}
+  {params}
+    @dst :: &PhysReg :
+    @src :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: Vec<u8> : (fcall xmm_rex dst src)
+  @modrm :: u8 : (fcall modrm_reg_direct dst src)
+  @result :: Vec<u8> : (mac vec 242)
+  !do : (fcall push_all (refmut result) (ref rex))
+  !do : (call result push 15)
+  !do : (call result push 92)
+  !do : (call result push modrm)
+  ~result result
+{/fn: emit_fsub}
+pub {fn: emit_fmul}
+  {params}
+    @dst :: &PhysReg :
+    @src :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: Vec<u8> : (fcall xmm_rex dst src)
+  @modrm :: u8 : (fcall modrm_reg_direct dst src)
+  @result :: Vec<u8> : (mac vec 242)
+  !do : (fcall push_all (refmut result) (ref rex))
+  !do : (call result push 15)
+  !do : (call result push 89)
+  !do : (call result push modrm)
+  ~result result
+{/fn: emit_fmul}
+pub {fn: emit_fdiv}
+  {params}
+    @dst :: &PhysReg :
+    @src :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: Vec<u8> : (fcall xmm_rex dst src)
+  @modrm :: u8 : (fcall modrm_reg_direct dst src)
+  @result :: Vec<u8> : (mac vec 242)
+  !do : (fcall push_all (refmut result) (ref rex))
+  !do : (call result push 15)
+  !do : (call result push 94)
+  !do : (call result push modrm)
+  ~result result
+{/fn: emit_fdiv}
+pub {fn: emit_fmov}
+  {params}
+    @dst :: &PhysReg :
+    @src :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: Vec<u8> : (fcall xmm_rex dst src)
+  @modrm :: u8 : (fcall modrm_reg_direct dst src)
+  @result :: Vec<u8> : (mac vec 242)
+  !do : (fcall push_all (refmut result) (ref rex))
+  !do : (call result push 15)
+  !do : (call result push 16)
+  !do : (call result push modrm)
+  ~result result
+{/fn: emit_fmov}
+pub {fn: emit_fcmp}
+  {params}
+    @lhs :: &PhysReg :
+    @rhs :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: Vec<u8> : (fcall xmm_rex lhs rhs)
+  @modrm :: u8 : (fcall modrm_reg_direct lhs rhs)
+  @result :: Vec<u8> : (mac vec 102)
+  !do : (fcall push_all (refmut result) (ref rex))
+  !do : (call result push 15)
+  !do : (call result push 46)
+  !do : (call result push modrm)
+  ~result result
+{/fn: emit_fcmp}
+pub {fn: emit_fload}
+  {params}
+    @dst :: &PhysReg :
+    @base :: &PhysReg :
+    @disp :: i64 :
+  {/params}
+  @ret :: Vec<u8> :
+  @r :: bool : (fcall reg_ext dst)
+  @b :: bool : (fcall reg_ext base)
+  @rex :: Vec<u8> : (if (or r b) (mac vec (fcall encode_rex false r false b)) (fcall Vec::new))
+  @mem :: Vec<u8> : (fcall mem_encoding dst base disp)
+  @result :: Vec<u8> : (mac vec 242)
+  !do : (fcall push_all (refmut result) (ref rex))
+  !do : (call result push 15)
+  !do : (call result push 16)
+  !do : (fcall push_all (refmut result) (ref mem))
+  ~result result
+{/fn: emit_fload}
+pub {fn: emit_fstore}
+  {params}
+    @src :: &PhysReg :
+    @base :: &PhysReg :
+    @disp :: i64 :
+  {/params}
+  @ret :: Vec<u8> :
+  @r :: bool : (fcall reg_ext src)
+  @b :: bool : (fcall reg_ext base)
+  @rex :: Vec<u8> : (if (or r b) (mac vec (fcall encode_rex false r false b)) (fcall Vec::new))
+  @mem :: Vec<u8> : (fcall mem_encoding src base disp)
+  @result :: Vec<u8> : (mac vec 242)
+  !do : (fcall push_all (refmut result) (ref rex))
+  !do : (call result push 15)
+  !do : (call result push 17)
+  !do : (fcall push_all (refmut result) (ref mem))
+  ~result result
+{/fn: emit_fstore}
+pub {fn: emit_cvtsi2sd}
+  {params}
+    @dst :: &PhysReg :
+    @src :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall encode_rex true (fcall reg_ext dst) false (fcall reg_ext src))
+  @modrm :: u8 : (fcall modrm_reg_direct dst src)
+  ~result (mac vec (cast 242 u8) (cast rex u8) (cast 15 u8) (cast 42 u8) (cast modrm u8))
+{/fn: emit_cvtsi2sd}
+pub {fn: emit_cvttsd2si}
+  {params}
+    @dst :: &PhysReg :
+    @src :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall encode_rex true (fcall reg_ext dst) false (fcall reg_ext src))
+  @modrm :: u8 : (fcall modrm_reg_direct dst src)
+  ~result (mac vec (cast 242 u8) (cast rex u8) (cast 15 u8) (cast 44 u8) (cast modrm u8))
+{/fn: emit_cvttsd2si}
+// ---- packed f64x2 (SSE2) encoders for the V* microops (2026-09-18) ----
+// Each takes dst/src as PhysReg in the XMM class. Emits: [66][REX?] 0F <opc> modrm.
+// modrm: mod=3 (reg/reg), reg=dst, rm=src.
+{fn: emit_vpd_op}
+  {params}
+    @op :: u8 :
+    @dst :: &PhysReg :
+    @src :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: Vec<u8> : (fcall xmm_rex dst src)
+  @modrm :: u8 : (fcall modrm_reg_direct dst src)
+  @result :: Vec<u8> : (mac vec 102)
+  !do : (fcall push_all (refmut result) (ref rex))
+  !do : (call result push 15)
+  !do : (call result push op)
+  !do : (call result push modrm)
+  ~result result
+{/fn: emit_vpd_op}
+pub {fn: emit_vaddpd}
+  {params}
+    @dst :: &PhysReg :
+    @src :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  ~result (fcall emit_vpd_op 88 dst src)
+{/fn: emit_vaddpd}
+// ---- AVX2/VEX (2-byte) encodings for ymm/xmm (2026-09-19, AVX2-first) ----
+// Byte1 = 0xC5; byte2 = ~(vvvv)<<3 | L<<2 | pp; ymm length L=1; prefix pp=1->66
+// (pd ops). Register set is limited to xmm0..7/ymm0..7 (index < 8) for the
+// 2-byte form (extended bits need 3-byte VEX — later).
+pub {fn: emit_vex2}
+  {params}
+    @vv :: usize :
+    @is_ymm :: bool :
+    @pp :: usize :
+  {/params}
+  @ret :: Vec<u8> :
+  @v_inv :: u8 : (cast (bitxor vv 15) u8)
+  @lbit :: u8 : (if is_ymm (cast 4 u8) (cast 0 u8))
+  @b2 :: u8 : (cast (bitor (bitor (shl v_inv 3) lbit) (cast (bitand pp 3) u8)) u8)
+  ~result (mac vec 197 b2)
+{/fn: emit_vex2}
+pub {fn: emit_vaddpd_v}
+  {params}
+    @dst :: &PhysReg :
+    @s1 :: &PhysReg :
+    @s2 :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @vex :: Vec<u8> : (fcall emit_vex2 (field s1 idx) true 1)
+  @modrm :: u8 : (fcall encode_modrm 3 (fcall reg_low3 dst) (fcall reg_low3 s2))
+  ~result (mac vec (index vex 0) (index vex 1) 88 modrm)
+{/fn: emit_vaddpd_v}
+
+// ---- AVX / VEX encodings (2026-09-19, AVX2-first as agreed) ----
+// Two-byte VEX form suffices for our current op-set:
+//   0xC5; byte2 = (~R)<<7 | (~X)<<6 | (~B)<<5 | mmmmm | ... wait, 2-byte layout:
+//   0xC5 R vvvv L pp (R inverted, vvvv inverted, L len, pp prefix)
+// Maps: mm pp etc. From the AVX opcode tables: opcode shares the same index.
+// ymm ops run L=1; xmm L=0. pp: 0=none, 1=0x66, 2=0xF3, 3=0xF2.
+//@vvvv-vvvv is the *inverted* src1 register used in AVX 3-operand forms.
+
+pub {fn: emit_vsubpd}
+  {params}
+    @dst :: &PhysReg :
+    @src :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  ~result (fcall emit_vpd_op 92 dst src)
+{/fn: emit_vsubpd}
+pub {fn: emit_vmulpd}
+  {params}
+    @dst :: &PhysReg :
+    @src :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  ~result (fcall emit_vpd_op 89 dst src)
+{/fn: emit_vmulpd}
+pub {fn: emit_vdivpd}
+  {params}
+    @dst :: &PhysReg :
+    @src :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  ~result (fcall emit_vpd_op 94 dst src)
+{/fn: emit_vdivpd}
+pub {fn: emit_vminpd}
+  {params}
+    @dst :: &PhysReg :
+    @src :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  ~result (fcall emit_vpd_op 93 dst src)
+{/fn: emit_vminpd}
+pub {fn: emit_vmaxpd}
+  {params}
+    @dst :: &PhysReg :
+    @src :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  ~result (fcall emit_vpd_op 95 dst src)
+{/fn: emit_vmaxpd}
+pub {fn: emit_vxorpd}
+  {params}
+    @dst :: &PhysReg :
+    @src :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  ~result (fcall emit_vpd_op 87 dst src)
+{/fn: emit_vxorpd}
+// unaligned 128-bit loads/stores (movdqu): F3 0F 6F /r and F3 0F 7F /r
+pub {fn: emit_vloadu}
+  {params}
+    @dst :: &PhysReg :
+    @base :: &PhysReg :
+    @disp :: i64 :
+  {/params}
+  @ret :: Vec<u8> :
+  @r :: bool : (fcall reg_ext dst)
+  @b :: bool : (fcall reg_ext base)
+  @rex :: Vec<u8> : (if (or r b) (mac vec (fcall encode_rex false r false b)) (fcall Vec::new))
+  @mem :: Vec<u8> : (fcall mem_encoding dst base disp)
+  @result :: Vec<u8> : (mac vec 243)
+  !do : (fcall push_all (refmut result) (ref rex))
+  !do : (call result push 15)
+  !do : (call result push 111)
+  !do : (fcall push_all (refmut result) (ref mem))
+  ~result result
+{/fn: emit_vloadu}
+pub {fn: emit_vstoreu}
+  {params}
+    @src :: &PhysReg :
+    @base :: &PhysReg :
+    @disp :: i64 :
+  {/params}
+  @ret :: Vec<u8> :
+  @r :: bool : (fcall reg_ext src)
+  @b :: bool : (fcall reg_ext base)
+  @rex :: Vec<u8> : (if (or r b) (mac vec (fcall encode_rex false r false b)) (fcall Vec::new))
+  @mem :: Vec<u8> : (fcall mem_encoding src base disp)
+  @result :: Vec<u8> : (mac vec 243)
+  !do : (fcall push_all (refmut result) (ref rex))
+  !do : (call result push 15)
+  !do : (call result push 127)
+  !do : (fcall push_all (refmut result) (ref mem))
+  ~result result
+{/fn: emit_vstoreu}
+// horizontal add-reduce f64x2 → scalar f64: movapd xmmA,xmmB; unpckhpd xmmB,xmmB; addsd xmmA,xmmB
+pub {fn: emit_vaddhsum}
+  {params}
+    @dst :: &PhysReg :
+    @src :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @result :: Vec<u8> : (fcall Vec::new)
+  !do : (fcall push_all (refmut result) (ref (fcall emit_vpd_op 40 dst src)))
+  !do : (fcall push_all (refmut result) (ref (fcall emit_vpd_op 21 src src)))
+  !do : (fcall push_all (refmut result) (ref (fcall emit_fsse120 dst src)))
+  ~result result
+{/fn: emit_vaddhsum}
+pub {fn: emit_fsse120}
+  {params}
+    @dst :: &PhysReg :
+    @src :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: Vec<u8> : (fcall xmm_rex dst src)
+  @modrm :: u8 : (fcall modrm_reg_direct dst src)
+  @result :: Vec<u8> : (mac vec 242)
+  !do : (fcall push_all (refmut result) (ref rex))
+  !do : (call result push 15)
+  !do : (call result push 88)
+  !do : (call result push modrm)
+  ~result result
+{/fn: emit_fsse120}
+pub {fn: emit_movq_to_xmm}
+  {params}
+    @dst :: &PhysReg :
+    @src :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall encode_rex true (fcall reg_ext dst) false (fcall reg_ext src))
+  @modrm :: u8 : (fcall modrm_reg_direct dst src)
+  ~result (mac vec (cast 102 u8) (cast rex u8) (cast 15 u8) (cast 110 u8) (cast modrm u8))
+{/fn: emit_movq_to_xmm}
+pub {fn: emit_movq_from_xmm}
+  {params}
+    @dst :: &PhysReg :
+    @src :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: u8 : (fcall encode_rex true (fcall reg_ext src) false (fcall reg_ext dst))
+  @modrm :: u8 : (fcall modrm_reg_direct src dst)
+  ~result (mac vec (cast 102 u8) (cast rex u8) (cast 15 u8) (cast 126 u8) (cast modrm u8))
+{/fn: emit_movq_from_xmm}
+pub {fn: emit_xorpd}
+  {params}
+    @dst :: &PhysReg :
+    @src :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: Vec<u8> : (fcall xmm_rex dst src)
+  @modrm :: u8 : (fcall modrm_reg_direct dst src)
+  @result :: Vec<u8> : (mac vec 102)
+  !do : (fcall push_all (refmut result) (ref rex))
+  !do : (call result push 15)
+  !do : (call result push 87)
+  !do : (call result push modrm)
+  ~result result
+{/fn: emit_xorpd}
+pub {fn: emit_sqrtsd}
+  {params}
+    @dst :: &PhysReg :
+    @src :: &PhysReg :
+  {/params}
+  @ret :: Vec<u8> :
+  @rex :: Vec<u8> : (fcall xmm_rex dst src)
+  @modrm :: u8 : (fcall modrm_reg_direct dst src)
+  @result :: Vec<u8> : (mac vec 242)
+  !do : (fcall push_all (refmut result) (ref rex))
+  !do : (call result push 15)
+  !do : (call result push 81)
+  !do : (call result push modrm)
+  ~result result
+{/fn: emit_sqrtsd}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      997

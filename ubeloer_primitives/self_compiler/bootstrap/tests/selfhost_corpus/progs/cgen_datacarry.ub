@@ -1,0 +1,19 @@
+// EXPANSION-c1 REGRESSION: data-CARRYING generic dispatch (the data-erasure miscompile).
+// A generic trait-method call whose argument is a bare LOCAL VARIABLE holding a MULTI-FIELD
+// struct (NOT a direct struct literal at the call site) could not infer the concrete type
+// pre-fix: dispatch-monomorphization left the template call un-rewritten, the DROPPED template
+// resolved to a noop stub, and the struct's field data was ERASED -> SILENT exit 0. This binds
+// Rect{w:6,h:6} to a local `r` and passes it through `pick<T: Shape>(a: T) -> i64 { a.area() }`;
+// area()=w*h reads BOTH fields, so a data-erasure (or 8-byte-only) regression fails LOUD
+// (exit 0 != 36) instead of silently. Exit-code oracle: data-dependent AND byte-identical
+// across the fixpoint (canon==stage2==stage4). Companion to cgen_trait.ub, the field-LESS
+// `call(A)` twin (unit struct, direct value) that this class-hole slipped past.
+// KNOWN-CORRECT exit 36 (was 0).
+trait Shape { fn area(&self) -> i64; }
+struct Rect { w: i64, h: i64 }
+impl Shape for Rect { fn area(&self) -> i64 { self.w * self.h } }
+fn pick<T: Shape>(a: T) -> i64 { a.area() }
+fn main() -> i32 {
+    let r = Rect { w: 6, h: 6 };
+    pick(r) as i32
+}

@@ -1,0 +1,21 @@
+// GATE-3 cf-extra twin (sigil): a WHILE-LET in PURE sigil, BYTE-IDENTICAL to cwhilelet.ub
+// -> identical ELF. `!kind : whilelet` + `!pat` + `!scrut` + {body} desugars to the SAME
+// `loop { match scrut { pat => body, _ => break } }` parse_while_expr's while-let branch
+// builds. Routed DEST 'stmt' -> Stmt::Semi(Loop). i climbs 0->1->2->3, sum=6. Exit = 6.
+enum St { Go(i64), Stop }
+fn nxt(n: i64) -> St { if n < 3 { St::Go(n + 1) } else { St::Stop } }
+{fn: main}
+  @ret :: i32 :
+  @i :: i64 : 0
+  @sum :: i64 : 0
+  {flow: stmt}
+    !kind : whilelet
+    !pat : St::Go(n)
+    !scrut : (fcall nxt i)
+    {body}
+      !set i : n
+      !set sum : add sum n
+    {/body}
+  {/flow: stmt}
+  ~result :: i32 : (cast sum i32)
+{/fn: main}

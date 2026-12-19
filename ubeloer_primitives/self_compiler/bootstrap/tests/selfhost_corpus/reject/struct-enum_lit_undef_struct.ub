@@ -1,0 +1,2 @@
+// INVALID: struct literal names a type `Missing` that is never declared.
+fn main() -> i32 { let p = Missing { x: 7 }; p.x as i32 }

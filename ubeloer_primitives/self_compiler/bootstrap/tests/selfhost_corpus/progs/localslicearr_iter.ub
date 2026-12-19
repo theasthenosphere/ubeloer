@@ -1,0 +1,10 @@
+// R239 P1: iterate a LOCAL `&[i64]` slice binding via `.iter()`. Before R239 this SIGSEGV'd
+// (no descriptor). lower_for_slice_local now walks the synthesized {data_ptr,len}. Oracle:
+// 10+20+30 = 60.
+fn main() -> i32 {
+    let arr = [10, 20, 30];
+    let xs: &[i64] = &arr;
+    let mut s = 0;
+    for x in xs.iter() { s = s + *x; }
+    s as i32
+}

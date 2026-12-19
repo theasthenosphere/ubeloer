@@ -1,0 +1,28 @@
+// POSITIVE CONTROL for the E0004 bool-exhaustiveness refusal added 2026-07-26.
+//
+// The refusal fires when bool literal arms appear with no catch-all and do NOT name both
+// inhabitants. This program pins the three shapes that must STILL COMPILE, because a
+// soundness check that over-refuses is its own defect — and this one sits on the easiest
+// exhaustiveness case in the language, where a false reject would hit ordinary code.
+//
+//   a. both arms present            `match b { true => .., false => .. }`  -> exhaustive
+//   b. one arm plus a wildcard      `match b { true => .., _ => .. }`      -> catch-all
+//   c. one arm plus a bare binding  `match b { true => .., other => .. }`  -> catch-all
+//
+// Shapes (b) and (c) matter specifically: the refusal is gated on "no catch-all", and a
+// bare binding is a catch-all even though it does not look like one. Getting that wrong
+// would reject a very common form.
+//
+// ORACLE: 1 + 20 + 100 = 121. Every component is chosen so that picking the WRONG arm
+// changes the total by a distinguishable amount (2/10/5 respectively) — and the total is
+// kept under 256, since an exit code wraps mod 256 and a wrapped sum can agree by
+// accident. (Learned here: a first draft summed to 321 and exited 65.)
+{fn: main}
+  @ret :: i32 :
+  @b :: bool : true
+  @c :: bool : false
+  @both :: i32 : (match b (arm true 1) (arm false 2))
+  @wild :: i32 : (match c (arm true 10) (arm _ 20))
+  @bind :: i32 : (match c (arm true 5) (arm other 100))
+  ~result (add (add both wild) bind)
+{/fn: main}

@@ -1,0 +1,13 @@
+// ORACLE NOTE: success value is 7, deliberately NOT 0. Every likely miscompile
+// degrades to 0 (a ~result 0 sink, an uninitialised temp, an unlowered path), so a
+// 0-expecting negative control passes under the exact failure it exists to catch.
+// SHIFT-COUNT WIDTH: an i32 (signed narrow) variable count matches a literal
+// count. `7u64 << n` with n:i32=40 must equal `7u64 << 40`. The truncation bug
+// applied to signed narrow counts too. Hand-oracle: 0.
+fn main() -> i32 {
+    let x: u64 = 7;
+    let n: i32 = 40;
+    let a: u64 = x << n;
+    let b: u64 = x << 40;
+    if a == b { 7 } else { 1 }
+}

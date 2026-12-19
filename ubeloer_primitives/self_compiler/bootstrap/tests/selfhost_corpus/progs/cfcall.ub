@@ -1,0 +1,4 @@
+// GATE-3 slice-5' twin (Rust dialect): a plain function CALL `addk(3, 4)` (Expr::Call,
+// callee = Path, two literal args). Isolates the (fcall ...) sigil form. -> 7.
+fn addk(a: i32, b: i32) -> i32 { a + b }
+fn main() -> i32 { addk(3, 4) }

@@ -1,0 +1,112 @@
+// Keccak-f[1600] code adapted from CP35_keccak256.ub.
+fn rotl64(x: u64, n: usize) -> u64 { if n == 0 { x } else { ((x << n) | (x >> (64 - n))) } }
+
+fn keccak_f1600(s: &mut [u64; 25]) {
+  // Lane index = x + 5*y   (verified against pycryptodome/oaeb on '' and 'abc').
+  // RHO/rotation offsets per SOURCE lane (flat x+5y):
+  let rho: [usize; 25] = [
+    0, 1, 62, 28, 27,
+    36, 44, 6, 55, 20,
+    3, 10, 43, 25, 39,
+    41, 45, 15, 21, 8,
+    18, 2, 61, 56, 14];
+  let rc: [u64; 24] = [
+    0x0000000000000001u64, 0x0000000000008082u64, 0x800000000000808Au64,
+    0x8000000080008000u64, 0x000000000000808Bu64, 0x0000000080000001u64,
+    0x8000000080008081u64, 0x8000000000008009u64, 0x000000000000008Au64,
+    0x0000000000000088u64, 0x0000000080008009u64, 0x000000008000000Au64,
+    0x000000008000808Bu64, 0x800000000000008Bu64, 0x8000000000008089u64,
+    0x8000000000008003u64, 0x8000000000008002u64, 0x8000000000000080u64,
+    0x000000000000800Au64, 0x800000008000000Au64, 0x8000000080008081u64,
+    0x8000000000008080u64, 0x0000000080000001u64, 0x8000000080008008u64];
+  let mut round = 0usize;
+  while round < 24 {
+    // theta
+    let mut c: [u64; 5] = [0u64; 5];
+    let mut x = 0usize;
+    while x < 5 { c[x] = s[x] ^ s[x+5] ^ s[x+10] ^ s[x+15] ^ s[x+20]; x = x + 1; }
+    let mut d: [u64; 5] = [0u64; 5];
+    x = 0;
+    while x < 5 { d[x] = c[(x + 4) % 5] ^ rotl64(c[(x + 1) % 5], 1); x = x + 1; }
+    x = 0;
+    while x < 5 { let mut y = 0usize; while y < 5 { s[x + 5*y] = s[x + 5*y] ^ d[x]; y = y + 1; } x = x + 1; }
+    // rho + pi: targets x' = y, y' = (2x + 3y) mod 5 → flat tgt = y + 5*((2x+3y)%5)
+    let mut b: [u64; 25] = [0u64; 25];
+    x = 0;
+    while x < 5 {
+      let mut y = 0usize;
+      while y < 5 {
+        b[y + 5 * ((2*x + 3*y) % 5)] = rotl64(s[x + 5*y], rho[x + 5*y]);
+        y = y + 1;
+      }
+      x = x + 1;
+    }
+    // chi
+    x = 0;
+    while x < 5 {
+      let mut y = 0usize;
+      while y < 5 {
+        s[x + 5*y] = b[x + 5*y] ^ ((!b[(x + 1) % 5 + 5*y]) & b[(x + 2) % 5 + 5*y]);
+        y = y + 1;
+      }
+      x = x + 1;
+    }
+    // iota
+    s[0] = s[0] ^ rc[round];
+    round = round + 1;
+  }
+}
+
+fn sponge256(data: &Vec<u8>, suffix: u8) -> Vec<u8> {
+  let mut s: [u64; 25] = [0u64; 25];
+  let rate = 136usize;
+  let mut off = 0usize;
+  while off + rate <= data.len() {
+    let mut i = 0usize;
+    while i < rate {
+      let ln = i / 8;
+      let sh = (i % 8) * 8;
+      s[ln] = s[ln] ^ ((data[off + i] as u64) << sh);
+      i = i + 1;
+    }
+    keccak_f1600(&mut s);
+    off = off + rate;
+  }
+  // The delimited suffix and final bit share a byte when one byte remains.
+  let mut rem: Vec<u8> = Vec::new();
+  let mut i3 = off;
+  while i3 < data.len() { rem.push(data[i3]); i3 = i3 + 1; }
+  rem.push(suffix);
+  if rem.len() == rate {
+    rem[rate - 1] = suffix | 0x80u8;
+  } else {
+    while rem.len() < rate - 1 { rem.push(0u8); }
+    rem.push(0x80u8);
+  }
+  let mut i2 = 0usize;
+  while i2 < rate {
+    let ln = i2 / 8;
+    let sh = (i2 % 8) * 8;
+    s[ln] = s[ln] ^ ((rem[i2] as u64) << sh);
+    i2 = i2 + 1;
+  }
+  keccak_f1600(&mut s);
+  let mut out: Vec<u8> = Vec::new();
+  let mut ln2 = 0usize;
+  while ln2 < 4 {
+    let mut j = 0usize;
+    while j < 8 {
+      out.push(((s[ln2] >> (j * 8)) & 0xFF) as u8);
+      j = j + 1;
+    }
+    ln2 = ln2 + 1;
+  }
+  out
+}
+
+
+// FIPS 202 SHA3-256 uses suffix 0x06.
+pub fn sha3_256(data: &Vec<u8>) -> Vec<u8> { sponge256(data, 0x06u8) }
+
+// Keccak-256 uses the legacy suffix 0x01.
+pub fn keccak_256(data: &Vec<u8>) -> Vec<u8> { sponge256(data, 0x01u8) }

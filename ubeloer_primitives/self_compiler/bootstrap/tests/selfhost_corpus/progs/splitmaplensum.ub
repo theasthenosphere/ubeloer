@@ -1,0 +1,3 @@
+// REGRESSION TWIN: `str.split(d).map(|p| p.len()).sum()` — map-then-sum over split pieces
+// with no parse. "a,bb,ccc" piece lengths 1+2+3 = 6. Pins canon == stage2 == 6.
+fn main() -> i32 { "a,bb,ccc".split(',').map(|p| p.len() as i64).sum() as i32 }

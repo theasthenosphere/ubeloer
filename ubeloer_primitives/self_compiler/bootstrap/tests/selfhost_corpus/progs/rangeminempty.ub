@@ -1,0 +1,9 @@
+// REGRESSION TWIN (sibling): range `.min()` + EMPTY-range -> None. Guards the Option::None arm of the
+// range minmax desugar (empty range a..a or a..b with a>=b yields None, matching Rust). Returns 42.
+fn main() -> i32 {
+    let lo = 38;
+    let hi = 100;
+    let m = (lo..hi).min().unwrap();                      // 38
+    let e = match (5..5).max() { Some(_) => 0, None => 4 }; // empty -> None -> 4
+    m + e
+}

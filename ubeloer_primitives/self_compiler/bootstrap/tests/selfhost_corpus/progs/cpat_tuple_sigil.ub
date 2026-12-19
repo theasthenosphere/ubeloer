@@ -1,0 +1,18 @@
+// GATE-3 pattern-slice twin (sigil): a TUPLE pattern arm in PURE sigil, BYTE-IDENTICAL to
+// cpat_tuple.ub -> identical ELF. The new `!pat : (a b)` routes through parse_sigil_pattern's
+// LParen branch -> Pattern::Tuple([Ident(a), Ident(b)]) -- the SAME node the Rust `(a, b)`
+// builds (sub-patterns space-separated, each a bare-ident binding). The scrutinee `(fcall mk)`
+// == the Rust `mk()` (Expr::Call(Path(mk), [])); `mk` is shared Rust text in BOTH files, since
+// there is no sigil tuple-EXPR head (parse_sigil_operand is out of scope). mk()=(3,4) -> 7.
+fn mk() -> (i32, i32) { (3, 4) }
+{fn: main}
+  @ret :: i32 :
+  {flow: result}
+    !kind : match
+    !scrut : (fcall mk)
+    {arm}
+      !pat : (a b)
+      ~body : (add a b)
+    {/arm}
+  {/flow: result}
+{/fn: main}

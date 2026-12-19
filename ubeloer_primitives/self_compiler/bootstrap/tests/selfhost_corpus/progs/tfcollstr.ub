@@ -1,0 +1,14 @@
+// Turbofish `.collect::<String>()` must build a REAL String (String::new()+push),
+// byte-identical to the annotation form -- was a malformed Vec<char>-in-String
+// whose as_bytes() read garbage (119 not 97). Verify CONTENT not length: the
+// Vec<char> bug has the SAME len (3) as the real String, so len alone is BLIND.
+// len==3 AND bytes 'a'=97,'b'=98,'c'=99. Hand-oracle: 4.
+fn main() -> i32 {
+    let s = "abc".chars().collect::<String>();
+    let mut ok: i32 = 0;
+    if s.len() == 3 { ok = ok + 1; }
+    if s.as_bytes()[0] == 97 { ok = ok + 1; }
+    if s.as_bytes()[1] == 98 { ok = ok + 1; }
+    if s.as_bytes()[2] == 99 { ok = ok + 1; }
+    ok
+}

@@ -1,0 +1,1 @@
+fn main() -> i32 { let s = "hello"; if (s).starts_with("he") {1} else {0} }

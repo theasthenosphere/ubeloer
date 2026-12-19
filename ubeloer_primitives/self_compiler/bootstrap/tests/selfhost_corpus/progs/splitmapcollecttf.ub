@@ -1,0 +1,14 @@
+// REGRESSION TWIN (turbofish): str.split(d).map(f).collect::<Vec<T>>() — the TURBOFISH
+// collect after .map(unary-closure) was greedily desugared as Option::map (iterator RECV
+// treated as an enum ptr) -> SIGSEGV. collect_call_follows only matched the BARE `.collect()`
+// (peek(2)==LParen); the `::<...>` shape fell through to desugar_option_map. Fix: a new
+// collect_tf_follows predicate + turbofish token-skip routes it to desugar_map_collect,
+// same as bare. Guarded content: [1,2,3] exact. oracle 3.
+fn main() -> i32 {
+    let v: Vec<i64> = "1,2,3".split(',').map(|p| p.parse::<i64>().unwrap()).collect::<Vec<i64>>();
+    if v.len() != 3 { return 0; }
+    if v[0] != 1 { return 0; }
+    if v[1] != 2 { return 0; }
+    if v[2] != 3 { return 0; }
+    3
+}

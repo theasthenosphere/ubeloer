@@ -1,0 +1,13 @@
+{fn: main}
+  @ret :: i32 :
+  @sum :: i32 : 0
+  {flow: stmt}
+    !kind : for
+    !pat : i
+    !iter : range 0 3
+    {body}
+      !set sum : add sum i
+    {/body}
+  {/flow: stmt}
+  ~result :: i32 : sum
+{/fn: main}

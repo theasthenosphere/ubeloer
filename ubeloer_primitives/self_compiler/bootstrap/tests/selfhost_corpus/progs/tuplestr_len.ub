@@ -1,0 +1,12 @@
+// item MM (R246) regression: a tuple String element's `.len()`. `t.0` on a
+// `(String, i64)` tuple must keep its String type on py-built CANON so
+// lower_method_call routes .len() to String::len (5 for "hello"), NOT the bare
+// "len" -> __ubeloer_vec_len which reads [ptr+8] = garbage (111). Pre-fix:
+// canon=111 (WRONG, tuple_field_recv_name dropped the type via Trap-2
+// parse_field_index/resolve_tuple_field_type), stage2=5 (working infer) ->
+// canon!=stage2 firewall trip. Fix resolves the element via the R242 native-safe
+// local_ty_at -> Ty::Tuple -> for-loop-clone channel. "hello".len() == 5.
+fn main() -> i32 {
+    let t = (String::from("hello"), 0);
+    t.0.len() as i32
+}

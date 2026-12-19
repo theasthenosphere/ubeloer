@@ -1,0 +1,10 @@
+// item MM (R246) CONTROL (the one a too-broad fix would break): a tuple Vec
+// element's `.len()` MUST stay routed to __ubeloer_vec_len (reads the length
+// header at [ptr+8]) -- that IS correct for a Vec. tuple_field_recv_name resolves
+// element 0 to "Vec" (not String/str), so the String override does NOT fire and
+// .len() stays bare vec_len. vec![1, 2].len() == 2. If the guard were too broad
+// and forced String here, this would misread and break.
+fn main() -> i32 {
+    let t = (vec![1, 2], 0);
+    t.0.len() as i32
+}

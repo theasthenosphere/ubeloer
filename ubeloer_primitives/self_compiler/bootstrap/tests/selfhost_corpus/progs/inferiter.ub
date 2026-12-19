@@ -1,0 +1,22 @@
+// R194 BUG B -- `for e in <recv>.iter()` where <recv> is an UNTYPED let-bound ref to
+// an indexed Vec (`let row = &adj[i]`), plus the direct `adj[i].iter()` form.
+// detect_vec_iter_source could not recover "Vec" from the untyped local's empty
+// declared type (infer misses; vec_source_type_name had no Index arm) -> the loop fell
+// to the Iterator::next noop stub -> 0/NULL iterator -> NULL deref (SIGSEGV). Fix:
+// (1) an Index arm in vec_source_type_name/vec_source_elem_type resolves adj[i]'s Vec
+// element type; (2) a narrow let-time provenance side-table records the untyped ref's
+// Vec-ness (read only by the two type-name helpers). Pins == 14.
+fn main() -> i32 {
+    let mut adj: Vec<Vec<i64>> = Vec::new();
+    let mut a: Vec<i64> = Vec::new(); a.push(3); a.push(4);
+    adj.push(a);
+
+    let row = &adj[0];                    // untyped -> inferred &Vec<i64>
+    let mut s: i64 = 0;
+    for e in row.iter() { s = s + *e; }   // provenance path -> 7
+
+    let mut t: i64 = 0;
+    for e in adj[0].iter() { t = t + *e; } // direct Index-iter arm -> 7
+
+    (s + t) as i32                        // exit 14
+}

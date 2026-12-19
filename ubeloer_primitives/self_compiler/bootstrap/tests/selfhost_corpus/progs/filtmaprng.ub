@@ -1,0 +1,2 @@
+// range filter-then-map count: (1..7).filter(even).map(*10).count() -> 3.
+fn main() -> i32 { (1..7).filter(|x| x % 2 == 0).map(|y| y * 10).count() as i32 }

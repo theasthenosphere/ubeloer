@@ -1,0 +1,9 @@
+// TWIN: mixed int + &str-literal holes in one format!. "{}-{}" with (7, "ok") -> "7-ok"
+// (4 bytes: '7'=55 '-'=45 'o'=111 'k'=107). Baseline @ad74091: the &str hole forces the
+// whole desugar to bail (all-int only) -> empty String -> wrong -> exit 1. Fixed: int hole
+// renders "7", &str hole push_str "ok" -> "7-ok" -> len 4 + byte content -> 44.
+fn main() -> i32 {
+    let m = format!("{}-{}", 7, "ok");
+    let mb = m.as_bytes();
+    if m.len() == 4 && mb[0] == 55 && mb[1] == 45 && mb[2] == 111 && mb[3] == 107 { 44 } else { 1 }
+}

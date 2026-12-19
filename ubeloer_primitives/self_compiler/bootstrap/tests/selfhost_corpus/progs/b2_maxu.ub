@@ -1,0 +1,1 @@
+fn main() -> i32 { let a: u32 = 250; let b: u32 = 3; a.max(b) as i32 }

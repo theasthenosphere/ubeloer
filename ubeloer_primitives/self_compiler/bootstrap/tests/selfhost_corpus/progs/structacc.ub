@@ -1,0 +1,14 @@
+// Struct + methods (real state). Accumulate then compute. Returns 42.
+struct Acc { sum: i32, count: i32 }
+impl Acc {
+    fn new() -> Acc { Acc { sum: 0, count: 0 } }
+    fn add(&mut self, x: i32) { self.sum += x; self.count += 1; }
+    fn mean(&self) -> i32 { self.sum / self.count }
+}
+fn main() -> i32 {
+    let mut a = Acc::new();
+    let data: [i32; 4] = [30, 40, 50, 48];
+    let mut i: usize = 0;
+    while i < 4 { a.add(data[i]); i += 1; }
+    a.mean()  // (30+40+50+48)/4 = 168/4 = 42
+}

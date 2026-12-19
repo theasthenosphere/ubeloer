@@ -1,0 +1,44 @@
+// min_bugd — MINIMAL canon!=stage2 self-host DIVERGENCE (canon=33, stage2=101 panic).
+// ROOT FAULT: stage2 resolves checksum's `v.len()` (v:&Vec<i64>) to String::len
+// (reads u32 @offset0 = the Vec DATA-POINTER) instead of __ubeloer_vec_len (u64 @offset8),
+// so `n` becomes a huge garbage len -> v[i] overruns -> __panic_oob -> exit 101.
+// canon (python-built compiler) resolves it correctly; stage2 (canon-self-compiled) does not.
+// The unused freq_consistent + build_input/encode/decode chain push the compiler's `.len()`
+// method resolution over the mis-resolution threshold (any single simplification still repros;
+// removing freq_consistent OR the chain does NOT).
+struct Pair { byte: i64, count: i64 }
+fn build_input() -> Vec<i64> {
+    let s = "aaabbbcccd"; let mut v: Vec<i64> = Vec::new(); let n = s.len(); let mut i = 0;
+    while i < n { v.push(97 + (i % 4)); i = i + 1; } v
+}
+fn encode(input: &Vec<i64>) -> Vec<Pair> {
+    let mut out: Vec<Pair> = Vec::new(); let n = input.len(); let mut i = 0;
+    while i < n { out.push(Pair { byte: input[i], count: 1 }); i = i + 1; } out
+}
+fn decode(pairs: &Vec<Pair>) -> Vec<i64> {
+    let mut out: Vec<i64> = Vec::new(); let m = pairs.len(); let mut i = 0;
+    while i < m { out.push(pairs[i].byte); i = i + 1; } out
+}
+fn freq_consistent(pairs: &Vec<Pair>, decoded: &Vec<i64>) -> bool {
+    let mut freq: HashMap<i64, i64> = HashMap::new(); let n = decoded.len(); let mut i = 0;
+    while i < n {
+        let b = decoded[i]; let prev = match freq.get(&b) { Some(v) => *v, None => 0, };
+        freq.insert(b, prev + 1); i = i + 1;
+    }
+    let m = pairs.len(); let mut j = 0;
+    while j < m {
+        let byte = pairs[j].byte; let count = pairs[j].count;
+        let got = match freq.get(&byte) { Some(v) => *v, None => -1, };
+        let ok = match got { x if x >= count => true, _ => false, };
+        if !ok { return false; } j = j + 1;
+    }
+    true
+}
+fn checksum(v: &Vec<i64>) -> i64 {
+    let mut sum: i64 = 0; let n = v.len(); let mut i = 0;
+    while i < n { sum = sum + v[i] * ((i as i64) + 1); i = i + 1; } sum
+}
+fn main() -> i32 {
+    let input = build_input(); let pairs = encode(&input); let decoded = decode(&pairs);
+    (checksum(&decoded) & 0xff) as i32
+}

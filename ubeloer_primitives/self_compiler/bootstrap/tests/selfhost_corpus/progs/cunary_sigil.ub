@@ -1,0 +1,12 @@
+// GATE-3 slice-operand-extras twin (sigil) -- a COMPLETE fn in PURE sigil exercising the new
+// (not ..) and (neg ..) operand forms. BYTE-IDENTICAL to cunary.ub -> identical ELF:
+//   @x :: i32 : 100          == let x: i32 = 100         (Stmt::Let, Lit::Int(100))
+//   @n :: i32 : (not x)      == let n: i32 = !x          (Expr::Unary(UnaryOp::Not, Path(x)))
+//   ~result :: i32 : (neg n) == -n                       (Expr::Unary(UnaryOp::Neg, Path(n)))
+// !100 = -101; -(-101) = 101; exit = 101 & 0xff = 101.
+{fn: main}
+  @ret :: i32 :
+  @x :: i32 : 100
+  @n :: i32 : (not x)
+  ~result :: i32 : (neg n)
+{/fn: main}

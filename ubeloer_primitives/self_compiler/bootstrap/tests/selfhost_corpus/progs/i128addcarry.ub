@@ -1,0 +1,14 @@
+// ORACLE NOTE: success value is 7, deliberately NOT 0. Every likely miscompile
+// degrades to 0 (a ~result 0 sink, an uninitialised temp, an unlowered path), so a
+// 0-expecting negative control passes under the exact failure it exists to catch.
+// i128/u128 {lo,hi} carrier Slice-1 twin: ADD carry into the HIGH 64-bit word.
+// u64::MAX + 1 = 2^64 (lo=0, hi=1). Baseline single-word canon wraps c to 0, so
+// 0 > (2^64-1) is false -> exit 1. The {lo,hi} carrier survives the carry, so
+// 2^64 > 2^64-1 is true -> exit 0. Read back by COMPARE (no wide literal needed).
+// Hand-oracle: 0.
+fn main() -> i32 {
+    let a: u128 = 18446744073709551615;
+    let b: u128 = 1;
+    let c: u128 = a + b;
+    if c > a { 7 } else { 1 }
+}

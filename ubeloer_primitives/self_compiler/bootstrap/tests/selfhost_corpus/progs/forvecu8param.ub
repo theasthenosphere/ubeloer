@@ -1,0 +1,18 @@
+// R-vecu8fix: for-loop over a &Vec<u8> PARAMETER. The param local is NOT in the
+// bytepacked_vec_locals registry, so pre-fix the loop read at buf+counter*8 (word
+// stride) over a byte-packed Vec<u8> -> reads every 8th byte AND runs off the end of
+// the alloc (trusted=true elided the bounds check == OOB heap read). Parent-confirmed
+// on secaudit_canon.elf: returned 10 not 60. Fix keys iter_stride on the ELEMENT TYPE
+// (u8 -> stride 1) + trusted=false. bytes 10,20,30 -> sum 60 (<=255). == KNOWN-CORRECT.
+fn sumbytes(v: &Vec<u8>) -> i64 {
+    let mut s: i64 = 0;
+    for b in v { s = s + (*b as i64); }
+    s
+}
+fn main() -> i32 {
+    let mut a: Vec<u8> = Vec::new();
+    a.push(10);
+    a.push(20);
+    a.push(30);
+    (sumbytes(&a) & 0xff) as i32
+}

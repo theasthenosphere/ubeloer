@@ -1,0 +1,16 @@
+// FILE I/O Phase 2 corpus twin (Rust dialect): fs::read of an EMPTY file -> empty Vec.
+// Adversarial boundary: a 0-byte file must read back as an Ok(Vec<u8>) of len 0 (the read
+// syscall returns 0 immediately, no pushes), NOT an Err and NOT garbage. References
+// std [cc] fs [cc] write / read so injection fires.
+//
+// FLOW: write "" (0 bytes) to a distinctive /tmp path, fs::read it -> Ok(v), len 0 -> 33.
+fn main() -> i32 {
+    let _ = std::fs::write("/tmp/ub_fsread_empty_corpus_q4w5e6.bin", "");
+    match std::fs::read("/tmp/ub_fsread_empty_corpus_q4w5e6.bin") {
+        Ok(v) => {
+            let n: usize = v.len();
+            if n == 0 { 33 } else { 0 }
+        }
+        Err(_) => 0,
+    }
+}

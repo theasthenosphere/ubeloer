@@ -1,0 +1,1 @@
+fn id<T>(x:T)->T{x} fn twice<T>(x:T)->T{ id(id(x)) } fn main()->i32{ twice(11) }

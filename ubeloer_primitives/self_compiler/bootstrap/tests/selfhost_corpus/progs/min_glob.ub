@@ -1,0 +1,20 @@
+// min_glob (<30L): count_star is glob_match.ub's own count_stars, distilled. It
+// scans a bare `&[u8]` PARAMETER and compares each byte to a CONSTANT (b'*').
+// ROOT (same as min_formula): canon indexes the `&[u8]` param at stride-8 (VEC_GET)
+// instead of stride-1 (VEC_GET_BYTE), so p[i>0] reads 0 from the byte-packed
+// as_bytes buffer -> the '*' at index 1 is never seen -> canon returns 0.
+// (A recursive p[pi]==s[si] matcher MASKS this: both sides read 0 symmetrically;
+//  comparing against a constant exposes it -- exactly why count_stars collapses.)
+fn count_star(p: &[u8]) -> i64 {
+    let mut n: i64 = 0;
+    let mut i: usize = 0;
+    while i < p.len() {
+        if p[i] == b'*' { n = n + 1; }
+        i = i + 1;
+    }
+    return n;
+}
+fn main() -> i32 {
+    let pat = String::from("a*c");             // '*' at index 1
+    return count_star(pat.as_bytes()) as i32;  // expect 1 ; canon -> 0
+}

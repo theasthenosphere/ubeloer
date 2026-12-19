@@ -1,0 +1,8 @@
+// B7 D2: Option::filter with a CLOSURE predicate (by-ref deref).
+fn main() -> i32 {
+    let o: Option<i32> = Some(5);
+    let a = match o.filter(|x| *x > 10) { Some(v) => v, None => 0 };
+    let p: Option<i32> = Some(20);
+    let b = match p.filter(|x| *x > 10) { Some(v) => v, None => 0 };
+    a * 100 + b
+}

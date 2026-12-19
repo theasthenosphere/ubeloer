@@ -1,0 +1,1 @@
+fn main() -> i32 { let x:u64=1099511627776u64; x.trailing_zeros() as i32 }

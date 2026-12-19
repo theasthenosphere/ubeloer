@@ -1,0 +1,1190 @@
+# UBELoER v4.0.0 — =============================================================================
+!executable: true
+!name: native_stage1_sample_compiler
+!type: executable
+@version: 4.0.0
+*author: eta235
+
+[description]
+What: The real main() for the Stage 1 native binary. Reads a .ub source file from argv[1], runs the full compile pipeline (lex -> parse -> MIR -> codegen), and writes an output ELF to argv[2] (default "a.out").
+Why:  This is the bootstrap closure moment. Stage 0 (Python) compiled these modules into native code; now the resulting binary must invoke those same modules to compile NEW .ub source into ANOTHER native binary.
+2026-09-25: converted from Rust-surface to Sigil as part of the sigil-pivot (rust-form retained only as a recovery tool). Contents preserved 1:1 from the rust revision; each fn is a structural mirror.
+Exit codes: 5 = no input file argument (argc < 2), 10 = argv[1] null, 11 = cannot open source file, 12 = read error, 13 = allocation failure, 30 = cannot open output file, 31 = write error, 40 = lex failed, 50 = parse failed, 60 = MIR lowering failed, 70 = codegen failed, 80 = MOM lowering failed, 90 = output write failed
+============================================================================= SECTION 1 -- Constants =============================================================================
+[/description]
+
+{const: SYS_READ}
+  @ :: usize : 0
+{/const: SYS_READ}
+{const: SYS_WRITE}
+  @ :: usize : 1
+{/const: SYS_WRITE}
+{const: SYS_OPEN}
+  @ :: usize : 2
+{/const: SYS_OPEN}
+{const: SYS_CLOSE}
+  @ :: usize : 3
+{/const: SYS_CLOSE}
+{const: SYS_MMAP}
+  @ :: usize : 9
+{/const: SYS_MMAP}
+{const: SYS_EXIT}
+  @ :: usize : 60
+{/const: SYS_EXIT}
+
+{const: O_RDONLY}
+  @ :: usize : 0
+{/const: O_RDONLY}
+{const: O_WRONLY}
+  @ :: usize : 1
+{/const: O_WRONLY}
+{const: O_CREAT}
+  @ :: usize : 64
+{/const: O_CREAT}
+{const: O_TRUNC}
+  @ :: usize : 512
+{/const: O_TRUNC}
+
+{const: PROT_RW}
+  @ :: usize : 3
+{/const: PROT_RW}
+{const: MAP_PRIV_ANON}
+  @ :: usize : 34
+{/const: MAP_PRIV_ANON}
+
+{const: ERR_NO_ARGS}
+  @ :: i32 : 10
+{/const: ERR_NO_ARGS}
+{const: ERR_OPEN_SRC}
+  @ :: i32 : 11
+{/const: ERR_OPEN_SRC}
+{const: ERR_READ_SRC}
+  @ :: i32 : 12
+{/const: ERR_READ_SRC}
+{const: ERR_ALLOC}
+  @ :: i32 : 13
+{/const: ERR_ALLOC}
+{const: ERR_OPEN_OUT}
+  @ :: i32 : 30
+{/const: ERR_OPEN_OUT}
+{const: ERR_WRITE_OUT}
+  @ :: i32 : 31
+{/const: ERR_WRITE_OUT}
+{const: ERR_LEX}
+  @ :: i32 : 40
+{/const: ERR_LEX}
+{const: ERR_PARSE}
+  @ :: i32 : 50
+{/const: ERR_PARSE}
+{const: ERR_MIR}
+  @ :: i32 : 60
+{/const: ERR_MIR}
+{const: ERR_CODEGEN}
+  @ :: i32 : 70
+{/const: ERR_CODEGEN}
+{const: ERR_MOM}
+  @ :: i32 : 80
+{/const: ERR_MOM}
+{const: ERR_OUTPUT}
+  @ :: i32 : 90
+{/const: ERR_OUTPUT}
+
+{const: MAX_SRC_BUF}
+  @ :: usize : 4194304
+{/const: MAX_SRC_BUF}
+// What: read cap = MAX_SRC_BUF minus the 4-byte length prefix.
+// Why:  read_file reads into buf+4 (reserving bytes 0-3 for the u32 length
+//       prefix pipeline_lex writes). Capping the read at MAX_SRC_BUF (not
+//       MAX_SRC_BUF-4) let a >=4 MiB source overrun the mmap by 4 bytes.
+{const: MAX_SRC_READ}
+  @ :: usize : 4194300
+{/const: MAX_SRC_READ}
+
+// =============================================================================
+// SECTION 1b -- Extern Declarations (linker-resolved)
+// =============================================================================
+// What: Extern static globals set by CRT0's _start function.
+// Why:  Pass 2.23a4 -- the self-compiler reads command-line arguments from
+//       these linker-resolved globals.
+
+{extern: static __ubeloer_argc}
+  @ :: i32 :
+{/extern: __ubeloer_argc}
+{extern: static __ubeloer_argv}
+  @ :: usize :
+{/extern: __ubeloer_argv}
+
+// What: Memory load primitive (assembly stub in syscall_stubs.s).
+{extern: fn __ubeloer_load_ptr}
+  {params}
+    @addr :: usize :
+  {/params}
+  @ret :: usize :
+{/extern: __ubeloer_load_ptr}
+
+// =============================================================================
+// SECTION 1c -- Mutable Globals (inter-function communication)
+// =============================================================================
+// What: Global storage for values that cross function-call boundaries.
+
+{static mut: __last_read_len}
+  @ :: usize : 0
+{/static: __last_read_len}
+
+// What: Stores the MicroopCrate pointer from pipeline_mom's output.
+// Why:  Pass 2.24k -- compile_source returns i32; the Emitter needs the
+//       MicroopCrate pointer, so this global bridges compile_source -> emit.
+{static mut: __pipeline_mom_crate}
+  @ :: usize : 0
+{/static: __pipeline_mom_crate}
+
+// =============================================================================
+// SECTION 2 -- Syscall Wrappers
+// =============================================================================
+
+{fn: sys_write}
+  {params}
+    @fd :: i32 :
+    @buf :: usize :
+    @count :: usize :
+  {/params}
+  @ret :: isize :
+  ~result (fcall __ubeloer_syscall3 SYS_WRITE (cast fd usize) buf count)
+{/fn: sys_write}
+
+{fn: sys_read}
+  {params}
+    @fd :: i32 :
+    @buf :: usize :
+    @count :: usize :
+  {/params}
+  @ret :: isize :
+  ~result (fcall __ubeloer_syscall3 SYS_READ (cast fd usize) buf count)
+{/fn: sys_read}
+
+{fn: sys_open}
+  {params}
+    @path :: usize :
+    @flags :: usize :
+    @mode :: usize :
+  {/params}
+  @ret :: i32 :
+  ~result (cast (fcall __ubeloer_syscall3 SYS_OPEN path flags mode) i32)
+{/fn: sys_open}
+
+{fn: sys_close}
+  {params}
+    @fd :: i32 :
+  {/params}
+  @ret :: i32 :
+  ~result (cast (fcall __ubeloer_syscall1 SYS_CLOSE (cast fd usize)) i32)
+{/fn: sys_close}
+
+{fn: sys_mmap_anon}
+  {params}
+    @size :: usize :
+  {/params}
+  @ret :: usize :
+  ~result (cast (fcall __ubeloer_syscall6 SYS_MMAP 0 size PROT_RW MAP_PRIV_ANON (neg 1) 0) usize)
+{/fn: sys_mmap_anon}
+
+// =============================================================================
+// SECTION 3 -- Source File I/O
+// =============================================================================
+
+// What: Open a file and return its fd, or negative error code.
+{fn: open_source}
+  {params}
+    @path :: usize :
+  {/params}
+  @ret :: i32 :
+  ~result (fcall sys_open path O_RDONLY 0)
+{/fn: open_source}
+
+// What: Allocate a 4 MiB buffer via mmap for reading.
+{fn: alloc_read_buffer}
+  @ret :: usize :
+  ~result (fcall sys_mmap_anon MAX_SRC_BUF)
+{/fn: alloc_read_buffer}
+
+// What: Read loop: fill buf from fd until EOF or error.
+// Why:  Pass 2.24q66 -- reapplied q64a workaround after q65 incorrectly reverted it.
+//       debug-warrior empirically confirmed the SwitchInt clobber DOES still occur
+//       for two consecutive `if` checks on the same scrutinee in one basic block:
+//       the spilled scrutinee register gets used for BOTH the value AND the
+//       flag-materialization of the first SwitchInt, clobbering it before the
+//       second check. Workaround: nest the two checks so they live in DIFFERENT
+//       basic blocks. Proper regalloc fix deferred.
+{fn: read_loop}
+  {params}
+    @fd :: i32 :
+    @buf :: usize :
+  {/params}
+  @ret :: isize :
+  @total :: usize : 0
+  {flow: stmt}
+    !kind : loop
+    {body}
+      // Cap at MAX_SRC_READ (= MAX_SRC_BUF - 4): the caller reads into buf+4,
+      // so the last safe byte is buf + MAX_SRC_BUF, i.e. buf+4 + MAX_SRC_READ.
+      @remaining :: usize : (sub MAX_SRC_READ total)
+      {flow: stmt}
+        !kind : if
+        !cond : (eq remaining 0)
+        {then}
+          !break
+        {/then}
+      {/flow: stmt}
+      @n :: isize : (fcall sys_read fd (add buf total) remaining)
+      {flow: stmt}
+        !kind : if
+        !cond : (le n 0)
+        {then}
+          {flow: stmt}
+            !kind : if
+            !cond : (lt n 0)
+            {then}
+              !return : (neg 1)
+            {/then}
+          {/flow: stmt}
+          !break
+        {/then}
+      {/flow: stmt}
+      !set total : (add total (cast n usize))
+    {/body}
+  {/flow: stmt}
+  ~result (cast total isize)
+{/fn: read_loop}
+
+// What: Combined read file: open + alloc + read + close.
+//       Returns buf address on success, 0 on error.
+//       Stores byte count in __last_read_len global.
+//       Pass 2.24q57: reads into buf+4, leaving 4 bytes at front for the u32
+//       length prefix that pipeline_lex writes. Content starts at buf+4.
+{fn: read_file}
+  {params}
+    @path :: usize :
+  {/params}
+  @ret :: usize :
+  @fd :: i32 : (fcall open_source path)
+  {flow: stmt}
+    !kind : if
+    !cond : (lt fd 0)
+    {then}
+      !return : 0
+    {/then}
+  {/flow: stmt}
+  @buf :: usize : (fcall alloc_read_buffer)
+  // mmap failure returns -errno in the kernel error range [-4095, -1], not just
+  // exactly -1 (e.g. ENOMEM = -12). Detect the whole range with an isize-neg
+  // check (mirrors alloc.ub init_heap / fs.ub) instead of matching only -1.
+  {flow: stmt}
+    !kind : if
+    !cond : (lt (cast buf isize) 0)
+    {then}
+      !do : (fcall sys_close fd)
+      !return : 0
+    {/then}
+  {/flow: stmt}
+  // Read into buf+4, reserving first 4 bytes for length prefix (Pass 2.24q57).
+  @nbytes :: isize : (fcall read_loop fd (add buf 4))
+  !do : (fcall sys_close fd)
+  {flow: stmt}
+    !kind : if
+    !cond : (lt nbytes 0)
+    {then}
+      !return : 0
+    {/then}
+  {/flow: stmt}
+  !set __last_read_len : (cast nbytes usize)
+  ~result buf
+{/fn: read_file}
+
+// =============================================================================
+// SECTION 4 -- Compile Pipeline
+// =============================================================================
+
+// What: Step 1 -- Lex the source into tokens.
+{fn: pipeline_lex}
+  {params}
+    @source_buf :: usize :
+    @source_len :: usize :
+  {/params}
+  @ret :: usize :
+  // Construct a data-segment-format &str: [u32_len (4 bytes LE)][bytes].
+  !do : (fcall store_u32 source_buf source_len)
+  @lexer :: usize : (fcall Lexer::new source_buf)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq lexer 0)
+    {then}
+      !return : 0
+    {/then}
+  {/flow: stmt}
+  // Result layout: {tag: u64 @+0, payload ptr @+8}. Ok => tag=0.
+  @result :: usize : (fcall Lexer::tokenize lexer)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq result 0)
+    {then}
+      !return : 0
+    {/then}
+  {/flow: stmt}
+  @tag :: usize : (fcall ptr::read result)
+  {flow: stmt}
+    !kind : if
+    !cond : (ne tag 0)
+    {then}
+      // LexError layout (8-byte cells, nested aggregates boxed): +0 = &kind, +8 = &Span.
+      // Span: +16 line, +24 col. (Fixed 2026-09-25: was err_ptr+32/+40 garbage.)
+      @err_ptr :: usize : (fcall ptr::read (add result 8))
+      {flow: stmt}
+        !kind : if
+        !cond : (ne err_ptr 0)
+        {then}
+          @span_ptr :: usize : (fcall ptr::read (add err_ptr 8))
+          {flow: stmt}
+            !kind : if
+            !cond : (ne span_ptr 0)
+            {then}
+              @line :: usize : (fcall ptr::read (add span_ptr 16))
+              @col :: usize : (fcall ptr::read (add span_ptr 24))
+              !do : (mac eprintln "ubeloer: error: lexing failed at line {}:{}" line col)
+            {/then}
+            {else}
+              !do : (mac eprintln "ubeloer: error: lexing failed (no span ptr)")
+            {/else}
+          {/flow: stmt}
+        {/then}
+        {else}
+          !do : (mac eprintln "ubeloer: error: lexing failed (no payload)")
+        {/else}
+      {/flow: stmt}
+      !return : 0
+    {/then}
+  {/flow: stmt}
+  // Ok payload (Vec<Token> pointer) at offset +8.
+  @tokens :: usize : (fcall ptr::read (add result 8))
+  ~result tokens
+{/fn: pipeline_lex}
+
+// What: Step 2 -- Parse tokens into AST (unwrap pattern mirrors pipeline_lex).
+{fn: pipeline_parse}
+  {params}
+    @tokens :: usize :
+  {/params}
+  @ret :: usize :
+  @parser :: usize : (fcall Parser::new tokens)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq parser 0)
+    {then}
+      !do : (mac eprintln "ubeloer: error: parser init failed")
+      !return : 0
+    {/then}
+  {/flow: stmt}
+  @result :: usize : (fcall Parser::parse_crate parser)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq result 0)
+    {then}
+      !do : (mac eprintln "ubeloer: error: parsing failed (result=null)")
+      !return : 0
+    {/then}
+  {/flow: stmt}
+  @tag :: usize : (fcall ptr::read result)
+  {flow: stmt}
+    !kind : if
+    !cond : (ne tag 0)
+    {then}
+      // ParseError layout (uniform 8-byte aggregate cells, nested aggregates BOXED:
+      // mom/opcode_to_microop FIELD_GET/STORE uses field_idx*8 exactly):
+      //   ParseError: +0 = &kind, +8 = &Span, +16 = &context String.
+      //   Span: +0 start_offset, +8 end_offset, +16 line, +24 col.
+      @err_ptr :: usize : (fcall ptr::read (add result 8))
+      {flow: stmt}
+        !kind : if
+        !cond : (ne err_ptr 0)
+        {then}
+          @span_ptr :: usize : (fcall ptr::read (add err_ptr 8))
+          {flow: stmt}
+            !kind : if
+            !cond : (ne span_ptr 0)
+            {then}
+              @line :: usize : (fcall ptr::read (add span_ptr 16))
+              @col :: usize : (fcall ptr::read (add span_ptr 24))
+              !do : (mac eprintln "ubeloer: error: parsing failed at line {}:{}" line col)
+            {/then}
+            {else}
+              !do : (mac eprintln "ubeloer: error: parsing failed (no span ptr)")
+            {/else}
+          {/flow: stmt}
+        {/then}
+        {else}
+          !do : (mac eprintln "ubeloer: error: parsing failed (no payload)")
+        {/else}
+      {/flow: stmt}
+      !return : 0
+    {/then}
+  {/flow: stmt}
+  @ast_crate :: usize : (fcall ptr::read (add result 8))
+  ~result ast_crate
+{/fn: pipeline_parse}
+
+// What: Step 3 -- Lower AST to MIR.
+// Why:  lower_crate returns (MirCrate, Vec<LowerError>); destructure reads the
+//       tuple's offset-0 (errors are non-fatal diagnostics here).
+{fn: pipeline_mir}
+  {params}
+    @ast_crate :: usize :
+  {/params}
+  @ret :: usize :
+  @mir_result :: usize : (fcall lower_crate ast_crate)
+  ~result (fcall ptr::read mir_result)
+{/fn: pipeline_mir}
+
+// What: Step 4 -- Lower MIR to bytecode (Result unwrap).
+{fn: pipeline_codegen}
+  {params}
+    @mir_crate :: usize :
+  {/params}
+  @ret :: usize :
+  @result :: usize : (fcall lower_mir_crate mir_crate)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq result 0)
+    {then}
+      !return : 0
+    {/then}
+  {/flow: stmt}
+  @tag :: usize : (fcall ptr::read result)
+  {flow: stmt}
+    !kind : if
+    !cond : (ne tag 0)
+    {then}
+      !return : 0
+    {/then}
+  {/flow: stmt}
+  ~result (fcall ptr::read (add result 8))
+{/fn: pipeline_codegen}
+
+// What: Step 5 -- Lower bytecode to microops via MOM adapter.
+// Why:  R54 #365-vtable ROOT: Target is a fieldless enum repr'd as a heap box
+//       *{tag}; the discriminant is read by DEREF. Passing literal 0 makes target
+//       a NULL POINTER -- regfile_for_target's `match target` dereferenced NULL
+//       and SIGSEGV'd. We pass the boxed ctor Target::X86_64Linux.
+{fn: pipeline_mom}
+  {params}
+    @bc_crate :: usize :
+  {/params}
+  @ret :: usize :
+  @result :: usize : (fcall lower_bytecode_to_microops bc_crate Target::X86_64Linux)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq result 0)
+    {then}
+      !return : 0
+    {/then}
+  {/flow: stmt}
+  @tag :: usize : (fcall ptr::read result)
+  {flow: stmt}
+    !kind : if
+    !cond : (ne tag 0)
+    {then}
+      !return : 0
+    {/then}
+  {/flow: stmt}
+  ~result (fcall ptr::read (add result 8))
+{/fn: pipeline_mom}
+
+// What: Full compile pipeline orchestrator. Returns 0 (storing the MicroopCrate
+//       into __pipeline_mom_crate) or a stage-specific error code.
+{fn: compile_source}
+  {params}
+    @source_buf :: usize :
+    @source_len :: usize :
+  {/params}
+  @ret :: i32 :
+  @tokens :: usize : (fcall pipeline_lex source_buf source_len)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq tokens 0)
+    {then}
+      !return : 40
+    {/then}
+  {/flow: stmt}
+  @ast :: usize : (fcall pipeline_parse tokens)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq ast 0)
+    {then}
+      !return : 50
+    {/then}
+  {/flow: stmt}
+  @mir :: usize : (fcall pipeline_mir ast)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq mir 0)
+    {then}
+      !do : (mac eprintln "ubeloer: error: MIR lowering failed")
+      !return : 60
+    {/then}
+  {/flow: stmt}
+  @bc :: usize : (fcall pipeline_codegen mir)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq bc 0)
+    {then}
+      !do : (mac eprintln "ubeloer: error: codegen failed")
+      !return : 70
+    {/then}
+  {/flow: stmt}
+  @mom :: usize : (fcall pipeline_mom bc)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq mom 0)
+    {then}
+      !do : (mac eprintln "ubeloer: error: micro-op lowering failed")
+      !return : 80
+    {/then}
+  {/flow: stmt}
+  !set __pipeline_mom_crate : mom
+  ~result 0
+{/fn: compile_source}
+
+// =============================================================================
+// SECTION 5 -- ELF Output
+// =============================================================================
+// What: ELF64 executable emission via bundled encoder.ub + crate_to_elf.ub.
+// Why:  Pass 2.24k -- the x86 encoder and ELF writer exist in .ub form compiled
+//       into this binary by Stage 0; crate_to_elf_executable() encodes all
+//       microops to x86-64 machine code and packages them into a fully-linked
+//       ELF64 static executable. Fallback: the trivial writer stays.
+
+// ELF header size (64) + one program header (56) = .text offset.
+{const: ELF_HEADER_SIZE}
+  @ :: usize : 120
+{/const: ELF_HEADER_SIZE}
+{const: ELF_BASE_VADDR}
+  @ :: usize : 4194304
+{/const: ELF_BASE_VADDR}
+{const: ELF_ENTRY_VADDR}
+  @ :: usize : 4194424
+{/const: ELF_ENTRY_VADDR}
+
+{fn: write_elf_header}
+  {params}
+    @buf :: usize :
+  {/params}
+  @ret :: usize :
+  @p :: usize : buf
+  // ELF magic
+  !do : (fcall store_byte p 127)
+  !set p : (add p 1)
+  !do : (fcall store_byte p 69)
+  !set p : (add p 1)
+  !do : (fcall store_byte p 76)
+  !set p : (add p 1)
+  !do : (fcall store_byte p 70)
+  !set p : (add p 1)
+  // EI_CLASS=2, EI_DATA=1, EI_VERSION=1, padding
+  !do : (fcall store_byte p 2)
+  !set p : (add p 1)
+  !do : (fcall store_byte p 1)
+  !set p : (add p 1)
+  !do : (fcall store_byte p 1)
+  !set p : (add p 1)
+  !do : (fcall store_byte p 0)
+  !set p : (add p 1)
+  !do : (fcall store_byte p 0)
+  !set p : (add p 1)
+  !do : (fcall store_byte p 0)
+  !set p : (add p 1)
+  !do : (fcall store_byte p 0)
+  !set p : (add p 1)
+  !do : (fcall store_byte p 0)
+  !set p : (add p 1)
+  !do : (fcall store_byte p 0)
+  !set p : (add p 1)
+  !do : (fcall store_byte p 0)
+  !set p : (add p 1)
+  !do : (fcall store_byte p 0)
+  !set p : (add p 1)
+  // e_type=2, e_machine=62
+  !do : (fcall store_u16 p 2)
+  !set p : (add p 2)
+  !do : (fcall store_u16 p 62)
+  !set p : (add p 2)
+  // e_version=1
+  !do : (fcall store_u32 p 1)
+  !set p : (add p 4)
+  // e_entry = ELF_ENTRY_VADDR
+  !do : (fcall store_u64 p ELF_ENTRY_VADDR)
+  !set p : (add p 8)
+  // e_phoff=64, e_shoff=0, e_flags=0
+  !do : (fcall store_u64 p 64)
+  !set p : (add p 8)
+  !do : (fcall store_u64 p 0)
+  !set p : (add p 8)
+  !do : (fcall store_u32 p 0)
+  !set p : (add p 4)
+  // e_ehsize=64, e_phentsize=56, e_phnum=1
+  !do : (fcall store_u16 p 64)
+  !set p : (add p 2)
+  !do : (fcall store_u16 p 56)
+  !set p : (add p 2)
+  !do : (fcall store_u16 p 1)
+  !set p : (add p 2)
+  // e_shentsize=0, e_shnum=0, e_shstrndx=0
+  !do : (fcall store_u16 p 0)
+  !set p : (add p 2)
+  !do : (fcall store_u16 p 0)
+  !set p : (add p 2)
+  !do : (fcall store_u16 p 0)
+  !set p : (add p 2)
+  ~result p
+{/fn: write_elf_header}
+
+{fn: write_elf_phdr}
+  {params}
+    @p :: usize :
+    @total_file_size :: usize :
+  {/params}
+  @ret :: usize :
+  @pos :: usize : p
+  // PT_LOAD, PF_R|PF_X
+  !do : (fcall store_u32 pos 1)
+  !set pos : (add pos 4)
+  !do : (fcall store_u32 pos 5)
+  !set pos : (add pos 4)
+  // p_offset=0, p_vaddr=p_paddr=0x400000
+  !do : (fcall store_u64 pos 0)
+  !set pos : (add pos 8)
+  !do : (fcall store_u64 pos ELF_BASE_VADDR)
+  !set pos : (add pos 8)
+  !do : (fcall store_u64 pos ELF_BASE_VADDR)
+  !set pos : (add pos 8)
+  // p_filesz=p_memsz=total; p_align=0x200000
+  !do : (fcall store_u64 pos total_file_size)
+  !set pos : (add pos 8)
+  !do : (fcall store_u64 pos total_file_size)
+  !set pos : (add pos 8)
+  !do : (fcall store_u64 pos 2097152)
+  !set pos : (add pos 8)
+  ~result pos
+{/fn: write_elf_phdr}
+
+// What: text section placeholder: mov edi, exit_val; mov eax, 60; syscall.
+{fn: write_elf_text_with_exit}
+  {params}
+    @p :: usize :
+    @exit_val :: i32 :
+  {/params}
+  @ret :: usize :
+  @pos :: usize : p
+  // mov edi, exit_val (BF + imm32 LE)
+  !do : (fcall store_byte pos 191)
+  !set pos : (add pos 1)
+  !do : (fcall store_u32 pos (cast exit_val usize))
+  !set pos : (add pos 4)
+  // mov eax, 60 (B8 + imm32 LE)
+  !do : (fcall store_byte pos 184)
+  !set pos : (add pos 1)
+  !do : (fcall store_u32 pos 60)
+  !set pos : (add pos 4)
+  // syscall (0F 05)
+  !do : (fcall store_byte pos 15)
+  !set pos : (add pos 1)
+  !do : (fcall store_byte pos 5)
+  !set pos : (add pos 1)
+  ~result pos
+{/fn: write_elf_text_with_exit}
+
+// What: Emit a complete trivial ELF (exit(code)) -- the fallback emitter.
+{fn: emit_elf_to_file}
+  {params}
+    @out_path :: usize :
+    @exit_val :: i32 :
+  {/params}
+  @ret :: i32 :
+  @text_size :: usize : 12
+  @total_file_size :: usize : (add ELF_HEADER_SIZE text_size)
+  @fd :: i32 : (fcall sys_open out_path (bitor (bitor O_WRONLY O_CREAT) O_TRUNC) 493)
+  {flow: stmt}
+    !kind : if
+    !cond : (lt fd 0)
+    {then}
+      !return : 30
+    {/then}
+  {/flow: stmt}
+  @elf_buf :: usize : (fcall sys_mmap_anon 4096)
+  {flow: stmt}
+    !kind : if
+    !cond : (lt (cast elf_buf isize) 0)
+    {then}
+      !do : (fcall sys_close fd)
+      !return : 13
+    {/then}
+  {/flow: stmt}
+  @p1 :: usize : (fcall write_elf_header elf_buf)
+  @p2 :: usize : (fcall write_elf_phdr p1 total_file_size)
+  @p3 :: usize : (fcall write_elf_text_with_exit p2 exit_val)
+  @written :: isize : (fcall sys_write fd elf_buf total_file_size)
+  !do : (fcall sys_close fd)
+  {flow: stmt}
+    !kind : if
+    !cond : (lt written 0)
+    {then}
+      !return : 90
+    {/then}
+  {/flow: stmt}
+  ~result 0
+{/fn: emit_elf_to_file}
+
+// What: Emit the real ELF via the bundled crate_to_elf.ub.
+//       0 on success; 30=open fail, 90=write fail, 91=crate_to_elf failure.
+{fn: emit_elf_via_crate_to_elf}
+  {params}
+    @out_path :: usize :
+    @mom_crate :: usize :
+  {/params}
+  @ret :: i32 :
+  // data-segment-format "main": [u32 len=4][bytes]
+  @entry_buf :: usize : (fcall alloc::alloc 8 4)
+  !do : (fcall store_u32 entry_buf 4)
+  !do : (fcall store_byte (add entry_buf 4) 109)
+  !do : (fcall store_byte (add entry_buf 5) 97)
+  !do : (fcall store_byte (add entry_buf 6) 105)
+  !do : (fcall store_byte (add entry_buf 7) 110)
+  @elf_vec :: usize : (fcall crate_to_elf_executable mom_crate entry_buf)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq elf_vec 0)
+    {then}
+      !do : (mac eprintln "ubeloer: error: ELF emission failed (unresolved symbol or link error)")
+      !return : 91
+    {/then}
+  {/flow: stmt}
+  // Vec<u8> layout: {ptr @+0, len @+8, cap @+16}
+  @elf_data :: usize : (fcall ptr::read elf_vec)
+  @elf_len :: usize : (fcall ptr::read (add elf_vec 8))
+  {flow: stmt}
+    !kind : if
+    !cond : (eq elf_data 0)
+    {then}
+      !do : (mac eprintln "ubeloer: error: ELF emission returned an empty image")
+      !return : 91
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq elf_len 0)
+    {then}
+      !do : (mac eprintln "ubeloer: error: ELF emission produced a zero-length image")
+      !return : 91
+    {/then}
+  {/flow: stmt}
+  @fd :: i32 : (fcall sys_open out_path (bitor (bitor O_WRONLY O_CREAT) O_TRUNC) 493)
+  {flow: stmt}
+    !kind : if
+    !cond : (lt fd 0)
+    {then}
+      !return : 30
+    {/then}
+  {/flow: stmt}
+  @written :: isize : (fcall sys_write fd elf_data elf_len)
+  !do : (fcall sys_close fd)
+  {flow: stmt}
+    !kind : if
+    !cond : (lt written 0)
+    {then}
+      !return : 90
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (cast written usize) elf_len)
+    {then}
+      !return : 90
+    {/then}
+  {/flow: stmt}
+  ~result 0
+{/fn: emit_elf_via_crate_to_elf}
+
+// =============================================================================
+// SECTION 6 -- Memory Store Helpers
+// =============================================================================
+
+{fn: store_byte}
+  {params}
+    @addr :: usize :
+    @val :: u8 :
+  {/params}
+  @ret :: () :
+  !set (deref (cast addr &mut u8)) : val
+{/fn: store_byte}
+
+{fn: store_u16}
+  {params}
+    @addr :: usize :
+    @val :: usize :
+  {/params}
+  @ret :: () :
+  !do : (fcall store_byte addr (cast (bitand val 255) u8))
+  !do : (fcall store_byte (add addr 1) (cast (bitand (shr val 8) 255) u8))
+{/fn: store_u16}
+
+{fn: store_u32}
+  {params}
+    @addr :: usize :
+    @val :: usize :
+  {/params}
+  @ret :: () :
+  !do : (fcall store_byte addr (cast (bitand val 255) u8))
+  !do : (fcall store_byte (add addr 1) (cast (bitand (shr val 8) 255) u8))
+  !do : (fcall store_byte (add addr 2) (cast (bitand (shr val 16) 255) u8))
+  !do : (fcall store_byte (add addr 3) (cast (bitand (shr val 24) 255) u8))
+{/fn: store_u32}
+
+{fn: store_u64}
+  {params}
+    @addr :: usize :
+    @val :: usize :
+  {/params}
+  @ret :: () :
+  !do : (fcall store_u32 addr (bitand val 4294967295))
+  !do : (fcall store_u32 (add addr 4) (bitand (shr val 32) 4294967295))
+{/fn: store_u64}
+
+// flag matcher: bytes-equal C-string check for "--relocatable" (argv entries
+// are C strings, NOT our [u32 len][bytes] strings, so byte-wise compare is the
+// trustworthy shape; a qword pair overreads past the NUL into adjacent argv
+// memory and mismatches, which is what the earlier word-trick version did).
+{fn: flag_is_relocatable}
+  {params}
+    @p :: usize :
+  {/params}
+  @ret :: i32 :
+  !do : (mac eprintln "b0={}." (fcall __ubeloer_volatile_read8 p))
+  @q0 :: usize : (fcall ptr::read p)
+  @q1 :: usize : (fcall ptr::read (add p 8))
+  // "--relocatable": q0 = LE("--relocat") = 0x61636f6c65722d2d
+  //                  q1 = LE("table\0\0\0") = 0x00656c626174
+  ~result (and (eq q0 0x61636f6c65722d2d) (eq (bitand q1 0xffffffffff) 0x656c626174))
+{/fn: flag_is_relocatable}
+
+// cstr length scan: counts bytes from p until the NUL terminator. argv
+// entries are raw C strings (no length header), so this is the only sound
+// way to size them before a suffix check.
+{fn: cstr_scan_len}
+  {params}
+    @p :: usize :
+    @i :: usize :
+  {/params}
+  @ret :: usize :
+  @b :: usize : (bitand (fcall __ubeloer_volatile_read8 (add p i)) 255)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq b 0)
+    {then}
+      !return : i
+    {/then}
+  {/flow: stmt}
+  ~result (fcall cstr_scan_len p (add i 1))
+{/fn: cstr_scan_len}
+
+{fn: flag_is_os}
+  {params}
+    @p :: usize :
+  {/params}
+  @ret :: bool :
+  {flow: stmt}
+    !kind : if
+    !cond : (eq p 0)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  @n :: usize : (fcall cstr_scan_len p 0)
+  {flow: stmt}
+    !kind : if
+    !cond : (ne n 4)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  @b0 :: usize : (bitand (fcall __ubeloer_volatile_read8 p) 255)
+  @b1 :: usize : (bitand (fcall __ubeloer_volatile_read8 (add p 1)) 255)
+  @b2 :: usize : (bitand (fcall __ubeloer_volatile_read8 (add p 2)) 255)
+  @b3 :: usize : (bitand (fcall __ubeloer_volatile_read8 (add p 3)) 255)
+  ~result (and (and (eq b0 45) (eq b1 45)) (and (eq b2 111) (eq b3 115)))
+{/fn: flag_is_os}
+
+// What: Emit a RELOCATABLE ELF .o (crate_to_elf_relocatable) instead of an
+//       executable — the ring0 lane's linkable-object path (2026-09-27).
+//       0 on success; 91 = null/empty image, 30 = open fail, 90 = write fail.
+{fn: emit_elf_relocatable_to_file}
+  {params}
+    @out_path :: usize :
+  {/params}
+  @ret :: i32 :
+  @mom_crate :: usize : __pipeline_mom_crate
+  {flow: stmt}
+    !kind : if
+    !cond : (eq mom_crate 0)
+    {then}
+      !do : (mac eprintln "ubeloer: error: no MicroopCrate (pipeline empty)")
+      !return : 91
+    {/then}
+  {/flow: stmt}
+  @obj_vec :: usize : (fcall crate_to_elf_relocatable mom_crate)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq obj_vec 0)
+    {then}
+      !do : (mac eprintln "ubeloer: error: relocatable emission returned null")
+      !return : 91
+    {/then}
+  {/flow: stmt}
+  @obj_data :: usize : (fcall ptr::read obj_vec)
+  @obj_len :: usize : (fcall ptr::read (add obj_vec 8))
+  {flow: stmt}
+    !kind : if
+    !cond : (eq obj_data 0)
+    {then}
+      !do : (mac eprintln "ubeloer: error: relocatable emission returned an empty image")
+      !return : 91
+    {/then}
+  {/flow: stmt}
+  @fd :: i32 : (fcall sys_open out_path (bitor (bitor O_WRONLY O_CREAT) O_TRUNC) 493)
+  {flow: stmt}
+    !kind : if
+    !cond : (lt fd 0)
+    {then}
+      !return : 30
+    {/then}
+  {/flow: stmt}
+  @written :: isize : (fcall sys_write fd obj_data obj_len)
+  !do : (fcall sys_close fd)
+  {flow: stmt}
+    !kind : if
+    !cond : (lt written 0)
+    {then}
+      !return : 90
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (cast written usize) obj_len)
+    {then}
+      !return : 90
+    {/then}
+  {/flow: stmt}
+  ~result 0
+{/fn: emit_elf_relocatable_to_file}
+
+// =============================================================================
+// SECTION 7 -- Argument Access
+// =============================================================================
+
+// What: argc from the CRT0-initialized global.
+{fn: args_count_wrapper}
+  @ret :: i32 :
+  ~result __ubeloer_argc
+{/fn: args_count_wrapper}
+
+// What: argv[idx] via the CRT0-initialized argv pointer array (8-byte slots).
+{fn: arg_at_raw}
+  {params}
+    @idx :: i32 :
+  {/params}
+  @ret :: usize :
+  @argv_base :: usize : __ubeloer_argv
+  @offset :: usize : (mul (cast idx usize) 8)
+  ~result (fcall __ubeloer_load_ptr (add argv_base offset))
+{/fn: arg_at_raw}
+
+// =============================================================================
+// SECTION 8 -- Entry Point
+// =============================================================================
+// What: Stage 1 compiler entry point -- THIN orchestrator.
+// Why:  Kept under ~60 microops to avoid triggering spill-slot rewrites
+//       which break branch targets. All real logic lives in helper functions.
+
+{fn: main}
+  @ret :: i32 :
+  @argc :: i32 : (fcall args_count_wrapper)
+  {flow: stmt}
+    !kind : if
+    !cond : (lt argc 2)
+    {then}
+      !return : 5
+    {/then}
+  {/flow: stmt}
+  @src_path :: usize : (fcall arg_at_raw 1)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq src_path 0)
+    {then}
+      !return : 10
+    {/then}
+  {/flow: stmt}
+  ~result (fcall do_compile_and_emit src_path argc)
+{/fn: main}
+
+// What: The actual compile + emit logic, separated from main for spill reasons.
+{fn: do_compile_and_emit}
+  {params}
+    @src_path :: usize :
+    @argc :: i32 :
+  {/params}
+  @ret :: i32 :
+  @buf :: usize : (fcall read_file src_path)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq buf 0)
+    {then}
+      !return : 11
+    {/then}
+  {/flow: stmt}
+  @src_len :: usize : __last_read_len
+
+  // FILE I/O Phase 1 -- if the source references fs, prepend the fs runtime
+  // (marker-gated in-place rewrite + inject; passthrough otherwise).
+  // ub_fs_inject ALWAYS writes the [u32 len] prefix at buf+0, so the effective
+  // length is read back uniformly via the native str::len intrinsic
+  // (a hand LE-u32 read is Stage-0-miscompiled).
+  @cbuf :: usize : (fcall ub_fs_inject buf src_len)
+  @cbuf_fs_str :: &str : (cast cbuf &str)
+  @clen_fs :: usize : (call cbuf_fs_str len)
+  // env Phase: second transform; no-marker => same cbuf untouched.
+  @ebuf :: usize : (fcall ub_env_inject cbuf clen_fs)
+  @ebuf_str :: &str : (cast ebuf &str)
+  @clen :: usize : (call ebuf_str len)
+  // thread Phase: third transform (2026-09-25); no-marker => same ebuf untouched.
+  @tbuf :: usize : (fcall ub_thread_inject ebuf clen)
+  @tbuf_str :: &str : (cast tbuf &str)
+  @clen2 :: usize : (call tbuf_str len)
+  // net Phase: fourth transform (2026-09-26); no-marker => same tbuf untouched.
+  @nbuf :: usize : (fcall ub_net_inject tbuf clen2)
+  @nbuf_str :: &str : (cast nbuf &str)
+  @clen3 :: usize : (call nbuf_str len)
+
+  // Full compile pipeline (Pass 2.24b/e/k).
+  @pipeline_result :: i32 : (fcall compile_source nbuf clen3)
+  {flow: stmt}
+    !kind : if
+    !cond : (ne pipeline_result 0)
+    {then}
+      !return : pipeline_result
+    {/then}
+  {/flow: stmt}
+
+  {flow: stmt}
+    !kind : if
+    !cond : (lt argc 3)
+    {then}
+      !return : 0
+    {/then}
+  {/flow: stmt}
+  @out_path :: usize : (fcall arg_at_raw 2)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq out_path 0)
+    {then}
+      !return : 0
+    {/then}
+  {/flow: stmt}
+
+  // 2026-09-27: relocatable-object driver mode. Output path ends in ".o"
+  // ⇒ write an ELF .o via crate_to_elf_relocatable, enabling ring-0 linking.
+  // argv entries are raw NUL-terminated C strings (see arg_at_raw), so scan
+  // for the terminator — do NOT read a {ptr,len} header off the pointer
+  // (that misread is why the earlier gate never fired).
+  {flow: stmt}
+    !kind : if
+    !cond : (ge argc 3)
+    {then}
+      @path_len :: usize : (fcall cstr_scan_len out_path 0)
+      {flow: stmt}
+        !kind : if
+        !cond : (ge path_len 2)
+        {then}
+          @dot_byte :: usize : (bitand (fcall __ubeloer_volatile_read8 (add out_path (sub path_len 2))) 255)
+          @tail_byte :: usize : (bitand (fcall __ubeloer_volatile_read8 (add out_path (sub path_len 1))) 255)
+          {flow: stmt}
+            !kind : if
+            !cond : (and (eq dot_byte 46) (eq tail_byte 111))
+            {then}
+              !return : (fcall emit_elf_relocatable_to_file out_path)
+            {/then}
+          {/flow: stmt}
+        {/then}
+      {/flow: stmt}
+    {/then}
+  {/flow: stmt}
+
+  {flow: stmt}
+    !kind : if
+    !cond : (ge argc 4)
+    {then}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall flag_is_os (fcall arg_at_raw 3))
+        {then}
+          !do : (fcall set_os_target_mode true)
+        {/then}
+      {/flow: stmt}
+    {/then}
+  {/flow: stmt}
+
+  @mom_crate :: usize : __pipeline_mom_crate
+  {flow: stmt}
+    !kind : if
+    !cond : (ne mom_crate 0)
+    {then}
+      !return : (fcall emit_elf_via_crate_to_elf out_path mom_crate)
+    {/then}
+    {else}
+      !return : (fcall emit_elf_to_file out_path 0)
+    {/else}
+  {/flow: stmt}
+  ~result 0
+{/fn: do_compile_and_emit}
+
+// =============================================================================
+// FOOTER
+// =============================================================================
+// file: ubeloer_primitives/self_compiler/bootstrap/native_stage1/sample_compiler.ub
+// proposal: FEAT-2026-05-15-Asthenosphere-ubeloer-self-hosted-completion-v01
+// phase: 2.24k (wire encoder.ub + crate_to_elf.ub into compile pipeline)
+// version: 0.7.0
+// changelog:
+//   0.1.0 -- minimal exit-5 placeholder (Phase 2.21)
+//   0.5.0 -- Full pipeline wiring (Phase 2.24b)
+//   0.6.0 -- Pass 2.24k: wire encoder.ub + crate_to_elf.ub into ELF emit.
+//   0.7.0 -- 2026-09-25: Rust-surface -> Sigil conversion (sigil-pivot: rust-form
+//            is now a recovery tool only). Body conversion is 1:1 structural.
+
+// =============================================================================
+// FOOTER
+// =============================================================================
+// file: ubeloer_primitives/self_compiler/bootstrap/native_stage1/sample_compiler.ub
+// proposal: FEAT-2026-05-15-Asthenosphere-ubeloer-self-hosted-completion-v01
+// phase: 2.24k (wire encoder.ub + crate_to_elf.ub into compile pipeline)
+// version: 0.6.0
+// changelog:
+//   0.1.0 -- minimal exit-5 placeholder (Phase 2.21)
+//   0.2.0 -- added five() and two_hundred() regression helpers
+//   0.3.0 -- if/else branching, multi-function linking test
+//   0.4.0 -- REAL main(): syscall wrappers, file I/O, pipeline invocation,
+//            ELF output (Phase 2.23a). Thin main to avoid spill-slot bug.
+//   0.5.0 -- Full pipeline wiring (Phase 2.24b): compile_source() drives
+//            Lexer::new -> Lexer::tokenize -> Parser::new -> parse_crate ->
+//            lower_crate -> lower_mir_crate -> lower_bytecode_to_microops.
+//            ELF emit produces trivial exit(0) until x86 encoder is in .ub form.
+//            Removed regression helpers (five/two_hundred) and attempt_lex stub.
+//   0.6.0 -- Pass 2.24k: wire encoder.ub + crate_to_elf.ub into ELF emit.
+//            emit_elf_via_crate_to_elf() calls crate_to_elf_executable() with
+//            the MicroopCrate from pipeline_mom. __pipeline_mom_crate global
+//            bridges compile_source -> emit. Trivial emitter kept as fallback.

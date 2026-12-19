@@ -1,0 +1,11 @@
+// R244 item LL regression: match &e binding (`E::A(s)` where s: &String). The
+// String-payload override must fire for the by-reference match too, so s.len()
+// routes to String::len. Pre-fix stage2=111 (vec_len on [ptr+8]), want 5.
+enum E { A(String), B }
+fn main() -> i32 {
+    let e = E::A(String::from("hello"));
+    match &e {
+        E::A(s) => s.len() as i32,
+        E::B => 0,
+    }
+}

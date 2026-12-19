@@ -1,0 +1,13 @@
+// item KK (R243) CONTROL -- a match-bound &f64 deref inside a BINARY `(*x * 3.0) as i32`.
+// This already worked pre-KK: the R242/EE Binary arm routes each operand (incl. *x) through
+// expr_resolves_float, so the Binary is float -> cvttsd2si. Guards that the new DIRECT-deref
+// arm does not disturb the pre-existing Binary-wrapped deref path. {20.0} -> 20*3 = 60 before
+// AND after.
+enum E { A(f64), B }
+fn main() -> i32 {
+    let e = E::A(20.0);
+    match &e {
+        E::A(x) => (*x * 3.0) as i32,
+        E::B => 0,
+    }
+}

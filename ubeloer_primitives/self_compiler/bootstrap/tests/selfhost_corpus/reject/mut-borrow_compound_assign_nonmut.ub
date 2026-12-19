@@ -1,0 +1,6 @@
+// INVALID: compound assignment `+=` to a non-mut binding `n`.
+fn main() -> i32 {
+    let n: i32 = 40;
+    n += 2;
+    n
+}

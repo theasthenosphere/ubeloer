@@ -1,0 +1,12 @@
+// println! with a bool struct field arg (the FALSE branch). Exercises both the
+// fmt_expr_is_bool Field arm and the println field routing through fmt_build_string.
+// bool field false -> "false".
+// STDOUT "false\n", exit 0. Sidecar-checked (fmtfld_bool.out).
+struct P {
+    flag: bool,
+}
+fn main() -> i32 {
+    let p = P { flag: false };
+    println!("{}", p.flag);
+    0
+}

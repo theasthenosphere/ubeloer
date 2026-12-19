@@ -1,0 +1,6 @@
+// EDGE n>len: take(99) on a 5-element Vec yields ALL elements -> sum 15 + count 5
+// = 20. Proves the index gate saturates gracefully past the end. Was refuse-91.
+fn main() -> i32 {
+    let v: Vec<i64> = vec![1, 2, 3, 4, 5];
+    (v.iter().take(99).sum::<i64>() + v.iter().take(99).count() as i64) as i32
+}

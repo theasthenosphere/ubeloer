@@ -1,0 +1,10 @@
+// R197 BUG-G2 -- named-struct pattern destructuring `S { p, q }` resolves each
+// field by name to its declared (tagless) index and binds it. 40+45 = 85.
+struct S { p: i64, q: i64 }
+fn main() -> i32 {
+    let s = S { p: 40, q: 45 };
+    let v = match s {
+        S { p, q } => p + q,
+    };
+    return v as i32;
+}

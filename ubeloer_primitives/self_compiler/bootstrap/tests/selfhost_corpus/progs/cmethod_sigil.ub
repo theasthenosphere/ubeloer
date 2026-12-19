@@ -1,0 +1,19 @@
+// GATE-3 slice-5' twin (sigil): callit's body uses the new (call ...) operand form,
+// BYTE-IDENTICAL to cmethod.ub's `f.gety()` -> identical ELF. struct literal + impl stay
+// Rust (deferred sigil forms); the sigil fn RECEIVES Foo by value via {params} and
+// exercises ONLY the zero-arg method call. `(call f gety)` == `f.gety()`. -> 99.
+struct Foo { x: i64, y: i64 }
+impl Foo {
+    fn gety(&self) -> i64 { self.y }
+}
+{fn: callit}
+  {params}
+    @f :: Foo :
+  {/params}
+  @ret :: i64 :
+  ~result :: i64 : (call f gety)
+{/fn: callit}
+fn main() -> i32 {
+    let f = Foo { x: 11, y: 99 };
+    callit(f) as i32
+}

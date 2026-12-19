@@ -1,0 +1,6 @@
+// R212b CONTROL: match-as-OPERAND (RHS of `let`) must STILL compose with `+ 5`.
+fn main() -> i32 {
+    let x: i32 = 1;
+    let y = match x { 1 => 10, _ => 20 } + 5;
+    y
+}

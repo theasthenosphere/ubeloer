@@ -1,0 +1,12 @@
+// R206 regression: guard-free 2x2 literal grid dispatch. a=7,b=0: (0,0) miss, (0,_)
+// miss (a!=0), (_,0) matches (b==0) -> 3. Proves first-match element ordering.
+fn main() -> i32 {
+    let a = 7;
+    let b = 0;
+    match (a, b) {
+        (0, 0) => 1,
+        (0, _) => 2,
+        (_, 0) => 3,
+        (_, _) => 4,
+    }
+}

@@ -1,0 +1,1 @@
+fn main() -> i32 { if 20i32.saturating_add(22i32) == 42i32 { 26 } else { 0 } }

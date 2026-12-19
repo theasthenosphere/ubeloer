@@ -1,0 +1,5 @@
+// batch25 -- `<str>.to_uppercase()` stdout twin. Non-alphabetic bytes (digits,
+// punctuation) pass through unchanged; only 'a'..'z' shift. "a1-b!"->"A1-B!".
+// Result is a real String so println!("{}", ..) renders it (was UNPRINTABLE-FMT-ARG).
+// Pins canon == stage2 stdout == "A1-B!\n".
+fn main() -> i32 { println!("{}", "a1-b!".to_uppercase()); 0 }

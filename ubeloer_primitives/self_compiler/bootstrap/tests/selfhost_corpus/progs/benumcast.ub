@@ -1,0 +1,26 @@
+// b08 REGRESSION: `enum_value as <int>` must yield the variant DISCRIMINANT, not 0.
+// Pre-fix an `as`-cast on an enum lowered to CastKind::Misc, which Mov'd the enum-cell
+// pointer/aggregate rather than READING the tag a `match` reads -> silent exit 0. This
+// prog exercises every axis the fix must honor:
+//   - g   = Color::Green as i32  -> 1   (implicit discriminant, DIRECT variant path)
+//   - blv = (let bl = Color::Blue; bl as i32) -> 2 (implicit, via a LOCAL: Discriminant read)
+//   - ea  = E::A as i32          -> 5   (EXPLICIT `= N` discriminant, direct)
+//   - eb  = E::B as i32          -> 10  (EXPLICIT `= N` discriminant, direct)
+//   - pz  = P::Z as i32          -> 2   (PAYLOAD enum's unit variant tag, decl order, direct)
+// A weighted sum makes each sub-value load-bearing (a single wrong cast shifts the total):
+//   1*1 + 2*2 + 5*3 + 10*4 + 2*5 = 1 + 4 + 15 + 40 + 10 = 70.
+// On the UNFIXED compiler every enum cast is 0 -> exit 0 (fails loud); FIXED -> exit 70.
+// Companion oracle: match on the SAME enums must still work (the internal decl-order tag is
+// untouched) -- covered by the mscalar/enum match corpus. KNOWN-CORRECT exit 70 (was 0).
+enum Color { Red, Green, Blue }
+enum E { A = 5, B = 10 }
+enum P { X, Y(i32), Z }
+fn main() -> i32 {
+    let g = Color::Green as i32;
+    let bl = Color::Blue;
+    let blv = bl as i32;
+    let ea = E::A as i32;
+    let eb = E::B as i32;
+    let pz = P::Z as i32;
+    g * 1 + blv * 2 + ea * 3 + eb * 4 + pz * 5
+}

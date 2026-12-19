@@ -1,0 +1,8 @@
+// R244 item LL CONTROL: a plain local String's `.len()` (no enum payload). This
+// path never went through resolve_variant_payload_ty, so it was correct before
+// AND after the fix -- pins that the fix does not disturb the ordinary route.
+// "hello".len() == 5.
+fn main() -> i32 {
+    let s = String::from("hello");
+    s.len() as i32
+}

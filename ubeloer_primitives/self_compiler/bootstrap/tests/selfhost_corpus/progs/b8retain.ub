@@ -1,0 +1,5 @@
+// B8: retain(closure) filters in place, keeping elements where the predicate is
+// true. [1,2,3,4] retain(|x| x%2==0) -> [2,4], len 2. Closure body inlined with
+// the param bound to the element (modeled on try_lower_iter_all). Was a silent
+// no-op. Named-fn predicate retain is a documented gap. Pins canon==stage2==2.
+fn main() -> i32 { let mut v: Vec<i32> = vec![1, 2, 3, 4]; v.retain(|x| x % 2 == 0); v.len() as i32 }

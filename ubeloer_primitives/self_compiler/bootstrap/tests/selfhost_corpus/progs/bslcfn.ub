@@ -1,0 +1,7 @@
+// Range-slice local passed to a `&[i64]` fn param (descriptor passes through). Oracle: 90.
+fn sum(xs: &[i64]) -> i64 { let mut s = 0; for x in xs.iter() { s += *x; } s }
+fn main() -> i32 {
+    let v = vec![10, 20, 30, 40, 50];
+    let s = &v[1..4];
+    sum(s) as i32
+}

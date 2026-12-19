@@ -1,0 +1,1 @@
+fn main() -> i32 { if 100i32.saturating_sub(58i32) == 42i32 { 32 } else { 0 } }

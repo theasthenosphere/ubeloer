@@ -1,0 +1,27 @@
+// Softmax (inference core: classification/attention) using user-space exp. scores [1,2,3] ->
+// softmax[2] ~ 0.665. Numerically-stable (subtract max). Returns 42 iff softmax[2]*1000 ~ 665.
+fn exp_approx(x: f64) -> f64 {
+    let y = x / 64.0;
+    let mut term: f64 = 1.0;
+    let mut sum: f64 = 1.0;
+    let mut i: i32 = 1;
+    while i <= 8 { term = term * y / (i as f64); sum = sum + term; i += 1; }
+    let mut r = sum;
+    let mut k: i32 = 0;
+    while k < 6 { r = r * r; k += 1; }
+    r
+}
+fn main() -> i32 {
+    let scores: [f64; 3] = [1.0, 2.0, 3.0];
+    // numerically stable: subtract max
+    let mut mx = scores[0];
+    let mut i: usize = 1;
+    while i < 3 { if scores[i] > mx { mx = scores[i]; } i += 1; }
+    let mut exps: [f64; 3] = [0.0, 0.0, 0.0];
+    let mut total: f64 = 0.0;
+    let mut j: usize = 0;
+    while j < 3 { exps[j] = exp_approx(scores[j] - mx); total = total + exps[j]; j += 1; }
+    let p2 = exps[2] / total;
+    let scaled = (p2 * 1000.0) as i32;
+    if scaled >= 662 && scaled <= 668 { 42 } else { scaled }
+}

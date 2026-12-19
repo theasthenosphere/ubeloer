@@ -1,0 +1,481 @@
+// monomorphize.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: mangle_name, InstantiationKey, MonomorphizePass, has_generic_params, substitute_ty, name_to_ty, substitute_body, (+8 methods)
+// Depends on: stdlib, mir::mir
+
+{use: crate::stdlib::{String, Vec, HashMap, HashSet, Option, Result, Box}}
+{use: crate::self_compiler::mir::mir::{MirCrate, MirItem, MirFn, MirBody, Local, BasicBlock, Statement, Terminator, Operand, Rvalue, Const, Ty, IntTy, UIntTy, FloatTy, Place, LocalId, BasicBlockId, Mutability}}
+pub {fn: mangle_name}
+  {params}
+    @base_name :: &str :
+    @type_args :: &Vec<String> :
+  {/params}
+  @ret :: String :
+  {flow: stmt}
+    !kind : if
+    !cond : (call type_args is_empty)
+    {then}
+      !return : (fcall String::from base_name)
+    {/then}
+  {/flow: stmt}
+  @result (fcall String::from base_name)
+  {flow: stmt}
+    !kind : for
+    !pat : arg
+    !iter : type_args
+    {body}
+      !do : (call result push_str "__")
+      !do : (call result push_str (call arg as_str))
+    {/body}
+  {/flow: stmt}
+  ~result result
+{/fn: mangle_name}
+pub {struct: InstantiationKey}
+  @fn_name :: String :
+  @type_args :: Vec<String> :
+{/struct: InstantiationKey}
+{impl: InstantiationKey}
+  pub {fn: new}
+    {params}
+      @fn_name :: String :
+      @type_args :: Vec<String> :
+    {/params}
+    @ret :: InstantiationKey :
+    ~result (new InstantiationKey fn_name fn_name type_args type_args)
+  {/fn: new}
+  pub {fn: cache_key}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: String :
+    @s (call (field self fn_name) clone)
+    {flow: stmt}
+      !kind : for
+      !pat : arg
+      !iter : (ref (field self type_args))
+      {body}
+        !do : (call s push_str "::")
+        !do : (call s push_str (call arg as_str))
+      {/body}
+    {/flow: stmt}
+    ~result s
+  {/fn: cache_key}
+{/impl: InstantiationKey}
+pub {struct: MonomorphizePass}
+  @cache :: HashMap<String, MirFn> :
+  @templates :: HashMap<String, MirFn> :
+{/struct: MonomorphizePass}
+{impl: MonomorphizePass}
+  pub {fn: new}
+    @ret :: MonomorphizePass :
+    ~result (new MonomorphizePass cache (fcall HashMap::new) templates (fcall HashMap::new))
+  {/fn: new}
+  pub {fn: run}
+    {params}
+      @self :: refmutself :
+      @mir_crate :: &MirCrate :
+    {/params}
+    @ret :: MirCrate :
+    @new_items :: Vec<MirItem> : (fcall Vec::new)
+    {flow: stmt}
+      !kind : for
+      !pat : item
+      !iter : (ref (field mir_crate items))
+      {body}
+        {flow: result}
+          !kind : iflet
+          !pat : MirItem::Fn(mir_fn)
+          !scrut : item
+          {then}
+            {flow: result}
+              !kind : if
+              !cond : (fcall has_generic_params mir_fn)
+              {then}
+                !do : (call (field self templates) insert (call (field mir_fn name) clone) (call mir_fn clone))
+              {/then}
+              {else}
+                !do : (call new_items push (call item clone))
+              {/else}
+            {/flow: result}
+          {/then}
+          {else}
+            !do : (call new_items push (call item clone))
+          {/else}
+        {/flow: result}
+      {/body}
+    {/flow: stmt}
+    @worklist :: Vec<InstantiationKey> : (fcall Vec::new)
+    {flow: stmt}
+      !kind : for
+      !pat : item
+      !iter : (ref new_items)
+      {body}
+        {flow: result}
+          !kind : iflet
+          !pat : MirItem::Fn(mir_fn)
+          !scrut : item
+          {then}
+            {flow: result}
+              !kind : match
+              !scrut : (ref (field mir_fn body))
+              {arm}
+                !pat : Some(body)
+                {body}
+                  !do : (call self scan_for_generic_calls body (refmut worklist))
+                {/body}
+              {/arm}
+              {arm}
+                !pat : None
+                {body}
+                {/body}
+              {/arm}
+            {/flow: result}
+          {/then}
+        {/flow: result}
+      {/body}
+    {/flow: stmt}
+    @processed :: HashSet<String> : (fcall HashSet::new)
+    {flow: stmt}
+      !kind : while
+      !cond : (not (call worklist is_empty))
+      {body}
+        @key (call worklist remove 0)
+        @cache_key (call key cache_key)
+        {flow: stmt}
+          !kind : if
+          !cond : (call processed contains (ref cache_key))
+          {then}
+            !continue
+          {/then}
+        {/flow: stmt}
+        !do : (call processed insert (call cache_key clone))
+        {flow: template}
+          !kind : match
+          !scrut : (call (field self templates) get (ref (field key fn_name)))
+          {arm}
+            !pat : Some(t)
+            ~body : (call t clone)
+          {/arm}
+          {arm}
+            !pat : None
+            {body}
+              !continue
+            {/body}
+          {/arm}
+        {/flow: template}
+        @concrete_fn (call self instantiate (ref template) (ref (field key type_args)))
+        !do : (call (field self cache) insert cache_key (call concrete_fn clone))
+        !do : (call new_items push (fcall MirItem::Fn (call concrete_fn clone)))
+        {flow: result}
+          !kind : match
+          !scrut : (ref (field concrete_fn body))
+          {arm}
+            !pat : Some(body)
+            {body}
+              !do : (call self scan_for_generic_calls body (refmut worklist))
+            {/body}
+          {/arm}
+          {arm}
+            !pat : None
+            {body}
+            {/body}
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/flow: stmt}
+    ~result (new MirCrate items new_items name (call (field mir_crate name) clone))
+  {/fn: run}
+  {fn: scan_for_generic_calls}
+    {params}
+      @self :: refself :
+      @body :: &MirBody :
+      @worklist :: &mut Vec<InstantiationKey> :
+    {/params}
+    {flow: result}
+      !kind : for
+      !pat : bb
+      !iter : (ref (field body basic_blocks))
+      {body}
+        {flow: result}
+          !kind : iflet
+          !pat : Some(Terminator::Call(func_op, _args, _dest, _target))
+          !scrut : (ref (field bb terminator))
+          {then}
+            {flow: result}
+              !kind : iflet
+              !pat : Operand::Constant(c)
+              !scrut : func_op
+              {then}
+                {flow: result}
+                  !kind : iflet
+                  !pat : Const::Unevaluated(fn_name)
+                  !scrut : c
+                  {then}
+                    {flow: result}
+                      !kind : if
+                      !cond : (call (field self templates) contains_key fn_name)
+                      {then}
+                        @type_args (call self infer_type_args fn_name)
+                        @key (fcall InstantiationKey::new (call fn_name clone) type_args)
+                        @ck (call key cache_key)
+                        {flow: result}
+                          !kind : if
+                          !cond : (not (call (field self cache) contains_key (ref ck)))
+                          {then}
+                            !do : (call worklist push key)
+                          {/then}
+                        {/flow: result}
+                      {/then}
+                    {/flow: result}
+                  {/then}
+                {/flow: result}
+              {/then}
+            {/flow: result}
+          {/then}
+        {/flow: result}
+      {/body}
+    {/flow: result}
+  {/fn: scan_for_generic_calls}
+  {fn: infer_type_args}
+    {params}
+      @self :: refself :
+      @fn_name :: &str :
+    {/params}
+    @ret :: Vec<String> :
+    {flow: result}
+      !kind : match
+      !scrut : (call (field self templates) get fn_name)
+      {arm}
+        !pat : Some(template)
+        {body}
+          {flow: result}
+            !kind : match
+            !scrut : (ref (field template generics))
+            {arm}
+              !pat : Some(generics)
+              {body}
+                @args (fcall Vec::new)
+                !do : (call args push (fcall String::from "i32"))
+                ~result args
+              {/body}
+            {/arm}
+            {arm}
+              !pat : None
+              ~body : (fcall Vec::new)
+            {/arm}
+          {/flow: result}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : None
+        ~body : (fcall Vec::new)
+      {/arm}
+    {/flow: result}
+  {/fn: infer_type_args}
+  {fn: instantiate}
+    {params}
+      @self :: refself :
+      @template :: &MirFn :
+      @type_args :: &Vec<String> :
+    {/params}
+    @ret :: MirFn :
+    @mangled (fcall mangle_name (ref (field template name)) type_args)
+    @sub_map :: HashMap<usize, String> : (fcall HashMap::new)
+    {flow: stmt}
+      !kind : for
+      !pat : i
+      !iter : (range 0 (call type_args len))
+      {body}
+        !do : (call sub_map insert i (call (index type_args i) clone))
+      {/body}
+    {/flow: stmt}
+    @new_params :: Vec<(String, Ty)> : (fcall Vec::new)
+    {flow: stmt}
+      !kind : for
+      !pat : (name ty)
+      !iter : (ref (field template params))
+      {body}
+        !do : (call new_params push (tuple (call name clone) (fcall substitute_ty ty (ref sub_map))))
+      {/body}
+    {/flow: stmt}
+    @new_return (fcall substitute_ty (ref (field template return_type)) (ref sub_map))
+    {flow: new_body}
+      !kind : match
+      !scrut : (ref (field template body))
+      {arm}
+        !pat : Some(body)
+        ~body : (fcall Some (fcall substitute_body body (ref sub_map)))
+      {/arm}
+      {arm}
+        !pat : None
+        ~body : None
+      {/arm}
+    {/flow: new_body}
+    ~result (new MirFn name mangled params new_params return_type new_return body new_body generics None where_clauses (fcall Vec::new) is_async (field template is_async) span (call (field template span) clone))
+  {/fn: instantiate}
+  pub {fn: instantiation_count}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: usize :
+    ~result (call (field self cache) len)
+  {/fn: instantiation_count}
+{/impl: MonomorphizePass}
+{fn: has_generic_params}
+  {params}
+    @mir_fn :: &MirFn :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : (ref (field mir_fn generics))
+    {arm}
+      !pat : Some(_)
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : None
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: has_generic_params}
+{fn: substitute_ty}
+  {params}
+    @ty :: &Ty :
+    @sub_map :: &HashMap<usize, String> :
+  {/params}
+  @ret :: Ty :
+  {flow: result}
+    !kind : match
+    !scrut : ty
+    {arm}
+      !pat : Ty::Param(idx)
+      {body}
+        {flow: result}
+          !kind : match
+          !scrut : (call sub_map get idx)
+          {arm}
+            !pat : Some(name)
+            ~body : (fcall name_to_ty name)
+          {/arm}
+          {arm}
+            !pat : None
+            ~body : (call ty clone)
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (call ty clone)
+    {/arm}
+  {/flow: result}
+{/fn: substitute_ty}
+{fn: name_to_ty}
+  {params}
+    @name :: &str :
+  {/params}
+  @ret :: Ty :
+  {flow: result}
+    !kind : match
+    !scrut : name
+    {arm}
+      !pat : "i8"
+      ~body : (fcall Ty::Int IntTy::I8)
+    {/arm}
+    {arm}
+      !pat : "i16"
+      ~body : (fcall Ty::Int IntTy::I16)
+    {/arm}
+    {arm}
+      !pat : "i32"
+      ~body : (fcall Ty::Int IntTy::I32)
+    {/arm}
+    {arm}
+      !pat : "i64"
+      ~body : (fcall Ty::Int IntTy::I64)
+    {/arm}
+    {arm}
+      !pat : "u8"
+      ~body : (fcall Ty::UInt UIntTy::U8)
+    {/arm}
+    {arm}
+      !pat : "u16"
+      ~body : (fcall Ty::UInt UIntTy::U16)
+    {/arm}
+    {arm}
+      !pat : "u32"
+      ~body : (fcall Ty::UInt UIntTy::U32)
+    {/arm}
+    {arm}
+      !pat : "u64"
+      ~body : (fcall Ty::UInt UIntTy::U64)
+    {/arm}
+    {arm}
+      !pat : "f32"
+      ~body : (fcall Ty::Float FloatTy::F32)
+    {/arm}
+    {arm}
+      !pat : "f64"
+      ~body : (fcall Ty::Float FloatTy::F64)
+    {/arm}
+    {arm}
+      !pat : "bool"
+      ~body : Ty::Bool
+    {/arm}
+    {arm}
+      !pat : "str"
+      ~body : Ty::Str
+    {/arm}
+    {arm}
+      !pat : "()"
+      ~body : Ty::Unit
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (fcall Ty::Path (fcall String::from name) (new GenericArgs args (fcall Vec::new)))
+    {/arm}
+  {/flow: result}
+{/fn: name_to_ty}
+{fn: substitute_body}
+  {params}
+    @body :: &MirBody :
+    @sub_map :: &HashMap<usize, String> :
+  {/params}
+  @ret :: MirBody :
+  @new_locals :: Vec<Local> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : for
+    !pat : local
+    !iter : (ref (field body locals))
+    {body}
+      @new_ty (fcall substitute_ty (ref (field local ty)) sub_map)
+      !do : (call new_locals push (new Local id (field local id) ty new_ty mutability (call (field local mutability) clone) name (call (field local name) clone) source_info (call (field local source_info) clone)))
+    {/body}
+  {/flow: stmt}
+  @new_blocks :: Vec<BasicBlock> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : for
+    !pat : bb
+    !iter : (ref (field body basic_blocks))
+    {body}
+      !do : (call new_blocks push (call bb clone))
+    {/body}
+  {/flow: stmt}
+  ~result (new MirBody locals new_locals basic_blocks new_blocks arg_count (field body arg_count) return_local (field body return_local))
+{/fn: substitute_body}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      462

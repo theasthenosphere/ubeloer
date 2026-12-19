@@ -1,0 +1,1412 @@
+// zzz_mono_dispatch.ub — mono-dispatch pass — instantiates generic fn templates per concrete call site.
+//
+// MonoCtx collects template signatures (mono_seed_params/mono_template_index), scans items
+// (crate_has_mono_target, mono_dispatch_items), substitutes type params (mono_subst_type),
+// rewrites locals (mono_prime_locals/mono_reset_locals) and emits one concrete fn per
+// instantiation (mono_build_instance, mono_mangle for names). Entry: mono_dispatch_items,
+// called from mir/lower.ub:35686.
+
+// Naming: the `zzz_` prefix is DELIBERATE — tools/bundle_sources.py globs
+//       emit/runtime/*.ub sorted, and these passes must parse after the
+//       modules they reference. Not migration scaffold: they are live passes,
+//       called from mir/lower.ub (see queue postmortem 2026-09-29: moving them
+//       out breaks the bundle with unresolved mono/inline symbols).
+//
+// Owns: MonoCtx, mono_ctx_new, crate_has_mono_target, mono_dispatch_items, mono_find_tp_param, mono_type_is_named, mono_template_index, mono_is_template, mono_is_type_name, mono_record_inst, mono_mangle, mono_is_primitive_type, … (+24 more)
+// Depends on: stdlib, parser::ast
+
+{use: crate::stdlib::{String, Vec, Option, Box}}
+{use: crate::self_compiler::parser::ast}
+{struct: MonoCtx}
+  @tmpl_names :: Vec<String> :
+  @tmpl_tp :: Vec<String> :
+  @tmpl_pidx :: Vec<usize> :
+  @tmpl_fns :: Vec<ast::ItemFn> :
+  @type_names :: Vec<String> :
+  @inst_mangled :: Vec<String> :
+  @inst_tidx :: Vec<usize> :
+  @inst_concrete :: Vec<String> :
+  @local_vars :: Vec<String> :
+  @local_tys :: Vec<String> :
+{/struct: MonoCtx}
+{fn: mono_ctx_new}
+  @ret :: MonoCtx :
+  ~result (new MonoCtx tmpl_names (fcall Vec::new) tmpl_tp (fcall Vec::new) tmpl_pidx (fcall Vec::new) tmpl_fns (fcall Vec::new) type_names (fcall Vec::new) inst_mangled (fcall Vec::new) inst_tidx (fcall Vec::new) inst_concrete (fcall Vec::new) local_vars (fcall Vec::new) local_tys (fcall Vec::new))
+{/fn: mono_ctx_new}
+{fn: crate_has_mono_target}
+  {params}
+    @items :: &Vec<ast::Item> :
+  {/params}
+  @ret :: bool :
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call items len))
+    {body}
+      {flow: stmt}
+        !kind : iflet
+        !pat : ast::Item::Fn(f)
+        !scrut : (ref (index items i))
+        {then}
+          {flow: result}
+            !kind : if
+            !cond : (eq (call (field (field f generics) type_params) len) 1)
+            {then}
+              @tpname :: String : (call (field (index (field (field f generics) type_params) 0) name) clone)
+              {flow: result}
+                !kind : if
+                !cond : (lt (fcall mono_find_tp_param f (call tpname as_str)) (call (field f params) len))
+                {then}
+                  !return : true
+                {/then}
+              {/flow: result}
+            {/then}
+          {/flow: result}
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result false
+{/fn: crate_has_mono_target}
+{fn: mono_dispatch_items}
+  {params}
+    @items :: &Vec<ast::Item> :
+  {/params}
+  @ret :: Vec<ast::Item> :
+  @ctx :: MonoCtx : (fcall mono_ctx_new)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call items len))
+    {body}
+      {flow: stmt}
+        !kind : match
+        !scrut : (ref (index items i))
+        {arm}
+          !pat : ast::Item::Fn(f)
+          {body}
+            {flow: result}
+              !kind : if
+              !cond : (eq (call (field (field f generics) type_params) len) 1)
+              {then}
+                @tpname :: String : (call (field (index (field (field f generics) type_params) 0) name) clone)
+                @pidx :: usize : (fcall mono_find_tp_param f (call tpname as_str))
+                {flow: result}
+                  !kind : if
+                  !cond : (lt pidx (call (field f params) len))
+                  {then}
+                    !do : (call (field ctx tmpl_names) push (call (field f name) clone))
+                    !do : (call (field ctx tmpl_tp) push tpname)
+                    !do : (call (field ctx tmpl_pidx) push pidx)
+                    !do : (call (field ctx tmpl_fns) push (call f clone))
+                  {/then}
+                {/flow: result}
+              {/then}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : ast::Item::Struct(s)
+          {body}
+            !do : (call (field ctx type_names) push (call (field s name) clone))
+          {/body}
+        {/arm}
+        {arm}
+          !pat : ast::Item::Enum(e)
+          {body}
+            !do : (call (field ctx type_names) push (call (field e name) clone))
+          {/body}
+        {/arm}
+        {arm}
+          !pat : _
+          {body}
+          {/body}
+        {/arm}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  @out :: Vec<ast::Item> : (fcall Vec::new)
+  @j :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt j (call items len))
+    {body}
+      @kept :: bool : false
+      {flow: stmt}
+        !kind : iflet
+        !pat : ast::Item::Fn(f)
+        !scrut : (ref (index items j))
+        {then}
+          {flow: result}
+            !kind : if
+            !cond : (fcall mono_is_template (ref ctx) (call (field f name) as_str))
+            {then}
+              !set kept : true
+            {/then}
+            {else}
+              {flow: result}
+                !kind : if
+                !cond : (fcall mono_body_calls_template_fn f (ref ctx))
+                {then}
+                  @nf :: ast::ItemFn : (fcall mono_rewrite_fn f (refmut ctx))
+                  !do : (call out push (fcall ast::Item::Fn nf))
+                  !set kept : true
+                {/then}
+              {/flow: result}
+            {/else}
+          {/flow: result}
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (not kept)
+        {then}
+          !do : (call out push (call (index items j) clone))
+        {/then}
+      {/flow: stmt}
+      !set j : (add j 1)
+    {/body}
+  {/flow: stmt}
+  @k :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt k (call (field ctx inst_mangled) len))
+    {body}
+      @tidx :: usize : (index (field ctx inst_tidx) k)
+      @concrete :: String : (call (index (field ctx inst_concrete) k) clone)
+      @mangled :: String : (call (index (field ctx inst_mangled) k) clone)
+      @tp :: String : (call (index (field ctx tmpl_tp) tidx) clone)
+      @tfn :: ast::ItemFn : (call (index (field ctx tmpl_fns) tidx) clone)
+      @inst :: ast::ItemFn : (fcall mono_build_instance (ref tfn) (call tp as_str) (call concrete as_str) (call mangled as_str) (refmut ctx))
+      !do : (call out push (fcall ast::Item::Fn inst))
+      !set k : (add k 1)
+    {/body}
+  {/flow: stmt}
+  ~result out
+{/fn: mono_dispatch_items}
+{fn: mono_find_tp_param}
+  {params}
+    @f :: &ast::ItemFn :
+    @tpname :: &str :
+  {/params}
+  @ret :: usize :
+  @pi :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt pi (call (field f params) len))
+    {body}
+      {flow: stmt}
+        !kind : match
+        !scrut : (call (field (index (field f params) pi) ty) as_deref)
+        {arm}
+          !pat : Some(t)
+          {body}
+            {flow: result}
+              !kind : if
+              !cond : (fcall mono_type_is_named t tpname)
+              {then}
+                !return : pi
+              {/then}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : None
+          {body}
+          {/body}
+        {/arm}
+      {/flow: stmt}
+      !set pi : (add pi 1)
+    {/body}
+  {/flow: stmt}
+  ~result (call (field f params) len)
+{/fn: mono_find_tp_param}
+{fn: mono_type_is_named}
+  {params}
+    @t :: &ast::Type :
+    @name :: &str :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : t
+    {arm}
+      !pat : ast::Type::Path(path)
+      ~body : (and (and (eq (call (field path segments) len) 1) (eq (call (field (index (field path segments) 0) generic_args) len) 0)) (fcall str_eq_ub (call (field (index (field path segments) 0) ident) as_str) name))
+    {/arm}
+    {arm}
+      !pat : ast::Type::Ref(inner, _m, _lt)
+      ~body : (fcall mono_type_is_named inner name)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: mono_type_is_named}
+{fn: mono_template_index}
+  {params}
+    @ctx :: &MonoCtx :
+    @name :: &str :
+  {/params}
+  @ret :: usize :
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call (field ctx tmpl_names) len))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall str_eq_ub (call (index (field ctx tmpl_names) i) as_str) name)
+        {then}
+          !return : i
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result (call (field ctx tmpl_names) len)
+{/fn: mono_template_index}
+{fn: mono_is_template}
+  {params}
+    @ctx :: &MonoCtx :
+    @name :: &str :
+  {/params}
+  @ret :: bool :
+  ~result (lt (fcall mono_template_index ctx name) (call (field ctx tmpl_names) len))
+{/fn: mono_is_template}
+{fn: mono_is_type_name}
+  {params}
+    @ctx :: &MonoCtx :
+    @name :: &str :
+  {/params}
+  @ret :: bool :
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call (field ctx type_names) len))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall str_eq_ub (call (index (field ctx type_names) i) as_str) name)
+        {then}
+          !return : true
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result false
+{/fn: mono_is_type_name}
+{fn: mono_record_inst}
+  {params}
+    @ctx :: &mut MonoCtx :
+    @tidx :: usize :
+    @concrete :: &str :
+    @mangled :: &str :
+  {/params}
+  @m :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt m (call (field ctx inst_mangled) len))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall str_eq_ub (call (index (field ctx inst_mangled) m) as_str) mangled)
+        {then}
+          !return
+        {/then}
+      {/flow: stmt}
+      !set m : (add m 1)
+    {/body}
+  {/flow: stmt}
+  !do : (call (field ctx inst_mangled) push (fcall String::from mangled))
+  !do : (call (field ctx inst_tidx) push tidx)
+  !do : (call (field ctx inst_concrete) push (fcall String::from concrete))
+{/fn: mono_record_inst}
+{fn: mono_mangle}
+  {params}
+    @base :: &str :
+    @concrete :: &str :
+  {/params}
+  @ret :: String :
+  @s :: String : (fcall String::from base)
+  !do : (call s push_str "__")
+  !do : (call s push_str concrete)
+  ~result s
+{/fn: mono_mangle}
+{fn: mono_is_primitive_type}
+  {params}
+    @name :: &str :
+  {/params}
+  @ret :: bool :
+  ~result (or (or (or (or (fcall str_eq_ub name "i8") (fcall str_eq_ub name "i16")) (or (fcall str_eq_ub name "i32") (fcall str_eq_ub name "i64"))) (or (or (fcall str_eq_ub name "u8") (fcall str_eq_ub name "u16")) (or (fcall str_eq_ub name "u32") (fcall str_eq_ub name "u64")))) (or (or (or (fcall str_eq_ub name "usize") (fcall str_eq_ub name "isize")) (or (fcall str_eq_ub name "bool") (fcall str_eq_ub name "char"))) (or (fcall str_eq_ub name "f32") (fcall str_eq_ub name "f64"))))
+{/fn: mono_is_primitive_type}
+{fn: mono_arg_type_name}
+  {params}
+    @arg :: &ast::Expr :
+    @ctx :: &MonoCtx :
+  {/params}
+  @ret :: String :
+  {flow: result}
+    !kind : match
+    !scrut : arg
+    {arm}
+      !pat : ast::Expr::Lit(lk)
+      {body}
+        {flow: result}
+          !kind : match
+          !scrut : lk
+          {arm}
+            !pat : ast::LitKind::Int(_)
+            ~body : (fcall String::from "i32")
+          {/arm}
+          {arm}
+            !pat : ast::LitKind::Bool(_)
+            ~body : (fcall String::from "bool")
+          {/arm}
+          {arm}
+            !pat : ast::LitKind::Float(_)
+            ~body : (fcall String::from "f64")
+          {/arm}
+          {arm}
+            !pat : ast::LitKind::Char(_)
+            ~body : (fcall String::from "char")
+          {/arm}
+          {arm}
+            !pat : _
+            ~body : (fcall String::new)
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Path(p)
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (eq (call (field p segments) len) 1)
+          {then}
+            @nm :: String : (call (field (index (field p segments) 0) ident) clone)
+            {flow: result}
+              !kind : if
+              !cond : (fcall mono_is_type_name ctx (call nm as_str))
+              {then}
+                ~result nm
+              {/then}
+              {else}
+                ~result (fcall mono_local_get ctx (call nm as_str))
+              {/else}
+            {/flow: result}
+          {/then}
+          {else}
+            ~result (fcall String::new)
+          {/else}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Struct(p, _fields, _base)
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (ge (call (field p segments) len) 1)
+          {then}
+            ~result (call (field (index (field p segments) (sub (call (field p segments) len) 1)) ident) clone)
+          {/then}
+          {else}
+            ~result (fcall String::new)
+          {/else}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Ref(inner, _m)
+      ~body : (fcall mono_arg_type_name inner ctx)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Paren(inner)
+      ~body : (fcall mono_arg_type_name inner ctx)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::As(_e, ty)
+      ~body : (fcall mono_type_name_of ty)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Call(func, args)
+      {body}
+        @nm :: String : (fcall String::new)
+        {flow: stmt}
+          !kind : iflet
+          !pat : ast::Expr::Path(pth)
+          !scrut : (ref (deref (deref func)))
+          {then}
+            {flow: stmt}
+              !kind : if
+              !cond : (eq (call (field pth segments) len) 1)
+              {then}
+                !set nm : (call (field (index (field pth segments) 0) ident) clone)
+              {/then}
+            {/flow: stmt}
+          {/then}
+        {/flow: stmt}
+        @idx :: usize : (fcall mono_template_index ctx (call nm as_str))
+        {flow: stmt}
+          !kind : if
+          !cond : (not (lt idx (call (field ctx tmpl_names) len)))
+          {then}
+            !return : (fcall String::new)
+          {/then}
+        {/flow: stmt}
+        @tp :: String : (call (index (field ctx tmpl_tp) idx) clone)
+        @pidx :: usize : (index (field ctx tmpl_pidx) idx)
+        @rn :: String : (match (call (field (index (field ctx tmpl_fns) idx) ret_type) as_deref) (arm Some(t) (fcall mono_type_name_of t)) (arm None (fcall String::new)))
+        {flow: stmt}
+          !kind : if
+          !cond : (not (fcall str_eq_ub (call rn as_str) (call tp as_str)))
+          {then}
+            !return : rn
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : (not (lt pidx (call args len)))
+          {then}
+            !return : (fcall String::new)
+          {/then}
+        {/flow: stmt}
+        ~result (fcall mono_arg_type_name (ref (index args pidx)) ctx)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Binary(bop, blhs, _brhs)
+      {body}
+        {flow: result}
+          !kind : match
+          !scrut : bop
+          {arm} !pat : ast::BinOp::Eq ~body : (fcall String::from "bool") {/arm}
+          {arm} !pat : ast::BinOp::Ne ~body : (fcall String::from "bool") {/arm}
+          {arm} !pat : ast::BinOp::Lt ~body : (fcall String::from "bool") {/arm}
+          {arm} !pat : ast::BinOp::Gt ~body : (fcall String::from "bool") {/arm}
+          {arm} !pat : ast::BinOp::Le ~body : (fcall String::from "bool") {/arm}
+          {arm} !pat : ast::BinOp::Ge ~body : (fcall String::from "bool") {/arm}
+          {arm} !pat : ast::BinOp::And ~body : (fcall String::from "bool") {/arm}
+          {arm} !pat : ast::BinOp::Or ~body : (fcall String::from "bool") {/arm}
+          {arm} !pat : ast::BinOp::Range ~body : (fcall String::new) {/arm}
+          {arm} !pat : ast::BinOp::RangeInclusive ~body : (fcall String::new) {/arm}
+          {arm} !pat : _ ~body : (fcall mono_arg_type_name (ref (deref (deref blhs))) ctx) {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Unary(_uop, uinner)
+      ~body : (fcall mono_arg_type_name (ref (deref (deref uinner))) ctx)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (fcall String::new)
+    {/arm}
+  {/flow: result}
+{/fn: mono_arg_type_name}
+{fn: mono_type_name_of}
+  {params}
+    @t :: &ast::Type :
+  {/params}
+  @ret :: String :
+  {flow: result}
+    !kind : match
+    !scrut : t
+    {arm}
+      !pat : ast::Type::Path(p)
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (ge (call (field p segments) len) 1)
+          {then}
+            ~result (call (field (index (field p segments) (sub (call (field p segments) len) 1)) ident) clone)
+          {/then}
+          {else}
+            ~result (fcall String::new)
+          {/else}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (fcall String::new)
+    {/arm}
+  {/flow: result}
+{/fn: mono_type_name_of}
+{fn: mono_reset_locals}
+  {params}
+    @ctx :: &mut MonoCtx :
+  {/params}
+  !set (field ctx local_vars) : (fcall Vec::new)
+  !set (field ctx local_tys) : (fcall Vec::new)
+{/fn: mono_reset_locals}
+{fn: mono_local_put}
+  {params}
+    @ctx :: &mut MonoCtx :
+    @name :: &str :
+    @tyname :: &str :
+  {/params}
+  !do : (call (field ctx local_vars) push (fcall String::from name))
+  !do : (call (field ctx local_tys) push (fcall String::from tyname))
+{/fn: mono_local_put}
+{fn: mono_local_get}
+  {params}
+    @ctx :: &MonoCtx :
+    @name :: &str :
+  {/params}
+  @ret :: String :
+  @n :: usize : (call (field ctx local_vars) len)
+  @i :: usize : n
+  {flow: stmt}
+    !kind : while
+    !cond : (gt i 0)
+    {body}
+      !set i : (sub i 1)
+      {flow: result}
+        !kind : if
+        !cond : (fcall str_eq_ub (call (index (field ctx local_vars) i) as_str) name)
+        {then}
+          !return : (call (index (field ctx local_tys) i) clone)
+        {/then}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  ~result (fcall String::new)
+{/fn: mono_local_get}
+{fn: mono_pat_bind_name}
+  {params}
+    @pat :: &ast::Pattern :
+  {/params}
+  @ret :: String :
+  {flow: result}
+    !kind : match
+    !scrut : pat
+    {arm}
+      !pat : ast::Pattern::Ident(name, _m, _r, _sub)
+      ~body : (call name clone)
+    {/arm}
+    {arm}
+      !pat : ast::Pattern::Ref(inner, _m)
+      ~body : (fcall mono_pat_bind_name inner)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (fcall String::new)
+    {/arm}
+  {/flow: result}
+{/fn: mono_pat_bind_name}
+{fn: mono_seed_params}
+  {params}
+    @params :: &Vec<ast::Param> :
+    @ctx :: &mut MonoCtx :
+  {/params}
+  @i :: usize : 0
+  {flow: result}
+    !kind : while
+    !cond : (lt i (call params len))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (not (field (index params i) is_self))
+        {then}
+          {flow: result}
+            !kind : match
+            !scrut : (call (field (index params i) ty) as_deref)
+            {arm}
+              !pat : Some(t)
+              {body}
+                @tn :: String : (fcall mono_type_name_of t)
+                {flow: result}
+                  !kind : if
+                  !cond : (and (or (fcall mono_is_type_name ctx (call tn as_str)) (fcall mono_is_primitive_type (call tn as_str))) (not (fcall str_eq_ub (call (field (index params i) name) as_str) "")))
+                  {then}
+                    !do : (fcall mono_local_put ctx (call (field (index params i) name) as_str) (call tn as_str))
+                  {/then}
+                {/flow: result}
+              {/body}
+            {/arm}
+            {arm}
+              !pat : None
+              {body}
+              {/body}
+            {/arm}
+          {/flow: result}
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: result}
+{/fn: mono_seed_params}
+{fn: mono_collect_locals_expr}
+  {params}
+    @e :: &ast::Expr :
+    @ctx :: &mut MonoCtx :
+  {/params}
+  {flow: result}
+    !kind : match
+    !scrut : e
+    {arm}
+      !pat : ast::Expr::Block(stmts, tail)
+      {body}
+        @i :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt i (call stmts len))
+          {body}
+            !do : (fcall mono_collect_locals_stmt (ref (index stmts i)) ctx)
+            !set i : (add i 1)
+          {/body}
+        {/flow: stmt}
+        {flow: result}
+          !kind : match
+          !scrut : (call tail as_deref)
+          {arm}
+            !pat : Some(t)
+            ~body : (fcall mono_collect_locals_expr t ctx)
+          {/arm}
+          {arm}
+            !pat : None
+            {body}
+            {/body}
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::If(_cnd, thn, els)
+      {body}
+        !do : (fcall mono_collect_locals_expr thn ctx)
+        {flow: result}
+          !kind : match
+          !scrut : (call els as_deref)
+          {arm}
+            !pat : Some(e2)
+            ~body : (fcall mono_collect_locals_expr e2 ctx)
+          {/arm}
+          {arm}
+            !pat : None
+            {body}
+            {/body}
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::While(_cnd, bdy, _l)
+      ~body : (fcall mono_collect_locals_expr bdy ctx)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Loop(bdy, _l)
+      ~body : (fcall mono_collect_locals_expr bdy ctx)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Paren(x)
+      ~body : (fcall mono_collect_locals_expr x ctx)
+    {/arm}
+    {arm}
+      !pat : _
+      {body}
+      {/body}
+    {/arm}
+  {/flow: result}
+{/fn: mono_collect_locals_expr}
+{fn: mono_collect_locals_stmt}
+  {params}
+    @s :: &ast::Stmt :
+    @ctx :: &mut MonoCtx :
+  {/params}
+  {flow: result}
+    !kind : match
+    !scrut : s
+    {arm}
+      !pat : ast::Stmt::Let(pat, ty, init)
+      {body}
+        @name :: String : (fcall mono_pat_bind_name pat)
+        {flow: stmt}
+          !kind : if
+          !cond : (not (fcall str_eq_ub (call name as_str) ""))
+          {then}
+            @tyname :: String : (match (call ty as_deref) (arm Some(t) (fcall mono_type_name_of t)) (arm None (fcall String::new)))
+            {flow: stmt}
+              !kind : if
+              !cond : (not (or (fcall mono_is_type_name ctx (call tyname as_str)) (fcall mono_is_primitive_type (call tyname as_str))))
+              {then}
+                !set tyname : (match (call init as_deref) (arm Some(ie) (fcall mono_arg_type_name ie ctx)) (arm None (fcall String::new)))
+              {/then}
+            {/flow: stmt}
+            {flow: result}
+              !kind : if
+              !cond : (or (fcall mono_is_type_name ctx (call tyname as_str)) (fcall mono_is_primitive_type (call tyname as_str)))
+              {then}
+                !do : (fcall mono_local_put ctx (call name as_str) (call tyname as_str))
+              {/then}
+            {/flow: result}
+          {/then}
+        {/flow: stmt}
+        {flow: result}
+          !kind : match
+          !scrut : (call init as_deref)
+          {arm}
+            !pat : Some(ie)
+            ~body : (fcall mono_collect_locals_expr ie ctx)
+          {/arm}
+          {arm}
+            !pat : None
+            {body}
+            {/body}
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Stmt::Expr(e)
+      ~body : (fcall mono_collect_locals_expr e ctx)
+    {/arm}
+    {arm}
+      !pat : ast::Stmt::Semi(e)
+      ~body : (fcall mono_collect_locals_expr e ctx)
+    {/arm}
+    {arm}
+      !pat : _
+      {body}
+      {/body}
+    {/arm}
+  {/flow: result}
+{/fn: mono_collect_locals_stmt}
+{fn: mono_prime_locals}
+  {params}
+    @params :: &Vec<ast::Param> :
+    @body :: &Option<Box<ast::Expr>> :
+    @ctx :: &mut MonoCtx :
+  {/params}
+  !do : (fcall mono_reset_locals ctx)
+  !do : (fcall mono_seed_params params ctx)
+  {flow: result}
+    !kind : match
+    !scrut : (call body as_deref)
+    {arm}
+      !pat : Some(b)
+      ~body : (fcall mono_collect_locals_expr b ctx)
+    {/arm}
+    {arm}
+      !pat : None
+      {body}
+      {/body}
+    {/arm}
+  {/flow: result}
+{/fn: mono_prime_locals}
+{fn: mono_type_path}
+  {params}
+    @name :: &str :
+  {/params}
+  @ret :: ast::Type :
+  ~result (fcall ast::Type::Path (new ast::Path segments (fcall mono_one_seg name) is_global false span None))
+{/fn: mono_type_path}
+{fn: mono_path_expr}
+  {params}
+    @name :: &str :
+  {/params}
+  @ret :: ast::Expr :
+  ~result (fcall ast::Expr::Path (new ast::Path segments (fcall mono_one_seg name) is_global false span None))
+{/fn: mono_path_expr}
+{fn: mono_one_seg}
+  {params}
+    @name :: &str :
+  {/params}
+  @ret :: Vec<ast::PathSegment> :
+  @v :: Vec<ast::PathSegment> : (fcall Vec::new)
+  !do : (call v push (new ast::PathSegment ident (fcall String::from name) generic_args (fcall Vec::new) span None))
+  ~result v
+{/fn: mono_one_seg}
+{fn: mono_subst_type}
+  {params}
+    @t :: &ast::Type :
+    @p :: &str :
+    @c :: &str :
+  {/params}
+  @ret :: ast::Type :
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall str_eq_ub p "")
+    {then}
+      !return : (call t clone)
+    {/then}
+  {/flow: stmt}
+  {flow: result}
+    !kind : match
+    !scrut : t
+    {arm}
+      !pat : ast::Type::Path(path)
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (and (and (eq (call (field path segments) len) 1) (eq (call (field (index (field path segments) 0) generic_args) len) 0)) (fcall str_eq_ub (call (field (index (field path segments) 0) ident) as_str) p))
+          {then}
+            ~result (fcall mono_type_path c)
+          {/then}
+          {else}
+            ~result (call t clone)
+          {/else}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Type::Ref(inner, m, lt)
+      ~body : (fcall ast::Type::Ref (fcall Box::new (fcall mono_subst_type inner p c)) (deref m) (call lt clone))
+    {/arm}
+    {arm}
+      !pat : ast::Type::RawPtr(inner, m)
+      ~body : (fcall ast::Type::RawPtr (fcall Box::new (fcall mono_subst_type inner p c)) (deref m))
+    {/arm}
+    {arm}
+      !pat : ast::Type::Slice(inner)
+      ~body : (fcall ast::Type::Slice (fcall Box::new (fcall mono_subst_type inner p c)))
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (call t clone)
+    {/arm}
+  {/flow: result}
+{/fn: mono_subst_type}
+{fn: mono_build_instance}
+  {params}
+    @tfn :: &ast::ItemFn :
+    @p :: &str :
+    @c :: &str :
+    @mangled :: &str :
+    @ctx :: &mut MonoCtx :
+  {/params}
+  @ret :: ast::ItemFn :
+  @new_params :: Vec<ast::Param> : (fcall Vec::new)
+  @pi :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt pi (call (field tfn params) len))
+    {body}
+      @new_ty :: Option<Box<ast::Type>> : (match (call (field (index (field tfn params) pi) ty) as_deref) (arm Some(t) (fcall Some (fcall Box::new (fcall mono_subst_type t p c)))) (arm None None))
+      !do : (call new_params push (new ast::Param name (call (field (index (field tfn params) pi) name) clone) pattern (call (field (index (field tfn params) pi) pattern) clone) ty new_ty is_self (field (index (field tfn params) pi) is_self) is_mut_self (field (index (field tfn params) pi) is_mut_self) is_ref_self (field (index (field tfn params) pi) is_ref_self) is_ref_mut_self (field (index (field tfn params) pi) is_ref_mut_self) span (call (field (index (field tfn params) pi) span) clone)))
+      !set pi : (add pi 1)
+    {/body}
+  {/flow: stmt}
+  @new_ret :: Option<Box<ast::Type>> : (match (call (field tfn ret_type) as_deref) (arm Some(t) (fcall Some (fcall Box::new (fcall mono_subst_type t p c)))) (arm None None))
+  !do : (fcall mono_prime_locals (ref new_params) (ref (field tfn body)) ctx)
+  @new_body :: Option<Box<ast::Expr>> : (match (call (field tfn body) as_deref) (arm Some(b) (fcall Some (fcall Box::new (fcall mono_transform_expr b p c ctx)))) (arm None None))
+  ~result (new ast::ItemFn name (fcall String::from mangled) generics (fcall mono_empty_generic) params new_params ret_type new_ret body new_body vis (new ast::Visibility is_pub (field (field tfn vis) is_pub) span None) is_async (field tfn is_async) span (call (field tfn span) clone))
+{/fn: mono_build_instance}
+{fn: mono_empty_generic}
+  @ret :: ast::Generic :
+  ~result (new ast::Generic type_params (fcall Vec::new) lifetime_params (fcall Vec::new) const_params (fcall Vec::new) where_predicates (fcall Vec::new) span None)
+{/fn: mono_empty_generic}
+{fn: mono_rewrite_fn}
+  {params}
+    @f :: &ast::ItemFn :
+    @ctx :: &mut MonoCtx :
+  {/params}
+  @ret :: ast::ItemFn :
+  !do : (fcall mono_prime_locals (ref (field f params)) (ref (field f body)) ctx)
+  @new_body :: Option<Box<ast::Expr>> : (match (call (field f body) as_deref) (arm Some(b) (fcall Some (fcall Box::new (fcall mono_transform_expr b "" "" ctx)))) (arm None None))
+  @new_params :: Vec<ast::Param> : (fcall Vec::new)
+  @pi :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt pi (call (field f params) len))
+    {body}
+      !do : (call new_params push (call (index (field f params) pi) clone))
+      !set pi : (add pi 1)
+    {/body}
+  {/flow: stmt}
+  @new_ret :: Option<Box<ast::Type>> : (match (call (field f ret_type) as_deref) (arm Some(t) (fcall Some (fcall Box::new (call t clone)))) (arm None None))
+  ~result (new ast::ItemFn name (call (field f name) clone) generics (fcall mono_empty_generic) params new_params ret_type new_ret body new_body vis (new ast::Visibility is_pub (field (field f vis) is_pub) span None) is_async (field f is_async) span (call (field f span) clone))
+{/fn: mono_rewrite_fn}
+{fn: mono_body_calls_template_fn}
+  {params}
+    @f :: &ast::ItemFn :
+    @ctx :: &MonoCtx :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : (call (field f body) as_deref)
+    {arm}
+      !pat : Some(b)
+      ~body : (fcall mono_expr_calls_template b ctx)
+    {/arm}
+    {arm}
+      !pat : None
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: mono_body_calls_template_fn}
+{fn: mono_expr_calls_template}
+  {params}
+    @e :: &ast::Expr :
+    @ctx :: &MonoCtx :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : e
+    {arm}
+      !pat : ast::Expr::Call(func, args)
+      {body}
+        {flow: stmt}
+          !kind : iflet
+          !pat : ast::Expr::Path(pth)
+          !scrut : (ref (deref (deref func)))
+          {then}
+            {flow: result}
+              !kind : if
+              !cond : (and (eq (call (field pth segments) len) 1) (fcall mono_is_template ctx (call (field (index (field pth segments) 0) ident) as_str)))
+              {then}
+                !return : true
+              {/then}
+            {/flow: result}
+          {/then}
+        {/flow: stmt}
+        ~result (fcall mono_any_calls_template args ctx)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::MethodCall(recv, _n, args)
+      ~body : (or (fcall mono_expr_calls_template recv ctx) (fcall mono_any_calls_template args ctx))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Binary(_op, l, r)
+      ~body : (or (fcall mono_expr_calls_template l ctx) (fcall mono_expr_calls_template r ctx))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Unary(_op, x)
+      ~body : (fcall mono_expr_calls_template x ctx)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Field(x, _n)
+      ~body : (fcall mono_expr_calls_template x ctx)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Index(b, i)
+      ~body : (or (fcall mono_expr_calls_template b ctx) (fcall mono_expr_calls_template i ctx))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Ref(x, _m)
+      ~body : (fcall mono_expr_calls_template x ctx)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Deref(x)
+      ~body : (fcall mono_expr_calls_template x ctx)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Paren(x)
+      ~body : (fcall mono_expr_calls_template x ctx)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::As(x, _t)
+      ~body : (fcall mono_expr_calls_template x ctx)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Tuple(xs)
+      ~body : (fcall mono_any_calls_template xs ctx)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Array(xs)
+      ~body : (fcall mono_any_calls_template xs ctx)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Assign(l, r)
+      ~body : (or (fcall mono_expr_calls_template l ctx) (fcall mono_expr_calls_template r ctx))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::AssignOp(_op, l, r)
+      ~body : (or (fcall mono_expr_calls_template l ctx) (fcall mono_expr_calls_template r ctx))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Return(x)
+      {body}
+        {flow: result}
+          !kind : match
+          !scrut : (call x as_deref)
+          {arm}
+            !pat : Some(inner)
+            ~body : (fcall mono_expr_calls_template inner ctx)
+          {/arm}
+          {arm}
+            !pat : None
+            ~body : false
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::If(cnd, thn, els)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (fcall mono_expr_calls_template cnd ctx)
+          {then}
+            !return : true
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : (fcall mono_expr_calls_template thn ctx)
+          {then}
+            !return : true
+          {/then}
+        {/flow: stmt}
+        {flow: result}
+          !kind : match
+          !scrut : (call els as_deref)
+          {arm}
+            !pat : Some(e2)
+            ~body : (fcall mono_expr_calls_template e2 ctx)
+          {/arm}
+          {arm}
+            !pat : None
+            ~body : false
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::While(cnd, bdy, _l)
+      ~body : (or (fcall mono_expr_calls_template cnd ctx) (fcall mono_expr_calls_template bdy ctx))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Loop(bdy, _l)
+      ~body : (fcall mono_expr_calls_template bdy ctx)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Block(stmts, tail)
+      {body}
+        @si :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt si (call stmts len))
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (fcall mono_stmt_calls_template (ref (index stmts si)) ctx)
+              {then}
+                !return : true
+              {/then}
+            {/flow: stmt}
+            !set si : (add si 1)
+          {/body}
+        {/flow: stmt}
+        {flow: result}
+          !kind : match
+          !scrut : (call tail as_deref)
+          {arm}
+            !pat : Some(t)
+            ~body : (fcall mono_expr_calls_template t ctx)
+          {/arm}
+          {arm}
+            !pat : None
+            ~body : false
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: mono_expr_calls_template}
+{fn: mono_any_calls_template}
+  {params}
+    @xs :: &Vec<ast::Expr> :
+    @ctx :: &MonoCtx :
+  {/params}
+  @ret :: bool :
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call xs len))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall mono_expr_calls_template (ref (index xs i)) ctx)
+        {then}
+          !return : true
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result false
+{/fn: mono_any_calls_template}
+{fn: mono_stmt_calls_template}
+  {params}
+    @s :: &ast::Stmt :
+    @ctx :: &MonoCtx :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : s
+    {arm}
+      !pat : ast::Stmt::Let(_pat, _ty, init)
+      {body}
+        {flow: result}
+          !kind : match
+          !scrut : (call init as_deref)
+          {arm}
+            !pat : Some(e)
+            ~body : (fcall mono_expr_calls_template e ctx)
+          {/arm}
+          {arm}
+            !pat : None
+            ~body : false
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Stmt::Expr(e)
+      ~body : (fcall mono_expr_calls_template e ctx)
+    {/arm}
+    {arm}
+      !pat : ast::Stmt::Semi(e)
+      ~body : (fcall mono_expr_calls_template e ctx)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: mono_stmt_calls_template}
+{fn: mono_transform_expr}
+  {params}
+    @e :: &ast::Expr :
+    @p :: &str :
+    @c :: &str :
+    @ctx :: &mut MonoCtx :
+  {/params}
+  @ret :: ast::Expr :
+  {flow: result}
+    !kind : match
+    !scrut : e
+    {arm}
+      !pat : ast::Expr::Call(func, args)
+      {body}
+        @new_args :: Vec<ast::Expr> : (fcall mono_transform_args args p c ctx)
+        @is_tmpl :: bool : false
+        @ti :: usize : 0
+        {flow: stmt}
+          !kind : iflet
+          !pat : ast::Expr::Path(pth)
+          !scrut : (ref (deref (deref func)))
+          {then}
+            {flow: result}
+              !kind : if
+              !cond : (eq (call (field pth segments) len) 1)
+              {then}
+                @idx :: usize : (fcall mono_template_index ctx (call (field (index (field pth segments) 0) ident) as_str))
+                {flow: result}
+                  !kind : if
+                  !cond : (lt idx (call (field ctx tmpl_names) len))
+                  {then}
+                    !set is_tmpl : true
+                    !set ti : idx
+                  {/then}
+                {/flow: result}
+              {/then}
+            {/flow: result}
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : is_tmpl
+          {then}
+            @pidx :: usize : (index (field ctx tmpl_pidx) ti)
+            @concrete :: String : (if (lt pidx (call args len)) (fcall mono_arg_type_name (ref (index args pidx)) ctx) (fcall String::new))
+            {flow: result}
+              !kind : if
+              !cond : (not (fcall str_eq_ub (call concrete as_str) ""))
+              {then}
+                @base :: String : (call (index (field ctx tmpl_names) ti) clone)
+                @mangled :: String : (fcall mono_mangle (call base as_str) (call concrete as_str))
+                !do : (fcall mono_record_inst ctx ti (call concrete as_str) (call mangled as_str))
+                @new_callee :: ast::Expr : (fcall mono_path_expr (call mangled as_str))
+                !return : (fcall ast::Expr::Call (fcall Box::new new_callee) new_args)
+              {/then}
+            {/flow: result}
+          {/then}
+        {/flow: stmt}
+        @new_callee :: ast::Expr : (fcall mono_transform_expr func p c ctx)
+        ~result (fcall ast::Expr::Call (fcall Box::new new_callee) new_args)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::MethodCall(recv, name, args)
+      {body}
+        @nr :: ast::Expr : (fcall mono_transform_expr recv p c ctx)
+        @na :: Vec<ast::Expr> : (fcall mono_transform_args args p c ctx)
+        ~result (fcall ast::Expr::MethodCall (fcall Box::new nr) (call name clone) na)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Binary(op, l, r)
+      ~body : (fcall ast::Expr::Binary (call op clone) (fcall Box::new (fcall mono_transform_expr l p c ctx)) (fcall Box::new (fcall mono_transform_expr r p c ctx)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Unary(op, x)
+      ~body : (fcall ast::Expr::Unary (call op clone) (fcall Box::new (fcall mono_transform_expr x p c ctx)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Field(x, n)
+      ~body : (fcall ast::Expr::Field (fcall Box::new (fcall mono_transform_expr x p c ctx)) (call n clone))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Index(b, i)
+      ~body : (fcall ast::Expr::Index (fcall Box::new (fcall mono_transform_expr b p c ctx)) (fcall Box::new (fcall mono_transform_expr i p c ctx)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Ref(x, m)
+      ~body : (fcall ast::Expr::Ref (fcall Box::new (fcall mono_transform_expr x p c ctx)) (deref m))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Deref(x)
+      ~body : (fcall ast::Expr::Deref (fcall Box::new (fcall mono_transform_expr x p c ctx)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Paren(x)
+      ~body : (fcall ast::Expr::Paren (fcall Box::new (fcall mono_transform_expr x p c ctx)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::As(x, ty)
+      ~body : (fcall ast::Expr::As (fcall Box::new (fcall mono_transform_expr x p c ctx)) (fcall Box::new (fcall mono_subst_type ty p c)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Tuple(xs)
+      ~body : (fcall ast::Expr::Tuple (fcall mono_transform_args xs p c ctx))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Array(xs)
+      ~body : (fcall ast::Expr::Array (fcall mono_transform_args xs p c ctx))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Assign(l, r)
+      ~body : (fcall ast::Expr::Assign (fcall Box::new (fcall mono_transform_expr l p c ctx)) (fcall Box::new (fcall mono_transform_expr r p c ctx)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::AssignOp(op, l, r)
+      ~body : (fcall ast::Expr::AssignOp (call op clone) (fcall Box::new (fcall mono_transform_expr l p c ctx)) (fcall Box::new (fcall mono_transform_expr r p c ctx)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Return(x)
+      {body}
+        @nx :: Option<Box<ast::Expr>> : (match (call x as_deref) (arm Some(inner) (fcall Some (fcall Box::new (fcall mono_transform_expr inner p c ctx)))) (arm None None))
+        ~result (fcall ast::Expr::Return nx)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::If(cnd, thn, els)
+      {body}
+        @ne :: Option<Box<ast::Expr>> : (match (call els as_deref) (arm Some(e2) (fcall Some (fcall Box::new (fcall mono_transform_expr e2 p c ctx)))) (arm None None))
+        ~result (fcall ast::Expr::If (fcall Box::new (fcall mono_transform_expr cnd p c ctx)) (fcall Box::new (fcall mono_transform_expr thn p c ctx)) ne)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::While(cnd, bdy, lbl)
+      ~body : (fcall ast::Expr::While (fcall Box::new (fcall mono_transform_expr cnd p c ctx)) (fcall Box::new (fcall mono_transform_expr bdy p c ctx)) (call lbl clone))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Loop(bdy, lbl)
+      ~body : (fcall ast::Expr::Loop (fcall Box::new (fcall mono_transform_expr bdy p c ctx)) (call lbl clone))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Block(stmts, tail)
+      {body}
+        @ns :: Vec<ast::Stmt> : (fcall Vec::new)
+        @si :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt si (call stmts len))
+          {body}
+            !do : (call ns push (fcall mono_transform_stmt (ref (index stmts si)) p c ctx))
+            !set si : (add si 1)
+          {/body}
+        {/flow: stmt}
+        @nt :: Option<Box<ast::Expr>> : (match (call tail as_deref) (arm Some(t) (fcall Some (fcall Box::new (fcall mono_transform_expr t p c ctx)))) (arm None None))
+        ~result (fcall ast::Expr::Block ns nt)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (call e clone)
+    {/arm}
+  {/flow: result}
+{/fn: mono_transform_expr}
+{fn: mono_transform_args}
+  {params}
+    @xs :: &Vec<ast::Expr> :
+    @p :: &str :
+    @c :: &str :
+    @ctx :: &mut MonoCtx :
+  {/params}
+  @ret :: Vec<ast::Expr> :
+  @out :: Vec<ast::Expr> : (fcall Vec::new)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call xs len))
+    {body}
+      !do : (call out push (fcall mono_transform_expr (ref (index xs i)) p c ctx))
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result out
+{/fn: mono_transform_args}
+{fn: mono_transform_stmt}
+  {params}
+    @s :: &ast::Stmt :
+    @p :: &str :
+    @c :: &str :
+    @ctx :: &mut MonoCtx :
+  {/params}
+  @ret :: ast::Stmt :
+  {flow: result}
+    !kind : match
+    !scrut : s
+    {arm}
+      !pat : ast::Stmt::Let(pat, ty, init)
+      {body}
+        @nty :: Option<Box<ast::Type>> : (match (call ty as_deref) (arm Some(t) (fcall Some (fcall Box::new (fcall mono_subst_type t p c)))) (arm None None))
+        @ninit :: Option<Box<ast::Expr>> : (match (call init as_deref) (arm Some(e) (fcall Some (fcall Box::new (fcall mono_transform_expr e p c ctx)))) (arm None None))
+        ~result (fcall ast::Stmt::Let (call pat clone) nty ninit)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Stmt::Expr(e)
+      ~body : (fcall ast::Stmt::Expr (fcall Box::new (fcall mono_transform_expr e p c ctx)))
+    {/arm}
+    {arm}
+      !pat : ast::Stmt::Semi(e)
+      ~body : (fcall ast::Stmt::Semi (fcall Box::new (fcall mono_transform_expr e p c ctx)))
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (call s clone)
+    {/arm}
+  {/flow: result}
+{/fn: mono_transform_stmt}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      1383

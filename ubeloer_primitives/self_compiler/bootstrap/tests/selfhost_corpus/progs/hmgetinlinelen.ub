@@ -1,0 +1,11 @@
+// item Z2 NON-regression control: the INLINE get-chain `.len()` (R223) MUST still work.
+// `m.get(&k).unwrap().len()` (HashMap<String,String>). The Z2 fix targets ONLY the BOUND
+// let-init form (hmgetletlen); this inline form is dispatched by the R223 receiver-recovery
+// arm (lower.ub:6025-6057), which Z2 does not touch. Guards against the Z2 corrector
+// regressing the inline axis. "abcd".len() -> 4.
+fn main() -> i32 {
+    let mut m: HashMap<String, String> = HashMap::new();
+    m.insert(String::from("k"), String::from("abcd"));
+    let k = String::from("k");
+    m.get(&k).unwrap().len() as i32
+}

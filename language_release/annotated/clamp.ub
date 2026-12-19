@@ -1,0 +1,8 @@
+// @requires low <= high
+// @ensures result >= low && result <= high
+// @ensures (x < low && result == low) || (x > high && result == high) || (x >= low && x <= high && result == x)
+fn clamp(x: i64, low: i64, high: i64) -> i64 {
+    if x < low { return low; }
+    if x > high { return high; }
+    return x;
+}

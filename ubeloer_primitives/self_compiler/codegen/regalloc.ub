@@ -1,0 +1,456 @@
+// regalloc.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: LiveInterval, RegAllocResult, compute_mir_liveness, record_stmt_uses, record_term_uses, record_rvalue_uses, record_operand_uses, mark_def, mark_use, LinearScanAllocator, (+8 methods), … (+2 more)
+// Depends on: stdlib, mir::mir
+
+{use: crate::stdlib::{Vec, HashMap, Option, Result}}
+{use: crate::self_compiler::mir::mir::{MirBody, BasicBlock, Statement, Terminator, Place, Operand, Rvalue, LocalId, BasicBlockId}}
+pub {struct: LiveInterval}
+  @local_id :: LocalId :
+  @start :: usize :
+  @end :: usize :
+{/struct: LiveInterval}
+{impl: LiveInterval}
+  pub {fn: length}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: usize :
+    ~result (sub (field self end) (field self start))
+  {/fn: length}
+{/impl: LiveInterval}
+pub {struct: RegAllocResult}
+  @local_to_reg :: HashMap<LocalId, usize> :
+  @local_to_stack :: HashMap<LocalId, usize> :
+  @regs_used :: usize :
+  @stack_slots_used :: usize :
+{/struct: RegAllocResult}
+{impl: RegAllocResult}
+  pub {fn: new}
+    @ret :: RegAllocResult :
+    ~result (new RegAllocResult local_to_reg (fcall HashMap::new) local_to_stack (fcall HashMap::new) regs_used 0 stack_slots_used 0)
+  {/fn: new}
+  pub {fn: is_register}
+    {params}
+      @self :: refself :
+      @local_id :: LocalId :
+    {/params}
+    @ret :: bool :
+    ~result (call (field self local_to_reg) contains_key (ref local_id))
+  {/fn: is_register}
+  pub {fn: is_spilled}
+    {params}
+      @self :: refself :
+      @local_id :: LocalId :
+    {/params}
+    @ret :: bool :
+    ~result (call (field self local_to_stack) contains_key (ref local_id))
+  {/fn: is_spilled}
+  pub {fn: reg_for}
+    {params}
+      @self :: refself :
+      @local_id :: LocalId :
+    {/params}
+    @ret :: usize :
+    {flow: result}
+      !kind : match
+      !scrut : (call (field self local_to_reg) get (ref local_id))
+      {arm}
+        !pat : Some(reg)
+        ~body : (fcall __ubeloer_load_ptr (cast reg usize))
+      {/arm}
+      {arm}
+        !pat : None
+        ~body : (match (call (field self local_to_stack) get (ref local_id)) (arm Some(slot) (fcall __ubeloer_load_ptr (cast slot usize))) (arm None local_id))
+      {/arm}
+    {/flow: result}
+  {/fn: reg_for}
+{/impl: RegAllocResult}
+pub {fn: compute_mir_liveness}
+  {params}
+    @body :: &MirBody :
+  {/params}
+  @ret :: Vec<LiveInterval> :
+  @first_def :: HashMap<LocalId, usize> : (fcall HashMap::new)
+  @last_use :: HashMap<LocalId, usize> : (fcall HashMap::new)
+  @point :: usize : 0
+  {flow: stmt}
+    !kind : for
+    !pat : bb
+    !iter : (ref (field body basic_blocks))
+    {body}
+      {flow: stmt}
+        !kind : for
+        !pat : stmt
+        !iter : (ref (field bb statements))
+        {body}
+          !do : (fcall record_stmt_uses stmt point (refmut first_def) (refmut last_use))
+          !set point : (add point 1)
+        {/body}
+      {/flow: stmt}
+      {flow: result}
+        !kind : match
+        !scrut : (ref (field bb terminator))
+        {arm}
+          !pat : Some(term)
+          {body}
+            !do : (fcall record_term_uses term point (refmut first_def) (refmut last_use))
+            !set point : (add point 1)
+          {/body}
+        {/arm}
+        {arm}
+          !pat : None
+          {body}
+          {/body}
+        {/arm}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  @intervals :: Vec<LiveInterval> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : for
+    !pat : local
+    !iter : (ref (field body locals))
+    {body}
+      @lid (field local id)
+      {flow: start}
+        !kind : match
+        !scrut : (call first_def get (ref lid))
+        {arm}
+          !pat : Some(s)
+          ~body : (fcall __ubeloer_load_ptr (cast s usize))
+        {/arm}
+        {arm}
+          !pat : None
+          ~body : 0
+        {/arm}
+      {/flow: start}
+      {flow: end}
+        !kind : match
+        !scrut : (call last_use get (ref lid))
+        {arm}
+          !pat : Some(e)
+          ~body : (fcall __ubeloer_load_ptr (cast e usize))
+        {/arm}
+        {arm}
+          !pat : None
+          ~body : (add start 1)
+        {/arm}
+      {/flow: end}
+      {flow: stmt}
+        !kind : if
+        !cond : (le end start)
+        {then}
+          !set end : (add start 1)
+        {/then}
+      {/flow: stmt}
+      !do : (call intervals push (new LiveInterval local_id lid start start end end))
+    {/body}
+  {/flow: stmt}
+  ~result intervals
+{/fn: compute_mir_liveness}
+{fn: record_stmt_uses}
+  {params}
+    @stmt :: &Statement :
+    @point :: usize :
+    @first_def :: &mut HashMap<LocalId, usize> :
+    @last_use :: &mut HashMap<LocalId, usize> :
+  {/params}
+  {flow: result}
+    !kind : match
+    !scrut : stmt
+    {arm}
+      !pat : Statement::Assign(place, rvalue)
+      {body}
+        !do : (fcall mark_def (field place local) point first_def)
+        !do : (fcall record_rvalue_uses rvalue point last_use)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Statement::StorageLive(lid)
+      {body}
+        !do : (fcall mark_def (deref lid) point first_def)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Statement::StorageDead(lid)
+      {body}
+        !do : (fcall mark_use (deref lid) point last_use)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Statement::Nop
+      {body}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Statement::SetStatic(_name, rvalue)
+      {body}
+        !do : (fcall record_rvalue_uses rvalue point last_use)
+      {/body}
+    {/arm}
+  {/flow: result}
+{/fn: record_stmt_uses}
+{fn: record_term_uses}
+  {params}
+    @term :: &Terminator :
+    @point :: usize :
+    @first_def :: &mut HashMap<LocalId, usize> :
+    @last_use :: &mut HashMap<LocalId, usize> :
+  {/params}
+  {flow: result}
+    !kind : match
+    !scrut : term
+    {arm}
+      !pat : Terminator::Return
+      {body}
+        !do : (fcall mark_use 0 point last_use)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Terminator::SwitchInt(discr, _targets)
+      {body}
+        !do : (fcall record_operand_uses discr point last_use)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Terminator::Call(func, args, dest, _target)
+      {body}
+        !do : (fcall record_operand_uses func point last_use)
+        {flow: stmt}
+          !kind : for
+          !pat : arg
+          !iter : args
+          {body}
+            !do : (fcall record_operand_uses arg point last_use)
+          {/body}
+        {/flow: stmt}
+        {flow: result}
+          !kind : match
+          !scrut : dest
+          {arm}
+            !pat : Some(place)
+            {body}
+              !do : (fcall mark_def (field place local) point first_def)
+            {/body}
+          {/arm}
+          {arm}
+            !pat : None
+            {body}
+            {/body}
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Terminator::Drop(place, _target, _unwind)
+      {body}
+        !do : (fcall mark_use (field place local) point last_use)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Terminator::Assert(cond, _expected, _target, _msg)
+      {body}
+        !do : (fcall record_operand_uses cond point last_use)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Terminator::Goto(_)
+      {body}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Terminator::Unreachable
+      {body}
+      {/body}
+    {/arm}
+  {/flow: result}
+{/fn: record_term_uses}
+{fn: record_rvalue_uses}
+  {params}
+    @rvalue :: &Rvalue :
+    @point :: usize :
+    @last_use :: &mut HashMap<LocalId, usize> :
+  {/params}
+  {flow: result}
+    !kind : match
+    !scrut : rvalue
+    {arm}
+      !pat : Rvalue::Use(operand)
+      {body}
+        !do : (fcall record_operand_uses operand point last_use)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Rvalue::BinaryOp(_op, lhs, rhs)
+      {body}
+        !do : (fcall record_operand_uses lhs point last_use)
+        !do : (fcall record_operand_uses rhs point last_use)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Rvalue::UnaryOp(_op, operand)
+      {body}
+        !do : (fcall record_operand_uses operand point last_use)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Rvalue::Ref(_region, _mutability, place)
+      {body}
+        !do : (fcall mark_use (field place local) point last_use)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Rvalue::AddressOf(_mutability, place)
+      {body}
+        !do : (fcall mark_use (field place local) point last_use)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Rvalue::Cast(_kind, operand, _ty)
+      {body}
+        !do : (fcall record_operand_uses operand point last_use)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Rvalue::Aggregate(_kind, _name, operands)
+      {body}
+        {flow: result}
+          !kind : for
+          !pat : op
+          !iter : operands
+          {body}
+            !do : (fcall record_operand_uses op point last_use)
+          {/body}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Rvalue::Discriminant(place)
+      {body}
+        !do : (fcall mark_use (field place local) point last_use)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Rvalue::Repeat(operand, _count)
+      {body}
+        !do : (fcall record_operand_uses operand point last_use)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Rvalue::Len(place)
+      {body}
+        !do : (fcall mark_use (field place local) point last_use)
+      {/body}
+    {/arm}
+  {/flow: result}
+{/fn: record_rvalue_uses}
+{fn: record_operand_uses}
+  {params}
+    @operand :: &Operand :
+    @point :: usize :
+    @last_use :: &mut HashMap<LocalId, usize> :
+  {/params}
+  {flow: result}
+    !kind : match
+    !scrut : operand
+    {arm}
+      !pat : Operand::Copy(place)
+      {body}
+        !do : (fcall mark_use (field place local) point last_use)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Operand::Move(place)
+      {body}
+        !do : (fcall mark_use (field place local) point last_use)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Operand::Constant(_)
+      {body}
+      {/body}
+    {/arm}
+  {/flow: result}
+{/fn: record_operand_uses}
+{fn: mark_def}
+  {params}
+    @local_id :: LocalId :
+    @point :: usize :
+    @first_def :: &mut HashMap<LocalId, usize> :
+  {/params}
+  {flow: result}
+    !kind : if
+    !cond : (not (call first_def contains_key (ref local_id)))
+    {then}
+      !do : (call first_def insert local_id point)
+    {/then}
+  {/flow: result}
+{/fn: mark_def}
+{fn: mark_use}
+  {params}
+    @local_id :: LocalId :
+    @point :: usize :
+    @last_use :: &mut HashMap<LocalId, usize> :
+  {/params}
+  {flow: current}
+    !kind : match
+    !scrut : (call last_use get (ref local_id))
+    {arm}
+      !pat : Some(v)
+      ~body : (fcall __ubeloer_load_ptr (cast v usize))
+    {/arm}
+    {arm}
+      !pat : None
+      ~body : 0
+    {/arm}
+  {/flow: current}
+  {flow: result}
+    !kind : if
+    !cond : (gt point current)
+    {then}
+      !do : (call last_use insert local_id point)
+    {/then}
+  {/flow: result}
+{/fn: mark_use}
+pub {struct: LinearScanAllocator}
+  @max_registers :: usize :
+{/struct: LinearScanAllocator}
+{impl: LinearScanAllocator}
+  pub {fn: new}
+    {params}
+      @max_registers :: usize :
+    {/params}
+    @ret :: LinearScanAllocator :
+    ~result (new LinearScanAllocator max_registers max_registers)
+  {/fn: new}
+  pub {fn: default}
+    @ret :: LinearScanAllocator :
+    ~result (new LinearScanAllocator max_registers 256)
+  {/fn: default}
+  pub {fn: allocate}
+    {params}
+      @self :: refself :
+      @body :: &MirBody :
+    {/params}
+    @ret :: RegAllocResult :
+    @result (fcall RegAllocResult::new)
+    !set (field result regs_used) : (call (field body locals) len)
+    ~result result
+  {/fn: allocate}
+{/impl: LinearScanAllocator}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      437

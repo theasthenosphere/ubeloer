@@ -1,0 +1,1 @@
+fn main() -> i32 { let a: f64 = 7e23; let b: f64 = 70e22; if a == b { 0 } else { 1 } }

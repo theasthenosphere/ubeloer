@@ -1,0 +1,12 @@
+// println! with a String struct field arg used DIRECTLY — routed through
+// fmt_build_string (codegen's fast path refuses the projection place). String
+// field "hi" -> "hi".
+// STDOUT "hi\n", exit 0. Sidecar-checked (fmtfld_strpln.out).
+struct P {
+    name: String,
+}
+fn main() -> i32 {
+    let p = P { name: String::from("hi") };
+    println!("{}", p.name);
+    0
+}

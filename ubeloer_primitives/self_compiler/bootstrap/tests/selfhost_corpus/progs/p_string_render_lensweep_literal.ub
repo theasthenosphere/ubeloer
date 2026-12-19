@@ -1,0 +1,19 @@
+// HAZARD: length-dependent silent-empty render of a &str LITERAL, lengths 0..8.
+// Baseline route. Each line is "N=[" + the N-char literal + "]".
+// DERIVATION (hand-executed, KNOWN-CORRECT, written BEFORE running):
+//   line1 "0=[]"          line2 "1=[a]"        line3 "2=[ab]"
+//   line4 "3=[abc]"       line5 "4=[abcd]"     line6 "5=[abcde]"
+//   line7 "6=[abcdef]"    line8 "7=[abcdefg]"  line9 "8=[abcdefgh]"
+//   main returns 0 -> exit 0.
+fn main() -> i32 {
+    println!("0=[{}]", "");
+    println!("1=[{}]", "a");
+    println!("2=[{}]", "ab");
+    println!("3=[{}]", "abc");
+    println!("4=[{}]", "abcd");
+    println!("5=[{}]", "abcde");
+    println!("6=[{}]", "abcdef");
+    println!("7=[{}]", "abcdefg");
+    println!("8=[{}]", "abcdefgh");
+    0
+}

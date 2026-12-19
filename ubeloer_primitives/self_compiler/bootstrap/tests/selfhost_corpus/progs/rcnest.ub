@@ -1,0 +1,2 @@
+// Nested Rc<Rc<T>> derefs twice to the inner scalar.
+fn main() -> i32 { let a = Rc::new(Rc::new(9)); let inner = *a; *inner }

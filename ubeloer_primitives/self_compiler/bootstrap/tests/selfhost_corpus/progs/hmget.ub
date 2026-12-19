@@ -1,0 +1,11 @@
+// R143 regression: HashMap::get value-extraction (Option<&V>). resolve_some_ok_
+// payload_ty read body.locals[idx].ty (Trap-6) -> wrong deref-elision -> garbage (80)
+// on stage2. Fixed by the Trap-6 sweep (local_ty_at).
+fn main() -> i32 {
+    let mut m: HashMap<i32, i32> = HashMap::new();
+    m.insert(1, 42);
+    m.insert(2, 13);
+    let a = match m.get(&1) { Some(x) => *x, None => 0 };
+    let b = match m.get(&9) { Some(x) => *x, None => 0 };
+    a + b
+}

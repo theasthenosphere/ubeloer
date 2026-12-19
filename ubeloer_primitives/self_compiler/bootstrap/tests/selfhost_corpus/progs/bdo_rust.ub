@@ -1,0 +1,19 @@
+// P2/Gap-B -- `!do :` DISCARDED expression-statement (the stmts.push()/self.advance() shape
+// the compiler source uses pervasively; no other sigil head can express a bare `expr;`).
+// v=[10,20] then two DISCARDED v.push(..) -> [10,20,3,0], sum 33. The sigil twin (bdo_sigil)
+// uses the new `!do : (call v push N)` head -- also the first sigil twin exercising an
+// ARG-BEARING (call ..). NOTE: no `mut` (sigil `@v` is is_mut=false; a `let mut` would set
+// is_mut=true and byte-DIVERGE from the sigil twin). Pins canon == stage2 == 33 AND the sigil
+// ELF == this rust ELF (byte-identical front-end convergence).
+fn main() -> i32 {
+    let mut v: Vec<i64> = vec![10, 20];
+    v.push(3);
+    v.push(0);
+    let mut sum: i64 = 0;
+    let mut i: i64 = 0;
+    while i < v.len() {
+        sum = sum + v[i];
+        i = i + 1;
+    }
+    sum as i32
+}

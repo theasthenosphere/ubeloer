@@ -1,0 +1,13 @@
+// Cross-check: the String built by annotation-driven `.collect()` is
+// byte-for-byte the SAME as a known-good String::from("abc"). This is the
+// correctness anchor (compare to a KNOWN-correct real String). Hand-oracle: 4.
+fn main() -> i32 {
+    let s: String = "abc".chars().collect();
+    let t: String = String::from("abc");
+    let mut ok: i32 = 0;
+    if s.len() == t.len() { ok = ok + 1; }
+    if s.as_bytes()[0] == t.as_bytes()[0] { ok = ok + 1; }
+    if s.as_bytes()[1] == t.as_bytes()[1] { ok = ok + 1; }
+    if s.as_bytes()[2] == t.as_bytes()[2] { ok = ok + 1; }
+    ok
+}

@@ -1,0 +1,354 @@
+// net.ub — std::net sugar via source-transform injection (2026-09-26).
+// (Sigil-native, pivot discipline; injected PRELUDE stays Rust-surface by design
+// — payload for the user-facing parser, mirroring fs.ub/env.ub/thread.ub.)
+//
+// Owns: ub_net_inject, ub_net_refs, ub_net_rewrite, ub_net_marker_at,
+//       ub_net_match, ub_net_repl, ub_net_prelude_src
+// Depends on: driver calls after ub_thread_inject (sample_compiler.ub);
+//             emit tables for __ubeloer_syscall* intrinsics.
+//
+// Marker: bytes 110,101,116,58,58 ("net" + two-colon separator; NOT written
+//   literally anywhere in this file — see thread.ub's note for why, learned
+//   the hard way 2026-09-25). Audit: no bundle source contains the marker.
+//
+// Surface delivered (v1): TcpStream { fd } struct + impls (connect/send/read_to
+//   end/close) and TcpListener::bind/accept. sockaddr_in built via guarded
+//   single-byte stores (stage-0-safe shapes from fs.ub).
+//   Contract discipline: eager, documented corners — connect takes ip as
+//   u32 network octets (e.g. 0x7F000001 = 127.0.0.1) not a string parser;
+//   recv caps at 1 MiB with a guard page (fs BOUNDS discipline).
+//
+// STAGE-0 SAFETY: &str/.as_bytes() scans; straight-line byte stores only;
+//   no shift-recombine reads of multi-byte network ints.
+
+{fn: ub_net_marker_at}
+  {params}
+    @s :: &str :
+    @p :: usize :
+  {/params}
+  @ret :: bool :
+  @bytes :: &[u8] : (call s as_bytes)
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index bytes p) 110)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index bytes (add p 1)) 101)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index bytes (add p 2)) 116)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index bytes (add p 3)) 58)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index bytes (add p 4)) 58)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  ~result true
+{/fn: ub_net_marker_at}
+
+{fn: ub_net_refs}
+  {params}
+    @s :: &str :
+  {/params}
+  @ret :: bool :
+  @n :: usize : (call s len)
+  {flow: stmt}
+    !kind : if
+    !cond : (lt n 5)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  @last :: usize : (sub n 5)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : loop
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (gt i last)
+        {then}
+          !break
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall ub_net_marker_at s i)
+        {then}
+          !return : true
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result false
+{/fn: ub_net_refs}
+
+{fn: ub_net_match}
+  {params}
+    @s :: &str :
+    @p :: usize :
+    @pat :: &str :
+    @limit :: usize :
+  {/params}
+  @ret :: bool :
+  @bytes :: &[u8] : (call s as_bytes)
+  @pb :: &[u8] : (call pat as_bytes)
+  @pl :: usize : (call pat len)
+  {flow: stmt}
+    !kind : if
+    !cond : (gt (add p pl) limit)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : loop
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (ge i pl)
+        {then}
+          !break
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (ne (index bytes (add p i)) (index pb i))
+        {then}
+          !return : false
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result true
+{/fn: ub_net_match}
+
+// guarded overwrite: i >= nl writes pad-space (never indexes past nl).
+{fn: ub_net_repl}
+  {params}
+    @base :: usize :
+    @at :: usize :
+    @name :: &str :
+    @span :: usize :
+  {/params}
+  @ret :: () :
+  @nb :: &[u8] : (call name as_bytes)
+  @nl :: usize : (call name len)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : loop
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (ge i span)
+        {then}
+          !break
+        {/then}
+      {/flow: stmt}
+      @b :: u8 : (if (lt i nl) (index nb i) 32)
+      @addr :: usize : (add (add base at) i)
+      !set (deref (cast addr &mut u8)) : b
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+{/fn: ub_net_repl}
+
+// ub_net_rewrite: reduce qualified ctor paths to the prelude's own FREE fns.
+//   "std[cc]net[cc]TcpListener::bind"    (27) -> "ub_net_listen"  (13, pad 14)
+//   "std[cc]net[cc]TcpListener::accept"  (29) -> "ub_net_accept"  (13, pad 16)
+//   "std[cc]net[cc]TcpStream::connect"   (28) -> "ub_net_connect" (14, pad 14)
+// WHY FREE fns not impl methods: method-call dispatch on injected structs hit an
+// unresolved-symbol class at user level (assoc `T::m(&recv)` dispatch is fine;
+// `recv.m()` fell through to bare name routing and lost the type prefix — 2026-09-26).
+// The prelude's free ub_net_* fns ARE the sugar surface; callers get them directly
+// once any ctor marker fired the injection.
+{fn: ub_net_rewrite}
+  {params}
+    @buf :: usize :
+    @clen :: usize :
+  {/params}
+  @ret :: () :
+  @s :: &str : (cast buf &str)
+  @p :: usize : 0
+  {flow: stmt}
+    !kind : loop
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (ge p clen)
+        {then}
+          !break
+        {/then}
+      {/flow: stmt}
+      @is_std :: bool : (fcall ub_net_match s p "std::" clen)
+      {flow: stmt}
+        !kind : if
+        !cond : is_std
+        {then}
+          @is_mk :: bool : (fcall ub_net_marker_at s (add p 5))
+          {flow: stmt}
+            !kind : if
+            !cond : is_mk
+            {then}
+              @is_lis :: bool : (fcall ub_net_match s (add p 10) "TcpListener::bind" clen)
+              {flow: stmt}
+                !kind : if
+                !cond : is_lis
+                {then}
+                  !do : (fcall ub_net_repl (add buf 4) p "ub_net_listen" 27)
+                  !set p : (add p 27)
+                  !continue
+                {/then}
+              {/flow: stmt}
+              @is_acc :: bool : (fcall ub_net_match s (add p 10) "TcpListener::accept" clen)
+              {flow: stmt}
+                !kind : if
+                !cond : is_acc
+                {then}
+                  !do : (fcall ub_net_repl (add buf 4) p "ub_net_accept" 29)
+                  !set p : (add p 29)
+                  !continue
+                {/then}
+              {/flow: stmt}
+              @is_con :: bool : (fcall ub_net_match s (add p 10) "TcpStream::connect" clen)
+              {flow: stmt}
+                !kind : if
+                !cond : is_con
+                {then}
+                  !do : (fcall ub_net_repl (add buf 4) p "ub_net_connect" 28)
+                  !set p : (add p 28)
+                  !continue
+                {/then}
+              {/flow: stmt}
+              @is_udp :: bool : (fcall ub_net_match s (add p 10) "UdpSocket::bind" clen)
+              {flow: stmt}
+                !kind : if
+                !cond : is_udp
+                {then}
+                  !do : (fcall ub_net_repl (add buf 4) p "ub_net_udp_bind" 25)
+                  !set p : (add p 25)
+                  !continue
+                {/then}
+              {/flow: stmt}
+            {/then}
+          {/flow: stmt}
+        {/then}
+      {/flow: stmt}
+      !set p : (add p 1)
+    {/body}
+  {/flow: stmt}
+{/fn: ub_net_rewrite}
+
+// Bundle-resident byte-store helpers.
+{fn: ub_net_st8}
+  {params}
+    @raw :: usize :
+    @v :: u8 :
+  {/params}
+  @ret :: () :
+  !set (deref (cast raw &mut u8)) : v
+{/fn: ub_net_st8}
+
+{fn: ub_net_st32}
+  {params}
+    @raw :: usize :
+    @v :: usize :
+  {/params}
+  @ret :: () :
+  !do : (fcall ub_net_st8 raw (cast (bitand v 255) u8))
+  !do : (fcall ub_net_st8 (add raw 1) (cast (bitand (shr v 8) 255) u8))
+  !do : (fcall ub_net_st8 (add raw 2) (cast (bitand (shr v 16) 255) u8))
+  !do : (fcall ub_net_st8 (add raw 3) (cast (bitand (shr v 24) 255) u8))
+{/fn: ub_net_st32}
+
+// The injected net runtime (RUST-SURFACE payload; one line; no quotes /
+// backslashes / line-comments / marker inside). All helpers prefixed __ubnet_
+// so multi-inject with fs/env/thread preludes never collides.
+// shm layout for sockaddr_in: [u16 fam LE=2][u16 port BE][u32 ip BE][8 zero].
+{fn: ub_net_prelude_src}
+  @ret :: &str :
+  ~result "fn __ubnet_ld8(addr: usize) -> u8 { __ubeloer_volatile_read8(addr) as u8 } fn __ubnet_st8(addr: usize, val: u8) { __ubeloer_volatile_write8(addr, val); } fn __ubnet_st32(addr: usize, v: usize) { __ubnet_st8(addr, (v & 255) as u8); __ubnet_st8(addr + 1, ((v >> 8) & 255) as u8); __ubnet_st8(addr + 2, ((v >> 16) & 255) as u8); __ubnet_st8(addr + 3, ((v >> 24) & 255) as u8); } fn __ubnet_ld32(addr: usize) -> usize { let b0: usize = __ubnet_ld8(addr) as usize; let b1: usize = __ubnet_ld8(addr + 1) as usize; let b2: usize = __ubnet_ld8(addr + 2) as usize; let b3: usize = __ubnet_ld8(addr + 3) as usize; b0 + b1 * 256 + b2 * 65536 + b3 * 16777216 } fn __ubnet_mmap(n: usize) -> usize { __ubeloer_syscall6(9, 0, n, 3, 34, 0 - 1, 0) as usize } fn __ubnet_sockaddr(ip: usize, port: usize) -> usize { let p: usize = __ubnet_mmap(64); __ubnet_st8(p, 2u8); __ubnet_st8(p + 1, 0u8); __ubnet_st8(p + 2, ((port >> 8) & 255) as u8); __ubnet_st8(p + 3, (port & 255) as u8); __ubnet_st8(p + 4, ((ip >> 24) & 255) as u8); __ubnet_st8(p + 5, ((ip >> 16) & 255) as u8); __ubnet_st8(p + 6, ((ip >> 8) & 255) as u8); __ubnet_st8(p + 7, (ip & 255) as u8); let mut z: usize = 0; loop { if z >= 8 { break; } __ubnet_st8(p + 8 + z, 0u8); z = z + 1; } p } fn ub_net_parse_ipv4(s: &str) -> i64 { let bs: &[u8] = s.as_bytes(); let n: usize = s.len(); if n == 0 { return 0 - 1; } let mut acc: usize = 0; let mut oct: usize = 0; let mut digits: usize = 0; let mut dots: usize = 0; let mut i: usize = 0; loop { if i >= n { break; } let c: u8 = bs[i]; if c == 46u8 { if digits == 0 || oct > 255 || dots >= 3 { return 0 - 1; } acc = (acc << 8) | oct; oct = 0; digits = 0; dots = dots + 1; } else { if c < 48u8 || c > 57u8 { return 0 - 1; } oct = oct * 10 + ((c - 48u8) as usize); if oct > 255 { return 0 - 1; } digits = digits + 1; } i = i + 1; } if digits == 0 || dots != 3 || oct > 255 { return 0 - 1; } ((acc << 8) | oct) as i64 } fn ub_net_connect(ip: usize, port: usize) -> i32 { let fd: i64 = __ubeloer_syscall3(41, 2, 1, 0) as i64; if fd < 0 { return fd as i32; } let sa: usize = __ubnet_sockaddr(ip, port); let r: i64 = __ubeloer_syscall3(42, fd as usize, sa, 16) as i64; if r < 0 { __ubeloer_syscall1(3, fd as usize); return r as i32; } fd as i32 } fn ub_net_connect_ip(host: &str, port: usize) -> i32 { let ip: i64 = ub_net_parse_ipv4(host); if ip < 0 { return 0 - 22; } ub_net_connect(ip as usize, port) } fn ub_net_listen(port: usize) -> i32 { let fd: i64 = __ubeloer_syscall3(41, 2, 1, 0) as i64; if fd < 0 { return fd as i32; } let opt: usize = __ubnet_mmap(64); __ubnet_st32(opt, 1); let so: i64 = __ubeloer_syscall6(54, fd as usize, 1, 2, opt, 4) as i64; if so < 0 { __ubeloer_syscall1(3, fd as usize); return so as i32; } let sa: usize = __ubnet_sockaddr(0, port); let b: i64 = __ubeloer_syscall3(49, fd as usize, sa, 16) as i64; if b < 0 { __ubeloer_syscall1(3, fd as usize); return b as i32; } let l: i64 = __ubeloer_syscall3(50, fd as usize, 8, 0) as i64; if l < 0 { __ubeloer_syscall1(3, fd as usize); return l as i32; } fd as i32 } fn ub_net_accept(lfd: i32) -> i32 { __ubeloer_syscall3(43, lfd as usize, 0, 0) as i64 as i32 } fn ub_net_udp_bind(port: usize) -> i32 { let fd: i64 = __ubeloer_syscall3(41, 2, 2, 0) as i64; if fd < 0 { return fd as i32; } let opt: usize = __ubnet_mmap(64); __ubnet_st32(opt, 1); let so: i64 = __ubeloer_syscall6(54, fd as usize, 1, 2, opt, 4) as i64; if so < 0 { __ubeloer_syscall1(3, fd as usize); return so as i32; } let sa: usize = __ubnet_sockaddr(0, port); let b: i64 = __ubeloer_syscall3(49, fd as usize, sa, 16) as i64; if b < 0 { __ubeloer_syscall1(3, fd as usize); return b as i32; } fd as i32 } fn ub_net_udp_sendto(fd: i32, ip: usize, port: usize, s: &str) -> isize { let sa: usize = __ubnet_sockaddr(ip, port); let ca: usize = s as usize; let n: usize = __ubnet_ld32(ca); __ubeloer_syscall6(44, fd as usize, ca + 4, n, 0, sa, 16) as isize } fn ub_net_udp_recv(fd: i32) -> usize { let page: usize = __ubnet_mmap(70000); let n: isize = __ubeloer_syscall6(45, fd as usize, page + 4, 65536, 0, 0, 0) as isize; if n <= 0 { __ubnet_st32(page, 0); return page; } __ubnet_st32(page, n as usize); page } fn ub_net_send(fd: i32, s: &str) -> usize { let ca: usize = s as usize; let n: usize = __ubnet_ld32(ca); __ubeloer_syscall3(1, fd as usize, ca + 4, n) as usize } fn ub_net_read_all(fd: i32) -> Vec<u8> { let buf: usize = __ubnet_mmap(1114112); if (buf as isize) < 0 { return Vec::new(); } let mut total: usize = 0; loop { if total > 1048576 { break; } let r: isize = __ubeloer_syscall3(0, fd as usize, buf + total, 65536); if r <= 0 { break; } total = total + (r as usize); } let mut v: Vec<u8> = Vec::new(); let mut j: usize = 0; loop { if j >= total { break; } v.push(__ubnet_ld8(buf + j)); j = j + 1; } v } fn ub_net_recv_once(fd: i32) -> usize { let page: usize = __ubnet_mmap(70000); let n: isize = __ubeloer_syscall3(0, fd as usize, page + 4, 65536) as isize; if n <= 0 { __ubnet_st32(page, 0); return page; } __ubnet_st32(page, n as usize); page } fn ub_net_close(fd: i32) { __ubeloer_syscall1(3, fd as usize); } struct TcpStream { fd: i32 } impl TcpStream { fn connect(ip: usize, port: usize) -> Result<TcpStream, i32> { let fd: i32 = ub_net_connect(ip, port); if fd < 0 { return Err(fd); } Ok(TcpStream { fd: fd }) } fn send(&self, s: &str) -> usize { ub_net_send(self.fd, s) } fn read_all(&self) -> Vec<u8> { ub_net_read_all(self.fd) } fn close(&self) { ub_net_close(self.fd); } } struct TcpListener { fd: i32 } impl TcpListener { fn bind(port: usize) -> Result<TcpListener, i32> { let fd: i32 = ub_net_listen(port); if fd < 0 { return Err(fd); } Ok(TcpListener { fd: fd }) } fn accept(&self) -> Result<TcpStream, i32> { let c: i32 = ub_net_accept(self.fd); if c < 0 { return Err(c); } Ok(TcpStream { fd: c }) } }"
+{/fn: ub_net_prelude_src}
+
+{fn: ub_net_inject}
+  {params}
+    @buf :: usize :
+    @src_len :: usize :
+  {/params}
+  @ret :: usize :
+  @user :: &str : (cast buf &str)
+  {flow: stmt}
+    !kind : if
+    !cond : (not (fcall ub_net_refs user))
+    {then}
+      !return : buf
+    {/then}
+  {/flow: stmt}
+  !do : (fcall ub_net_rewrite buf src_len)
+  @user2 :: &str : (cast buf &str)
+  @out :: String : (fcall String::from (fcall ub_net_prelude_src))
+  !do : (call out push_str "\n")
+  !do : (call out push_str user2)
+  @clen :: usize : (call out len)
+  @dst :: usize : (cast (fcall __ubeloer_syscall6 9 0 (add (add clen 4) 4096) 3 34 (neg 1) 0) usize)
+  {flow: stmt}
+    !kind : if
+    !cond : (lt (cast dst isize) 0)
+    {then}
+      !do : (fcall __ubeloer_syscall1 231 12)
+      !return : 0
+    {/then}
+  {/flow: stmt}
+  @bytes :: &[u8] : (call out as_bytes)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : loop
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (ge i clen)
+        {then}
+          !break
+        {/then}
+      {/flow: stmt}
+      !do : (fcall ub_net_st8 (add (add dst 4) i) (index bytes i))
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  !do : (fcall ub_net_st32 dst clen)
+  ~result dst
+{/fn: ub_net_inject}
+
+// =============================================================================
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0 (2026-09-26)
+// Status:     active — std::net sugar v1 (TcpStream/TcpListener via injection)
+// Role:       Sigil compiler source (self-hosted path)
+// ErrorModel: injection mmap failure = exit_group(12), LOUD at compile time.
+//             connect/bind/listen return -errno to the caller.
+// =============================================================================

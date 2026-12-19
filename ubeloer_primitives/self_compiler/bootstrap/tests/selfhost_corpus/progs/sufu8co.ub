@@ -1,0 +1,1 @@
+fn main() -> i32 { 255u8.count_ones() as i32 }

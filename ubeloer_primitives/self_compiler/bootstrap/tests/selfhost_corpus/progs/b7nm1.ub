@@ -1,0 +1,9 @@
+// B7 D1: nested-pattern match tests the INNER discriminant, not just the outer.
+// v=Outer::X(Inner::B) must select the SECOND arm (Outer::X(Inner::B)=>2), not the
+// first (Outer::X(Inner::A)=>1) which shares the outer tag X. Pins canon==stage2==2.
+enum Inner { A, B }
+enum Outer { X(Inner), Y }
+fn main() -> i32 {
+    let v = Outer::X(Inner::B);
+    match v { Outer::X(Inner::A) => 1, Outer::X(Inner::B) => 2, Outer::Y => 3 }
+}

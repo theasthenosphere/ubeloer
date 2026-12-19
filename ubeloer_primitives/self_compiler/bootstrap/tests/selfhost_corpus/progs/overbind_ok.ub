@@ -1,0 +1,39 @@
+// POSITIVE CONTROL for the E0023 builtin over-binding refusal added 2026-07-26.
+//
+// The refusal keys on the variant NAME (Some/Ok/Err/None) because Option and Result are not
+// in the enum registry. That creates a false-reject hazard: a user may declare their OWN
+// variant called `Some` with a different arity. This program pins that it is judged by ITS
+// declared arity, not Option's — `MyE::Some(a, b)` binds two fields and must COMPILE.
+//
+// An over-refusing soundness check is its own defect, and this one sits on names ordinary
+// code uses constantly, so the guard matters as much as the check.
+//
+// ⚠ THIS PROGRAM HAS ALREADY EARNED ITS PLACE TWICE, AND ITS SHAPE IS LOAD-BEARING.
+// It caught a false reject in the E0004 Option/Result refusal committed an hour before it
+// — and then caught a SECOND one in the guard written to fix the first.
+//
+// The second is the subtle one, and it is why the user enum and the builtin matches must
+// stay in the SAME unit. The first guard was applied PER NAME: with `MyE` declaring `Some`,
+// the name "Some" was suppressed while "None" was not — MANUFACTURING the very
+// one-variant-without-its-partner asymmetry the check refuses on, and rejecting a perfectly
+// exhaustive `match o { Some(v) => v, None => 0 }`. Every construct here compiles ALONE;
+// only the combination failed. Do not "simplify" this into separate programs — splitting it
+// destroys exactly the coverage that found the bug.
+//
+// Also pins the shapes that must keep working: correct-arity builtin binds, and the
+// deliberately-permitted UNDER-bind.
+//
+// ORACLE: 3 + 40 + 100 = 143.
+enum MyE { Some(i32, i32) }
+fn main() -> i32 {
+    let m = MyE::Some(1, 2);
+    let a = match m { MyE::Some(x, y) => x + y };      // user's own Some, arity 2 — must compile
+
+    let o: Option<i32> = Some(40);
+    let b = match o { Some(v) => v, None => 0 };        // correct-arity builtin bind
+
+    let r: Result<i32, i32> = Ok(100);
+    let c = match r { Ok(v) => v, Err(_e) => 0 };
+
+    a + b + c
+}

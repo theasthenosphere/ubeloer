@@ -1,0 +1,27 @@
+// Corpus promotion of probe_battery/CP21_simd_ops.ub.
+// SIMD EP1: lane-wise packed-f64 intrinsics on 2-lane buffers + vdot2.
+// All values self-validated with plain f64 comparison.
+fn main() -> i32 {
+  let a: [f64; 2] = [6.0, 9.0];
+  let b: [f64; 2] = [1.5, 8.0];
+  let mut out: [f64; 2] = [0.0, 0.0];
+  let ap = &a as *const f64 as usize;
+  let bp = &b as *const f64 as usize;
+  let op = &mut out as *mut f64 as usize;
+  __ubeloer_vaddpd(ap, bp, op);  // [7.5, 17]
+  if out[0] != 7.5 { return 1; } if out[1] != 17.0 { return 1; }
+  __ubeloer_vsubpd(ap, bp, op);  // [4.5, 1]
+  if out[0] != 4.5 { return 1; } if out[1] != 1.0 { return 1; }
+  __ubeloer_vmulpd(ap, bp, op);  // [9, 72]
+  if out[0] != 9.0 { return 1; } if out[1] != 72.0 { return 1; }
+  __ubeloer_vdivpd(ap, bp, op);  // [4, 1.125]
+  if out[0] != 4.0 { return 1; } if out[1] != 1.125 { return 1; }
+  __ubeloer_vminpd(ap, bp, op);  // [1.5, 8.0]
+  if out[0] != 1.5 { return 1; } if out[1] != 8.0 { return 1; }
+  __ubeloer_vmaxpd(ap, bp, op);  // [6.0, 9.0]
+  if out[0] != 6.0 { return 1; } if out[1] != 9.0 { return 1; }
+  let mut dd: [f64; 1] = [0.0];
+  __ubeloer_vdotv2_f64(ap, bp, &mut dd as *mut f64 as usize);  // 9+72=81
+  if dd[0] != 81.0 { return 1; }
+  42
+}

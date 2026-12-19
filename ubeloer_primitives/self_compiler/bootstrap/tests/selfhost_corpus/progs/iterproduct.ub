@@ -1,0 +1,3 @@
+// Vec iterator reducer: v.iter().product(). acc starts 1; acc=acc*vec[i].
+// Oracle: 2*3*4 = 24.
+fn main() -> i32 { let v: Vec<i32> = vec![2, 3, 4]; let p: i32 = v.iter().product(); p }

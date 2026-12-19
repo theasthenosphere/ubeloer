@@ -1,0 +1,26 @@
+// TWIN: format! {:?} renders a struct with a Vec<SCALAR> FIELD in single-line
+// derive(Debug) form -- the container-field extension. struct S { name: i64,
+// items: Vec<i64> }; format!("{:?}", s) MUST build the exact 31 bytes
+// `S { name: 7, items: [1, 2, 3] }`: the scalar field `name` renders as before,
+// the Vec field `items` renders as `[` then each element's Debug joined by `, `
+// then `]`. Expected bytes hand-computed below (NON-circular: they encode the
+// RIGHT answer matching Rust derive(Debug), independent of compiler output).
+// Baseline @96bdd4f: the classifier fmt_ty_is_debug_struct rejects S (the
+// `items: Vec<i64>` field is neither scalar nor a debug-struct) -> fmt_expr_is_struct
+// false -> fmt_build_string all_ok gate -> None -> safe empty String (len 0 != 31)
+// -> exit 1 (the `ok &&` short-circuit guards the byte loop). Fixed: fmt_ty_is_debug_vec
+// accepts the field, fmt_emit_vec_field renders the elements -> exit 71.
+struct S { name: i64, items: Vec<i64> }
+fn main() -> i32 {
+    let s = S { name: 7, items: vec![1, 2, 3] };
+    let out = format!("{:?}", s);
+    let by = out.as_bytes();
+    let exp: [u8; 31] = [83,32,123,32,110,97,109,101,58,32,55,44,32,105,116,101,109,115,58,32,91,49,44,32,50,44,32,51,93,32,125];
+    let mut ok = out.len() == 31;
+    let mut i = 0;
+    while i < 31 {
+        if ok && by[i] != exp[i] { ok = false; }
+        i = i + 1;
+    }
+    if ok { 71 } else { 1 }
+}

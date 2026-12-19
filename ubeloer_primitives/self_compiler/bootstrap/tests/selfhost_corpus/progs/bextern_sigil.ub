@@ -1,0 +1,22 @@
+{extern: fn __ubeloer_syscall1}
+  {params}
+    @number :: usize :
+    @arg1 :: usize :
+  {/params}
+  @ret :: isize :
+{/extern: __ubeloer_syscall1}
+{extern: static mut __ubeloer_argc}
+  @ :: i64 :
+{/extern: __ubeloer_argc}
+{fn: do_exit}
+  {params}
+    @code :: usize :
+  {/params}
+  @ret :: isize :
+  ~result (fcall __ubeloer_syscall1 60 code)
+{/fn: do_exit}
+{fn: main}
+  @ret :: i32 :
+  @n __ubeloer_argc
+  ~result (cast n i32)
+{/fn: main}

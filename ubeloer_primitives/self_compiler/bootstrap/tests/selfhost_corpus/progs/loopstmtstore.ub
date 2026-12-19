@@ -1,0 +1,17 @@
+// R212b class-B regression: a loop-block STATEMENT followed by `*p = 5`.
+fn go(p: &mut usize) {
+    let mut k: usize = 0;
+    loop {
+        k = k + 1;
+        if k >= 1 {
+            break;
+        }
+    }
+    *p = 5;
+}
+
+fn main() -> i32 {
+    let mut z: usize = 0;
+    go(&mut z);
+    z as i32
+}

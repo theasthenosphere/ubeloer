@@ -1,0 +1,2 @@
+fn f() -> String { 5 }
+fn main() -> i32 { f().len() as i32 }

@@ -1,0 +1,3 @@
+// batch24: splitn(1, delim) EDGE. n=1 => 0 splits => the whole string as ONE part:
+// "a:b:c".splitn(1,":") -> ["a:b:c"] (len 5). Pins canon == stage2 == 5.
+fn main() -> i32 { let s = String::from("a:b:c"); let mut last = 0; for p in s.splitn(1, ":") { last = p.len() as i32; } last }

@@ -1,0 +1,4 @@
+// REGRESSION: plain Box::new + deref + Box<Struct> method still works.
+struct P { x: i32 }
+impl P { fn gx(&self) -> i32 { self.x } }
+fn main() -> i32 { let b = Box::new(P { x: 42 }); let s = *Box::new(3); b.gx() + s - 3 }

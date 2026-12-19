@@ -1,0 +1,12 @@
+// R205 regression: a literal FIELD pattern in a struct `P { a: 0, b }` + guard. Field a
+// is tested (== 0); on match the guard applies. p={a:0,b:7}: a==0, guard b>0 TRUE ->
+// b*10 = 70. (arm-skipped bug -> irrefutable P{a,b} -> 107.)
+struct P { a: i64, b: i64 }
+fn main() -> i32 {
+    let p = P { a: 0, b: 7 };
+    let r = match p {
+        P { a: 0, b } if b > 0 => b * 10,
+        P { a, b } => a + b + 100,
+    };
+    r as i32
+}

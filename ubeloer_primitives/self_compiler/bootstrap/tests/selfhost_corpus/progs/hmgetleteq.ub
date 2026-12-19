@@ -1,0 +1,16 @@
+// item Z2 NON-regression control: `==` on a LET-BOUND get-result STILL works.
+// `let nv = m.get(&k).unwrap(); nv == "abcd"` (HashMap<String,String>). The == channel
+// (eqne_operand_is_stringy) recovered nv as stringy even when nv's recorded type was lost,
+// so this returned 1 BEFORE the Z2 fix and MUST stay 1 after (the corrector now types nv as
+// &String -> still stringy -> __ubeloer_str_eq). Confirms the fix does not disturb the
+// already-working equality path. nv == "abcd" -> 1.
+fn main() -> i32 {
+    let mut m: HashMap<String, String> = HashMap::new();
+    m.insert(String::from("k"), String::from("abcd"));
+    let k = String::from("k");
+    let nv = m.get(&k).unwrap();
+    if nv == "abcd" {
+        return 1;
+    }
+    return 0;
+}

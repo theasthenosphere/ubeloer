@@ -1,0 +1,8 @@
+// R221 EXTEND (String copy -> method dispatch) -- `let x = s; x.len()`. Canon lost x's
+// String type on the Path-copy roundtrip -> len() dispatched on the wrong receiver type ->
+// 0; generalized copy records String -> String::len -> 5. "hello" -> 5 on BOTH producers.
+fn main() -> i32 {
+    let s = String::from("hello");
+    let x = s;
+    x.len() as i32
+}

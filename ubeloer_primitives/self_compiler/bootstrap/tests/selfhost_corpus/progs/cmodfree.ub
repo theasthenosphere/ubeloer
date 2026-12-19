@@ -1,0 +1,5 @@
+// user mod (regression): a free fn and a module fn coexist -- the free `helper`
+// still resolves unqualified while `m::f` resolves qualified. -> 40 + 2 = 42
+mod m { pub fn f() -> i32 { 40 } }
+fn helper() -> i32 { 2 }
+fn main() -> i32 { m::f() + helper() }

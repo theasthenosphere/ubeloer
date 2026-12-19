@@ -1,0 +1,16 @@
+// R229 regression (WRITE side): index-ASSIGN `b[i] = v` through a `&mut [u8]` slice
+// PARAMETER. Symmetric to the read side -- a stride-8 store would clobber 8 bytes at
+// i*8 instead of the single byte at i. The R229 fix wires slice_param_stride into
+// lower_index_place too, so the store strides by 1 for a byte slice on BOTH
+// producers. Set b[1]=99, then read it back: 99.
+fn setb(b: &mut [u8], i: usize, v: u8) {
+    b[i] = v;
+}
+fn main() -> i32 {
+    let mut v: Vec<u8> = Vec::new();
+    v.push(1);
+    v.push(2);
+    v.push(3);
+    setb(&mut v, 1, 99);
+    v[1] as i32
+}

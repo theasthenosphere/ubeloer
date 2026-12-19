@@ -1,0 +1,13 @@
+// item HH (R237) regression -- struct-FIELD Vec<u8> indexed READ. Pre-fix a Field
+// receiver had no byte-stride channel, so `b.cells[k]` read stride-8 (buf[k*8]) of a
+// byte-PACKED Vec<u8>. a[i]=i+1 (byte-packed). b.cells[3]=4, b.cells[9]=10 -> 14.
+struct Board { cells: Vec<u8>, width: i64 }
+fn main() -> i32 {
+    let mut a: Vec<u8> = Vec::new();
+    let mut i: i64 = 0;
+    while i < 20 { a.push((i + 1) as u8); i = i + 1; }
+    let b = Board { cells: a, width: 20 };
+    let x = b.cells[3] as i64;
+    let y = b.cells[9] as i64;
+    ((x + y) & 0xff) as i32
+}

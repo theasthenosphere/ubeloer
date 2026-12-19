@@ -1,0 +1,18 @@
+// R212b class-B regression: an if-block STATEMENT followed by a `*p = ..` deref-store.
+// If the block-stmt is not self-terminated, the leading `*` binds as a binary
+// multiply and the store is SWALLOWED -> idx stays 0 -> a[idx-1] underflows -> OOB 101.
+// Fixed: idx advances -> a[1] = 22.
+fn adv(p: &mut usize) {
+    if *p >= 100 {
+    } else {
+    }
+    *p = *p + 1;
+}
+
+fn main() -> i32 {
+    let a = [11, 22, 33];
+    let mut i: usize = 0;
+    adv(&mut i);
+    adv(&mut i);
+    a[i - 1] as i32
+}

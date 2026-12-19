@@ -1,0 +1,9 @@
+fn get(o: Option<i64>) -> i64 {
+    match o {
+        Some(ref y) => *y,
+        None => 0,
+    }
+}
+fn main() -> i32 {
+    (get(Some(9)) + get(None)) as i32
+}

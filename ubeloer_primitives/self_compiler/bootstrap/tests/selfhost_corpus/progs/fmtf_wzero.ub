@@ -1,0 +1,8 @@
+// format! {:0N} zero-padded to width N. 42 in width 5 -> "00042".
+// STDOUT "00042\n", exit 0. Sidecar-checked (fmtf_wzero.out).
+fn main() -> i32 {
+    let a: i64 = 42;
+    let s: String = format!("{:05}", a);
+    println!("{}", s);
+    0
+}

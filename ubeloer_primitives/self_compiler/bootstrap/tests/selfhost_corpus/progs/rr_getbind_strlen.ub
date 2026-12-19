@@ -1,0 +1,19 @@
+// item RR (parity) THE bug capture -- a String-element tuple's `.0.len()` on a
+// get-BOUND, ANNOTATED base `let v: &(String, i64) = m.get(&k).unwrap()`.
+// Pre-fix: canon=111 (WRONG), stage2=5 (working infer) -> canon!=stage2 firewall
+// trip (the dominant self-host failure class). `v` is Ty::Ref(_, Ty::Tuple, _),
+// so R246's tuple_field_recv_name (which matched ONLY a bare Ty::Tuple) returned
+// "" -> the receiver type fell to native infer, which DROPS the element type on
+// py-built canon (-> bare "len" -> __ubeloer_vec_len reads [str_ptr+8] =
+// content[4] = 111 for "hello") while stage2's infer resolves "String" (5). The
+// EXPLICIT annotation does NOT fix it because the divergence is the native infer
+// channel, not the declared type. item RR peels ONE leading Ref in
+// tuple_field_recv_name (native-safe `Ty::Ref(_, inner, _) => resolve(inner)`),
+// so canon routes v.0.len() to String::len like stage2. "hello".len() == 5.
+fn main() -> i32 {
+    let mut m: HashMap<i64, (String, i64)> = HashMap::new();
+    m.insert(1, (String::from("hello"), 7));
+    let k: i64 = 1;
+    let v: &(String, i64) = m.get(&k).unwrap();
+    v.0.len() as i32
+}

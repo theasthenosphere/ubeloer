@@ -1,0 +1,7 @@
+// Format engine -- &str Display in {}. Renders the runtime (ptr,len) via Puts.
+// STDOUT "hello\n", exit 0. Sidecar-checked (fmteng_str.out).
+fn main() -> i32 {
+    let s: &str = "hello";
+    println!("{}", s);
+    0
+}

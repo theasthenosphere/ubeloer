@@ -1,0 +1,13 @@
+// f64-literal adversarial: fraction-bearing float literals truncated toward zero
+// by `as i32` (cvttsd2si rounds toward zero, NOT to nearest). 3.5 + 0.6 = 4.1
+// (literals 3.5/0.6 are inexact; 0.6 -> 0.59999999999999998, sum stays in [4,5)),
+// truncating to 4 -- a round-to-nearest bug would give 4 here but the second
+// field guards against it: 9.99 truncates to 9, NOT 10 (round-to-nearest would
+// wrongly give 10). Packing 4*10 + 9 = 49 pins the truncation direction for two
+// independent fractional literals in one exit code, catching a producer that
+// implements `as i32` as round-half-to-even instead of truncate-toward-zero.
+fn main() -> i32 {
+    let a: i32 = (3.5 + 0.6) as i32;
+    let b: i32 = 9.99 as i32;
+    a * 10 + b
+}

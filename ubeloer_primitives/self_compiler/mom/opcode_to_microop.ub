@@ -1,0 +1,1689 @@
+// opcode_to_microop.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: OpcodeMapContext, map_nop, map_load, map_load_const_ref, extern_sym_for_key, map_load_extern, map_store_extern, map_store, map_store_byte_mem, map_load_byte_mem, map_load_mem, map_lea_field, … (+40 more)
+// Depends on: stdlib, codegen::bytecode, mom::microop
+
+{use: crate::stdlib::{String, Vec, HashMap, Option}}
+{use: crate::self_compiler::codegen::bytecode::{Opcode, Instruction}}
+{use: crate::self_compiler::mom::microop::{Microop, MicroopKind, MopOperand, PhysReg, RegClass, CC_EQ, CC_NE, CC_LT, CC_GT, CC_LE, CC_GE, CC_Z, CC_NZ, CC_UGT, CC_ULT, CC_UGE, CC_ULE, CC_NP, RAX, RCX, RDX, RBX, RSP, RBP, RSI, RDI, R8, R9, R10, R11, XMM0}}
+pub {struct: OpcodeMapContext}
+  @vreg_map_keys :: Vec<usize> :
+  @vreg_map_vals :: Vec<PhysReg> :
+  @const_offsets :: HashMap<usize, usize> :
+  @label_map :: HashMap<usize, usize> :
+  @fn_names :: HashMap<i64, String> :
+  @current_microop_idx :: usize :
+  @fuse_cmp :: Vec<i64> :
+  @fuse_br_cc :: Vec<i64> :
+  @current_instr_idx :: usize :
+{/struct: OpcodeMapContext}
+{impl: OpcodeMapContext}
+  pub {fn: phys}
+    {params}
+      @self :: refself :
+      @vreg :: usize :
+    {/params}
+    @ret :: PhysReg :
+    @i :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt i (call (field self vreg_map_keys) len))
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (eq (index (field self vreg_map_keys) i) vreg)
+          {then}
+            !return : (call (index (field self vreg_map_vals) i) clone)
+          {/then}
+        {/flow: stmt}
+        !set i : (add i 1)
+      {/body}
+    {/flow: stmt}
+    ~result (fcall PhysReg::gpr (rem vreg 16))
+  {/fn: phys}
+  pub {fn: const_offset}
+    {params}
+      @self :: refself :
+      @const_id :: usize :
+    {/params}
+    @ret :: usize :
+    {flow: result}
+      !kind : match
+      !scrut : (call (field self const_offsets) get (ref const_id))
+      {arm}
+        !pat : Some(off)
+        ~body : (fcall __ubeloer_load_ptr (cast off usize))
+      {/arm}
+      {arm}
+        !pat : None
+        ~body : 0
+      {/arm}
+    {/flow: result}
+  {/fn: const_offset}
+  pub {fn: is_fused_cmp}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: bool :
+    {flow: stmt}
+      !kind : if
+      !cond : (lt (field self current_instr_idx) (call (field self fuse_cmp) len))
+      {then}
+        !return : (ne (index (field self fuse_cmp) (field self current_instr_idx)) 0)
+      {/then}
+    {/flow: stmt}
+    ~result false
+  {/fn: is_fused_cmp}
+  pub {fn: fused_branch_cc}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: i64 :
+    {flow: stmt}
+      !kind : if
+      !cond : (lt (field self current_instr_idx) (call (field self fuse_br_cc) len))
+      {then}
+        !return : (index (field self fuse_br_cc) (field self current_instr_idx))
+      {/then}
+    {/flow: stmt}
+    ~result (neg 1)
+  {/fn: fused_branch_cc}
+{/impl: OpcodeMapContext}
+{fn: map_nop}
+  {params}
+    @_instr :: &Instruction :
+    @_ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  ~result (fcall Vec::new)
+{/fn: map_nop}
+{fn: map_load}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @reg (cast (index (field instr operands) 0) usize)
+  @imm (index (field instr operands) 1)
+  @dst (call ctx phys reg)
+  ~result (mac vec (fcall Microop::with_comment MicroopKind::LoadImm (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Imm imm)) (fcall String::from "load immediate")))
+{/fn: map_load}
+{fn: map_load_const_ref}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @reg (cast (index (field instr operands) 0) usize)
+  @const_id (cast (index (field instr operands) 1) usize)
+  @dst (call ctx phys reg)
+  @off (call ctx const_offset const_id)
+  ~result (mac vec (fcall Microop::with_comment MicroopKind::LoadConstRef (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::DataRef off)) (fcall String::from "load string const .rodata address")))
+{/fn: map_load_const_ref}
+{fn: extern_sym_for_key}
+  {params}
+    @ctx :: &OpcodeMapContext :
+    @key :: i64 :
+  {/params}
+  @ret :: String :
+  // What: Recover an extern static's linker symbol name from its const id.
+  // Why:  Bytecode operands are i64 only, so the NAME travels out-of-band in
+  //       ctx.fn_names under the negative const key -(const_id+1) -- the same
+  //       channel fn_ref:: consts already use for extern CALL targets. An
+  //       unresolved key yields a deliberately undefined placeholder symbol so
+  //       the failure surfaces at LINK time instead of resolving to address 0.
+  ~result (match (call (field ctx fn_names) get (ref key)) (arm Some(name) (call name clone)) (arm None {body} @fallback (fcall String::from "__ubeloer_extern_unresolved_") @abs :: i64 : (sub 0 key) !do : (call fallback push_str (ref (call abs to_string))) ~result fallback {/body}))
+{/fn: extern_sym_for_key}
+{fn: map_load_extern}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  // What: LoadExtern -> LoadExtern microop (RIP-relative global READ).
+  // Why:  Mirrors canon mom/adapter.py:718-724, which rewrites a LOAD_CONST_REF
+  //       of an EXTERN_REF const into LOAD_EXTERN; the encoder then emits
+  //       `mov reg,[rip+disp32]` plus an R_X86_64_PC32 reloc on the symbol.
+  //       Operands: (dst_reg, const_id).
+  @reg (cast (index (field instr operands) 0) usize)
+  @const_id (index (field instr operands) 1)
+  @dst (call ctx phys reg)
+  @key :: i64 : (neg (add const_id 1))
+  @sym_name :: String : (fcall extern_sym_for_key ctx key)
+  ~result (mac vec (fcall Microop::with_comment MicroopKind::LoadExtern (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::SymRef sym_name)) (fcall String::from "extern-static load")))
+{/fn: map_load_extern}
+{fn: map_store_extern}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  // What: StoreExtern -> StoreExtern microop (RIP-relative global WRITE).
+  // Why:  Mirrors canon mom/opcode_to_microop.py:_map_store_extern. Canon defers
+  //       symbol resolution to an adapter post-pass because its mapper cannot see
+  //       the const table; the .ub mapper resolves the name up front through
+  //       ctx.fn_names, so the microop leaves here in FINAL form and no rewrite
+  //       pass is needed. Operands: (const_id, src_reg) -- same order as canon.
+  @const_id (index (field instr operands) 0)
+  @src_reg (cast (index (field instr operands) 1) usize)
+  @src (call ctx phys src_reg)
+  @key :: i64 : (neg (add const_id 1))
+  @sym_name :: String : (fcall extern_sym_for_key ctx key)
+  ~result (mac vec (fcall Microop::with_comment MicroopKind::StoreExtern (mac vec (fcall MopOperand::SymRef sym_name) (fcall MopOperand::Reg src)) (fcall String::from "extern-static store")))
+{/fn: map_store_extern}
+{fn: map_store}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  {flow: result}
+    !kind : if
+    !cond : (eq (call (field instr operands) len) 3)
+    {then}
+      @base_reg (cast (index (field instr operands) 0) usize)
+      @field_idx (index (field instr operands) 1)
+      @src_reg (cast (index (field instr operands) 2) usize)
+      @base (call ctx phys base_reg)
+      @src (call ctx phys src_reg)
+      {flow: result}
+        !kind : if
+        !cond : (eq base src)
+        {then}
+          ~result (mac vec (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg R11) (fcall MopOperand::Reg src)) (fcall String::from "store-collision-guard: save src -> R11")) (fcall Microop::with_comment MicroopKind::StoreR (mac vec (fcall MopOperand::Mem base (mul field_idx 8)) (fcall MopOperand::Reg R11)) (fcall String::from "store field (collision-guarded)")))
+        {/then}
+        {else}
+          ~result (mac vec (fcall Microop::with_comment MicroopKind::StoreR (mac vec (fcall MopOperand::Mem base (mul field_idx 8)) (fcall MopOperand::Reg src)) (fcall String::from "store field")))
+        {/else}
+      {/flow: result}
+    {/then}
+    {else}
+      @local_id (index (field instr operands) 0)
+      @src_reg (cast (index (field instr operands) 1) usize)
+      @src (call ctx phys src_reg)
+      ~result (mac vec (fcall Microop::with_comment MicroopKind::StoreLocal (mac vec (fcall MopOperand::Imm local_id) (fcall MopOperand::Reg src)) (fcall String::from "store local")))
+    {/else}
+  {/flow: result}
+{/fn: map_store}
+{fn: map_store_byte_mem}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @base_reg (cast (index (field instr operands) 0) usize)
+  @src_reg (cast (index (field instr operands) 1) usize)
+  @base (call ctx phys base_reg)
+  @src (call ctx phys src_reg)
+  {flow: result}
+    !kind : if
+    !cond : (eq base src)
+    {then}
+      ~result (mac vec (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg R11) (fcall MopOperand::Reg src)) (fcall String::from "store-byte-collision-guard: save src -> R11")) (fcall Microop::with_comment MicroopKind::StoreByteR (mac vec (fcall MopOperand::Mem base 0) (fcall MopOperand::Reg R11)) (fcall String::from "store_byte [base], R11 (collision-guarded)")))
+    {/then}
+    {else}
+      ~result (mac vec (fcall Microop::with_comment MicroopKind::StoreByteR (mac vec (fcall MopOperand::Mem base 0) (fcall MopOperand::Reg src)) (fcall String::from "store_byte [base], src (low 8 bits)")))
+    {/else}
+  {/flow: result}
+{/fn: map_store_byte_mem}
+{fn: map_load_byte_mem}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @dest_reg (cast (index (field instr operands) 0) usize)
+  @base_reg (cast (index (field instr operands) 1) usize)
+  @dst (call ctx phys dest_reg)
+  @base (call ctx phys base_reg)
+  ~result (mac vec (fcall Microop::with_comment MicroopKind::LoadByteR (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Mem base 0)) (fcall String::from "load_byte [base] -> dst (zero-extend low 8 bits)")))
+{/fn: map_load_byte_mem}
+{fn: map_load_mem}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  {flow: result}
+    !kind : if
+    !cond : (eq (call (field instr operands) len) 3)
+    {then}
+      @dest_reg (cast (index (field instr operands) 0) usize)
+      @base_reg (cast (index (field instr operands) 1) usize)
+      @field_idx (index (field instr operands) 2)
+      @dst (call ctx phys dest_reg)
+      @base (call ctx phys base_reg)
+      ~result (mac vec (fcall Microop::with_comment MicroopKind::LoadR (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Mem base (mul field_idx 8))) (fcall String::from "load field")))
+    {/then}
+    {else}
+      @dest_reg (cast (index (field instr operands) 0) usize)
+      @local_id (index (field instr operands) 1)
+      @dst (call ctx phys dest_reg)
+      ~result (mac vec (fcall Microop::with_comment MicroopKind::LoadLocal (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Imm local_id)) (fcall String::from "load local")))
+    {/else}
+  {/flow: result}
+{/fn: map_load_mem}
+{fn: map_lea_field}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @dest_reg (cast (index (field instr operands) 0) usize)
+  @base_reg (cast (index (field instr operands) 1) usize)
+  @field_idx (index (field instr operands) 2)
+  @dst (call ctx phys dest_reg)
+  @base (call ctx phys base_reg)
+  ~result (mac vec (fcall Microop::with_comment MicroopKind::Lea (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Mem base (mul field_idx 8))) (fcall String::from "lea field addr")))
+{/fn: map_lea_field}
+{fn: map_lea_local}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @dest_reg (cast (index (field instr operands) 0) usize)
+  @local_id (index (field instr operands) 1)
+  @dst (call ctx phys dest_reg)
+  ~result (mac vec (fcall Microop::with_comment MicroopKind::LeaLocal (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Imm local_id)) (fcall String::from "lea local-slot addr")))
+{/fn: map_lea_local}
+{fn: map_mov}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @dest (cast (index (field instr operands) 0) usize)
+  @src (cast (index (field instr operands) 1) usize)
+  ~result (mac vec (fcall Microop::new MicroopKind::MovR (mac vec (fcall MopOperand::Reg (call ctx phys dest)) (fcall MopOperand::Reg (call ctx phys src)))))
+{/fn: map_mov}
+{fn: map_binary_int}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+    @mkind :: MicroopKind :
+  {/params}
+  @ret :: Vec<Microop> :
+  @dest (cast (index (field instr operands) 0) usize)
+  @lhs (cast (index (field instr operands) 1) usize)
+  @rhs (cast (index (field instr operands) 2) usize)
+  @dst (call ctx phys dest)
+  @l (call ctx phys lhs)
+  @r (call ctx phys rhs)
+  @result :: Vec<Microop> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : if
+    !cond : (ne dst l)
+    {then}
+      !do : (call result push (fcall Microop::new MicroopKind::MovR (mac vec (fcall MopOperand::Reg (call dst clone)) (fcall MopOperand::Reg l))))
+    {/then}
+  {/flow: stmt}
+  !do : (call result push (fcall Microop::new mkind (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Reg r))))
+  ~result result
+{/fn: map_binary_int}
+{fn: map_binary_imm}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+    @mkind :: MicroopKind :
+  {/params}
+  @ret :: Vec<Microop> :
+  @dest (cast (index (field instr operands) 0) usize)
+  @lhs (cast (index (field instr operands) 1) usize)
+  @imm (index (field instr operands) 2)
+  @dst (call ctx phys dest)
+  @l (call ctx phys lhs)
+  @result :: Vec<Microop> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : if
+    !cond : (ne dst l)
+    {then}
+      !do : (call result push (fcall Microop::new MicroopKind::MovR (mac vec (fcall MopOperand::Reg (call dst clone)) (fcall MopOperand::Reg l))))
+    {/then}
+  {/flow: stmt}
+  {flow: is_add}
+    !kind : match
+    !scrut : mkind
+    {arm}
+      !pat : MicroopKind::AddR
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: is_add}
+  {flow: is_sub}
+    !kind : match
+    !scrut : mkind
+    {arm}
+      !pat : MicroopKind::SubR
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: is_sub}
+  @use_inc (or (and is_add (eq imm 1)) (and is_sub (eq imm (neg 1))))
+  @use_dec (or (and is_add (eq imm (neg 1))) (and is_sub (eq imm 1)))
+  {flow: stmt}
+    !kind : if
+    !cond : use_inc
+    {then}
+      !do : (call result push (fcall Microop::with_comment MicroopKind::IncR (mac vec (fcall MopOperand::Reg dst)) (fcall String::from "C2 +/-1 -> inc (in-place, CF-unused)")))
+    {/then}
+    {else}
+      {flow: result}
+        !kind : if
+        !cond : use_dec
+        {then}
+          !do : (call result push (fcall Microop::with_comment MicroopKind::DecR (mac vec (fcall MopOperand::Reg dst)) (fcall String::from "C2 +/-1 -> dec (in-place, CF-unused)")))
+        {/then}
+        {else}
+          !do : (call result push (fcall Microop::with_comment mkind (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Imm imm)) (fcall String::from "C2 ALU op with imm32")))
+        {/else}
+      {/flow: result}
+    {/else}
+  {/flow: stmt}
+  ~result result
+{/fn: map_binary_imm}
+{fn: map_fcvt_i2f}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @dst (call ctx phys (cast (index (field instr operands) 0) usize))
+  @src (call ctx phys (cast (index (field instr operands) 1) usize))
+  ~result (mac vec (fcall Microop::with_comment MicroopKind::FcvtI2f (mac vec (fcall MopOperand::Reg XMM0) (fcall MopOperand::Reg src)) (fcall String::from "i2f: CVTSI2SD XMM0 <- gpr")) (fcall Microop::with_comment MicroopKind::MovqFromXmm (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Reg XMM0)) (fcall String::from "i2f: MOVQ gpr <- XMM0 (f64 bits)")))
+{/fn: map_fcvt_i2f}
+{fn: map_fcvt_f2i}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @dst (call ctx phys (cast (index (field instr operands) 0) usize))
+  @src (call ctx phys (cast (index (field instr operands) 1) usize))
+  ~result (mac vec (fcall Microop::with_comment MicroopKind::MovqToXmm (mac vec (fcall MopOperand::Reg XMM0) (fcall MopOperand::Reg src)) (fcall String::from "f2i: MOVQ XMM0 <- gpr (f64 bits)")) (fcall Microop::with_comment MicroopKind::FcvtF2i (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Reg XMM0)) (fcall String::from "f2i: CVTTSD2SI gpr <- XMM0")))
+{/fn: map_fcvt_f2i}
+{fn: map_div}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @dest (cast (index (field instr operands) 0) usize)
+  @lhs (cast (index (field instr operands) 1) usize)
+  @rhs (cast (index (field instr operands) 2) usize)
+  @dst (call ctx phys dest)
+  @l (call ctx phys lhs)
+  @r (call ctx phys rhs)
+  @result :: Vec<Microop> : (fcall Vec::new)
+  !do : (call result push (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg R10) (fcall MopOperand::Reg r)) (fcall String::from "div: divisor -> R10 (anti-clobber + spill-safe)")))
+  @divisor_reg R10
+  !do : (call result push (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg RAX) (fcall MopOperand::Reg l)) (fcall String::from "div: dividend -> RAX")))
+  !do : (call result push (fcall Microop::with_comment MicroopKind::DivR (mac vec (fcall MopOperand::Reg RAX) (fcall MopOperand::Reg divisor_reg)) (fcall String::from "idiv (CQO sign-extends RAX->RDX, then IDIV divisor_reg)")))
+  !do : (call result push (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Reg RAX)) (fcall String::from "div result")))
+  ~result result
+{/fn: map_div}
+{fn: map_mod}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @dest (cast (index (field instr operands) 0) usize)
+  @lhs (cast (index (field instr operands) 1) usize)
+  @rhs (cast (index (field instr operands) 2) usize)
+  @dst (call ctx phys dest)
+  @l (call ctx phys lhs)
+  @r (call ctx phys rhs)
+  @result :: Vec<Microop> : (fcall Vec::new)
+  !do : (call result push (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg R10) (fcall MopOperand::Reg r)) (fcall String::from "mod: divisor -> R10 (anti-clobber + spill-safe)")))
+  @divisor_reg R10
+  !do : (call result push (fcall Microop::new MicroopKind::MovR (mac vec (fcall MopOperand::Reg RAX) (fcall MopOperand::Reg l))))
+  !do : (call result push (fcall Microop::new MicroopKind::DivR (mac vec (fcall MopOperand::Reg RAX) (fcall MopOperand::Reg divisor_reg))))
+  !do : (call result push (fcall Microop::new MicroopKind::MovR (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Reg RDX))))
+  ~result result
+{/fn: map_mod}
+{fn: map_udiv}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @dest (cast (index (field instr operands) 0) usize)
+  @lhs (cast (index (field instr operands) 1) usize)
+  @rhs (cast (index (field instr operands) 2) usize)
+  @dst (call ctx phys dest)
+  @l (call ctx phys lhs)
+  @r (call ctx phys rhs)
+  @result :: Vec<Microop> : (fcall Vec::new)
+  !do : (call result push (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg R10) (fcall MopOperand::Reg r)) (fcall String::from "udiv: divisor -> R10 (anti-clobber + spill-safe)")))
+  @divisor_reg R10
+  !do : (call result push (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg RAX) (fcall MopOperand::Reg l)) (fcall String::from "udiv: dividend -> RAX")))
+  !do : (call result push (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg RDX) (fcall MopOperand::Imm 0)) (fcall String::from "udiv: clear RDX")))
+  !do : (call result push (fcall Microop::with_comment MicroopKind::UDivR (mac vec (fcall MopOperand::Reg RAX) (fcall MopOperand::Reg divisor_reg)) (fcall String::from "div (unsigned)")))
+  !do : (call result push (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Reg RAX)) (fcall String::from "udiv result")))
+  ~result result
+{/fn: map_udiv}
+{fn: map_umod}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @dest (cast (index (field instr operands) 0) usize)
+  @lhs (cast (index (field instr operands) 1) usize)
+  @rhs (cast (index (field instr operands) 2) usize)
+  @dst (call ctx phys dest)
+  @l (call ctx phys lhs)
+  @r (call ctx phys rhs)
+  @result :: Vec<Microop> : (fcall Vec::new)
+  !do : (call result push (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg R10) (fcall MopOperand::Reg r)) (fcall String::from "umod: divisor -> R10 (anti-clobber + spill-safe)")))
+  @divisor_reg R10
+  !do : (call result push (fcall Microop::new MicroopKind::MovR (mac vec (fcall MopOperand::Reg RAX) (fcall MopOperand::Reg l))))
+  !do : (call result push (fcall Microop::new MicroopKind::MovR (mac vec (fcall MopOperand::Reg RDX) (fcall MopOperand::Imm 0))))
+  !do : (call result push (fcall Microop::new MicroopKind::UModR (mac vec (fcall MopOperand::Reg RAX) (fcall MopOperand::Reg divisor_reg))))
+  !do : (call result push (fcall Microop::new MicroopKind::MovR (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Reg RDX))))
+  ~result result
+{/fn: map_umod}
+{fn: map_shift}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+    @mkind :: MicroopKind :
+  {/params}
+  @ret :: Vec<Microop> :
+  @dest (cast (index (field instr operands) 0) usize)
+  @lhs (cast (index (field instr operands) 1) usize)
+  @rhs (cast (index (field instr operands) 2) usize)
+  @dst (call ctx phys dest)
+  @l (call ctx phys lhs)
+  @r (call ctx phys rhs)
+  @result :: Vec<Microop> : (fcall Vec::new)
+  !do : (call result push (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg R10) (fcall MopOperand::Reg l)) (fcall String::from "shift: shiftee -> R10 (scratch)")))
+  !do : (call result push (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg RCX) (fcall MopOperand::Reg r)) (fcall String::from "shift count -> RCX")))
+  !do : (call result push (fcall Microop::with_comment mkind (mac vec (fcall MopOperand::Reg R10)) (fcall String::from "shift R10, CL")))
+  !do : (call result push (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Reg R10)) (fcall String::from "shift result -> dst")))
+  ~result result
+{/fn: map_shift}
+{fn: map_shift_imm}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+    @mkind :: MicroopKind :
+  {/params}
+  @ret :: Vec<Microop> :
+  @reg (cast (index (field instr operands) 0) usize)
+  @count (index (field instr operands) 1)
+  @dst (call ctx phys reg)
+  ~result (mac vec (fcall Microop::with_comment mkind (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Imm count)) (fcall String::from "shift by immediate (o1a sign-extend normalize)")))
+{/fn: map_shift_imm}
+{fn: map_neg}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @dest (cast (index (field instr operands) 0) usize)
+  @src (cast (index (field instr operands) 1) usize)
+  @dst (call ctx phys dest)
+  @s (call ctx phys src)
+  @result :: Vec<Microop> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : if
+    !cond : (ne dst s)
+    {then}
+      !do : (call result push (fcall Microop::new MicroopKind::MovR (mac vec (fcall MopOperand::Reg (call dst clone)) (fcall MopOperand::Reg s))))
+    {/then}
+  {/flow: stmt}
+  !do : (call result push (fcall Microop::new MicroopKind::NegR (mac vec (fcall MopOperand::Reg dst))))
+  ~result result
+{/fn: map_neg}
+{fn: map_cmp}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+    @cc :: usize :
+  {/params}
+  @ret :: Vec<Microop> :
+  @dest (cast (index (field instr operands) 0) usize)
+  @lhs (cast (index (field instr operands) 1) usize)
+  @rhs (cast (index (field instr operands) 2) usize)
+  @dst (call ctx phys dest)
+  @l (call ctx phys lhs)
+  @r (call ctx phys rhs)
+  {flow: stmt}
+    !kind : if
+    !cond : (call ctx is_fused_cmp)
+    {then}
+      !return : (mac vec (fcall Microop::with_comment MicroopKind::CmpR (mac vec (fcall MopOperand::Reg l) (fcall MopOperand::Reg r)) (fcall String::from "cmp (o1b: fused into next branch, no bool materialized)")))
+    {/then}
+  {/flow: stmt}
+  @base (field ctx current_microop_idx)
+  ~result (mac vec (fcall Microop::new MicroopKind::CmpR (mac vec (fcall MopOperand::Reg l) (fcall MopOperand::Reg r))) (fcall Microop::new MicroopKind::LoadImm (mac vec (fcall MopOperand::Reg (call dst clone)) (fcall MopOperand::Imm 1))) (fcall Microop::new MicroopKind::BrIf (mac vec (fcall MopOperand::Label (add base 4)) (fcall MopOperand::Cond cc))) (fcall Microop::new MicroopKind::LoadImm (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Imm 0))))
+{/fn: map_cmp}
+{fn: map_fcmp}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+    @cc :: usize :
+    @unord_val :: i64 :
+  {/params}
+  @ret :: Vec<Microop> :
+  @dest (cast (index (field instr operands) 0) usize)
+  @lhs (cast (index (field instr operands) 1) usize)
+  @rhs (cast (index (field instr operands) 2) usize)
+  @dst (call ctx phys dest)
+  @l (call ctx phys lhs)
+  @r (call ctx phys rhs)
+  @base (field ctx current_microop_idx)
+  ~result (mac vec (fcall Microop::new MicroopKind::Fcmp (mac vec (fcall MopOperand::Reg l) (fcall MopOperand::Reg r))) (fcall Microop::new MicroopKind::LoadImm (mac vec (fcall MopOperand::Reg (call dst clone)) (fcall MopOperand::Imm 1))) (fcall Microop::new MicroopKind::BrIf (mac vec (fcall MopOperand::Label (add base 4)) (fcall MopOperand::Cond cc))) (fcall Microop::new MicroopKind::LoadImm (mac vec (fcall MopOperand::Reg (call dst clone)) (fcall MopOperand::Imm 0))) (fcall Microop::new MicroopKind::BrIf (mac vec (fcall MopOperand::Label (add base 6)) (fcall MopOperand::Cond CC_NP))) (fcall Microop::new MicroopKind::LoadImm (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Imm unord_val))))
+{/fn: map_fcmp}
+{fn: map_jmp}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @target (cast (index (field instr operands) 0) usize)
+  {flow: mop_target}
+    !kind : match
+    !scrut : (call (field ctx label_map) get (ref target))
+    {arm}
+      !pat : Some(t)
+      ~body : (fcall __ubeloer_load_ptr (cast t usize))
+    {/arm}
+    {arm}
+      !pat : None
+      ~body : target
+    {/arm}
+  {/flow: mop_target}
+  ~result (mac vec (fcall Microop::new MicroopKind::Br (mac vec (fcall MopOperand::Label mop_target))))
+{/fn: map_jmp}
+{fn: map_jz}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @cond_reg (cast (index (field instr operands) 0) usize)
+  @target (cast (index (field instr operands) 1) usize)
+  @cr (call ctx phys cond_reg)
+  {flow: mop_target}
+    !kind : match
+    !scrut : (call (field ctx label_map) get (ref target))
+    {arm}
+      !pat : Some(t)
+      ~body : (fcall __ubeloer_load_ptr (cast t usize))
+    {/arm}
+    {arm}
+      !pat : None
+      ~body : target
+    {/arm}
+  {/flow: mop_target}
+  @fcc (call ctx fused_branch_cc)
+  {flow: stmt}
+    !kind : if
+    !cond : (ge fcc 0)
+    {then}
+      !return : (mac vec (fcall Microop::with_comment MicroopKind::BrIf (mac vec (fcall MopOperand::Label mop_target) (fcall MopOperand::Cond (cast fcc usize))) (fcall String::from "jz (o1b: fused, branch on prior cmp flags)")))
+    {/then}
+  {/flow: stmt}
+  ~result (mac vec (fcall Microop::new MicroopKind::TestR (mac vec (fcall MopOperand::Reg (call cr clone)) (fcall MopOperand::Reg cr))) (fcall Microop::new MicroopKind::BrIf (mac vec (fcall MopOperand::Label mop_target) (fcall MopOperand::Cond CC_Z))))
+{/fn: map_jz}
+{fn: map_jnz}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @cond_reg (cast (index (field instr operands) 0) usize)
+  @target (cast (index (field instr operands) 1) usize)
+  @cr (call ctx phys cond_reg)
+  {flow: mop_target}
+    !kind : match
+    !scrut : (call (field ctx label_map) get (ref target))
+    {arm}
+      !pat : Some(t)
+      ~body : (fcall __ubeloer_load_ptr (cast t usize))
+    {/arm}
+    {arm}
+      !pat : None
+      ~body : target
+    {/arm}
+  {/flow: mop_target}
+  @fcc (call ctx fused_branch_cc)
+  {flow: stmt}
+    !kind : if
+    !cond : (ge fcc 0)
+    {then}
+      !return : (mac vec (fcall Microop::with_comment MicroopKind::BrIf (mac vec (fcall MopOperand::Label mop_target) (fcall MopOperand::Cond (cast fcc usize))) (fcall String::from "jnz (o1b: fused, branch on prior cmp flags)")))
+    {/then}
+  {/flow: stmt}
+  ~result (mac vec (fcall Microop::new MicroopKind::TestR (mac vec (fcall MopOperand::Reg (call cr clone)) (fcall MopOperand::Reg cr))) (fcall Microop::new MicroopKind::BrIf (mac vec (fcall MopOperand::Label mop_target) (fcall MopOperand::Cond CC_NZ))))
+{/fn: map_jnz}
+{fn: reg_class_id}
+  {params}
+    @c :: &RegClass :
+  {/params}
+  @ret :: usize :
+  {flow: result}
+    !kind : match
+    !scrut : c
+    {arm}
+      !pat : RegClass::GPR
+      ~body : 0
+    {/arm}
+    {arm}
+      !pat : RegClass::XMM
+      ~body : 1
+    {/arm}
+    {arm}
+      !pat : RegClass::STACK
+      ~body : 2
+    {/arm}
+    {arm}
+      !pat : RegClass::FLAGS
+      ~body : 3
+    {/arm}
+  {/flow: result}
+{/fn: reg_class_id}
+{fn: reg_same}
+  {params}
+    @a :: &PhysReg :
+    @b :: &PhysReg :
+  {/params}
+  @ret :: bool :
+  ~result (and (eq (fcall reg_class_id (ref (field a cls))) (fcall reg_class_id (ref (field b cls)))) (eq (field a idx) (field b idx)))
+{/fn: reg_same}
+{fn: map_call}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @fn_id :: i64 : (index (field instr operands) 0)
+  @dest_reg (cast (index (field instr operands) 2) usize)
+  @result :: Vec<Microop> : (fcall Vec::new)
+  @abi :: Vec<PhysReg> : (mac vec RDI RSI RDX RCX R8 R9)
+  @move_src :: Vec<PhysReg> : (fcall Vec::new)
+  @move_dst :: Vec<PhysReg> : (fcall Vec::new)
+  @stack_arg_srcs :: Vec<PhysReg> : (fcall Vec::new)
+  @ai :: usize : 3
+  @ak :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt ai (call (field instr operands) len))
+    {body}
+      @arg_vreg (cast (index (field instr operands) ai) usize)
+      @src (call ctx phys arg_vreg)
+      {flow: stmt}
+        !kind : if
+        !cond : (lt ak 6)
+        {then}
+          @dst (call (index abi ak) clone)
+          {flow: result}
+            !kind : if
+            !cond : (not (fcall reg_same (ref src) (ref dst)))
+            {then}
+              !do : (call move_src push src)
+              !do : (call move_dst push dst)
+            {/then}
+          {/flow: result}
+        {/then}
+        {else}
+          !do : (call stack_arg_srcs push src)
+        {/else}
+      {/flow: stmt}
+      !set ai : (add ai 1)
+      !set ak : (add ak 1)
+    {/body}
+  {/flow: stmt}
+  @stack_arg_count :: usize : (call stack_arg_srcs len)
+  @sp :: usize : stack_arg_count
+  {flow: stmt}
+    !kind : while
+    !cond : (gt sp 0)
+    {body}
+      !set sp : (sub sp 1)
+      !do : (call result push (fcall Microop::with_comment MicroopKind::PushR (mac vec (fcall MopOperand::Reg (call (index stack_arg_srcs sp) clone))) (fcall String::from "call stack arg (7+)")))
+    {/body}
+  {/flow: stmt}
+  @n_moves :: usize : (call move_src len)
+  @done :: Vec<usize> : (fcall Vec::new)
+  @di :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt di n_moves)
+    {body}
+      !do : (call done push 0)
+      !set di : (add di 1)
+    {/body}
+  {/flow: stmt}
+  @remaining :: usize : n_moves
+  {flow: stmt}
+    !kind : while
+    !cond : (gt remaining 0)
+    {body}
+      @found :: i64 : (sub 0 1)
+      @i :: usize : 0
+      {flow: stmt}
+        !kind : while
+        !cond : (lt i n_moves)
+        {body}
+          {flow: stmt}
+            !kind : if
+            !cond : (eq (index done i) 0)
+            {then}
+              @needed :: bool : false
+              @j :: usize : 0
+              {flow: stmt}
+                !kind : while
+                !cond : (lt j n_moves)
+                {body}
+                  {flow: stmt}
+                    !kind : if
+                    !cond : (and (and (ne j i) (eq (index done j) 0)) (fcall reg_same (ref (index move_src j)) (ref (index move_dst i))))
+                    {then}
+                      !set needed : true
+                    {/then}
+                  {/flow: stmt}
+                  !set j : (add j 1)
+                {/body}
+              {/flow: stmt}
+              {flow: result}
+                !kind : if
+                !cond : (and (not needed) (lt found 0))
+                {then}
+                  !set found : (cast i i64)
+                {/then}
+              {/flow: result}
+            {/then}
+          {/flow: stmt}
+          !set i : (add i 1)
+        {/body}
+      {/flow: stmt}
+      {flow: result}
+        !kind : if
+        !cond : (ge found 0)
+        {then}
+          @fi :: usize : (cast found usize)
+          !do : (call result push (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg (call (index move_dst fi) clone)) (fcall MopOperand::Reg (call (index move_src fi) clone))) (fcall String::from "call arg (parallel-move)")))
+          !set (index done fi) : 1
+          !set remaining : (sub remaining 1)
+        {/then}
+        {else}
+          @c :: usize : 0
+          {flow: stmt}
+            !kind : while
+            !cond : (and (lt c n_moves) (eq (index done c) 1))
+            {body}
+              !set c : (add c 1)
+            {/body}
+          {/flow: stmt}
+          @cycle_src :: PhysReg : (call (index move_src c) clone)
+          !do : (call result push (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg (call R11 clone)) (fcall MopOperand::Reg (call cycle_src clone))) (fcall String::from "call arg cycle-break -> R11")))
+          @k :: usize : 0
+          {flow: result}
+            !kind : while
+            !cond : (lt k n_moves)
+            {body}
+              {flow: stmt}
+                !kind : if
+                !cond : (and (eq (index done k) 0) (fcall reg_same (ref (index move_src k)) (ref cycle_src)))
+                {then}
+                  !set (index move_src k) : (call R11 clone)
+                {/then}
+              {/flow: stmt}
+              !set k : (add k 1)
+            {/body}
+          {/flow: result}
+        {/else}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (lt fn_id 0)
+    {then}
+      @sym_name :: String : (match (call (field ctx fn_names) get (ref fn_id)) (arm Some(name) (call name clone)) (arm None {body} @fallback (fcall String::from "__fn_neg_") @abs_id :: i64 : (sub 0 fn_id) !do : (call fallback push_str (ref (call abs_id to_string))) ~result fallback {/body}))
+      !do : (call result push (fcall Microop::with_comment MicroopKind::CallDirect (mac vec (fcall MopOperand::SymRef sym_name)) (fcall String::from "call extern")))
+    {/then}
+    {else}
+      !do : (call result push (fcall Microop::with_comment MicroopKind::CallDirect (mac vec (fcall MopOperand::FnRef (cast fn_id usize))) (fcall String::from "call")))
+    {/else}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (gt stack_arg_count 0)
+    {then}
+      !do : (call result push (fcall Microop::with_comment MicroopKind::AddR (mac vec (fcall MopOperand::Reg RSP) (fcall MopOperand::Imm (cast (mul stack_arg_count 8) i64))) (fcall String::from "cleanup stack args")))
+    {/then}
+  {/flow: stmt}
+  @dst (call ctx phys dest_reg)
+  {flow: stmt}
+    !kind : if
+    !cond : (ne dst RAX)
+    {then}
+      !do : (call result push (fcall Microop::new MicroopKind::MovR (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Reg RAX))))
+    {/then}
+  {/flow: stmt}
+  ~result result
+{/fn: map_call}
+{fn: map_call_indirect}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @vreg (cast (index (field instr operands) 0) usize)
+  @dest_reg (cast (index (field instr operands) 2) usize)
+  @result :: Vec<Microop> : (fcall Vec::new)
+  @fn_ptr_reg :: PhysReg : (call ctx phys vreg)
+  @call_target :: PhysReg : (call fn_ptr_reg clone)
+  @in_abi :: bool : (or (or (or (or (or (fcall reg_same (ref fn_ptr_reg) (ref RDI)) (fcall reg_same (ref fn_ptr_reg) (ref RSI))) (fcall reg_same (ref fn_ptr_reg) (ref RDX))) (fcall reg_same (ref fn_ptr_reg) (ref RCX))) (fcall reg_same (ref fn_ptr_reg) (ref R8))) (fcall reg_same (ref fn_ptr_reg) (ref R9)))
+  {flow: stmt}
+    !kind : if
+    !cond : in_abi
+    {then}
+      !do : (call result push (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg (call R10 clone)) (fcall MopOperand::Reg (call fn_ptr_reg clone))) (fcall String::from "save fn_ptr -> R10 (pre-arg-setup, #365i)")))
+      !set call_target : (call R10 clone)
+    {/then}
+  {/flow: stmt}
+  @abi :: Vec<PhysReg> : (mac vec RDI RSI RDX RCX R8 R9)
+  @move_src :: Vec<PhysReg> : (fcall Vec::new)
+  @move_dst :: Vec<PhysReg> : (fcall Vec::new)
+  @ai :: usize : 3
+  @ak :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (and (lt ai (call (field instr operands) len)) (lt ak 6))
+    {body}
+      @arg_vreg (cast (index (field instr operands) ai) usize)
+      @src (call ctx phys arg_vreg)
+      @dst (call (index abi ak) clone)
+      {flow: stmt}
+        !kind : if
+        !cond : (not (fcall reg_same (ref src) (ref dst)))
+        {then}
+          !do : (call move_src push src)
+          !do : (call move_dst push dst)
+        {/then}
+      {/flow: stmt}
+      !set ai : (add ai 1)
+      !set ak : (add ak 1)
+    {/body}
+  {/flow: stmt}
+  @n_moves :: usize : (call move_src len)
+  @done :: Vec<usize> : (fcall Vec::new)
+  @di :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt di n_moves)
+    {body}
+      !do : (call done push 0)
+      !set di : (add di 1)
+    {/body}
+  {/flow: stmt}
+  @remaining :: usize : n_moves
+  {flow: stmt}
+    !kind : while
+    !cond : (gt remaining 0)
+    {body}
+      @found :: i64 : (sub 0 1)
+      @i :: usize : 0
+      {flow: stmt}
+        !kind : while
+        !cond : (lt i n_moves)
+        {body}
+          {flow: stmt}
+            !kind : if
+            !cond : (eq (index done i) 0)
+            {then}
+              @needed :: bool : false
+              @j :: usize : 0
+              {flow: stmt}
+                !kind : while
+                !cond : (lt j n_moves)
+                {body}
+                  {flow: stmt}
+                    !kind : if
+                    !cond : (and (and (ne j i) (eq (index done j) 0)) (fcall reg_same (ref (index move_src j)) (ref (index move_dst i))))
+                    {then}
+                      !set needed : true
+                    {/then}
+                  {/flow: stmt}
+                  !set j : (add j 1)
+                {/body}
+              {/flow: stmt}
+              {flow: result}
+                !kind : if
+                !cond : (and (not needed) (lt found 0))
+                {then}
+                  !set found : (cast i i64)
+                {/then}
+              {/flow: result}
+            {/then}
+          {/flow: stmt}
+          !set i : (add i 1)
+        {/body}
+      {/flow: stmt}
+      {flow: result}
+        !kind : if
+        !cond : (ge found 0)
+        {then}
+          @fi :: usize : (cast found usize)
+          !do : (call result push (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg (call (index move_dst fi) clone)) (fcall MopOperand::Reg (call (index move_src fi) clone))) (fcall String::from "indirect call arg (parallel-move)")))
+          !set (index done fi) : 1
+          !set remaining : (sub remaining 1)
+        {/then}
+        {else}
+          @c :: usize : 0
+          {flow: stmt}
+            !kind : while
+            !cond : (and (lt c n_moves) (eq (index done c) 1))
+            {body}
+              !set c : (add c 1)
+            {/body}
+          {/flow: stmt}
+          @cycle_src :: PhysReg : (call (index move_src c) clone)
+          !do : (call result push (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg (call R11 clone)) (fcall MopOperand::Reg (call cycle_src clone))) (fcall String::from "indirect call arg cycle-break -> R11")))
+          @k :: usize : 0
+          {flow: result}
+            !kind : while
+            !cond : (lt k n_moves)
+            {body}
+              {flow: stmt}
+                !kind : if
+                !cond : (and (eq (index done k) 0) (fcall reg_same (ref (index move_src k)) (ref cycle_src)))
+                {then}
+                  !set (index move_src k) : (call R11 clone)
+                {/then}
+              {/flow: stmt}
+              !set k : (add k 1)
+            {/body}
+          {/flow: result}
+        {/else}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  !do : (call result push (fcall Microop::with_comment MicroopKind::CallIndirect (mac vec (fcall MopOperand::Reg call_target)) (fcall String::from "indirect call (#365i: arg-setup + fn_ptr-preserved)")))
+  @dst (call ctx phys dest_reg)
+  {flow: stmt}
+    !kind : if
+    !cond : (ne dst RAX)
+    {then}
+      !do : (call result push (fcall Microop::new MicroopKind::MovR (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Reg RAX))))
+    {/then}
+  {/flow: stmt}
+  ~result result
+{/fn: map_call_indirect}
+{fn: map_return}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @ret_reg (cast (index (field instr operands) 0) usize)
+  @src (call ctx phys ret_reg)
+  @result :: Vec<Microop> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : if
+    !cond : (ne src RAX)
+    {then}
+      !do : (call result push (fcall Microop::new MicroopKind::MovR (mac vec (fcall MopOperand::Reg RAX) (fcall MopOperand::Reg src))))
+    {/then}
+  {/flow: stmt}
+  !do : (call result push (fcall Microop::new MicroopKind::Ret (fcall Vec::new)))
+  ~result result
+{/fn: map_return}
+{fn: map_alloc}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @dest_reg (cast (index (field instr operands) 0) usize)
+  @size (cast (index (field instr operands) 1) usize)
+  @dst (call ctx phys dest_reg)
+  @size_bytes :: i64 : (cast (mul size 8) i64)
+  @result :: Vec<Microop> : (fcall Vec::new)
+  !do : (call result push (fcall Microop::with_comment MicroopKind::LoadImm (mac vec (fcall MopOperand::Reg RDI) (fcall MopOperand::Imm size_bytes)) (fcall String::from "alloc size = fields * 8")))
+  !do : (call result push (fcall Microop::with_comment MicroopKind::LoadImm (mac vec (fcall MopOperand::Reg RSI) (fcall MopOperand::Imm 8)) (fcall String::from "alloc align = 8")))
+  !do : (call result push (fcall Microop::with_comment MicroopKind::CallDirect (mac vec (fcall MopOperand::SymRef (fcall String::from "__ubeloer_alloc"))) (fcall String::from "call __ubeloer_alloc(size, align)")))
+  {flow: stmt}
+    !kind : if
+    !cond : (ne dst RAX)
+    {then}
+      !do : (call result push (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Reg RAX)) (fcall String::from "alloc result -> dst")))
+    {/then}
+  {/flow: stmt}
+  ~result result
+{/fn: map_alloc}
+{fn: map_free}
+  {params}
+    @_instr :: &Instruction :
+    @_ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  ~result (mac vec (fcall Microop::new MicroopKind::Nop (fcall Vec::new)))
+{/fn: map_free}
+{fn: map_panic}
+  {params}
+    @_instr :: &Instruction :
+    @_ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  ~result (mac vec (fcall Microop::new MicroopKind::Trap (fcall Vec::new)))
+{/fn: map_panic}
+{fn: map_vec_get}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @dest_reg (cast (index (field instr operands) 0) usize)
+  @vec_reg (cast (index (field instr operands) 1) usize)
+  @idx_reg (cast (index (field instr operands) 2) usize)
+  @trusted (and (gt (call (field instr operands) len) 3) (eq (index (field instr operands) 3) 1))
+  @dst (call ctx phys dest_reg)
+  @vec_r (call ctx phys vec_reg)
+  @idx (call ctx phys idx_reg)
+  {flow: stmt}
+    !kind : if
+    !cond : (not trusted)
+    {then}
+      @base :: usize : (field ctx current_microop_idx)
+      !return : (mac vec (fcall Microop::with_comment MicroopKind::LoadR (mac vec (fcall MopOperand::Reg R11) (fcall MopOperand::Mem vec_r 8)) (fcall String::from "vec_get BOUNDS: load len from [vec+8] -> R11 (scratch)")) (fcall Microop::with_comment MicroopKind::CmpR (mac vec (fcall MopOperand::Reg idx) (fcall MopOperand::Reg R11)) (fcall String::from "vec_get BOUNDS: cmp idx, len (unsigned; len in R11 survives idx->R10 reload)")) (fcall Microop::with_comment MicroopKind::BrIf (mac vec (fcall MopOperand::Label (add base 7)) (fcall MopOperand::Cond CC_UGE)) (fcall String::from "vec_get BOUNDS: jae idx>=len -> oob cold stub")) (fcall Microop::with_comment MicroopKind::LoadR (mac vec (fcall MopOperand::Reg R11) (fcall MopOperand::Mem vec_r 0)) (fcall String::from "vec_get: load data_ptr -> R11 (SIB base)")) (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg R10) (fcall MopOperand::Reg idx)) (fcall String::from "vec_get: idx -> R10 (SIB index)")) (fcall Microop::with_comment MicroopKind::LoadRIdx (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Reg R11) (fcall MopOperand::Reg R10) (fcall MopOperand::Imm 3)) (fcall String::from "vec_get: load element [data_ptr + idx*8] (SIB)")) (fcall Microop::with_comment MicroopKind::Br (mac vec (fcall MopOperand::Label (add base 8))) (fcall String::from "vec_get BOUNDS: in-bounds read done -> skip oob stub")) (fcall Microop::with_comment MicroopKind::CallDirect (mac vec (fcall MopOperand::SymRef (fcall String::from "__panic_oob"))) (fcall String::from "vec_get BOUNDS: OOB cold stub -> __panic_oob (exit 101)")))
+    {/then}
+  {/flow: stmt}
+  ~result (mac vec (fcall Microop::with_comment MicroopKind::LoadR (mac vec (fcall MopOperand::Reg R11) (fcall MopOperand::Mem vec_r 0)) (fcall String::from "vec_get: load data_ptr -> R11 (SIB base)")) (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg R10) (fcall MopOperand::Reg idx)) (fcall String::from "vec_get: idx -> R10 (SIB index)")) (fcall Microop::with_comment MicroopKind::LoadRIdx (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Reg R11) (fcall MopOperand::Reg R10) (fcall MopOperand::Imm 3)) (fcall String::from "vec_get: load element [data_ptr + idx*8] (SIB)")))
+{/fn: map_vec_get}
+{fn: map_vec_get_byte}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @dest_reg (cast (index (field instr operands) 0) usize)
+  @vec_reg (cast (index (field instr operands) 1) usize)
+  @idx_reg (cast (index (field instr operands) 2) usize)
+  @trusted (and (gt (call (field instr operands) len) 3) (eq (index (field instr operands) 3) 1))
+  @dst (call ctx phys dest_reg)
+  @vec_r (call ctx phys vec_reg)
+  @idx (call ctx phys idx_reg)
+  {flow: stmt}
+    !kind : if
+    !cond : (not trusted)
+    {then}
+      @base :: usize : (field ctx current_microop_idx)
+      !return : (mac vec (fcall Microop::with_comment MicroopKind::LoadR (mac vec (fcall MopOperand::Reg R11) (fcall MopOperand::Mem vec_r 8)) (fcall String::from "vec_get_byte BOUNDS: load len from [vec+8] -> R11 (scratch)")) (fcall Microop::with_comment MicroopKind::CmpR (mac vec (fcall MopOperand::Reg idx) (fcall MopOperand::Reg R11)) (fcall String::from "vec_get_byte BOUNDS: cmp idx, len (len in R11 survives idx->R10 reload)")) (fcall Microop::with_comment MicroopKind::BrIf (mac vec (fcall MopOperand::Label (add base 8)) (fcall MopOperand::Cond CC_UGE)) (fcall String::from "vec_get_byte BOUNDS: jae idx>=len -> oob cold stub")) (fcall Microop::with_comment MicroopKind::LoadR (mac vec (fcall MopOperand::Reg R11) (fcall MopOperand::Mem vec_r 0)) (fcall String::from "vec_get_byte: load data_ptr")) (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg R10) (fcall MopOperand::Reg idx)) (fcall String::from "vec_get_byte: idx -> R10")) (fcall Microop::with_comment MicroopKind::AddR (mac vec (fcall MopOperand::Reg R11) (fcall MopOperand::Reg R10)) (fcall String::from "vec_get_byte: data_ptr + idx")) (fcall Microop::with_comment MicroopKind::LoadByteR (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Mem R11 0)) (fcall String::from "vec_get_byte: load byte")) (fcall Microop::with_comment MicroopKind::Br (mac vec (fcall MopOperand::Label (add base 9))) (fcall String::from "vec_get_byte BOUNDS: in-bounds read done -> skip oob stub")) (fcall Microop::with_comment MicroopKind::CallDirect (mac vec (fcall MopOperand::SymRef (fcall String::from "__panic_oob"))) (fcall String::from "vec_get_byte BOUNDS: OOB cold stub -> __panic_oob (exit 101)")))
+    {/then}
+  {/flow: stmt}
+  ~result (mac vec (fcall Microop::with_comment MicroopKind::LoadR (mac vec (fcall MopOperand::Reg R11) (fcall MopOperand::Mem vec_r 0)) (fcall String::from "vec_get_byte: load data_ptr")) (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg R10) (fcall MopOperand::Reg idx)) (fcall String::from "vec_get_byte: idx -> R10")) (fcall Microop::with_comment MicroopKind::AddR (mac vec (fcall MopOperand::Reg R11) (fcall MopOperand::Reg R10)) (fcall String::from "vec_get_byte: data_ptr + idx")) (fcall Microop::with_comment MicroopKind::LoadByteR (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Mem R11 0)) (fcall String::from "vec_get_byte: load byte")))
+{/fn: map_vec_get_byte}
+{fn: map_vec_set}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @vec_reg (cast (index (field instr operands) 0) usize)
+  @idx_reg (cast (index (field instr operands) 1) usize)
+  @src_reg (cast (index (field instr operands) 2) usize)
+  @vec_r (call ctx phys vec_reg)
+  @idx (call ctx phys idx_reg)
+  @src (call ctx phys src_reg)
+  @base :: usize : (field ctx current_microop_idx)
+  ~result (mac vec (fcall Microop::with_comment MicroopKind::LoadR (mac vec (fcall MopOperand::Reg R11) (fcall MopOperand::Mem vec_r 8)) (fcall String::from "vec_set BOUNDS: load len from [vec+8] -> R11 (scratch)")) (fcall Microop::with_comment MicroopKind::CmpR (mac vec (fcall MopOperand::Reg idx) (fcall MopOperand::Reg R11)) (fcall String::from "vec_set BOUNDS: cmp idx, len (unsigned)")) (fcall Microop::with_comment MicroopKind::BrIf (mac vec (fcall MopOperand::Label (add base 8)) (fcall MopOperand::Cond CC_UGE)) (fcall String::from "vec_set BOUNDS: jae idx>=len -> oob cold stub")) (fcall Microop::with_comment MicroopKind::LoadR (mac vec (fcall MopOperand::Reg R10) (fcall MopOperand::Mem vec_r 0)) (fcall String::from "vec_set: load buf (data_ptr) from [vec+0] -> R10")) (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg R11) (fcall MopOperand::Reg idx)) (fcall String::from "vec_set: idx -> R11 (SIB index)")) (fcall Microop::with_comment MicroopKind::LeaIdx (mac vec (fcall MopOperand::Reg R10) (fcall MopOperand::Reg R10) (fcall MopOperand::Reg R11) (fcall MopOperand::Imm 3)) (fcall String::from "vec_set: R10 = data_ptr + idx*8 (SIB lea)")) (fcall Microop::with_comment MicroopKind::StoreR (mac vec (fcall MopOperand::Mem R10 0) (fcall MopOperand::Reg src)) (fcall String::from "vec_set: store src -> element")) (fcall Microop::with_comment MicroopKind::Br (mac vec (fcall MopOperand::Label (add base 9))) (fcall String::from "vec_set BOUNDS: in-bounds store done -> skip oob stub")) (fcall Microop::with_comment MicroopKind::CallDirect (mac vec (fcall MopOperand::SymRef (fcall String::from "__panic_oob"))) (fcall String::from "vec_set BOUNDS: OOB cold stub -> __panic_oob (exit 101)")))
+{/fn: map_vec_set}
+{fn: map_vec_set_byte}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @vec_reg (cast (index (field instr operands) 0) usize)
+  @idx_reg (cast (index (field instr operands) 1) usize)
+  @src_reg (cast (index (field instr operands) 2) usize)
+  @vec_r (call ctx phys vec_reg)
+  @idx (call ctx phys idx_reg)
+  @src (call ctx phys src_reg)
+  @base :: usize : (field ctx current_microop_idx)
+  ~result (mac vec (fcall Microop::with_comment MicroopKind::LoadR (mac vec (fcall MopOperand::Reg R11) (fcall MopOperand::Mem vec_r 8)) (fcall String::from "vec_set_byte BOUNDS: load len from [vec+8] -> R11 (scratch)")) (fcall Microop::with_comment MicroopKind::CmpR (mac vec (fcall MopOperand::Reg idx) (fcall MopOperand::Reg R11)) (fcall String::from "vec_set_byte BOUNDS: cmp idx, len (unsigned)")) (fcall Microop::with_comment MicroopKind::BrIf (mac vec (fcall MopOperand::Label (add base 8)) (fcall MopOperand::Cond CC_UGE)) (fcall String::from "vec_set_byte BOUNDS: jae idx>=len -> oob cold stub")) (fcall Microop::with_comment MicroopKind::LoadR (mac vec (fcall MopOperand::Reg R10) (fcall MopOperand::Mem vec_r 0)) (fcall String::from "vec_set_byte: load buf (data_ptr) from [vec+0] -> R10")) (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg R11) (fcall MopOperand::Reg idx)) (fcall String::from "vec_set_byte: idx -> R11")) (fcall Microop::with_comment MicroopKind::AddR (mac vec (fcall MopOperand::Reg R10) (fcall MopOperand::Reg R11)) (fcall String::from "vec_set_byte: R10 = data_ptr + idx")) (fcall Microop::with_comment MicroopKind::StoreByteR (mac vec (fcall MopOperand::Mem R10 0) (fcall MopOperand::Reg src)) (fcall String::from "vec_set_byte: store byte src -> element")) (fcall Microop::with_comment MicroopKind::Br (mac vec (fcall MopOperand::Label (add base 9))) (fcall String::from "vec_set_byte BOUNDS: in-bounds store done -> skip oob stub")) (fcall Microop::with_comment MicroopKind::CallDirect (mac vec (fcall MopOperand::SymRef (fcall String::from "__panic_oob"))) (fcall String::from "vec_set_byte BOUNDS: OOB cold stub -> __panic_oob (exit 101)")))
+{/fn: map_vec_set_byte}
+{fn: map_str_slice}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @dest_reg (cast (index (field instr operands) 0) usize)
+  @str_reg (cast (index (field instr operands) 1) usize)
+  @lo_reg (cast (index (field instr operands) 2) usize)
+  @hi_reg (cast (index (field instr operands) 3) usize)
+  @result :: Vec<Microop> : (fcall Vec::new)
+  @abi :: Vec<PhysReg> : (mac vec RDI RSI RDX)
+  @arg_regs :: Vec<usize> : (mac vec str_reg lo_reg hi_reg)
+  @move_src :: Vec<PhysReg> : (fcall Vec::new)
+  @move_dst :: Vec<PhysReg> : (fcall Vec::new)
+  @ak :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt ak 3)
+    {body}
+      @src (call ctx phys (index arg_regs ak))
+      @dst (call (index abi ak) clone)
+      {flow: stmt}
+        !kind : if
+        !cond : (not (fcall reg_same (ref src) (ref dst)))
+        {then}
+          !do : (call move_src push src)
+          !do : (call move_dst push dst)
+        {/then}
+      {/flow: stmt}
+      !set ak : (add ak 1)
+    {/body}
+  {/flow: stmt}
+  @n_moves :: usize : (call move_src len)
+  @done :: Vec<usize> : (fcall Vec::new)
+  @di :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt di n_moves)
+    {body}
+      !do : (call done push 0)
+      !set di : (add di 1)
+    {/body}
+  {/flow: stmt}
+  @remaining :: usize : n_moves
+  {flow: stmt}
+    !kind : while
+    !cond : (gt remaining 0)
+    {body}
+      @found :: i64 : (sub 0 1)
+      @i :: usize : 0
+      {flow: stmt}
+        !kind : while
+        !cond : (lt i n_moves)
+        {body}
+          {flow: stmt}
+            !kind : if
+            !cond : (eq (index done i) 0)
+            {then}
+              @needed :: bool : false
+              @j :: usize : 0
+              {flow: stmt}
+                !kind : while
+                !cond : (lt j n_moves)
+                {body}
+                  {flow: stmt}
+                    !kind : if
+                    !cond : (and (and (ne j i) (eq (index done j) 0)) (fcall reg_same (ref (index move_src j)) (ref (index move_dst i))))
+                    {then}
+                      !set needed : true
+                    {/then}
+                  {/flow: stmt}
+                  !set j : (add j 1)
+                {/body}
+              {/flow: stmt}
+              {flow: result}
+                !kind : if
+                !cond : (and (not needed) (lt found 0))
+                {then}
+                  !set found : (cast i i64)
+                {/then}
+              {/flow: result}
+            {/then}
+          {/flow: stmt}
+          !set i : (add i 1)
+        {/body}
+      {/flow: stmt}
+      {flow: result}
+        !kind : if
+        !cond : (ge found 0)
+        {then}
+          @fi :: usize : (cast found usize)
+          !do : (call result push (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg (call (index move_dst fi) clone)) (fcall MopOperand::Reg (call (index move_src fi) clone))) (fcall String::from "str_slice arg (parallel-move)")))
+          !set (index done fi) : 1
+          !set remaining : (sub remaining 1)
+        {/then}
+        {else}
+          @c :: usize : 0
+          {flow: stmt}
+            !kind : while
+            !cond : (and (lt c n_moves) (eq (index done c) 1))
+            {body}
+              !set c : (add c 1)
+            {/body}
+          {/flow: stmt}
+          @cycle_src :: PhysReg : (call (index move_src c) clone)
+          !do : (call result push (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg (call R11 clone)) (fcall MopOperand::Reg (call cycle_src clone))) (fcall String::from "str_slice arg cycle-break -> R11")))
+          @k :: usize : 0
+          {flow: result}
+            !kind : while
+            !cond : (lt k n_moves)
+            {body}
+              {flow: stmt}
+                !kind : if
+                !cond : (and (eq (index done k) 0) (fcall reg_same (ref (index move_src k)) (ref cycle_src)))
+                {then}
+                  !set (index move_src k) : (call R11 clone)
+                {/then}
+              {/flow: stmt}
+              !set k : (add k 1)
+            {/body}
+          {/flow: result}
+        {/else}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  !do : (call result push (fcall Microop::with_comment MicroopKind::CallDirect (mac vec (fcall MopOperand::SymRef (fcall String::from "__ubeloer_str_slice"))) (fcall String::from "str_slice: call __ubeloer_str_slice")))
+  @dst (call ctx phys dest_reg)
+  {flow: stmt}
+    !kind : if
+    !cond : (ne dst RAX)
+    {then}
+      !do : (call result push (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Reg RAX)) (fcall String::from "str_slice: result -> dst")))
+    {/then}
+  {/flow: stmt}
+  ~result result
+{/fn: map_str_slice}
+{fn: map_not}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @dest (cast (index (field instr operands) 0) usize)
+  @src (cast (index (field instr operands) 1) usize)
+  @dst (call ctx phys dest)
+  @s (call ctx phys src)
+  @result :: Vec<Microop> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : if
+    !cond : (ne dst s)
+    {then}
+      !do : (call result push (fcall Microop::new MicroopKind::MovR (mac vec (fcall MopOperand::Reg (call dst clone)) (fcall MopOperand::Reg s))))
+    {/then}
+  {/flow: stmt}
+  !do : (call result push (fcall Microop::new MicroopKind::NotR (mac vec (fcall MopOperand::Reg dst))))
+  ~result result
+{/fn: map_not}
+{fn: map_bitnot}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @dest (cast (index (field instr operands) 0) usize)
+  @src (cast (index (field instr operands) 1) usize)
+  @dst (call ctx phys dest)
+  @s (call ctx phys src)
+  @result :: Vec<Microop> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : if
+    !cond : (ne dst s)
+    {then}
+      !do : (call result push (fcall Microop::new MicroopKind::MovR (mac vec (fcall MopOperand::Reg (call dst clone)) (fcall MopOperand::Reg s))))
+    {/then}
+  {/flow: stmt}
+  !do : (call result push (fcall Microop::new MicroopKind::BitNotR (mac vec (fcall MopOperand::Reg dst))))
+  ~result result
+{/fn: map_bitnot}
+{fn: map_puts}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @buf (call ctx phys (cast (index (field instr operands) 0) usize))
+  @ln (call ctx phys (cast (index (field instr operands) 1) usize))
+  ~result (mac vec (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg R11) (fcall MopOperand::Reg buf)) (fcall String::from "PUTS: buf ptr -> R11 scratch")) (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg RDX) (fcall MopOperand::Reg ln)) (fcall String::from "PUTS: len -> RDX (write arg3)")) (fcall Microop::with_comment MicroopKind::LoadImm (mac vec (fcall MopOperand::Reg RAX) (fcall MopOperand::Imm 1)) (fcall String::from "PUTS: write syscall number")) (fcall Microop::with_comment MicroopKind::LoadImm (mac vec (fcall MopOperand::Reg RDI) (fcall MopOperand::Imm 1)) (fcall String::from "PUTS: fd=stdout")) (fcall Microop::with_comment MicroopKind::Lea (mac vec (fcall MopOperand::Reg RSI) (fcall MopOperand::Mem R11 4)) (fcall String::from "PUTS: buf+4 -> RSI (skip u32 len prefix)")) (fcall Microop::with_comment MicroopKind::Syscall (fcall Vec::new) (fcall String::from "PUTS: write(1, buf+4, len)")))
+{/fn: map_puts}
+{fn: map_print}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @v (call ctx phys (cast (index (field instr operands) 0) usize))
+  ~result (mac vec (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg RDI) (fcall MopOperand::Reg v)) (fcall String::from "PRINT: int arg -> RDI")) (fcall Microop::with_comment MicroopKind::CallDirect (mac vec (fcall MopOperand::SymRef (fcall String::from "__ubeloer_int_to_str"))) (fcall String::from "PRINT: n -> *String [u32 len][digits]")) (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg R11) (fcall MopOperand::Reg RAX)) (fcall String::from "PRINT: String ptr -> R11 scratch")) (fcall Microop::with_comment MicroopKind::LoadByteR (mac vec (fcall MopOperand::Reg RDX) (fcall MopOperand::Mem R11 0)) (fcall String::from "PRINT: len = low byte of u32 prefix -> RDX")) (fcall Microop::with_comment MicroopKind::LoadImm (mac vec (fcall MopOperand::Reg RAX) (fcall MopOperand::Imm 1)) (fcall String::from "PRINT: write syscall number")) (fcall Microop::with_comment MicroopKind::LoadImm (mac vec (fcall MopOperand::Reg RDI) (fcall MopOperand::Imm 1)) (fcall String::from "PRINT: fd=stdout")) (fcall Microop::with_comment MicroopKind::Lea (mac vec (fcall MopOperand::Reg RSI) (fcall MopOperand::Mem R11 4)) (fcall String::from "PRINT: digits ptr = String+4 -> RSI")) (fcall Microop::with_comment MicroopKind::Syscall (fcall Vec::new) (fcall String::from "PRINT: write(1, digits, len)")))
+{/fn: map_print}
+{fn: map_eputs}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @buf (call ctx phys (cast (index (field instr operands) 0) usize))
+  @ln (call ctx phys (cast (index (field instr operands) 1) usize))
+  ~result (mac vec (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg R11) (fcall MopOperand::Reg buf)) (fcall String::from "EPUTS: buf ptr -> R11 scratch")) (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg RDX) (fcall MopOperand::Reg ln)) (fcall String::from "EPUTS: len -> RDX (write arg3)")) (fcall Microop::with_comment MicroopKind::LoadImm (mac vec (fcall MopOperand::Reg RAX) (fcall MopOperand::Imm 1)) (fcall String::from "EPUTS: write syscall number")) (fcall Microop::with_comment MicroopKind::LoadImm (mac vec (fcall MopOperand::Reg RDI) (fcall MopOperand::Imm 2)) (fcall String::from "EPUTS: fd=stderr")) (fcall Microop::with_comment MicroopKind::Lea (mac vec (fcall MopOperand::Reg RSI) (fcall MopOperand::Mem R11 4)) (fcall String::from "EPUTS: buf+4 -> RSI (skip u32 len prefix)")) (fcall Microop::with_comment MicroopKind::Syscall (fcall Vec::new) (fcall String::from "EPUTS: write(2, buf+4, len)")))
+{/fn: map_eputs}
+{fn: map_eprint}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  @v (call ctx phys (cast (index (field instr operands) 0) usize))
+  ~result (mac vec (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg RDI) (fcall MopOperand::Reg v)) (fcall String::from "EPRINT: int arg -> RDI")) (fcall Microop::with_comment MicroopKind::CallDirect (mac vec (fcall MopOperand::SymRef (fcall String::from "__ubeloer_int_to_str"))) (fcall String::from "EPRINT: n -> *String [u32 len][digits]")) (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg R11) (fcall MopOperand::Reg RAX)) (fcall String::from "EPRINT: String ptr -> R11 scratch")) (fcall Microop::with_comment MicroopKind::LoadByteR (mac vec (fcall MopOperand::Reg RDX) (fcall MopOperand::Mem R11 0)) (fcall String::from "EPRINT: len = low byte of u32 prefix -> RDX")) (fcall Microop::with_comment MicroopKind::LoadImm (mac vec (fcall MopOperand::Reg RAX) (fcall MopOperand::Imm 1)) (fcall String::from "EPRINT: write syscall number")) (fcall Microop::with_comment MicroopKind::LoadImm (mac vec (fcall MopOperand::Reg RDI) (fcall MopOperand::Imm 2)) (fcall String::from "EPRINT: fd=stderr")) (fcall Microop::with_comment MicroopKind::Lea (mac vec (fcall MopOperand::Reg RSI) (fcall MopOperand::Mem R11 4)) (fcall String::from "EPRINT: digits ptr = String+4 -> RSI")) (fcall Microop::with_comment MicroopKind::Syscall (fcall Vec::new) (fcall String::from "EPRINT: write(2, digits, len)")))
+{/fn: map_eprint}
+pub {fn: map_instruction}
+  {params}
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
+  {/params}
+  @ret :: Vec<Microop> :
+  {flow: result}
+    !kind : match
+    !scrut : (field instr opcode)
+    {arm}
+      !pat : Opcode::Nop
+      ~body : (fcall map_nop instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::Load
+      ~body : (fcall map_load instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::LoadConstRef
+      ~body : (fcall map_load_const_ref instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::Store
+      ~body : (fcall map_store instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::StoreByteMem
+      ~body : (fcall map_store_byte_mem instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::LoadByteMem
+      ~body : (fcall map_load_byte_mem instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::LoadMem
+      ~body : (fcall map_load_mem instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::LeaField
+      ~body : (fcall map_lea_field instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::LeaLocal
+      ~body : (fcall map_lea_local instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::LoadExtern
+      ~body : (fcall map_load_extern instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::StoreExtern
+      ~body : (fcall map_store_extern instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::Add
+      ~body : (fcall map_binary_int instr ctx MicroopKind::AddR)
+    {/arm}
+    {arm}
+      !pat : Opcode::Sub
+      ~body : (fcall map_binary_int instr ctx MicroopKind::SubR)
+    {/arm}
+    {arm}
+      !pat : Opcode::Mul
+      ~body : (fcall map_binary_int instr ctx MicroopKind::MulR)
+    {/arm}
+    {arm}
+      !pat : Opcode::Div
+      ~body : (fcall map_div instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::Mod
+      ~body : (fcall map_mod instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::UDiv
+      ~body : (fcall map_udiv instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::UMod
+      ~body : (fcall map_umod instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::FcvtI2f
+      ~body : (fcall map_fcvt_i2f instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::FcvtF2i
+      ~body : (fcall map_fcvt_f2i instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::Neg
+      ~body : (fcall map_neg instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::Jmp
+      ~body : (fcall map_jmp instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::Jz
+      ~body : (fcall map_jz instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::Jnz
+      ~body : (fcall map_jnz instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::Call
+      ~body : (fcall map_call instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::CallIndirect
+      ~body : (fcall map_call_indirect instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::Return
+      ~body : (fcall map_return instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::Mov
+      ~body : (fcall map_mov instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::Eq
+      ~body : (fcall map_cmp instr ctx CC_EQ)
+    {/arm}
+    {arm}
+      !pat : Opcode::Ne
+      ~body : (fcall map_cmp instr ctx CC_NE)
+    {/arm}
+    {arm}
+      !pat : Opcode::Gt
+      ~body : (fcall map_cmp instr ctx CC_GT)
+    {/arm}
+    {arm}
+      !pat : Opcode::Lt
+      ~body : (fcall map_cmp instr ctx CC_LT)
+    {/arm}
+    {arm}
+      !pat : Opcode::Ge
+      ~body : (fcall map_cmp instr ctx CC_GE)
+    {/arm}
+    {arm}
+      !pat : Opcode::Le
+      ~body : (fcall map_cmp instr ctx CC_LE)
+    {/arm}
+    {arm}
+      !pat : Opcode::UGt
+      ~body : (fcall map_cmp instr ctx CC_UGT)
+    {/arm}
+    {arm}
+      !pat : Opcode::ULt
+      ~body : (fcall map_cmp instr ctx CC_ULT)
+    {/arm}
+    {arm}
+      !pat : Opcode::UGe
+      ~body : (fcall map_cmp instr ctx CC_UGE)
+    {/arm}
+    {arm}
+      !pat : Opcode::ULe
+      ~body : (fcall map_cmp instr ctx CC_ULE)
+    {/arm}
+    {arm}
+      !pat : Opcode::Flt
+      ~body : (fcall map_fcmp instr ctx CC_ULT 0)
+    {/arm}
+    {arm}
+      !pat : Opcode::Fgt
+      ~body : (fcall map_fcmp instr ctx CC_UGT 0)
+    {/arm}
+    {arm}
+      !pat : Opcode::Fle
+      ~body : (fcall map_fcmp instr ctx CC_ULE 0)
+    {/arm}
+    {arm}
+      !pat : Opcode::Fge
+      ~body : (fcall map_fcmp instr ctx CC_UGE 0)
+    {/arm}
+    {arm}
+      !pat : Opcode::Feq
+      ~body : (fcall map_fcmp instr ctx CC_EQ 0)
+    {/arm}
+    {arm}
+      !pat : Opcode::Fne
+      ~body : (fcall map_fcmp instr ctx CC_NE 1)
+    {/arm}
+    {arm}
+      !pat : Opcode::And
+      ~body : (fcall map_binary_int instr ctx MicroopKind::AndR)
+    {/arm}
+    {arm}
+      !pat : Opcode::Or
+      ~body : (fcall map_binary_int instr ctx MicroopKind::OrR)
+    {/arm}
+    {arm}
+      !pat : Opcode::Xor
+      ~body : (fcall map_binary_int instr ctx MicroopKind::XorR)
+    {/arm}
+    {arm}
+      !pat : Opcode::Not
+      ~body : (fcall map_not instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::BitNot
+      ~body : (fcall map_bitnot instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::Shl
+      ~body : (fcall map_shift instr ctx MicroopKind::ShlR)
+    {/arm}
+    {arm}
+      !pat : Opcode::Shr
+      ~body : (fcall map_shift instr ctx MicroopKind::ShrR)
+    {/arm}
+    {arm}
+      !pat : Opcode::Sar
+      ~body : (fcall map_shift instr ctx MicroopKind::SarR)
+    {/arm}
+    {arm}
+      !pat : Opcode::ShlImm
+      ~body : (fcall map_shift_imm instr ctx MicroopKind::ShlR)
+    {/arm}
+    {arm}
+      !pat : Opcode::SarImm
+      ~body : (fcall map_shift_imm instr ctx MicroopKind::SarR)
+    {/arm}
+    {arm}
+      !pat : Opcode::AddImm
+      ~body : (fcall map_binary_imm instr ctx MicroopKind::AddR)
+    {/arm}
+    {arm}
+      !pat : Opcode::SubImm
+      ~body : (fcall map_binary_imm instr ctx MicroopKind::SubR)
+    {/arm}
+    {arm}
+      !pat : Opcode::AndImm
+      ~body : (fcall map_binary_imm instr ctx MicroopKind::AndR)
+    {/arm}
+    {arm}
+      !pat : Opcode::OrImm
+      ~body : (fcall map_binary_imm instr ctx MicroopKind::OrR)
+    {/arm}
+    {arm}
+      !pat : Opcode::XorImm
+      ~body : (fcall map_binary_imm instr ctx MicroopKind::XorR)
+    {/arm}
+    {arm}
+      !pat : Opcode::Alloc
+      ~body : (fcall map_alloc instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::Free
+      ~body : (fcall map_free instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::Panic
+      ~body : (fcall map_panic instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::VecGet
+      ~body : (fcall map_vec_get instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::VecGetByte
+      ~body : (fcall map_vec_get_byte instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::VecSet
+      ~body : (fcall map_vec_set instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::VecSetByte
+      ~body : (fcall map_vec_set_byte instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::StrSlice
+      ~body : (fcall map_str_slice instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::Puts
+      ~body : (fcall map_puts instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::Print
+      ~body : (fcall map_print instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::Eputs
+      ~body : (fcall map_eputs instr ctx)
+    {/arm}
+    {arm}
+      !pat : Opcode::Eprint
+      ~body : (fcall map_eprint instr ctx)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (mac vec (fcall Microop::new MicroopKind::Nop (fcall Vec::new)))
+    {/arm}
+  {/flow: result}
+{/fn: map_instruction}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      1670

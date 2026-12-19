@@ -1,0 +1,23 @@
+// HAZARD: div/rem must pick UNSIGNED ops for u-types (high-bit values) and
+// TRUNCATING SIGNED ops for i-types.
+fn main() {
+    let a: u64 = 18446744073709551615;
+    println!("{}", a / 2);
+    println!("{}", a % 10);
+    println!("{}", a / 1000000000);
+    let b: u64 = 9223372036854775808;
+    println!("{}", b / 2);
+    println!("{}", b % 7);
+    let c: u32 = 4294967295;
+    println!("{}", c / 2);
+    println!("{}", c % 10);
+    let d: i8 = -128;
+    println!("{}", d / 2);
+    println!("{}", d % 3);
+    let e: i16 = -32768;
+    println!("{}", e / 256);
+    let f: u8 = 255;
+    println!("{}", f % 7);
+    let g: i32 = -2147483648;
+    println!("{}", g / 2);
+}

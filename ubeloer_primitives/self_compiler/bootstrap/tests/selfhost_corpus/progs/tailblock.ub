@@ -1,0 +1,12 @@
+// R212b CONTROL: a block whose TAIL expr is an `if` -> value must still be returned.
+fn pick(c: bool) -> i32 {
+    if c {
+        3
+    } else {
+        4
+    }
+}
+
+fn main() -> i32 {
+    pick(true) + pick(false)
+}

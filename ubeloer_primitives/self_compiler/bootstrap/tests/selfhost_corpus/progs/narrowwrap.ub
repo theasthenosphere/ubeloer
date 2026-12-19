@@ -1,0 +1,23 @@
+// REGRESSION TWIN: signed narrow (i8/i16) wrapping_add/sub/mul must SIGN-EXTEND the
+// masked result (capability-matrix bug #1, partial). Was silent-wrong: the wrapping
+// sites masked as UNSIGNED (uint_ty_for_width) so 127i8.wrapping_add(1) stored 128, and
+// `== -128` was false. Fix (mir/lower.ub mask_or_sext): widths 8/16 with a signed receiver
+// get a sign-extending Misc cast (codegen normalize_width Shl/Sar); unsigned narrow keeps
+// the AND-mask. CRITICAL: widths >=32 (i32/i64) keep the exact prior unsigned mask —
+// sign-extending i32 broke canon<->stage2 self-host (rejected 2026-07-15), and the compiler's
+// pervasive default-i32 arithmetic depends on the old behavior. So i32 signed wrapping stays
+// a known gap here (needs a coordinated lower.ub+lower.py effort); this twin covers i8/i16.
+// Oracle 31 (fixed) vs 24 (HEAD: i8/i16 broken, only the sub-guard + unsigned pass).
+fn main() -> i32 {
+    let a = 127i8.wrapping_add(1);        // -128
+    let sa = if a == -128 { 1 } else { 0 };
+    let c = 64i8.wrapping_mul(2);         // -128
+    let sc = if c == -128 { 2 } else { 0 };
+    let w = 30000i16.wrapping_add(10000); // -25536
+    let sw = if w == -25536 { 4 } else { 0 };
+    let b = (-128i8).wrapping_sub(1);     // 127 (guard: coincidentally-positive stays correct)
+    let sb = if b == 127 { 8 } else { 0 };
+    let u = 255u8.wrapping_add(1);        // 0 (unsigned non-regression)
+    let su = if u == 0 { 16 } else { 0 };
+    sa + sc + sw + sb + su                // 31
+}

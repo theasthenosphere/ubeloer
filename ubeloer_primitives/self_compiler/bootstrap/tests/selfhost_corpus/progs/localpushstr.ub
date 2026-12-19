@@ -1,0 +1,9 @@
+// R222 REGRESSION CONTROL: LOCAL String push_str (no &mut param) must STILL work via
+// the local-rebind write-back (the common case, untouched by the &mut-param deref).
+// s = ""+"AB"+"CDE" = "ABCDE" (len 5). Expected exit = 5.
+fn main() -> i32 {
+    let mut s = String::from("");
+    s.push_str("AB");
+    s.push_str("CDE");
+    s.len() as i32
+}

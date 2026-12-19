@@ -1,0 +1,11 @@
+// format! {} Display of 2^63 exactly — the tightest top-bit-set boundary (only bit63
+// set). As a signed value this bit pattern IS i64::MIN, so a bit-only sign check would
+// mis-render it "-9223372036854775808"; as its true u64 type it is a large positive.
+// 9223372036854775808u64 -> "9223372036854775808".
+// STDOUT "9223372036854775808\n", exit 0. Sidecar-checked (fmtf_utop.out).
+fn main() -> i32 {
+    let t: u64 = 9223372036854775808;
+    let s: String = format!("{}", t);
+    println!("{}", s);
+    0
+}

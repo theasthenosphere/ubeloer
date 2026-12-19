@@ -1,0 +1,6 @@
+// FEATURE TWIN: "0.0" -> 0.0 (zero integer and zero fractional part; scale divide is
+// exact). Guards against the empty-int-part / zero-frac composition. Returns 114.
+fn main() -> i32 {
+    let z: f64 = "0.0".parse::<f64>().unwrap();
+    if z > -0.01 && z < 0.01 { 114 } else { 0 }
+}

@@ -1,0 +1,23 @@
+// R216 regression: the REAL shape -- match on a byte read from a String's
+// &[u8] via index. Exercises byte-lit patterns incl. b' ' and the b'\n' escape.
+fn classify(c: u8) -> i64 {
+    match c {
+        b'#' => 50,
+        b' ' => 20,
+        b'\n' => 7,
+        _ => 1,
+    }
+}
+fn main() -> i32 {
+    let s = String::from("# \n#x");   // bytes: '#' ' ' '\n' '#' 'x'
+    let bytes = s.as_bytes();
+    let n = bytes.len() as i64;
+    let mut i: i64 = 0;
+    let mut acc: i64 = 0;
+    while i < n {
+        acc = acc + classify(bytes[i as usize]);
+        i = i + 1;
+    }
+    // 50 + 20 + 7 + 50 + 1 = 128
+    acc as i32
+}

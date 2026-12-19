@@ -1,0 +1,6 @@
+// GATE-3 slice-6' twin (Rust dialect): array INDEXING inside a helper fn. geti reads a[1]
+// (Expr::Index(Path(a), Lit::Int(1))); main builds the array literal [10,20,30] (array-literal
+// construction has NO sigil form yet -- deferred -- so it stays Rust) and passes it by value.
+// i32 elems => no `as` cast. a[1]=20 -> 20.
+fn geti(a: [i32; 3]) -> i32 { a[1] }
+fn main() -> i32 { let a: [i32; 3] = [10, 20, 30]; geti(a) }

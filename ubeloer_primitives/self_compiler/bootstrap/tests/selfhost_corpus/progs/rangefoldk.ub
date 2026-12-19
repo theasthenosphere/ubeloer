@@ -1,0 +1,3 @@
+// REGRESSION TWIN: (a..b).fold(NONZERO_INIT, ...) — pins that the fold accumulator is
+// seeded from the init arg (not 0) on the parser range-desugar path. 100 + 1+2+3+4+5 = 115.
+fn main() -> i32 { let s: i32 = (1..6).fold(100, |a, x| a + x); s }

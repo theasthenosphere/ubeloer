@@ -1,0 +1,15 @@
+// HAZARD: Vec<STRUCT> -- index the Vec then read a FIELD, printed elementwise.
+struct P { x: i64, y: i64 }
+fn main() -> i32 {
+    println!("A");
+    let mut ps: Vec<P> = Vec::new();
+    ps.push(P { x: 1, y: 2 });
+    ps.push(P { x: 30, y: 40 });
+    let mut i = 0;
+    while i < 2 {
+        println!("p={} {}", ps[i].x, ps[i].y);
+        i = i + 1;
+    }
+    println!("B");
+    0
+}

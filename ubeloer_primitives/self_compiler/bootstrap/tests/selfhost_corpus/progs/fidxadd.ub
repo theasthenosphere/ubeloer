@@ -1,0 +1,13 @@
+// R181 BUG-B regression: f64 INDEX-op-INDEX arithmetic, `(v[0] + v[1]) * 10.0`.
+// Same class as ffieldadd: expr_resolves_float (mir/lower.ub) had no ast::Expr::Index
+// arm, so a float-element index operand inside a Binary Add resolved NON-float ->
+// lower_binary skipped the float-helper detour -> int path on raw f64 bits -> 0. A
+// single `v[0] * 10.0` survived only because the `*10.0` float literal tripped the
+// detour. The Index arm now resolves the Vec ELEMENT type via resolve_vec_elem_type.
+// Pins canon == stage2 == 40.
+fn main() -> i32 {
+    let mut v: Vec<f64> = Vec::new();
+    v.push(1.5);
+    v.push(2.5);
+    ((v[0] + v[1]) * 10.0) as i32
+}

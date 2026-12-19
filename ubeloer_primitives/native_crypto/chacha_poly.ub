@@ -1,0 +1,230 @@
+// RFC 8439 reference implementation. Not reviewed for side channels.
+// Nonces must be unique for each key. Never release plaintext before verifying.
+fn cp_load32(bytes: &Vec<u8>, offset: usize) -> u32 {
+    (bytes[offset] as u32) | ((bytes[offset + 1] as u32) << 8) |
+    ((bytes[offset + 2] as u32) << 16) | ((bytes[offset + 3] as u32) << 24)
+}
+fn cp_rotate(x: u32, n: u32) -> u32 { (x << n) | (x >> (32 - n)) }
+fn cp_quarter(s: &mut Vec<u32>, a: usize, b: usize, c: usize, d: usize) {
+    let mut x: u32 = s[a]; let mut y: u32 = s[b];
+    let mut z: u32 = s[c]; let mut w: u32 = s[d];
+    x = x + y; w = cp_rotate(w ^ x, 16);
+    z = z + w; y = cp_rotate(y ^ z, 12);
+    x = x + y; w = cp_rotate(w ^ x, 8);
+    z = z + w; y = cp_rotate(y ^ z, 7);
+    s[a] = x; s[b] = y; s[c] = z; s[d] = w;
+}
+pub fn chacha20_block(key: &Vec<u8>, nonce: &Vec<u8>, counter: u32) -> Option<Vec<u8>> {
+    if key.len() != 32 || nonce.len() != 12 { return None; }
+    let mut initial: Vec<u32> = Vec::new();
+    initial.push(1634760805); initial.push(857760878);
+    initial.push(2036477234); initial.push(1797285236);
+    let mut i: usize = 0;
+    while i < 8 { initial.push(cp_load32(key, i * 4)); i = i + 1; }
+    initial.push(counter);
+    let mut j: usize = 0;
+    while j < 3 { initial.push(cp_load32(nonce, j * 4)); j = j + 1; }
+    let mut state: Vec<u32> = Vec::new();
+    let mut k: usize = 0;
+    while k < 16 { state.push(initial[k]); k = k + 1; }
+    let mut round: usize = 0;
+    while round < 10 {
+        cp_quarter(&mut state, 0, 4, 8, 12); cp_quarter(&mut state, 1, 5, 9, 13);
+        cp_quarter(&mut state, 2, 6, 10, 14); cp_quarter(&mut state, 3, 7, 11, 15);
+        cp_quarter(&mut state, 0, 5, 10, 15); cp_quarter(&mut state, 1, 6, 11, 12);
+        cp_quarter(&mut state, 2, 7, 8, 13); cp_quarter(&mut state, 3, 4, 9, 14);
+        round = round + 1;
+    }
+    let mut out: Vec<u8> = Vec::new();
+    let mut n: usize = 0;
+    while n < 16 {
+        let v: u32 = state[n] + initial[n];
+        out.push(v as u8); out.push((v >> 8) as u8);
+        out.push((v >> 16) as u8); out.push((v >> 24) as u8);
+        n = n + 1;
+    }
+    Some(out)
+}
+
+pub fn chacha20_crypt(key: &Vec<u8>, nonce: &Vec<u8>, counter: u32,
+                       input: &Vec<u8>) -> Option<Vec<u8>> {
+    if key.len() != 32 || nonce.len() != 12 { return None; }
+    let blocks: usize = input.len() / 64 + (if input.len() % 64 == 0 { 0 } else { 1 });
+    if blocks > 4294967296 - (counter as usize) { return None; }
+    let mut out: Vec<u8> = Vec::new();
+    let mut pos: usize = 0;
+    let mut block: usize = 0;
+    while pos < input.len() {
+        match chacha20_block(key, nonce, (counter as usize + block) as u32) {
+            Some(stream) => {
+                let mut j: usize = 0;
+                while j < 64 && pos < input.len() {
+                    out.push(input[pos] ^ stream[j]); pos = pos + 1; j = j + 1;
+                }
+            },
+            None => { return None; },
+        }
+        block = block + 1;
+    }
+    Some(out)
+}
+
+// Convert up to 16 little-endian bytes into five radix-2^26 limbs.
+// The appended 1 bit is used for each Poly1305 message block.
+fn cp_limbs(bytes: &Vec<u8>, start: usize, length: usize, append_one: bool) -> Vec<u64> {
+    let mut out: Vec<u64> = Vec::new();
+    let mut i: usize = 0;
+    while i < 5 { out.push(0); i = i + 1; }
+    let mut j: usize = 0;
+    while j < length {
+        let bit: usize = j * 8;
+        let limb: usize = bit / 26;
+        let shift: usize = bit % 26;
+        let v: u64 = bytes[start + j] as u64;
+        out[limb] = out[limb] | ((v << shift) & 67108863);
+        if shift > 18 { out[limb + 1] = out[limb + 1] | (v >> (26 - shift)); }
+        j = j + 1;
+    }
+    if append_one {
+        let bit: usize = length * 8;
+        out[bit / 26] = out[bit / 26] | (1u64 << (bit % 26));
+    }
+    out
+}
+
+pub fn poly1305_tag(key: &Vec<u8>, message: &Vec<u8>) -> Option<Vec<u8>> {
+    if key.len() != 32 { return None; }
+    let mut clamp: Vec<u8> = Vec::new();
+    let mut i: usize = 0;
+    while i < 16 {
+        let mut b: u8 = key[i];
+        if i == 3 || i == 7 || i == 11 || i == 15 { b = b & 15; }
+        if i == 4 || i == 8 || i == 12 { b = b & 252; }
+        clamp.push(b); i = i + 1;
+    }
+    let r = cp_limbs(&clamp, 0, 16, false);
+    let mut h: Vec<u64> = Vec::new();
+    let mut z: usize = 0;
+    while z < 5 { h.push(0); z = z + 1; }
+    let mut pos: usize = 0;
+    while pos < message.len() {
+        let mut length: usize = message.len() - pos;
+        if length > 16 { length = 16; }
+        let m = cp_limbs(message, pos, length, true);
+        let mut j: usize = 0;
+        while j < 5 { h[j] = h[j] + m[j]; j = j + 1; }
+        let mut d: Vec<u64> = Vec::new();
+        let mut k: usize = 0;
+        while k < 5 {
+            let mut sum: u64 = 0;
+            let mut t: usize = 0;
+            while t < 5 {
+                if t <= k { sum = sum + h[t] * r[k - t]; }
+                else { sum = sum + h[t] * r[k + 5 - t] * 5; }
+                t = t + 1;
+            }
+            d.push(sum); k = k + 1;
+        }
+        let mut c: usize = 0;
+        while c < 4 { d[c + 1] = d[c + 1] + (d[c] >> 26); d[c] = d[c] & 67108863; c = c + 1; }
+        h[0] = d[0] + (d[4] >> 26) * 5;
+        h[1] = d[1] + (h[0] >> 26); h[0] = h[0] & 67108863;
+        h[2] = d[2]; h[3] = d[3]; h[4] = d[4] & 67108863;
+        pos = pos + length;
+    }
+    let mut round: usize = 0;
+    while round < 3 {
+        let mut n: usize = 0;
+        while n < 4 { h[n + 1] = h[n + 1] + (h[n] >> 26); h[n] = h[n] & 67108863; n = n + 1; }
+        h[0] = h[0] + (h[4] >> 26) * 5; h[4] = h[4] & 67108863;
+        round = round + 1;
+    }
+    if h[4] == 67108863 && h[3] == 67108863 && h[2] == 67108863 &&
+       h[1] == 67108863 && h[0] >= 67108859 {
+        h[0] = h[0] - 67108859; h[1] = 0; h[2] = 0; h[3] = 0; h[4] = 0;
+    }
+    let mut tag: Vec<u8> = Vec::new();
+    let mut carry: u32 = 0;
+    let mut bidx: usize = 0;
+    while bidx < 16 {
+        let bit: usize = bidx * 8;
+        let limb: usize = bit / 26;
+        let shift: usize = bit % 26;
+        let mut byte: u64 = h[limb] >> shift;
+        if shift > 18 { byte = byte | (h[limb + 1] << (26 - shift)); }
+        let value: u32 = ((byte & 255) as u32) + (key[16 + bidx] as u32) + carry;
+        tag.push(value as u8); carry = value >> 8; bidx = bidx + 1;
+    }
+    Some(tag)
+}
+
+fn cp_auth_data(aad: &Vec<u8>, ciphertext: &Vec<u8>) -> Vec<u8> {
+    let mut out: Vec<u8> = Vec::new();
+    let mut a: usize = 0;
+    while a < aad.len() { out.push(aad[a]); a = a + 1; }
+    while out.len() % 16 != 0 { out.push(0); }
+    let mut c: usize = 0;
+    while c < ciphertext.len() { out.push(ciphertext[c]); c = c + 1; }
+    while out.len() % 16 != 0 { out.push(0); }
+    let mut n: usize = 0;
+    while n < 8 { out.push((((aad.len() as u64) >> (8 * n)) & 255) as u8); n = n + 1; }
+    let mut m: usize = 0;
+    while m < 8 { out.push((((ciphertext.len() as u64) >> (8 * m)) & 255) as u8); m = m + 1; }
+    out
+}
+
+pub fn aead_seal(key: &Vec<u8>, nonce: &Vec<u8>, aad: &Vec<u8>,
+                 plaintext: &Vec<u8>) -> Option<Vec<u8>> {
+    match chacha20_block(key, nonce, 0) {
+        Some(first) => {
+            let mut polykey: Vec<u8> = Vec::new();
+            let mut i: usize = 0;
+            while i < 32 { polykey.push(first[i]); i = i + 1; }
+            match chacha20_crypt(key, nonce, 1, plaintext) {
+                Some(ciphertext) => {
+                    let auth = cp_auth_data(aad, &ciphertext);
+                    match poly1305_tag(&polykey, &auth) {
+                        Some(tag) => {
+                            let mut out: Vec<u8> = Vec::new();
+                            let mut j: usize = 0;
+                            while j < ciphertext.len() { out.push(ciphertext[j]); j = j + 1; }
+                            let mut k: usize = 0;
+                            while k < 16 { out.push(tag[k]); k = k + 1; }
+                            Some(out)
+                        },
+                        None => None,
+                    }
+                },
+                None => None,
+            }
+        },
+        None => None,
+    }
+}
+
+pub fn aead_open(key: &Vec<u8>, nonce: &Vec<u8>, aad: &Vec<u8>,
+                 sealed: &Vec<u8>) -> Option<Vec<u8>> {
+    if sealed.len() < 16 { return None; }
+    match chacha20_block(key, nonce, 0) {
+        Some(first) => {
+            let mut polykey: Vec<u8> = Vec::new();
+            let mut i: usize = 0;
+            while i < 32 { polykey.push(first[i]); i = i + 1; }
+            let mut ciphertext: Vec<u8> = Vec::new();
+            let mut j: usize = 0;
+            while j < sealed.len() - 16 { ciphertext.push(sealed[j]); j = j + 1; }
+            let auth = cp_auth_data(aad, &ciphertext);
+            match poly1305_tag(&polykey, &auth) {
+                Some(tag) => {
+                    let mut diff: u8 = 0;
+                    let mut k: usize = 0;
+                    while k < 16 { diff = diff | (tag[k] ^ sealed[ciphertext.len() + k]); k = k + 1; }
+                    if diff != 0 { return None; }
+                    chacha20_crypt(key, nonce, 1, &ciphertext)
+                },
+                None => None,
+            }
+        },
+        None => None,
+    }
+}

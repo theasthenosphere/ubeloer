@@ -1,0 +1,4 @@
+// str.bytes().count() terminal: bare byte source routes through try_desugar_split_count
+// (is_split_iter_recv now recognizes `bytes`) -> for-loop counting each byte. Was refuse-91.
+// "hello" has 5 bytes. Pins canon == stage2 == 5.
+fn main() -> i32 { "hello".bytes().count() as i32 }

@@ -1,0 +1,36 @@
+// FIELD-ACCESSED aggregate-map VALUE PRECISION guard: HashMap<i32, Vec<i32>> reached
+// via a STRUCT FIELD (`&self.m`) -- the SAME shape as the compiler's own
+// `for (_, fields) in &self.type_ctx.struct_fields` in FnLowerer::field_decl_ty. The
+// loop binds the &Vec VALUE and INDEXES it (`v[0]`), which reads the Vec data pointer at
+// [vec+0] and loads element 0. This asserts the field-accessed aggregate value is bound
+// to the real &Vec (a live pointer into the map entry), NOT collapsed to a scalar: if the
+// value bind regresses to a scalar box-unbox (deref of the Vec pointer -> the data
+// pointer treated as a scalar), `v[0]` reads a garbage word instead of element 0 -- the
+// offset-collapse class that SIGSEGVs stage2 on the tuple/struct/slice program family.
+//
+// v[0] (index, runtime Vec layout) is used deliberately instead of v.len() (which
+// dispatches on the compile-time value type and is not yet parity-stable for a
+// field-accessed aggregate value -- a documented residual). Two entries, elements 1 and
+// 2 -> 3, a value that is WRONG the instant the &Vec value bind collapses.
+//
+// This twin locks the field-accessed side; hashmap_vecval_len locks the LOCAL side.
+struct H { m: HashMap<i32, Vec<i32>> }
+impl H {
+    fn count(&self) -> i32 {
+        let mut c: i32 = 0;
+        for (k, v) in &self.m {
+            c += v[0];
+        }
+        c
+    }
+}
+fn main() -> i32 {
+    let mut h: H = H { m: HashMap::new() };
+    let mut a: Vec<i32> = Vec::new();
+    a.push(1);
+    let mut b: Vec<i32> = Vec::new();
+    b.push(2);
+    h.m.insert(5, a);
+    h.m.insert(7, b);
+    h.count()
+}

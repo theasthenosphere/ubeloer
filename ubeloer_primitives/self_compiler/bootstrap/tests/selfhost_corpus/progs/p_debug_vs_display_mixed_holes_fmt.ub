@@ -1,0 +1,7 @@
+fn main() -> i32 {
+    let s: &str = "hi";
+    let n: i64 = 5;
+    println!("{}", format!("[{}|{:?}]", s, s));
+    println!("{}", format!("<{}:{:?}>", n, n));
+    0
+}

@@ -1,0 +1,8 @@
+// REGRESSION TWIN (edge): CHAINED `?` — `mk()?.step()?.rd()`. The middle `.step()?` is itself a
+// Try over a method result, then `.rd()` is a method on that Try. Guards that the desugar composes
+// with itself down a chain (each Try-receiver method call binds its own let). 41 -> step 42 -> rd 42.
+struct Bx { v: i32 }
+impl Bx { fn step(&self) -> Result<Bx, i32> { Ok(Bx { v: self.v + 1 }) } fn rd(&self) -> i32 { self.v } }
+fn mk(ok: bool) -> Result<Bx, i32> { if ok { Ok(Bx { v: 41 }) } else { Err(1) } }
+fn run() -> Result<i32, i32> { let a = mk(true)?.step()?.rd(); Ok(a) }
+fn main() -> i32 { match run() { Ok(v) => v, Err(e) => 100 + e } }

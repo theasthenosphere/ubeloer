@@ -1,0 +1,6 @@
+// B7 D2: Result::or_else with a CLOSURE returning Result. NOTE: the batch-spec
+// used Ok::<i32,i32>(55) (turbofish); the turbofish enum-ctor is a SEPARATE pre-existing
+// canon bug (unrelated to combinators), so this twin uses the equivalent |e:i32| Ok(55)
+// which exercises the same or_else path. Pins canon==stage2==55.
+fn f(x: i32) -> Result<i32, i32> { if x > 0 { Ok(x) } else { Err(x) } }
+fn main() -> i32 { match f(-1).or_else(|e: i32| Ok(55)) { Ok(v) => v, Err(e) => e } }

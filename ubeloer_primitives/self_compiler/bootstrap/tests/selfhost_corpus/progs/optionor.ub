@@ -1,0 +1,10 @@
+// REGRESSION TWIN: Option::or(alt) value-fallback (was loud-refuse 91). Added to the combinator
+// system (cmb_is_method + cmb_option_arms) -> `match o { Some(v)=>Some(v), _=>alt }`. Annotated
+// receiver (like the whole try_lower_combinator family — inferred-Some is a shared systemic gap). Returns 42.
+fn main() -> i32 {
+    let a: Option<i32> = None;
+    let b: Option<i32> = Some(20);
+    let x = a.or(Some(22)).unwrap();   // None.or(Some(22)) = Some(22)
+    let y = b.or(Some(99)).unwrap();   // Some(20).or(..) = Some(20)
+    x + y
+}

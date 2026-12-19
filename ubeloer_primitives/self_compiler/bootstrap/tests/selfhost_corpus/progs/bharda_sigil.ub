@@ -1,0 +1,47 @@
+{enum: V}
+  @I( i64 ) :
+  @F( i64 ) :
+{/enum: V}
+{fn: classify}
+  {params}
+    @v :: V :
+  {/params}
+  @ret :: i64 :
+  {flow: result}
+    !kind : match
+    !scrut : v
+    {arm}
+      !pat : V::I(x)
+      {body}
+        @y (add x 1)
+        ~result (mul y 2)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : V::F(x)
+      ~body : x
+    {/arm}
+  {/flow: result}
+{/fn: classify}
+{fn: pick}
+  {params}
+    @c :: bool :
+  {/params}
+  @ret :: i64 :
+  ~result (fcall add1 (if c 10 20))
+{/fn: pick}
+{fn: add1}
+  {params}
+    @n :: i64 :
+  {/params}
+  @ret :: i64 :
+  ~result (add n 1)
+{/fn: add1}
+{fn: main}
+  @ret :: i32 :
+  @a (fcall classify (fcall V::I 3))
+  @b (fcall classify (fcall V::F 5))
+  @c (fcall pick true)
+  @d (add (match a (arm 8 100) (arm _ 0)) 1)
+  ~result (cast (add (add (add a b) c) d) i32)
+{/fn: main}

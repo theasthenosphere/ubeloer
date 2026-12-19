@@ -1,0 +1,63 @@
+// EXPANSION (b) real-programs twin (FULLY-sigil-block): the SAME Result<T,E> + `?` + Ok/Err
+// error-handling program as cresult.ub, written ENTIRELY in {fn}/{params}/op-line sigil form --
+// NO Rust. This is the (b) milestone: a PURE-SIGIL program doing real error handling. Every
+// construct maps to a byte-identical AST node:
+//   @ret :: Result<i32, i32> :                 == `-> Result<i32, i32>`      (fn return type)
+//   (fcall Ok E) / (fcall Err E)               == `Ok(E)` / `Err(E)`         (Expr::Call enum ctor)
+//   @v :: i32 : (try (fcall f x))              == `let v: i32 = f(x)?;`      (Stmt::Let + Expr::Try)
+//   {flow: NAME} !kind : match ..              == `let NAME = match .. {..}` (Stmt::Let + Expr::Match)
+//     !pat : Ok(v) / Err(e)                    -> Pattern::TupleStruct(Ok/Err,[Ident])
+//   {flow: result} !kind : if ..               == the if/else Result-building tail (Expr::If)
+// BYTE-IDENTICAL to cresult.ub -> identical ELF (exit 93). Covers the Ok AND Err `?` paths.
+{fn: f}
+  {params}
+    @x :: i32 :
+  {/params}
+  @ret :: Result<i32, i32> :
+  {flow: result}
+    !kind : if
+    !cond : gt x 0
+    {then}
+      ~result :: Result<i32, i32> : (fcall Ok (mul x 2))
+    {/then}
+    {else}
+      ~result :: Result<i32, i32> : (fcall Err (add x 100))
+    {/else}
+  {/flow: result}
+{/fn: f}
+{fn: g}
+  {params}
+    @x :: i32 :
+  {/params}
+  @ret :: Result<i32, i32> :
+  @v :: i32 : (try (fcall f x))
+  ~result :: Result<i32, i32> : (fcall Ok (add v 1))
+{/fn: g}
+{fn: main}
+  @ret :: i32 :
+  {flow: a}
+    !kind : match
+    !scrut : (fcall g 3)
+    {arm}
+      !pat : Ok(v)
+      ~body : v
+    {/arm}
+    {arm}
+      !pat : Err(e)
+      ~body : e
+    {/arm}
+  {/flow: a}
+  {flow: b}
+    !kind : match
+    !scrut : (fcall g 0)
+    {arm}
+      !pat : Ok(v)
+      ~body : v
+    {/arm}
+    {arm}
+      !pat : Err(e)
+      ~body : e
+    {/arm}
+  {/flow: b}
+  ~result :: i32 : (sub b a)
+{/fn: main}

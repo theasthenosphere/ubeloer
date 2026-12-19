@@ -1,0 +1,12 @@
+// item FF (R236) CONTROL -- a LOCAL HashMap get-bind (the working case per the isolation
+// ladder) must stay correct. `let sv = m.get(&k).unwrap(); *sv` on a LOCAL HashMap<String,
+// i64> (receiver `m` is a single-segment Path local) -> the BB Path arm already types
+// sv:&i64 and `*sv` unboxes. The FF Field arm must NOT disturb this (it is a disjoint arm,
+// only matched for Expr::Field receivers). {k:55} -> 55.
+fn main() -> i32 {
+    let mut m: HashMap<String, i64> = HashMap::new();
+    m.insert(String::from("k"), 55);
+    let k = String::from("k");
+    let sv = m.get(&k).unwrap();
+    (*sv) as i32
+}

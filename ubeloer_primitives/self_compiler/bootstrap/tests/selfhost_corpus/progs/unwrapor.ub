@@ -1,0 +1,9 @@
+// G2 regression: `*v.get(5).unwrap_or(&13)` on an EMPTY Vec leaked the default
+// POINTER. try_lower_vec_get builds Option<elem_ty> with the VALUE as the Some
+// payload, so unwrap_or's result infers to the value (i32) and the terminal `*`
+// (lower_deref) is ELIDED. Correct for Some (returns 8(rdi)=value), but the None arm
+// of __ubeloer_unwrap_or returns rsi verbatim -- the &13 STACK ADDRESS -> garbage.
+// The fix strips the `&` from the default for the value-payload-Option (vec get/
+// first/last) receiver so the None arm returns the VALUE 13 directly. HashMap::get
+// (a genuine Option<&V> needing a real deref) is gated out and untouched.
+fn main() -> i32 { let v: Vec<i32> = Vec::new(); let r: i32 = *v.get(5).unwrap_or(&13); r }

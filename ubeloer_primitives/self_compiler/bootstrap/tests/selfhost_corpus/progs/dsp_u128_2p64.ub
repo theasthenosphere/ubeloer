@@ -1,0 +1,7 @@
+// {} Display of u128 = 2^64 (hi=1, lo=0) — the drop-hi bug. Renders the full
+// {lo,hi} decimal via base-10^19 chunking. STDOUT "18446744073709551616\n".
+fn main() -> i32 {
+    let x: u128 = 18446744073709551616;
+    println!("{}", x);
+    0
+}

@@ -1,0 +1,11 @@
+// B4 batch 22 twin: the idiomatic frequency-counter loop. Each iteration
+// get-or-inserts 0 for the key then increments through the &mut V. Pre-fix every
+// increment was lost (exit 0). ks has key 1 three times -> count of 1 = 3.
+fn main() -> i32 {
+    let mut m: HashMap<i32, i32> = HashMap::new();
+    let ks = [1, 1, 2, 1, 3, 2];
+    for k in &ks {
+        *m.entry(*k).or_insert(0) += 1;
+    }
+    match m.get(&1) { Some(x) => *x, None => 0 }
+}

@@ -1,0 +1,1 @@
+fn main() -> i32 { eprint!("a"); eprint!("b"); print!("x"); 0 }

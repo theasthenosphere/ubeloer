@@ -1,0 +1,6 @@
+// GATE-3 slice-match twin (Rust dialect): an enum matched with a unit variant, a
+// tuple-struct (payload-binding) variant, and a wildcard. Proves the {flow kind=match}
+// + pattern parser builds the identical Expr::Match AST -> identical ELF as cmatch_sigil.
+// E::B(7) -> arm E::B(x) binds x=7 -> `x as i32` = 7. Exit = 7.
+enum E { A, B(i64), C }
+fn main() -> i32 { let e: E = E::B(7); match e { E::A => 1, E::B(x) => x as i32, _ => 0 } }

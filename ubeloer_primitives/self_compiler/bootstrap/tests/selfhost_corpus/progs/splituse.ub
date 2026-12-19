@@ -1,0 +1,4 @@
+// V: uses each piece from a single-char STRING-literal split. "aa bbb c" split " " ->
+// "aa"(2)+"bbb"(3)+"c"(1) = 6 (before the fix the whole string was one piece -> len 8).
+// Pins canon == stage2 == 6.
+fn main() -> i32 { let s = String::from("aa bbb c"); let mut n = 0; for w in s.split(" ") { n = n + (w.len() as i32); } n }

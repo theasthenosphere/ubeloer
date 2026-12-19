@@ -1,0 +1,4 @@
+// Stage 3 bounds-check guard (DIRECT str-byte READ, lower_str_byte_index): OOB inline
+// str-literal index is CONSTANT-FOLDED to a static panic. "abc".as_bytes()[10] with
+// len 3 -> idx 10 >= 3 known at compile time -> unconditional __panic_oob -> exit 101.
+fn main() -> i32 { ("abc".as_bytes()[10]) as i32 }

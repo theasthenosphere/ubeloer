@@ -1,0 +1,395 @@
+// link.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: LinkError, GlobalSymbol, type_tag_is_fn_ref, build_global_symbol_table, link_crate, patch_module_calls, resolve_uses, (+3 methods)
+// Depends on: stdlib, codegen::bytecode
+
+{use: crate::stdlib::{String, Vec, HashMap, Option, Result}}
+{use: crate::self_compiler::codegen::bytecode::{Opcode, Instruction, BytecodeFn, BytecodeModule, BytecodeCrate, Import, Export, ConstEntry, ConstKind}}
+pub {struct: LinkError}
+  @message :: String :
+  @module_name :: String :
+  @symbol_name :: String :
+{/struct: LinkError}
+{impl: LinkError}
+  pub {fn: new}
+    {params}
+      @message :: String :
+    {/params}
+    @ret :: LinkError :
+    ~result (new LinkError message message module_name (fcall String::new) symbol_name (fcall String::new))
+  {/fn: new}
+  pub {fn: with_context}
+    {params}
+      @message :: String :
+      @module_name :: String :
+      @symbol_name :: String :
+    {/params}
+    @ret :: LinkError :
+    ~result (new LinkError message message module_name module_name symbol_name symbol_name)
+  {/fn: with_context}
+{/impl: LinkError}
+pub {struct: GlobalSymbol}
+  @module_idx :: usize :
+  @fn_idx :: usize :
+  @kind :: String :
+  @name :: String :
+{/struct: GlobalSymbol}
+{impl: GlobalSymbol}
+  pub {fn: global_id}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: usize :
+    ~result (add (mul (field self module_idx) 10000) (field self fn_idx))
+  {/fn: global_id}
+{/impl: GlobalSymbol}
+{fn: type_tag_is_fn_ref}
+  {params}
+    @s :: &String :
+  {/params}
+  @ret :: bool :
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (call s len) 6)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call s as_bytes) 0) 102)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call s as_bytes) 1) 110)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call s as_bytes) 2) 95)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call s as_bytes) 3) 114)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call s as_bytes) 4) 101)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call s as_bytes) 5) 102)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  ~result true
+{/fn: type_tag_is_fn_ref}
+{fn: build_global_symbol_table}
+  {params}
+    @crate_data :: &BytecodeCrate :
+  {/params}
+  @ret :: HashMap<String, GlobalSymbol> :
+  @table :: HashMap<String, GlobalSymbol> : (fcall HashMap::new)
+  {flow: stmt}
+    !kind : for
+    !pat : mod_idx
+    !iter : (range 0 (call (field crate_data modules) len))
+    {body}
+      @module (ref (index (field crate_data modules) mod_idx))
+      {flow: result}
+        !kind : for
+        !pat : export
+        !iter : (ref (field module exports))
+        {body}
+          {flow: fn_id}
+            !kind : match
+            !scrut : (field export fn_id)
+            {arm}
+              !pat : Some(id)
+              ~body : id
+            {/arm}
+            {arm}
+              !pat : None
+              ~body : 0
+            {/arm}
+          {/flow: fn_id}
+          @symbol (new GlobalSymbol module_idx mod_idx fn_idx (cast fn_id usize) kind (call (field export kind) clone) name (call (field export item_name) clone))
+          !do : (call table insert (call (field export item_name) clone) (new GlobalSymbol module_idx mod_idx fn_idx (cast fn_id usize) kind (call (field export kind) clone) name (call (field export item_name) clone)))
+          @qualified (call (field module name) clone)
+          !do : (call qualified push_str "::")
+          !do : (call qualified push_str (call (field export item_name) as_str))
+          !do : (call table insert qualified symbol)
+        {/body}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  ~result table
+{/fn: build_global_symbol_table}
+pub {fn: link_crate}
+  {params}
+    @crate_data :: &mut BytecodeCrate :
+  {/params}
+  @ret :: Result<(), LinkError> :
+  @symbol_table (fcall build_global_symbol_table crate_data)
+  @errors :: Vec<String> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : for
+    !pat : mod_idx
+    !iter : (range 0 (call (field crate_data modules) len))
+    {body}
+      @module (ref (index (field crate_data modules) mod_idx))
+      {flow: stmt}
+        !kind : for
+        !pat : imp
+        !iter : (ref (field module imports))
+        {body}
+          @qualified (call (field imp module_name) clone)
+          !do : (call qualified push_str "::")
+          !do : (call qualified push_str (call (field imp item_name) as_str))
+          {flow: result}
+            !kind : if
+            !cond : (and (not (call symbol_table contains_key (ref qualified))) (not (call symbol_table contains_key (ref (field imp item_name)))))
+            {then}
+              @err_msg (fcall String::from "Unresolved import: ")
+              !do : (call err_msg push_str (call qualified as_str))
+              !do : (call err_msg push_str " in module '")
+              !do : (call err_msg push_str (call (field module name) as_str))
+              !do : (call err_msg push_str "'")
+              !do : (call errors push err_msg)
+            {/then}
+          {/flow: result}
+        {/body}
+      {/flow: stmt}
+      !do : (fcall patch_module_calls (refmut (index (field crate_data modules) mod_idx)) (ref symbol_table))
+    {/body}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (not (call errors is_empty))
+    {then}
+      @msg (fcall String::from "Link failed with ")
+      !do : (call msg push_str (ref (call (call errors len) to_string)))
+      !do : (call msg push_str " unresolved symbol(s)")
+      !return : (fcall Err (fcall LinkError::new msg))
+    {/then}
+  {/flow: stmt}
+  ~result (fcall Ok (tuple))
+{/fn: link_crate}
+{fn: patch_module_calls}
+  {params}
+    @module :: &mut BytecodeModule :
+    @symbol_table :: &HashMap<String, GlobalSymbol> :
+  {/params}
+  @local_names :: HashMap<String, usize> : (fcall HashMap::new)
+  {flow: stmt}
+    !kind : for
+    !pat : export
+    !iter : (ref (field module exports))
+    {body}
+      {flow: result}
+        !kind : match
+        !scrut : (call symbol_table get (ref (field export item_name)))
+        {arm}
+          !pat : Some(sym)
+          {body}
+            !do : (call local_names insert (call (field export item_name) clone) (call sym global_id))
+          {/body}
+        {/arm}
+        {arm}
+          !pat : None
+          {body}
+          {/body}
+        {/arm}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  @fn_ref_const_to_global :: HashMap<usize, usize> : (fcall HashMap::new)
+  {flow: stmt}
+    !kind : for
+    !pat : const_idx
+    !iter : (range 0 (call (field module consts) len))
+    {body}
+      @entry (ref (index (field module consts) const_idx))
+      {flow: result}
+        !kind : if
+        !cond : (fcall type_tag_is_fn_ref (ref (field entry type_tag)))
+        {then}
+          {flow: result}
+            !kind : match
+            !scrut : (call symbol_table get (ref (field entry type_tag)))
+            {arm}
+              !pat : Some(sym)
+              {body}
+                !do : (call fn_ref_const_to_global insert const_idx (call sym global_id))
+              {/body}
+            {/arm}
+            {arm}
+              !pat : None
+              {body}
+              {/body}
+            {/arm}
+          {/flow: result}
+        {/then}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  {flow: result}
+    !kind : for
+    !pat : func
+    !iter : (refmut (field module functions))
+    {body}
+      {flow: result}
+        !kind : for
+        !pat : i
+        !iter : (range 0 (call (field func instructions) len))
+        {body}
+          @instr (ref (index (field func instructions) i))
+          {flow: result}
+            !kind : iflet
+            !pat : Opcode::Call
+            !scrut : (field instr opcode)
+            {then}
+              {flow: result}
+                !kind : if
+                !cond : (ge (call (field instr operands) len) 3)
+                {then}
+                  @fn_id (index (field instr operands) 0)
+                  {flow: result}
+                    !kind : if
+                    !cond : (lt (cast fn_id usize) (call (field module functions) len))
+                    {then}
+                      @fn_name (ref (field (index (field module functions) (cast fn_id usize)) name))
+                      {flow: result}
+                        !kind : match
+                        !scrut : (call symbol_table get fn_name)
+                        {arm}
+                          !pat : Some(sym)
+                          {body}
+                            @resolved (cast (call sym global_id) i64)
+                            @new_operands (call (field instr operands) clone)
+                            !set (index new_operands 0) : resolved
+                            !set (index (field func instructions) i) : (new Instruction opcode Opcode::Call operands new_operands)
+                          {/body}
+                        {/arm}
+                        {arm}
+                          !pat : None
+                          {body}
+                          {/body}
+                        {/arm}
+                      {/flow: result}
+                    {/then}
+                  {/flow: result}
+                {/then}
+              {/flow: result}
+            {/then}
+          {/flow: result}
+        {/body}
+      {/flow: result}
+    {/body}
+  {/flow: result}
+{/fn: patch_module_calls}
+pub {fn: resolve_uses}
+  {params}
+    @crate_data :: &BytecodeCrate :
+    @use_paths :: &Vec<(String, String)> :
+  {/params}
+  @ret :: Result<HashMap<String, usize>, LinkError> :
+  @table (fcall build_global_symbol_table crate_data)
+  @result :: HashMap<String, usize> : (fcall HashMap::new)
+  @unresolved :: Vec<String> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : for
+    !pat : (mod_name item_name)
+    !iter : use_paths
+    {body}
+      @qualified (call mod_name clone)
+      !do : (call qualified push_str "::")
+      !do : (call qualified push_str (call item_name as_str))
+      {flow: result}
+        !kind : match
+        !scrut : (call table get (ref qualified))
+        {arm}
+          !pat : Some(sym)
+          {body}
+            !do : (call result insert qualified (call sym global_id))
+          {/body}
+        {/arm}
+        {arm}
+          !pat : None
+          {body}
+            {flow: result}
+              !kind : match
+              !scrut : (call table get item_name)
+              {arm}
+                !pat : Some(sym)
+                {body}
+                  !do : (call result insert qualified (call sym global_id))
+                {/body}
+              {/arm}
+              {arm}
+                !pat : None
+                {body}
+                  !do : (call unresolved push qualified)
+                {/body}
+              {/arm}
+            {/flow: result}
+          {/body}
+        {/arm}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (not (call unresolved is_empty))
+    {then}
+      @msg (fcall String::from "Unresolved use paths: ")
+      {flow: stmt}
+        !kind : for
+        !pat : (i path)
+        !iter : (call (call unresolved iter) enumerate)
+        {body}
+          {flow: stmt}
+            !kind : if
+            !cond : (gt i 0)
+            {then}
+              !do : (call msg push_str ", ")
+            {/then}
+          {/flow: stmt}
+          !do : (call msg push_str (call path as_str))
+        {/body}
+      {/flow: stmt}
+      !return : (fcall Err (fcall LinkError::new msg))
+    {/then}
+  {/flow: stmt}
+  ~result (fcall Ok result)
+{/fn: resolve_uses}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      376

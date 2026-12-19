@@ -1,0 +1,12 @@
+// FILE I/O Phase 2 corpus twin (Rust dialect): the ERROR arm of fs::read.
+// A fs::read of a definitely-nonexistent path must return Err (open() < 0 -> Err(errno)),
+// NOT a bogus Ok and NOT a SIGSEGV. The source references std [cc] fs [cc] read, so fs
+// runtime injection fires and the call is rewritten to a direct, typed ub_fs_read.
+//
+// FLOW: fs::read a nonexistent /tmp path -> Err -> exit 18; an (impossible) Ok -> 0.
+fn main() -> i32 {
+    match std::fs::read("/tmp/ub_fsread_corpus_nonexistent_z9y8x7.bin") {
+        Ok(_) => 0,
+        Err(_) => 18,
+    }
+}

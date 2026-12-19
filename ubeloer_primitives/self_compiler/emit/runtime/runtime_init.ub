@@ -1,0 +1,65 @@
+// runtime_init.ub — process init: heap setup + one-time runtime initialisation flag.
+//
+// __ubeloer_runtime_init idempotently inits the heap (records init state read by
+// __ubeloer_runtime_is_initialized); owns the STDIN/STDOUT/STDERR fd constants.
+//
+// Owns: DEFAULT_HEAP_SIZE, STDIN_FD, STDOUT_FD, STDERR_FD
+// Depends on: runtime::syscalls, runtime::alloc::init_heap, runtime::panic_runtime::set_panic_hook
+
+{use: crate::runtime::syscalls}
+{use: crate::runtime::alloc::init_heap}
+{use: crate::runtime::panic_runtime::set_panic_hook}
+{const: DEFAULT_HEAP_SIZE}
+  @ :: usize : (mul (mul 4 1024) 1024)
+{/const: DEFAULT_HEAP_SIZE}
+pub {const: STDIN_FD}
+  @ :: i32 : 0
+{/const: STDIN_FD}
+pub {const: STDOUT_FD}
+  @ :: i32 : 1
+{/const: STDOUT_FD}
+pub {const: STDERR_FD}
+  @ :: i32 : 2
+{/const: STDERR_FD}
+{static mut: __RUNTIME_INITIALIZED}
+  @ :: bool : false
+{/static: __RUNTIME_INITIALIZED}
+pub {fn: __ubeloer_runtime_init}
+  @ret :: i32 :
+  {flow: stmt}
+    !kind : if
+    !cond : __RUNTIME_INITIALIZED
+    {then}
+      !return : 0
+    {/then}
+  {/flow: stmt}
+  @heap_base (fcall init_heap DEFAULT_HEAP_SIZE)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq heap_base (cast 0 *mut u8))
+    {then}
+      @msg "FATAL: __ubeloer_runtime_init: heap initialization failed\n"
+      !do : (fcall syscalls::write 2 (cast msg *const u8) 58)
+      !do : (fcall syscalls::exit_group 1)
+    {/then}
+  {/flow: stmt}
+  !set __RUNTIME_INITIALIZED : true
+  ~result 0
+{/fn: __ubeloer_runtime_init}
+pub {fn: __ubeloer_runtime_is_initialized}
+  @ret :: bool :
+  ~result __RUNTIME_INITIALIZED
+{/fn: __ubeloer_runtime_is_initialized}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      45

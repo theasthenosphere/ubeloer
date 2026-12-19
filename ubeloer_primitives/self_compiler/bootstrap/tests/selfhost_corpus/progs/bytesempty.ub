@@ -1,0 +1,4 @@
+// str.bytes().count() over the EMPTY string: the byte for-loop runs zero times, so the
+// count desugar yields 0 (boundary: no OOB, no off-by-one). Was refuse-91. Pins
+// canon == stage2 == 0.
+fn main() -> i32 { "".bytes().count() as i32 }

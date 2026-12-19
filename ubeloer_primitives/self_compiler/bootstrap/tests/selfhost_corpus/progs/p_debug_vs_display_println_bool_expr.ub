@@ -1,0 +1,6 @@
+fn main() -> i32 {
+    let n: i64 = 5;
+    println!("[{}]", n > 3);
+    println!("[{}]", 5 > 3);
+    0
+}

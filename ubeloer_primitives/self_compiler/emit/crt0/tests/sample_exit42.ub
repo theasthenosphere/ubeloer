@@ -1,0 +1,24 @@
+# UBELoER v4.0.0 — =============================================================================
+!executable: true
+!name: tests_sample_exit42
+!type: executable
+@version: 4.0.0
+*author: eta235
+
+[description]
+What: The simplest possible UBELoER program that exercises CRT0. main() returns 42, and CRT0's _start passes that to exit_group.
+Why:  Proves the full CRT0 -> main -> exit pipeline works. The test assembles this into a native binary and verifies exit code == 42.
+[/description]
+
+{fn: main}
+  @ret :: i32 :
+  ~result 42
+{/fn: main}
+
+// =============================================================================
+// FOOTER
+// =============================================================================
+// file: ubeloer_primitives/self_compiler/emit/crt0/tests/sample_exit42.ub
+// proposal: FEAT-2026-05-15-Asthenosphere-ubeloer-self-hosted-completion-v01
+// phase: 2.20 (CRT0 / entry point)
+// version: 0.1.0

@@ -1,0 +1,4 @@
+// CLOSURE CAPTURE twin (batch 29, Phase 1): capture-only body `|x:i32| n` -- the closure
+// ignores its own param and returns the captured value; isolates env snapshotting from
+// param marshalling. -> 42.
+fn main() -> i32 { let n = 42; let f = |x: i32| n; f(0) }

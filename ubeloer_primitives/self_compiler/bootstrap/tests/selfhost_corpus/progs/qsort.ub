@@ -1,0 +1,28 @@
+// Quicksort (recursion + &mut Vec index/swap). Sort [5,2,8,1,9,3] -> check sorted, return 42.
+fn partition(a: &mut Vec<i32>, lo: usize, hi: usize) -> usize {
+    let pivot = a[hi];
+    let mut i = lo;
+    let mut j = lo;
+    while j < hi {
+        if a[j] < pivot {
+            let tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+            i += 1;
+        }
+        j += 1;
+    }
+    let tmp = a[i]; a[i] = a[hi]; a[hi] = tmp;
+    i
+}
+fn qsort(a: &mut Vec<i32>, lo: usize, hi: usize) {
+    if lo < hi {
+        let p = partition(a, lo, hi);
+        if p > 0 { qsort(a, lo, p - 1); }
+        qsort(a, p + 1, hi);
+    }
+}
+fn main() -> i32 {
+    let mut v: Vec<i32> = vec![5, 2, 8, 1, 9, 3];
+    let n = v.len();
+    qsort(&mut v, 0, n - 1);
+    if v[0]==1 && v[1]==2 && v[2]==3 && v[3]==5 && v[4]==8 && v[5]==9 { 42 } else { 1 }
+}

@@ -1,0 +1,33 @@
+// Minimal rpn_typed exit-101 repro.  ROOT CAUSE (parser): a `match`/`if`
+// block-expression in STATEMENT position is not self-terminated, so the
+// leading `*` of the next line's `*sp = p + 1` deref-store is glued onto the
+// match as a BINARY MULTIPLY (`match{...} * sp`).  The write-back is swallowed,
+// `sp` never leaves 0, and the first pop underflows 0 - 1 = usize::MAX -> OOB.
+struct Stk { v: Vec<i64> }
+
+fn push(s: &mut Stk, sp: &mut usize, x: i64) {
+    let p: usize = *sp;
+    match x {
+        0 => { s.v[p] = 0; }
+        _ => { s.v[p] = x; }
+    }
+    *sp = p + 1;          // SWALLOWED -> sp never advances
+}
+
+fn pop(s: &Stk, sp: &mut usize) -> i64 {
+    let p: usize = *sp - 1;   // sp still 0 -> p = usize::MAX
+    *sp = p;
+    s.v[p]                    // OOB -> exit 101
+}
+
+fn main() -> i32 {
+    let mut s: Stk = Stk { v: Vec::new() };
+    s.v.push(0);
+    s.v.push(0);
+    let mut sp: usize = 0;
+    push(&mut s, &mut sp, 10);
+    push(&mut s, &mut sp, 20);
+    let b: i64 = pop(&s, &mut sp);
+    let a: i64 = pop(&s, &mut sp);
+    (a + b) as i32            // expected 30
+}

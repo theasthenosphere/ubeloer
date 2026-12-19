@@ -1,0 +1,10 @@
+// R221 EXTEND (String slice of the copy class) -- `let x = s` copies a String local by a
+// PLAIN Path init. Canon dropped String's type on the subst roundtrip -> `x == t` routed
+// to the native word-compare -> 0; the generalized Path-copy records local_ty_at(s)=String
+// -> __ubeloer_str_eq -> 1. x=="hi", t=="hi" -> 1 on BOTH producers.
+fn main() -> i32 {
+    let s = String::from("hi");
+    let t = String::from("hi");
+    let x = s;
+    if x == t { 1 } else { 0 }
+}

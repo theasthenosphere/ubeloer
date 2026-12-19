@@ -1,0 +1,3 @@
+// `.skip(n)` over an inclusive RANGE source: (1..=5).skip(3).sum() yields {4,5} = 9.
+// Pins the Range arm for skip. Additive; was refuse-91.
+fn main() -> i32 { (1..=5).skip(3).sum::<i64>() as i32 }

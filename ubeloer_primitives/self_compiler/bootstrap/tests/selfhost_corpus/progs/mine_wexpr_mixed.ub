@@ -1,0 +1,13 @@
+// COMPUTED-WIDE-ARG-TWIN (control): the fix (wide computed arg b*3 renders full)
+// alongside the invariants that MUST stay unchanged — the bound-local control (p)
+// and a NARROW computed arg (x*y stays 700, not widened). Exit 42.
+fn main() -> i32 {
+    let b: u128 = 18446744073709551616;
+    let p: u128 = b * 3;
+    let x: i64 = 100;
+    let y: i64 = 7;
+    println!("m={}", b * 3);
+    println!("p={}", p);
+    println!("n={}", x * y);
+    42
+}

@@ -1,0 +1,5 @@
+// GATE-3 slice-7' twin (Rust dialect): an ARRAY LITERAL constructed, INDEXED, then CAST,
+// entirely inside main. `[10,20,30]` is Expr::Array([10,20,30]); `a[1]` is
+// Expr::Index(Path(a), Lit::Int(1)); `a[1] as i32` is Expr::As(Index, Type i32). i64 elems
+// => the i32 return needs the cast. a[1]=20 -> 20 as i32 = 20.
+fn main() -> i32 { let a: [i64; 3] = [10, 20, 30]; a[1] as i32 }

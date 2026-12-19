@@ -1,0 +1,15 @@
+// R214 -- both sides derefs (`*ra == *rb`). Proves FULL-content compare (not the
+// first-word shallow compare): "abcde" vs "abcdX" share len(5)+first 4 bytes but
+// differ at byte 5 -> must be NOT equal (no +100); "abcde" vs "abcde" -> +7 -> 7.
+fn main() -> i32 {
+    let a: String = String::from("abcde");
+    let b: String = String::from("abcdX");
+    let c: String = String::from("abcde");
+    let ra: &String = &a;
+    let rb: &String = &b;
+    let rc: &String = &c;
+    let mut r: i32 = 0;
+    if *ra == *rb { r = r + 100; }
+    if *ra == *rc { r = r + 7; }
+    r
+}

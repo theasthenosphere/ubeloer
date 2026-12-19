@@ -1,0 +1,14 @@
+// HAZARD: enum WITH PAYLOAD printed via println!("{:?}") -- all three variant kinds,
+// including a NEGATIVE tuple payload (signed render inside a payload).
+enum Msg { Quit, Num(i64), Pair { a: i64, b: i64 } }
+fn main() -> i32 {
+    println!("A");
+    let m1: Msg = Msg::Quit;
+    let m2: Msg = Msg::Num(-7);
+    let m3: Msg = Msg::Pair { a: 1, b: 2 };
+    println!("{:?}", m1);
+    println!("{:?}", m2);
+    println!("{:?}", m3);
+    println!("B");
+    0
+}

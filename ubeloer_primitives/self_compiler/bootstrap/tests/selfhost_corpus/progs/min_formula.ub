@@ -1,0 +1,19 @@
+// min_formula (<30L): mirrors parse_factor(s: &[u8], i: &mut usize) reading s[*i]
+// into an f64. ROOT: canon miscompiles indexing of a bare `&[u8]` PARAMETER at any
+// offset>0 -- it emits VEC_GET (stride-8 qword load, `shl $3`+`mov`) instead of
+// VEC_GET_BYTE (stride-1, `movzbq`). The as_bytes buffer is byte-packed, so s[1]
+// reads 8 bytes past the start = 0 on canon. stage2 reads it correctly.
+fn read_at(s: &[u8], i: &mut usize) -> f64 {
+    let b = s[*i];
+    *i += 1;
+    return b as f64;
+}
+fn eval(f: &str) -> f64 {
+    let bytes = f.as_bytes();
+    let mut i: usize = 1;          // skip the leading '='
+    return read_at(bytes, &mut i);
+}
+fn main() -> i32 {
+    let v = eval("=7");            // bytes[1] = '7' = 55
+    return (v as i32) & 0xff;      // expect 55 ; canon -> 0
+}

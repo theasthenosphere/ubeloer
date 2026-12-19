@@ -1,0 +1,7 @@
+// Open-ended-HI range-slice local `&v[2..]`. Pre-fix the missing hi defaulted to
+// String::len(vec) (garbage). Now hi defaults to Vec::len. Oracle: 5-2 = 3.
+fn main() -> i32 {
+    let v = vec![10, 20, 30, 40, 50];
+    let s = &v[2..];
+    s.len() as i32
+}

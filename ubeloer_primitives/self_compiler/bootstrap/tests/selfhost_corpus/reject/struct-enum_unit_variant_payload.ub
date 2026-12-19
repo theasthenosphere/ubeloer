@@ -1,0 +1,3 @@
+// INVALID: E::A is a unit variant but is constructed with a payload argument.
+enum E { A, B(i64) }
+fn main() -> i32 { let e: E = E::A(5); match e { E::A => 0, E::B(v) => v as i32 } }

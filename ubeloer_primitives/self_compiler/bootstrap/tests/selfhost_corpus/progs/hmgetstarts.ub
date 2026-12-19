@@ -1,0 +1,20 @@
+// item N (R223) regression: another String method (`starts_with`) DIRECTLY on a get-CHAIN
+// receiver `m.get(&k).unwrap().starts_with(..)` (HashMap<String,String>). Same class as
+// hmgetlen: without the recovered VALUE type the receiver name stayed "" so the
+// ->String::starts_with redirect never fired -> the always-false route. The R223 get-chain
+// branch resolves the value type to String so the byte-scan intrinsic runs.
+// "hello".starts_with("hel") -> true (+7); "hello".starts_with("xy") -> false, !false (+3)
+// -> 10.
+fn main() -> i32 {
+    let mut m: HashMap<String, String> = HashMap::new();
+    m.insert(String::from("k"), String::from("hello"));
+    let k = String::from("k");
+    let mut acc: i32 = 0;
+    if m.get(&k).unwrap().starts_with("hel") {
+        acc += 7;
+    }
+    if !m.get(&k).unwrap().starts_with("xy") {
+        acc += 3;
+    }
+    acc
+}

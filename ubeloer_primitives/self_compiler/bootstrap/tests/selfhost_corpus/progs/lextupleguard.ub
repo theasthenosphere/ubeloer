@@ -1,0 +1,2 @@
+// B3 lexer guard: tuple field access `t.0`/`t.1` unaffected by trailing-dot handling. 5+6 = 11.
+fn main() -> i32 { let t = (5i32, 6i32); t.0 + t.1 }

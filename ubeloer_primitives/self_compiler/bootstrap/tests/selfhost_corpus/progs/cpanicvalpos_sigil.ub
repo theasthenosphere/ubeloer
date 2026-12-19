@@ -1,0 +1,37 @@
+// PASSING control for the panic desugar, in the exact shape all 11 in-tree panic sites
+// use: the `_` arm of a `{flow: result}` match whose SIBLING arms yield a real value.
+// This is the shape that makes panic different from assert -- assert is a statement,
+// panic DIVERGES and appears in VALUE POSITION, so its desugar is a tail-less block
+// where a usize is expected (see emit/x86_64/modrm.ub:20 reg_index, mirrored here).
+// Two things must hold and neither is implied by the failing twins:
+//   1. the tail-less-block desugar must COMPILE where a value is expected, and
+//   2. the non-panicking arms must still return their own values UNPERTURBED --
+//      the desugar must not disturb the match's value path or the jump table.
+// The panic arm is never selected: 5 + 2 = 7. An exit that is not 7 means the desugar
+// corrupted a live arm; an abort means the dead arm was wrongly taken. -> 7.
+{fn: pick}
+  {params}
+    @k :: usize :
+  {/params}
+  @ret :: usize :
+  {flow: result}
+    !kind : match
+    !scrut : k
+    {arm}
+      !pat : 0
+      ~body : 5
+    {/arm}
+    {arm}
+      !pat : 1
+      ~body : 2
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (mac panic "unreachable operand kind")
+    {/arm}
+  {/flow: result}
+{/fn: pick}
+{fn: main}
+  @ret :: i32 :
+  ~result (cast (add (fcall pick 0) (fcall pick 1)) i32)
+{/fn: main}

@@ -1,0 +1,1 @@
+fn main() -> i32 { if (-100i8).saturating_add(-100i8) == -128i8 { 24 } else { 0 } }

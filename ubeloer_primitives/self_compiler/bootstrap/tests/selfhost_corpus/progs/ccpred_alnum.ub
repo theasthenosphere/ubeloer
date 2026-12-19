@@ -1,0 +1,1 @@
+fn main() -> i32 { if is_alnum('7') && is_alnum('k') && is_alnum('K') && !is_alnum(' ') { 1 } else { 0 } }

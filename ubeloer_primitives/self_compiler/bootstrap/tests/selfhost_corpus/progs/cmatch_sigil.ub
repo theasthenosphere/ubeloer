@@ -1,0 +1,36 @@
+// GATE-3 slice-match twin (sigil) -- THE MILESTONE: a COMPLETE enum-match fn in PURE
+// sigil, exercising the new {flow kind=match} block + the parse_sigil_pattern grammar.
+// BYTE-IDENTICAL to cmatch.ub -> identical ELF:
+//   {enum: E} .. {/enum: E}            == enum E { A, B(i64), C }
+//   @e :: E : (fcall E::B 7)           == let e: E = E::B(7)   (Expr::Call(Path(E::B),[7]))
+//   {flow: result} !kind : match ..    == match e { .. }       (Expr::Match, block tail)
+//     !pat : E::A     -> Pattern::Path(E::A)              (unit variant)
+//     !pat : E::B(x)  -> Pattern::TupleStruct(E::B,[x])   (payload-binding variant)
+//     !pat : _        -> Pattern::Wildcard
+//   ~body : <rhs>                      == the arm value (a BARE Expr: Lit / As / Lit)
+// E::B(7) -> x=7 -> `x as i32` = 7. Exit = 7.
+{enum: E}
+  @A :
+  @B(i64) :
+  @C :
+{/enum: E}
+{fn: main}
+  @ret :: i32 :
+  @e :: E : (fcall E::B 7)
+  {flow: result}
+    !kind : match
+    !scrut : e
+    {arm}
+      !pat : E::A
+      ~body : 1
+    {/arm}
+    {arm}
+      !pat : E::B(x)
+      ~body : (cast x i32)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : 0
+    {/arm}
+  {/flow: result}
+{/fn: main}

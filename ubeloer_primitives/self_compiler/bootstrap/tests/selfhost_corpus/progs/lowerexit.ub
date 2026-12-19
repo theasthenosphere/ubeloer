@@ -1,0 +1,4 @@
+// batch25 -- `<str>.to_lowercase()` (ASCII) builds a NEW String, each byte in
+// 'A'..'Z' mapped to its lowercase form, others unchanged. "XY"->"xy",
+// byte[1]='y'=121. Pins canon == stage2 == 121.
+fn main() -> i32 { "XY".to_lowercase().as_bytes()[1] as i32 }

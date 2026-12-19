@@ -1,0 +1,8 @@
+// b05a -- `Vec::contains(&x) -> bool` (was always false; noop stub). present -> 10,
+// absent -> 0 => 10. Pins canon == stage2 == 10.
+fn main() -> i32 {
+    let v: Vec<i32> = vec![1, 2, 3];
+    let a = if v.contains(&2) { 10 } else { 0 };
+    let b = if v.contains(&9) { 1 } else { 0 };
+    a + b
+}

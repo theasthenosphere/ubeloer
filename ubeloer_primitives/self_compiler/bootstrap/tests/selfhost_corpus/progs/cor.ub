@@ -1,0 +1,5 @@
+// GATE-3 cf-extra twin (Rust dialect): a match with an OR-PATTERN arm `E::A | E::B`.
+// Proves parse_match_expr's arm-level Pattern::Or collection (the reference the sigil
+// twin must match). e=E::B matches `E::A | E::B` -> 1. Exit = 1.
+enum E { A, B, C }
+fn main() -> i32 { let e: E = E::B; match e { E::A | E::B => 1, _ => 0 } }

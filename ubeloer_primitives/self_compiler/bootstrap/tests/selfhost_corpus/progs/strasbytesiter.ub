@@ -1,0 +1,8 @@
+// R227 -- `for b in s.as_bytes().iter()` matched NO for-loop detector and fell to the
+// R217 __panic_oob loud stub -> exit 101. detect_str_bytes_source now peels the trailing
+// .iter() and accepts the `.as_bytes()` receiver, routing to lower_for_str_bytes (the
+// proven str+4+i / __ubeloer_load_byte stride). The iterator yields &u8, so the body
+// derefs *b; lower_deref makes *b a NO-OP on the u8-value binding, so it reads the byte.
+// "ABC" bytes 65+66+67 = 198. Pins canon == stage2 == 198 (was 101 pre-R227).
+fn cs(s: &String) -> i64 { let mut c: i64 = 0; for b in s.as_bytes().iter() { c = c + (*b as i64); } c }
+fn main() -> i32 { let s = String::from("ABC"); cs(&s) as i32 }

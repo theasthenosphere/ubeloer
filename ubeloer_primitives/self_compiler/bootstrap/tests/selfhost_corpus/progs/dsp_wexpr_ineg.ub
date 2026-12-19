@@ -1,0 +1,10 @@
+// COMPUTED-WIDE-ARG-TWIN: an i128 COMPUTED NEGATIVE (0 - n, n=2^64 ->
+// -18446744073709551616) used DIRECTLY as a {} format arg. The lhs is a narrow
+// literal 0, so the lhs-first fmt_arg_int_ty alone would miss it; the both-operand
+// fmt_wide_kind_of_expr (mirroring the lowering's wide_binop_kind_of) resolves the
+// i128 rhs and routes to the signed wide renderer.
+fn main() -> i32 {
+    let n: i128 = 18446744073709551616;
+    println!("{}", 0 - n);
+    0
+}

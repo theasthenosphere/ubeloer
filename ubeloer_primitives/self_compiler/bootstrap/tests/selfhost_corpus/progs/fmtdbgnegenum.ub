@@ -1,0 +1,18 @@
+// TWIN: {:?} Debug of an ENUM STRUCT-VARIANT with a NEGATIVE signed field renders a
+// '-' sign -- the enum struct-variant Debug path shares fmt_emit_scalar_by_ty, so it
+// is fixed for free by the signed-Debug change. enum E { V { a: i64, b: i64 } };
+// E::V { a: -5, b: 3 } -> "V { a: -5, b: 3 }" (17 bytes; variant name only, NO enum
+// prefix -- same derive(Debug) form as fmtdbgenum). Expected bytes hand-computed
+// below (NON-circular). Baseline @9cdb8dc: field `a` rendered unsigned -> mismatch ->
+// exit 1. Fixed -> 83.
+enum E { V { a: i64, b: i64 } }
+fn main() -> i32 {
+    let e: E = E::V { a: -5, b: 3 };
+    let out = format!("{:?}", e);
+    let by = out.as_bytes();
+    let exp: [u8; 17] = [86,32,123,32,97,58,32,45,53,44,32,98,58,32,51,32,125];
+    let mut ok = out.len() == 17;
+    let mut i = 0;
+    while i < 17 { if ok && by[i] != exp[i] { ok = false; } i = i + 1; }
+    if ok { 83 } else { 1 }
+}

@@ -1,0 +1,8 @@
+// B7 D3 regression guard: `?` with the SAME error type keeps the fast raw-copy path.
+fn f(x: i32) -> Result<i32, i32> { if x > 0 { Ok(x * 2) } else { Err(x + 100) } }
+fn g(x: i32) -> Result<i32, i32> { let v: i32 = f(x)?; Ok(v + 1) }
+fn main() -> i32 {
+    let a = match g(3) { Ok(v) => v, Err(e) => e };
+    let b = match g(0) { Ok(v) => v, Err(e) => e };
+    b - a
+}

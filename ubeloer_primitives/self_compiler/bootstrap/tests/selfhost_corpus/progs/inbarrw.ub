@@ -1,0 +1,7 @@
+// STAGE-1 bounds-check guard: in-bounds fixed-array WRITE must be unchanged.
+// a[2]=7 (idx 2 < N 3) -> exit 7. Regression guard for the checked array store.
+fn main() -> i32 {
+    let mut a: [i32; 3] = [1, 2, 3];
+    a[2] = 7;
+    a[2]
+}

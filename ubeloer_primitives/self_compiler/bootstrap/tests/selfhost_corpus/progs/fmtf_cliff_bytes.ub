@@ -1,0 +1,23 @@
+// TWIN (B10a) BYTE-EXACT: the ~9.223e12 overflow cliff and the ~9.007e9
+// fabricated-fraction band, asserted through format! + as_bytes() and reported
+// as an EXIT CODE.
+// Pre-fix 9223372036855.0 rendered a ~28-byte ASCII-PUNCTUATION string (len 13
+// fails) and 9223372036854.0 rendered "9223372036853.999616" (len 20, and the
+// last integer digit was '3' not '4' -- the fabricated fraction corrupted the
+// INTEGER part). Both now render exactly.
+// Rust oracle (rustc 1.98.0-nightly): "9223372036854" and "9223372036855", both
+// len 13. ASCII: 9=57 4=52 5=53.
+fn main() -> i32 {
+    let a: f64 = 9223372036854.0;
+    let s = format!("{}", a);
+    let sb = s.as_bytes();
+    let b: f64 = 9223372036855.0;
+    let t = format!("{}", b);
+    let tb = t.as_bytes();
+    if s.len() == 13 && sb[0] == 57 && sb[12] == 52
+        && t.len() == 13 && tb[0] == 57 && tb[12] == 53 {
+        99
+    } else {
+        1
+    }
+}

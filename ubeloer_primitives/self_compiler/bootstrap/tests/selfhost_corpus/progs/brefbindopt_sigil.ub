@@ -1,0 +1,22 @@
+{fn: get}
+  {params}
+    @o :: Option<i64> :
+  {/params}
+  @ret :: i64 :
+  {flow: result}
+    !kind : match
+    !scrut : o
+    {arm}
+      !pat : Some(refbind y)
+      ~body : (deref y)
+    {/arm}
+    {arm}
+      !pat : None
+      ~body : 0
+    {/arm}
+  {/flow: result}
+{/fn: get}
+{fn: main}
+  @ret :: i32 :
+  ~result (cast (add (fcall get (fcall Some 9)) (fcall get None)) i32)
+{/fn: main}

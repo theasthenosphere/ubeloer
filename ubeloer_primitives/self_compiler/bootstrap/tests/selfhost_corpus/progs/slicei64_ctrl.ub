@@ -1,0 +1,6 @@
+fn sum(s: &[i64]) -> i64 { s[0] + s[1] }
+fn main() -> i32 {
+    let s: [i64; 2] = [11, 22];
+    let r = sum(&s);
+    r as i32
+}

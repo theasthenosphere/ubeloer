@@ -1,0 +1,10 @@
+// FMT-INT Face 1 -- println!("{}", a * b + c) (nested arithmetic on non-const locals).
+// Multi-level expression: the fix recurses operands to recover the integer type. UNFIXED
+// -> sentinel. 3*4+5 = 17. STDOUT "17\n", exit 0. Sidecar-checked.
+fn main() -> i32 {
+    let a: i64 = 3;
+    let b: i64 = 4;
+    let c: i64 = 5;
+    println!("{}", a * b + c);
+    0
+}

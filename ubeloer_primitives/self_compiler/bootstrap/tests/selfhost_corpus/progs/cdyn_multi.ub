@@ -1,0 +1,20 @@
+// EXPANSION-c4 (Rust dialect): MULTI-implementor `dyn Trait` dynamic dispatch. Two
+// distinct impls (A::show->10, B::show->20) make lookup_trait_impl("Show") ambiguous ->
+// "" -> pre-c4 the `da.show()`/`db.show()` calls bound to the bare "show" noop stub ->
+// silent exit 0. The c4 pre-pass synthesizes a tagged-union enum `__dyn_Show{A(A),B(B)}`,
+// rewrites each `let _:&dyn Show=&v` coercion to an enum construction (the tag) and each
+// `x.show()` dispatch to a `match` over that enum, so each arm dispatches statically to
+// the concrete impl. NO vtable / NO .rodata / NO indirect call. KNOWN-CORRECT exit 30
+// (10+20; was 0). dyn-in-sigil has no sigil form yet -> Rust-dialect only (twin deferred).
+trait Show { fn show(&self) -> i32; }
+struct A;
+struct B;
+impl Show for A { fn show(&self) -> i32 { 10 } }
+impl Show for B { fn show(&self) -> i32 { 20 } }
+fn main() -> i32 {
+    let a = A;
+    let b = B;
+    let da: &dyn Show = &a;
+    let db: &dyn Show = &b;
+    da.show() + db.show()
+}

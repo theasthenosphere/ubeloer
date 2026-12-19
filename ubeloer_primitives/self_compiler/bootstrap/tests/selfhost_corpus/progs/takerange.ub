@@ -1,0 +1,3 @@
+// `.take(n)` over an inclusive RANGE source (not Vec::iter): (1..=5).take(3).sum()
+// = 1+2+3 = 6. Pins the Range arm of the take/skip source-selector. Was refuse-91.
+fn main() -> i32 { (1..=5).take(3).sum::<i64>() as i32 }

@@ -1,0 +1,7 @@
+// {:0W.N} FLOAT width+precision, sign then zeros. -1.5 {:08.2} -> "-0001.50".
+// STDOUT "[-0001.50]\n", exit 0. Sidecar-checked (fmtf_precwzneg.out).
+fn main() -> i32 {
+    let a: f64 = 0.0 - 1.5;
+    println!("[{}]", format!("{:08.2}", a));
+    0
+}

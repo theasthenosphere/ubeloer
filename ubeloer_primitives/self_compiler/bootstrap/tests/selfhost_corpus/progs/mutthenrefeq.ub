@@ -1,0 +1,12 @@
+// R225 (item R2) regression: `==` on an IMMUTABLE `&String` param taken AFTER the
+// local was homed by a prior `&mut out`. The content-compare reads the reference as
+// the heap pointer directly (thin ABI). Pre-R225 the slot ADDRESS was passed, so the
+// compare read a garbage header and mismatched. out="abc"+"z"="abcz". is_abcz true.
+// Deterministic expected exit = 1. (canon == stage2 == 1.)
+fn appendz(s: &mut String) { s.push_str("z"); }
+fn is_abcz(s: &String) -> bool { s == "abcz" }
+fn main() -> i32 {
+    let mut out: String = String::from("abc");
+    appendz(&mut out);
+    if is_abcz(&out) { 1 } else { 0 }
+}

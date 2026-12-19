@@ -1,0 +1,5 @@
+// @loud-sink: `Option::ok_or_else(|| e)` / `ok_or(default)` -> a REAL Result<T,E> cell.
+// Reads the Option's Discriminant (tag 0 = Some) + payload (Field 1); builds Ok(payload) on
+// Some, Err(e()/default) on None, the {tag@0=Ok,payload@8}/{tag@1=Err} shape the match
+// discriminates. Some(5).ok_or_else(|| 99) -> Ok(5) -> v = 5. Pins canon == stage2 == 5.
+fn main() -> i32 { match Some(5).ok_or_else(|| 99) { Ok(v) => v, Err(e) => e } }

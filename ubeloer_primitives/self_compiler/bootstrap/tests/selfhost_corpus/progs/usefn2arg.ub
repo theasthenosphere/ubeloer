@@ -1,0 +1,5 @@
+// use-import (fn): a two-argument module fn called unqualified after `use`.
+// 30 + 12 = 42.
+mod m { pub fn add(a: i32, b: i32) -> i32 { a + b } }
+use m::add;
+fn main() -> i32 { add(30, 12) }

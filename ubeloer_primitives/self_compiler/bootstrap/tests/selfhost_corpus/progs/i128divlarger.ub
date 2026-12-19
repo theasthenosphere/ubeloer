@@ -1,0 +1,10 @@
+// i128/u128 {lo,hi} DIV: divisor larger than dividend -> quotient 0. a = 5 (built
+// with a companion via big - (big - 5)), a / 100 == 0. The remainder loop never
+// subtracts. Hand-oracle: 0.
+fn main() -> i32 {
+    let one: u128 = 1;
+    let big: u128 = one << 70;
+    let a: u128 = big - (big - 5);
+    let q: u128 = a / 100;
+    if q == 0 { 0 } else { 1 }
+}

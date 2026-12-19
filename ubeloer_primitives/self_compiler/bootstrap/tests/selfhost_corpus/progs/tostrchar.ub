@@ -1,0 +1,12 @@
+// TWIN: (u8 as char).to_string() was garbage-length (len 2). The receiver is a Paren(As)
+// cast the AST char predicate misses; the infer_expr net admits it, then the fixed Display
+// path renders the single char byte. (65u8 as char) -> "A" (len 1, byte 'A'=65).
+fn main() -> i32 {
+    let s = (65u8 as char).to_string();
+    let b = s.as_bytes();
+    if s.len() == 1 && b[0] == 65 {
+        65
+    } else {
+        1
+    }
+}

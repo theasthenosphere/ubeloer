@@ -1,0 +1,6 @@
+// Closures Stage 2 -- a NON-CAPTURING two-arg closure literal, called with both args.
+// `|a: i64, b: i64| a + b` lifts to a fresh top-level __closure_N(a, b) fn; the value is
+// a bare fn-pointer (LeaSym). `f(3, 4)` marshals both args into RDI/RSI and does an
+// INDIRECT call through f's vreg. Companion to clbind at arity 2. Pins canon == stage2
+// == 7.
+fn main() -> i32 { let f = |a: i64, b: i64| a + b; (f(3, 4)) as i32 }

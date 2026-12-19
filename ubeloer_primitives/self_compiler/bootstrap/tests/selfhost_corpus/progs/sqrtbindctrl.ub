@@ -1,0 +1,5 @@
+// item JJ (R240) CONTROL -- bind-first sqrt (the pre-existing letsqrt/fsqrt path) must be
+// UNCHANGED by the new MethodCall arm. `let r = x.sqrt()` types r: f64 via expr_resolves_
+// float, then `r as i32` is a Path inner handled by the Path arm (NOT the new MethodCall
+// arm). sqrt(25.0)=5.0. Pins canon == stage2 == 5.
+fn main() -> i32 { let x: f64 = 25.0; let r = x.sqrt(); r as i32 }

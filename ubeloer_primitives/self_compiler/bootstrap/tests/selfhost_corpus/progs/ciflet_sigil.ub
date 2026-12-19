@@ -1,0 +1,20 @@
+// GATE-3 cf-extra twin (sigil): an IF-LET in PURE sigil, BYTE-IDENTICAL to ciflet.ub ->
+// identical ELF. `!kind : iflet` + `!pat` + `!scrut` + {then}/{else} desugars to the SAME
+// `match scrut { pat => then, _ => else }` parse_if_expr's if-let branch builds (then/else
+// are BLOCK bodies). e=E::A(7) -> x=7 -> (cast x i32) = 7. Exit = 7.
+enum E { A(i64), B }
+{fn: main}
+  @ret :: i32 :
+  @e :: E : (fcall E::A 7)
+  {flow: result}
+    !kind : iflet
+    !pat : E::A(x)
+    !scrut : e
+    {then}
+      ~result :: i32 : (cast x i32)
+    {/then}
+    {else}
+      ~result :: i32 : 0
+    {/else}
+  {/flow: result}
+{/fn: main}

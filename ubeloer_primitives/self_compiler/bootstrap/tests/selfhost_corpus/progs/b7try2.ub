@@ -1,0 +1,8 @@
+// B7 D3: `?` across DIFFERING error types invokes From::from (same layout).
+// outer(-1) -> inner Err(EA{c:7}) -> ? -> EB::from -> EB{c:1007}. println probe (>255).
+struct EA { c: i32 }
+struct EB { c: i32 }
+impl From<EA> for EB { fn from(e: EA) -> EB { EB { c: e.c + 1000 } } }
+fn inner(x: i32) -> Result<i32, EA> { if x > 0 { Ok(x) } else { Err(EA { c: 7 }) } }
+fn outer(x: i32) -> Result<i32, EB> { let v = inner(x)?; Ok(v + 1) }
+fn main() -> i32 { let r: i32 = match outer(-1) { Ok(v) => v, Err(e) => e.c }; println!("{}", r); 0 }

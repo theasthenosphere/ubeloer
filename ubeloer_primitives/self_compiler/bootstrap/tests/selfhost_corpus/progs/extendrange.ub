@@ -1,0 +1,5 @@
+// REFUSE control: Vec::extend(range) is UNSUPPORTED and refuses the compile loud (undefined
+// extend_iter_unsupported symbol -> ELF link_error -> exit 91, run 127), like #69 any-over-split.
+// Baseline: the range arg lowered to a range place with no Vec length header -> extend drain
+// OOB-read -> SIGSEGV (rc 139) on valid code. Correct range-extend is a deferred item.
+fn main() -> i32 { let mut v: Vec<i64> = vec![1]; v.extend(2..=4); v.len() as i32 }

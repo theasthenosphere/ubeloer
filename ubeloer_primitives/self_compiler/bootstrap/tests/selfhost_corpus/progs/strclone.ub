@@ -1,0 +1,17 @@
+// Bug-A-class regression: a String identity-route value (String::from ->
+// clone -> as_str) bound through LOCAL `let`s, then consumed by .len().
+// The scout's original report claimed the spill/reload of a cloned/as_str
+// String left a NULL/garbage data pointer so .len() on the local returned a
+// wrong value (or SIGSEGV'd). The R37/R49/R92 identity-route fixes closed
+// that value-bug; this prog pins it so the corpus catches any regression.
+//
+// "hello" has length 5. clone() copies the String, as_str() borrows its
+// buffer as &str, and .len() reads the length field -- all of which must
+// survive the local-binding spill/reload. Deterministic expected exit = 5.
+// (Verified canon == Python oracle == 5.)
+fn main() -> i32 {
+    let s: String = String::from("hello");
+    let c: String = s.clone();
+    let r: &str = c.as_str();
+    return r.len() as i32;
+}

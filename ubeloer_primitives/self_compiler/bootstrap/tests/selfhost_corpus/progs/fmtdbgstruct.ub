@@ -1,0 +1,23 @@
+// TWIN: format! {:?} renders a FLAT SCALAR-FIELD struct in single-line derive(Debug)
+// form. struct Rec { n: i32, s: &str, b: bool }; format!("{:?}", r) MUST build the
+// exact 30 bytes `Rec { n: 7, s: "hi", b: true }` -- 'Name { ' then per-field
+// `name: <Debug-of-value>` joined by ', ' then ' }'; the &str field is Debug-quoted
+// ("hi") and the bool renders true. Expected bytes hand-computed below (non-circular:
+// they encode the RIGHT answer, independent of the compiler's output).
+// Baseline @8f28256: struct args are REJECTED by fmt_build_string's all_ok gate ->
+// None -> safe empty String (len 0 != 30) -> exit 1 (the short-circuit guards the
+// byte loop so the empty string is never indexed). Fixed: full render -> exit 65.
+struct Rec { n: i32, s: &str, b: bool }
+fn main() -> i32 {
+    let r = Rec { n: 7, s: "hi", b: true };
+    let out = format!("{:?}", r);
+    let by = out.as_bytes();
+    let exp: [u8; 30] = [82,101,99,32,123,32,110,58,32,55,44,32,115,58,32,34,104,105,34,44,32,98,58,32,116,114,117,101,32,125];
+    let mut ok = out.len() == 30;
+    let mut i = 0;
+    while i < 30 {
+        if ok && by[i] != exp[i] { ok = false; }
+        i = i + 1;
+    }
+    if ok { 65 } else { 1 }
+}

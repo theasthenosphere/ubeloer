@@ -1,0 +1,40 @@
+// TWIN (ADVERSARIAL boundaries): the Vec-field {:?} render at its length edges --
+// EMPTY and SINGLE-element -- so the element loop's separator logic is exercised at
+// the corners. struct S { name: i64, items: Vec<i64> }:
+//   * empty  S { name: 0, items: []  }  (24 bytes) -- the `[` `]` with no elements,
+//     no trailing ", " (the counter==0 first-iteration path never runs a separator).
+//   * single S { name: 9, items: [5] }  (25 bytes) -- exactly one element, so the
+//     `, ` separator (emitted only when counter != 0) is NEVER produced.
+// Expected bytes hand-computed below (NON-circular: they encode the RIGHT answer
+// matching Rust derive(Debug), independent of compiler output). Baseline @96bdd4f:
+// container fields refuse -> empty String -> len mismatch -> exit 1. Fixed -> exit 72.
+struct S { name: i64, items: Vec<i64> }
+fn main() -> i32 {
+    let mut ok = true;
+
+    // empty Vec field -> "S { name: 0, items: [] }"
+    let e = S { name: 0, items: Vec::new() };
+    let se = format!("{:?}", e);
+    let be = se.as_bytes();
+    let ee: [u8; 24] = [83,32,123,32,110,97,109,101,58,32,48,44,32,105,116,101,109,115,58,32,91,93,32,125];
+    if se.len() != 24 { ok = false; }
+    let mut i = 0;
+    while i < 24 {
+        if ok && be[i] != ee[i] { ok = false; }
+        i = i + 1;
+    }
+
+    // single-element Vec field -> "S { name: 9, items: [5] }"
+    let o = S { name: 9, items: vec![5] };
+    let so = format!("{:?}", o);
+    let bo = so.as_bytes();
+    let eo: [u8; 25] = [83,32,123,32,110,97,109,101,58,32,57,44,32,105,116,101,109,115,58,32,91,53,93,32,125];
+    if ok && so.len() != 25 { ok = false; }
+    let mut j = 0;
+    while j < 25 {
+        if ok && bo[j] != eo[j] { ok = false; }
+        j = j + 1;
+    }
+
+    if ok { 72 } else { 1 }
+}

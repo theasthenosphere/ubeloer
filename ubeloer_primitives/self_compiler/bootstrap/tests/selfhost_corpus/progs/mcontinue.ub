@@ -1,0 +1,13 @@
+// M7 twin (Rust dialect): `continue` skips the loop body remainder. i runs 1..10; when
+// i==5 the `continue` skips `sum = sum + i`, so sum = 55 - 5 = 50. (No `mut` -- this
+// compiler has no borrow check, matching the sigil's non-mut bindings; cf. cloop.ub.)
+fn main() -> i32 {
+    let mut sum: i32 = 0;
+    let mut i: i32 = 0;
+    while i < 10 {
+        i = i + 1;
+        if i == 5 { continue; }
+        sum = sum + i;
+    }
+    sum
+}

@@ -1,0 +1,9 @@
+// item MM (R246) CONTROL: a struct-field String `.len()` (NOT a tuple field).
+// Resolves via the #358 struct_fields Field-arm channel, untouched by the MM
+// tuple-field fix. Pins that MM does not disturb struct-field String dispatch.
+// "hello".len() == 5.
+struct S { name: String }
+fn main() -> i32 {
+    let s = S { name: String::from("hello") };
+    s.name.len() as i32
+}

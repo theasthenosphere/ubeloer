@@ -1,0 +1,29 @@
+{enum: V}
+  @I( i64 ) :
+  @F( f64 ) :
+{/enum: V}
+{fn: ex}
+  {params}
+    @v :: V :
+  {/params}
+  @ret :: i64 :
+  {flow: result}
+    !kind : match
+    !scrut : v
+    {arm}
+      !pat : V::I(x)
+      ~body : x
+    {/arm}
+    {arm}
+      !pat : V::F(x)
+      {body}
+        @y x
+        ~result (cast y i64)
+      {/body}
+    {/arm}
+  {/flow: result}
+{/fn: ex}
+{fn: main}
+  @ret :: i32 :
+  ~result (cast (fcall ex (fcall V::F 8.0)) i32)
+{/fn: main}

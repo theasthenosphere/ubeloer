@@ -1,0 +1,16 @@
+// item N (R223) NON-regression control: a Vec-valued get-CHAIN `.len()`
+// `m.get(&k).unwrap().len()` (HashMap<String,Vec<i64>>) must STAY on the bare Vec::len path.
+// hashmap_get_value_type_name resolves the VALUE to "Vec" (not String/str), so the R223
+// branch leaves type_name empty -> bare "len" -> __ubeloer_vec_len reads the length word at
+// [base+8] of the raw-stored &Vec = the correct Vec-layout length. Confirms the fix is
+// scoped to String/&str values only and does not hijack the working Vec path. len == 3.
+fn main() -> i32 {
+    let mut m: HashMap<String, Vec<i64>> = HashMap::new();
+    let mut v: Vec<i64> = Vec::new();
+    v.push(11);
+    v.push(22);
+    v.push(33);
+    m.insert(String::from("a"), v);
+    let k = String::from("a");
+    m.get(&k).unwrap().len() as i32
+}

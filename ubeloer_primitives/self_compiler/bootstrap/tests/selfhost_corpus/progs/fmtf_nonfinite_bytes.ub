@@ -1,0 +1,33 @@
+// TWIN (B10a) BYTE-EXACT: the same non-finite / -0.0 fix as
+// p_float_display_nonfinite, but asserted through format! + as_bytes() and
+// reported as an EXIT CODE, so the regression is caught on the exit axis even
+// where the stdout sidecar is not consulted.
+// Pre-fix every one of these rendered the SAME ~28-byte punctuation garbage
+// (NaN/inf/-inf) or dropped its sign (-0.0), so all four length checks fail.
+// Rust oracle (rustc 1.98.0-nightly): "NaN" (len 3), "inf" (len 3),
+// "-inf" (len 4), "-0" (len 2). ASCII: N=78 a=97 i=105 n=110 f=102 -=45 0=48.
+fn main() -> i32 {
+    let z: f64 = 0.0;
+    let one: f64 = 1.0;
+    let nan: f64 = z / z;
+    let inf: f64 = one / z;
+    let negone: f64 = 0.0 - one;
+    let ninf: f64 = negone / z;
+    let nz: f64 = -z;
+    let a = format!("{}", nan);
+    let ab = a.as_bytes();
+    let b = format!("{}", inf);
+    let bb = b.as_bytes();
+    let c = format!("{}", ninf);
+    let cb = c.as_bytes();
+    let d = format!("{}", nz);
+    let db = d.as_bytes();
+    if a.len() == 3 && ab[0] == 78 && ab[1] == 97 && ab[2] == 78
+        && b.len() == 3 && bb[0] == 105 && bb[1] == 110 && bb[2] == 102
+        && c.len() == 4 && cb[0] == 45 && cb[1] == 105 && cb[2] == 110 && cb[3] == 102
+        && d.len() == 2 && db[0] == 45 && db[1] == 48 {
+        88
+    } else {
+        1
+    }
+}

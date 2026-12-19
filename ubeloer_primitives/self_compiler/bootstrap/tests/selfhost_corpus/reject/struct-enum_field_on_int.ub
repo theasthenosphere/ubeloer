@@ -1,0 +1,2 @@
+// INVALID: field access on an i64, which is not a struct.
+fn main() -> i32 { let n: i64 = 5; n.x as i32 }

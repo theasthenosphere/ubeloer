@@ -1,0 +1,9 @@
+// R221 EXTEND (String copy -> mutating method) -- `let mut x = s; x.push_str("c"); x.len()`.
+// Canon lost x's String type on the Path-copy -> push_str/len mis-dispatched -> 0;
+// generalized copy records String -> "ab"+"c"="abc" -> len 3 on BOTH producers.
+fn main() -> i32 {
+    let s = String::from("ab");
+    let mut x = s;
+    x.push_str("c");
+    x.len() as i32
+}

@@ -1,0 +1,14 @@
+// R238 FACET A regression (min_ii shape, LOCAL scalar map). A BARE `.get()` let-bind
+// `let opt = m.get(&k)` (NOT fused with .unwrap) then `match opt { Some(sv) => *sv }`.
+// Pre-fix opt lost the `&i64` in Option<&i64> -> sv bound NON-ref -> `*sv` elided the
+// unbox load and used the box POINTER (canon != stage2, oracle-wrong). FACET A rebuilds
+// opt: Option<&i64> so resolve_some_ok_payload_ty types sv: &i64 and `*sv` unboxes.
+// HashMap<String,i64> {k:130} -> 130.
+fn main() -> i32 {
+    let mut m: HashMap<String, i64> = HashMap::new();
+    m.insert(String::from("k"), 130);
+    let k = String::from("k");
+    let opt = m.get(&k);
+    let r = match opt { Some(sv) => *sv, None => 0 };
+    (r & 0xff) as i32
+}

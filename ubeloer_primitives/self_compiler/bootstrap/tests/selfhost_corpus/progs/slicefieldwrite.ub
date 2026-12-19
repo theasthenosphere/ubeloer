@@ -1,0 +1,16 @@
+// R229 (item X) -- WRITE nest: `slice[i].field = v` through `&mut [T]` must store at the
+// FIELD OFFSET, not field 0. Discriminating oracle: write to b (@8); field a (@0) must stay
+// UNTOUCHED. A dropped offset clobbers a instead. Correct -> a==9 (+3) AND b==40 (+4) = 7.
+// (A field-0 drop gives 4: a clobbered to 40, so a!=9 but the b-read of field0 sees 40.)
+struct T { a: i64, b: i64 }
+fn setb(xs: &mut [T]) { xs[0].b = 40; }
+fn geta(xs: &[T]) -> i64 { xs[0].a }
+fn getb(xs: &[T]) -> i64 { xs[0].b }
+fn main() -> i32 {
+    let mut arr: [T; 1] = [T{a:9, b:2}];
+    setb(&mut arr);
+    let mut r = 0;
+    if geta(&arr) == 9  { r = r + 3; }
+    if getb(&arr) == 40 { r = r + 4; }
+    r as i32
+}

@@ -1,0 +1,12 @@
+// format! {} of a COMPUTED signed negative (subtraction). Regression from 966586a:
+// a - b was not recognized as an integer at all (fmt_expr_is_int returned false for a
+// Binary), so fmt_build_string bailed to an EMPTY String. Fixed: computed integer
+// expressions are inferred and rendered. 3 - 10 -> "-7".
+// STDOUT "-7\n", exit 0. Sidecar-checked (fmtf_subexpr.out).
+fn main() -> i32 {
+    let a: i64 = 3;
+    let b: i64 = 10;
+    let s: String = format!("{}", a - b);
+    println!("{}", s);
+    0
+}

@@ -1,0 +1,9 @@
+// R163 DEFECT-1 regression: a float literal with 22 significant digits
+// (1.000000000000000000001). The OLD lexer accumulated EVERY mantissa digit in an
+// i64 (mantissa = mantissa*10 + d), overflowing at ~19 digits -> the i64 wrapped to
+// ~3.876e18 -> the literal parsed to ~0.00387 -> `as i32` = 0 (instead of 1). The
+// fix caps significant-digit accumulation at 18 digits: once the mantissa holds 18
+// significant digits, further integer-part digits raise the base-10 exponent and
+// further fraction-part digits (below the double's ~17-digit precision) are dropped.
+// The nearest double to 1.000000000000000000001 is exactly 1.0, so `as i32` = 1.
+fn main() -> i32 { let x: f64 = 1.000000000000000000001; x as i32 }

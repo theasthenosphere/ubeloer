@@ -1,0 +1,1 @@
+fn main() -> i32 { let a: f64 = 6 as f64; let c = a; return c as i32; }

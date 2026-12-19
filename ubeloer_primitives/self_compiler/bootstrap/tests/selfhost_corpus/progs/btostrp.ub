@@ -1,0 +1,7 @@
+// B5-phase2 twin (stdout sidecar): `&str.to_string()` prints its bytes, not a
+// decimal address. WAS: printed e.g. "4201464". Pins stdout "hello".
+fn main() -> i32 {
+    let s = "hello".to_string();
+    println!("{}", s);
+    0
+}

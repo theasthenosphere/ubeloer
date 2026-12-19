@@ -1,0 +1,5 @@
+// enum-explicit-discriminant regression: a plain data-less enum with NO explicit
+// discriminants still matches correctly (evt_disc defaults to the ordinal 0,1,2).
+// e = E::C; match -> 30.
+enum E { A, B, C }
+fn main() -> i32 { let e: E = E::C; match e { E::A => 10, E::B => 20, E::C => 30 } }

@@ -1,0 +1,20 @@
+// FIXPOINT BLOCKER #6 repro: a `use ..::{Op as MyOp}` ALIAS enum whose UNIT
+// variants are CONSTRUCTED via the alias (`MyOp::Mul`) and MATCHED via the alias
+// (`MyOp::Add`), mirroring the compiler's own `BinOp as MirBinOp` +
+// `Some(MirBinOp::Add)` in ast_binop_to_mir. Native stage2 mis-compiled
+// enum_variants.get (Trap-2 -> None) so try_lower_enum_variant_aggregate fell to a
+// Call on a nonexistent `MyOp::Mul` ctor -> noop stub -> Some(NULL) -> crash. The
+// evt_* flat-shadow route now resolves the alias unit-variant ctor to a 1-slot
+// Enum aggregate. 6 * 7 = 42.
+use crate::Op as MyOp;
+enum Op { Add, Sub, Mul }
+fn apply(o: MyOp, a: i32, b: i32) -> i32 {
+    match o {
+        MyOp::Add => a + b,
+        MyOp::Sub => a - b,
+        MyOp::Mul => a * b,
+    }
+}
+fn main() -> i32 {
+    apply(MyOp::Mul, 6, 7)
+}

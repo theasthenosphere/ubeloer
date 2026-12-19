@@ -1,0 +1,20 @@
+// FIXPOINT BLOCKER #3 repro (if-let form): a `Vec<T>` enum PAYLOAD bound via
+// `if let E::V(items)=..`, then iterated with `for x in items`. Before the BLK3
+// name-carrying shadow, resolve_variant_payload_ty read the payload Ty from the
+// enum_variants HashMap + nested Vec (Trap-2) and native stage2 DROPPED it, so
+// `items` typed with no "Vec" name -> detect_vec_iter_source MISSED the for-loop
+// -> it fell to the __panic_oob loud stub (this is the SAME shape as the compiler's
+// own register_local_structs `for stmt in stmts`, which panicked stage3 on EVERY fn).
+// ev_field_ty_name now carries "Vec" native-safely so `items` types as Vec and the
+// loop lowers. 10+20+12 = 42.
+enum Node { Block(Vec<i64>) }
+fn main() -> i32 {
+    let n = Node::Block(vec![10, 20, 12]);
+    let mut s: i64 = 0;
+    if let Node::Block(items) = n {
+        for x in items {
+            s = s + x;
+        }
+    }
+    s as i32
+}

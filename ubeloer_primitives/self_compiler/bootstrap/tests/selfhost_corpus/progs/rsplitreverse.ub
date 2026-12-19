@@ -1,0 +1,21 @@
+// REGRESSION TWIN: s.rsplit(delim) — was unsupported (fell through the string cascade;
+// .collect() silently desugared to an empty vec). Fix: detect_str_rsplit_source +
+// lower_for_str_rsplit (mir/lower.ub) yield the SAME pieces as split(delim) but in REVERSE
+// order; "rsplit" added to the parser .collect() recognizer.
+// Self-host-safe: the compiler source never calls rsplit (0 uses).
+// "a,bb,ccc".rsplit(',') -> "ccc","bb","a" (reverse). first piece is "ccc" (proves reverse,
+// not forward). count=3; collect of "x,y".rsplit(',') = ["y","x"] len 2.
+// 1 (count==3) + 2 (first=="ccc") + 4 (collect len==2) = 7.
+fn main() -> i32 {
+    let mut count = 0;
+    let mut first_is_ccc = 0;
+    for w in "a,bb,ccc".rsplit(',') {
+        if count == 0 && w == "ccc" { first_is_ccc = 1; }   // reverse: first yielded is last piece
+        count = count + 1;
+    }
+    let a = if count == 3 { 1 } else { 0 };
+    let b = if first_is_ccc == 1 { 2 } else { 0 };
+    let v: Vec<&str> = "x,y".rsplit(',').collect();          // ["y","x"]
+    let c = if v.len() == 2 { 4 } else { 0 };
+    a + b + c                                               // 7
+}

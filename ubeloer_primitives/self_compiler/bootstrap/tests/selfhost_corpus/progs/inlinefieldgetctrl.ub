@@ -1,0 +1,16 @@
+// item FF (R236) CONTROL -- an INLINE deref of a struct-FIELD get (the working case per the
+// isolation ladder) must stay correct. `(*vm.vars.get(&k).unwrap()) as i32` -- no let-bind,
+// so the deref operand is the get-CHAIN itself (handled by the item-K/R219 deref path,
+// deref_hashmap_float_f4 sibling), which stays live in a register and unboxes correctly.
+// The FF Field arm only fires for a let-BOUND local's type, so it does not touch this inline
+// form. HashMap<String,i64> FIELD {x:66} -> 66.
+struct Vm {
+    vars: HashMap<String, i64>,
+    last: i64,
+}
+fn main() -> i32 {
+    let mut vm = Vm { vars: HashMap::new(), last: 0 };
+    vm.vars.insert(String::from("x"), 66);
+    let k = String::from("x");
+    (*vm.vars.get(&k).unwrap()) as i32
+}

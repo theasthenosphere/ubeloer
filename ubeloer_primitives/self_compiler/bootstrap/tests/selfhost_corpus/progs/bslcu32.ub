@@ -1,0 +1,6 @@
+// Non-i64 qword element (u32) range-slice local, then indexed. Oracle: 20+30+40 = 90.
+fn main() -> i32 {
+    let v: Vec<u32> = vec![10, 20, 30, 40, 50];
+    let s = &v[1..4];
+    (s[0] + s[1] + s[2]) as i32
+}

@@ -1,0 +1,7 @@
+// INVALID: `&mut x` argument built from a non-mut binding `x`.
+fn set(p: &mut i32) { *p = 42; }
+fn main() -> i32 {
+    let x: i32 = 1;
+    set(&mut x);
+    x
+}

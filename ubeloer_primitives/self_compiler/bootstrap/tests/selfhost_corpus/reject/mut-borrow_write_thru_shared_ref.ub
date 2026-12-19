@@ -1,0 +1,7 @@
+// INVALID: `*r = 42` writes through `r: &i32`, a SHARED reference.
+fn main() -> i32 {
+    let mut x: i32 = 1;
+    let r = &x;
+    *r = 42;
+    x
+}

@@ -1,0 +1,3 @@
+// Rc of a struct + field access (Box type machinery peels the inner struct).
+struct P { x: i32, y: i32 }
+fn main() -> i32 { let p = Rc::new(P { x: 30, y: 12 }); let a = p.x; let b = p.y; a + b }

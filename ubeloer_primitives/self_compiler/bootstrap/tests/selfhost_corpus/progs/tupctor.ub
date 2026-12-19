@@ -1,0 +1,3 @@
+// BUG #1 -- single-field tuple-struct constructor W(42) + numeric field read w.0.
+struct W(i64);
+fn main() -> i32 { let w = W(42); return w.0 as i32; }

@@ -1,0 +1,5 @@
+struct Foo { x: i64, y: i64, }
+fn main() -> i32 {
+    let f = Foo { x: 11, y: 99 };
+    f.x as i32
+}

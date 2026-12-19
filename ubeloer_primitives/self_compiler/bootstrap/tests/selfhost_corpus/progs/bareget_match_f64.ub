@@ -1,0 +1,18 @@
+// R238 FACET A regression -- f64 FACET of the bare-get match nest. `let opt = m.get(&k)`
+// on a HashMap<String,f64>, then `match opt { Some(sv) => *sv }` deref. Pre-fix opt lost
+// the `&f64` -> sv NON-ref -> `*sv` elided the unbox -> the box POINTER was used as the
+// f64. The double-bound check (2.0 < *sv < 3.0) rejects the pointer-as-f64 (some huge/
+// denormal value outside (2,3)) so a mis-derefed build yields 0, not 137. FACET A rebuilds
+// opt: Option<&f64> -> sv: &f64 -> `*sv` emits the f64 unbox load. {k:2.5} -> 137.
+fn main() -> i32 {
+    let mut m: HashMap<String, f64> = HashMap::new();
+    m.insert(String::from("k"), 2.5);
+    let k = String::from("k");
+    let opt = m.get(&k);
+    let mut out: i64 = 0;
+    match opt {
+        Some(sv) => { if *sv > 2.0 { if *sv < 3.0 { out = 137; } } }
+        None => {}
+    }
+    (out & 0xff) as i32
+}

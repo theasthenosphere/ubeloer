@@ -1,0 +1,386 @@
+// thread.ub — std::thread sugar via source-transform injection (2026-09-25).
+//
+// (Sigil-pivot: authored natively in Sigil; the injected PRELUDE string stays
+// Rust-surface BY DESIGN — it is payload for the user-facing parser, not our
+// development surface, mirroring fs.ub/env.ub.)
+//
+// Owns: ub_thread_inject, ub_thread_refs, ub_thread_rewrite, ub_thread_marker_at,
+//       ub_thread_match, ub_thread_repl, ub_thread_prelude_src
+// Depends on: driver calls this after ub_env_inject (sample_compiler.ub);
+//             emit/elf/crate_to_elf.ub for __ubeloer_atomic_store + syscall6/1.
+//
+// Marker: bytes 116,104,114,101,97,100,58,58 ("thread" + the two-colon
+//   separator — spelled this way so this file never literally contains it;
+//   self-compile never injects. LEARNED THE HARD WAY 2026-09-25: the first
+//   rev's comments carried the marker text verbatim and the injector fired
+//   inside the BUNDLE during self-compile, breaking fixpoint. All comments
+//   here use the [cc] spelling, matching fs.ub's discipline.)
+//
+// Mechanics (proven by CP47 lineage, all rc=42):
+//   spawn(f): mmap a 64 KiB child stack, atomic_store the entry fn-pointer at
+//     [top-16], then raw clone(56, CLONE_VM|SYSVSEM|THREAD|SIGHAND, top-16, ...).
+//     The generic syscall6 wrapper's `ret` pops the stashed entry off the child's
+//     fresh stack => child resumes inside the entry fn on its own stack.
+//   exit(code): raw exit(60) — terminates the calling thread.
+//   Comms between threads: user-owned via volatile_read64/write64 on MAP_SHARED
+//     pages (see CP47b/d/e probes). TLS (fs/gs) is NOT part of v1.
+//
+// STAGE-0 SAFETY: single-byte scan reads via &str/.as_bytes(); length prefix
+// WRITTEN by straight-line stores; fs/env-proven shapes only.
+
+// ub_thread_marker_at(s, p): the 8 marker bytes at s[p..p+8] ?
+{fn: ub_thread_marker_at}
+  {params}
+    @s :: &str :
+    @p :: usize :
+  {/params}
+  @ret :: bool :
+  @bytes :: &[u8] : (call s as_bytes)
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index bytes p) 116)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index bytes (add p 1)) 104)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index bytes (add p 2)) 114)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index bytes (add p 3)) 101)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index bytes (add p 4)) 97)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index bytes (add p 5)) 100)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index bytes (add p 6)) 58)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index bytes (add p 7)) 58)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  ~result true
+{/fn: ub_thread_marker_at}
+
+// ub_thread_refs(s): does s contain the thread marker?
+{fn: ub_thread_refs}
+  {params}
+    @s :: &str :
+  {/params}
+  @ret :: bool :
+  @n :: usize : (call s len)
+  {flow: stmt}
+    !kind : if
+    !cond : (lt n 8)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  @last :: usize : (sub n 8)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : loop
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (gt i last)
+        {then}
+          !break
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall ub_thread_marker_at s i)
+        {then}
+          !return : true
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result false
+{/fn: ub_thread_refs}
+
+// ub_thread_match(s, p, pat, limit): bytes[p..p+pl) == pat[..]?
+{fn: ub_thread_match}
+  {params}
+    @s :: &str :
+    @p :: usize :
+    @pat :: &str :
+    @limit :: usize :
+  {/params}
+  @ret :: bool :
+  @bytes :: &[u8] : (call s as_bytes)
+  @pb :: &[u8] : (call pat as_bytes)
+  @pl :: usize : (call pat len)
+  {flow: stmt}
+    !kind : if
+    !cond : (gt (add p pl) limit)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : loop
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (ge i pl)
+        {then}
+          !break
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (ne (index bytes (add p i)) (index pb i))
+        {then}
+          !return : false
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result true
+{/fn: ub_thread_match}
+
+// ub_thread_repl(base, at, name, span): overwrite bytes base+at..at+span with name,
+// space-padding the tail (name is always shorter than span).
+{fn: ub_thread_repl}
+  {params}
+    @base :: usize :
+    @at :: usize :
+    @name :: &str :
+    @span :: usize :
+  {/params}
+  @ret :: () :
+  @nb :: &[u8] : (call name as_bytes)
+  @nl :: usize : (call name len)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : loop
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (ge i span)
+        {then}
+          !break
+        {/then}
+      {/flow: stmt}
+      @b :: u8 : (if (lt i nl) (index nb i) 32)
+      @addr :: usize : (add (add base at) i)
+      !set (deref (cast addr &mut u8)) : b
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+{/fn: ub_thread_repl}
+
+// ub_thread_rewrite(buf, clen): in-place rewrite of the qualified call names.
+//   "std[cc]thread[cc]spawn_with" (23 bytes) -> "ub_thread_spawn_with" (20, pad 3)
+//   "std[cc]thread[cc]spawn"      (18 bytes) -> "ub_thread_spawn"      (15, pad 3)
+//   "std[cc]thread[cc]join"       (17 bytes) -> "ub_thread_join"       (14, pad 3)
+//   "std[cc]thread[cc]exit"       (17 bytes) -> "ub_thread_exit"       (14, pad 3)
+//   Longest-first: spawn_with BEFORE spawn (shared prefix).
+{fn: ub_thread_rewrite}
+  {params}
+    @buf :: usize :
+    @clen :: usize :
+  {/params}
+  @ret :: () :
+  @s :: &str : (cast buf &str)
+  @p :: usize : 0
+  {flow: stmt}
+    !kind : loop
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (ge p clen)
+        {then}
+          !break
+        {/then}
+      {/flow: stmt}
+      @is_std :: bool : (fcall ub_thread_match s p "std::" clen)
+      {flow: stmt}
+        !kind : if
+        !cond : is_std
+        {then}
+          @is_mk :: bool : (fcall ub_thread_marker_at s (add p 5))
+          {flow: stmt}
+            !kind : if
+            !cond : is_mk
+            {then}
+              @is_sw :: bool : (fcall ub_thread_match s (add p 13) "spawn_with" clen)
+              {flow: stmt}
+                !kind : if
+                !cond : is_sw
+                {then}
+                  !do : (fcall ub_thread_repl (add buf 4) p "ub_thread_spawn_with" 23)
+                  !set p : (add p 23)
+                  !continue
+                {/then}
+              {/flow: stmt}
+              @is_spawn :: bool : (fcall ub_thread_match s (add p 13) "spawn" clen)
+              {flow: stmt}
+                !kind : if
+                !cond : is_spawn
+                {then}
+                  !do : (fcall ub_thread_repl (add buf 4) p "ub_thread_spawn" 18)
+                  !set p : (add p 18)
+                  !continue
+                {/then}
+              {/flow: stmt}
+              @is_join :: bool : (fcall ub_thread_match s (add p 13) "join" clen)
+              {flow: stmt}
+                !kind : if
+                !cond : is_join
+                {then}
+                  !do : (fcall ub_thread_repl (add buf 4) p "ub_thread_join" 17)
+                  !set p : (add p 17)
+                  !continue
+                {/then}
+              {/flow: stmt}
+              @is_exit :: bool : (fcall ub_thread_match s (add p 13) "exit" clen)
+              {flow: stmt}
+                !kind : if
+                !cond : is_exit
+                {then}
+                  !do : (fcall ub_thread_repl (add buf 4) p "ub_thread_exit" 17)
+                  !set p : (add p 17)
+                  !continue
+                {/then}
+              {/flow: stmt}
+            {/then}
+          {/flow: stmt}
+        {/then}
+      {/flow: stmt}
+      !set p : (add p 1)
+    {/body}
+  {/flow: stmt}
+{/fn: ub_thread_rewrite}
+
+// Bundle-resident byte-store helpers (Stage-0-safe straight-line stores).
+{fn: ub_thread_st8}
+  {params}
+    @raw :: usize :
+    @v :: u8 :
+  {/params}
+  @ret :: () :
+  !set (deref (cast raw &mut u8)) : v
+{/fn: ub_thread_st8}
+
+{fn: ub_thread_st32}
+  {params}
+    @raw :: usize :
+    @v :: usize :
+  {/params}
+  @ret :: () :
+  !do : (fcall ub_thread_st8 raw (cast (bitand v 255) u8))
+  !do : (fcall ub_thread_st8 (add raw 1) (cast (bitand (shr v 8) 255) u8))
+  !do : (fcall ub_thread_st8 (add raw 2) (cast (bitand (shr v 16) 255) u8))
+  !do : (fcall ub_thread_st8 (add raw 3) (cast (bitand (shr v 24) 255) u8))
+{/fn: ub_thread_st32}
+
+// The injected thread runtime (RUST-SURFACE payload; one line; no quotes /
+// backslashes / line-comments / marker inside). v2 (2026-09-25): spawn returns
+// a JOIN HANDLE (per-thread mailbox page addr): [mail]=entry, [+8]=arg, [+16]=result,
+// [+24]=done-flag; the __ubeloer_thread_trampoline converts the clone `ret` into
+// a framed call (rdi=arg) and records result+done. spawn_with arg races are
+// structurally avoided: the arg is written BEFORE clone.
+{fn: ub_thread_prelude_src}
+  @ret :: &str :
+  ~result "static mut __ubtr_reg: usize = 0; fn __ubtr_init() -> usize { let r: usize = __ubtr_reg; if r == 0 { let p: usize = __ubeloer_syscall6(9, 0x500010000usize, 65536, 3, 34, 0 - 1, 0) as usize; if p != 0x500010000usize { return 0; } __ubtr_reg = p; } __ubtr_reg } fn __ubtr_slots() -> usize { __ubtr_reg + 8 } fn __ubtr_slot(i: usize) -> usize { __ubtr_slots() + i * 32 } fn __ubtr_find(tid: usize) -> usize { let mut i: usize = 0; let mut spins: usize = 0; loop { let n: usize = __ubeloer_volatile_read64(__ubtr_reg) as usize; if i >= n { if spins > 900000000 { return 0; } spins = spins + 1; i = 0; continue; } let s: usize = __ubtr_slot(i); if __ubeloer_volatile_read64(s) == tid as u64 { return s; } i = i + 1; } } fn ub_thread_spawn(entry: usize) -> i64 { ub_thread_spawn_with(entry, 0) } fn ub_thread_spawn_with(entry: usize, arg: usize) -> i64 { if __ubtr_init() == 0 { return 0 - 11; } let stk: usize = __ubeloer_syscall6(9, 0, 65536, 3, 34, 0 - 1, 0) as usize; if (stk as isize) < 0 { return 0 - 12; } let top: usize = stk + 65536; __ubeloer_atomic_store(top - 16usize, entry); __ubeloer_atomic_store(top - 8usize, 0usize); let flags: usize = 0x100usize + 0x200usize + 0x400usize + 0x800usize; let tid: i64 = __ubeloer_syscall6(56, flags, top - 16usize, 0, 0, 0) as i64; if tid < 0 { return tid; } let slot: usize = __ubeloer_volatile_read64(__ubtr_reg) as usize; let sp: usize = __ubtr_slot(slot); __ubeloer_atomic_store(sp, tid as u64); __ubeloer_atomic_store(sp + 8usize, arg as u64); __ubeloer_atomic_store(sp + 16usize, 0u64); __ubeloer_atomic_store(sp + 24usize, 0u64); __ubeloer_atomic_store(__ubtr_reg, (slot + 1) as u64); tid } fn ub_thread_self_arg() -> usize { let tid: usize = __ubeloer_syscall1(186, 0) as usize; let s: usize = __ubtr_find(tid); if s == 0 { return 0; } __ubeloer_volatile_read64(s + 8usize) as usize } fn ub_thread_exit(code: i32) -> i32 { let tid: usize = __ubeloer_syscall1(186, 0) as usize; let s: usize = __ubtr_find(tid); if s != 0 { __ubeloer_volatile_write64(s + 16usize, code as u64); __ubeloer_volatile_write64(s + 24usize, 1u64); } __ubeloer_syscall1(60, 0); 0 } fn ub_thread_join(tid: usize) -> i64 { let s: usize = __ubtr_find(tid); if s == 0 { return 0 - 2; } let mut spins: usize = 0; loop { let d: u64 = __ubeloer_volatile_read64(s + 24usize); if d != 0u64 { return __ubeloer_volatile_read64(s + 16usize) as i64; } spins = spins + 1; if spins > 900000000 { return 0 - 9; } } } fn ub_tls_alloc() -> usize { let p: usize = __ubeloer_syscall6(9, 0, 65536, 3, 34, 0 - 1, 0) as usize; if (p as isize) < 0 { return 0; } __ubeloer_wrfsbase(p); p } fn ub_tls_base() -> usize { __ubeloer_rdfsbase() as usize } fn ub_tls_set(slot: usize, val: u64) { let b: usize = __ubeloer_rdfsbase(); __ubeloer_volatile_write64(b + slot * 8usize, val); } fn ub_tls_get(slot: usize) -> u64 { let b: usize = __ubeloer_rdfsbase(); __ubeloer_volatile_read64(b + slot * 8usize) }"
+{/fn: ub_thread_prelude_src}
+
+// ub_thread_inject(buf, src_len): marker gate -> rewrite + prepend prelude into a
+// FRESH [u32 len][bytes] mmap; else return buf unchanged (passthrough).
+{fn: ub_thread_inject}
+  {params}
+    @buf :: usize :
+    @src_len :: usize :
+  {/params}
+  @ret :: usize :
+  @user :: &str : (cast buf &str)
+  {flow: stmt}
+    !kind : if
+    !cond : (not (fcall ub_thread_refs user))
+    {then}
+      !return : buf
+    {/then}
+  {/flow: stmt}
+  !do : (fcall ub_thread_rewrite buf src_len)
+  @user2 :: &str : (cast buf &str)
+  @out :: String : (fcall String::from (fcall ub_thread_prelude_src))
+  !do : (call out push_str "\n")
+  !do : (call out push_str user2)
+  @clen :: usize : (call out len)
+  @dst :: usize : (cast (fcall __ubeloer_syscall6 9 0 (add (add clen 4) 4096) 3 34 (neg 1) 0) usize)
+  {flow: stmt}
+    !kind : if
+    !cond : (lt (cast dst isize) 0)
+    {then}
+      !do : (fcall __ubeloer_syscall1 231 12)
+      !return : 0
+    {/then}
+  {/flow: stmt}
+  @bytes :: &[u8] : (call out as_bytes)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : loop
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (ge i clen)
+        {then}
+          !break
+        {/then}
+      {/flow: stmt}
+      !do : (fcall ub_thread_st8 (add (add dst 4) i) (index bytes i))
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  !do : (fcall ub_thread_st32 dst clen)
+  ~result dst
+{/fn: ub_thread_inject}
+
+// =============================================================================
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0 (2026-09-25)
+// Status:     active — OS north-star: std::thread sugar v1 (spawn/exit; TLS deferred)
+// Role:       Sigil compiler source (self-hosted path)
+// ErrorModel: injection mmap failure = exit_group(12), LOUD at compile time.
+// =============================================================================

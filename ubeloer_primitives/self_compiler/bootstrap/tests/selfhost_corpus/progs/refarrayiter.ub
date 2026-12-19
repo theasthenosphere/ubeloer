@@ -1,0 +1,10 @@
+// R217 Part 2 -- `for x in &a` over a fixed-array [T;N] LOCAL. The `&a` form reached
+// detect_array_iter_source via a corrupt `.as_ref()`-peeled `inner` that failed the R155
+// declared-type Path match -> fell to the Iterator::next noop -> NULL deref (139). The
+// box-direct peel (peel_ref_source) reaches the R155 Path channel cleanly. 3+5+7+11+13=39.
+fn main() -> i32 {
+    let a: [i64; 5] = [3, 5, 7, 11, 13];
+    let mut s: i64 = 0;
+    for x in &a { s = s + *x; }
+    s as i32
+}

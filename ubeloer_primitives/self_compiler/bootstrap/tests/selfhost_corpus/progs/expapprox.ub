@@ -1,0 +1,24 @@
+// exp via Taylor series with range reduction (user-space, no stdlib exp). exp(1.0)~2.71828.
+fn exp_approx(x: f64) -> f64 {
+    // range reduce: exp(x) = exp(x/n)^n via repeated squaring for n=64
+    let y = x / 64.0;
+    // Taylor: 1 + y + y^2/2 + ... (y small, ~8 terms plenty)
+    let mut term: f64 = 1.0;
+    let mut sum: f64 = 1.0;
+    let mut i: i32 = 1;
+    while i <= 8 {
+        term = term * y / (i as f64);
+        sum = sum + term;
+        i += 1;
+    }
+    // raise to the 64th power: square 6 times
+    let mut r = sum;
+    let mut k: i32 = 0;
+    while k < 6 { r = r * r; k += 1; }
+    r
+}
+fn main() -> i32 {
+    let e = exp_approx(1.0);          // ~2.718281828
+    let scaled = (e * 1000.0) as i32; // ~2718
+    if scaled >= 2717 && scaled <= 2719 { 42 } else { scaled }
+}

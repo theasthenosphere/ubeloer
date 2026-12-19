@@ -1,0 +1,1958 @@
+// zzz_o5_inline.ub — O5 inline pass — cost-model function-call inlining at the AST level.
+//
+// inl_is_candidate + inl_cost_{expr,args,stmt} implement the cost budget (inl_max_cost),
+// inl_xform_* splices the callee body at the call site, inl_collect_lets* handles
+// capture-avoiding renaming. Entry points crate_has_inlinable_call/inline_items are
+// called from mir/lower.ub before lowering.
+
+// Naming: the `zzz_` prefix is DELIBERATE — tools/bundle_sources.py globs
+//       emit/runtime/*.ub sorted, and these passes must parse after the
+//       modules they reference. Not migration scaffold: they are live passes,
+//       called from mir/lower.ub (see queue postmortem 2026-09-29: moving them
+//       out breaks the bundle with unresolved mono/inline symbols).
+//
+// Owns: inl_max_cost, InlineCtx, inl_ctx_new, crate_has_inlinable_call, inline_items, inl_rebuild_fn, inl_empty_generic, inl_is_candidate, inl_type_simple, inl_type_is_float, inl_name_in, inl_cost_expr, … (+23 more)
+// Depends on: stdlib, parser::ast
+
+{use: crate::stdlib::{String, Vec, Option, Box}}
+{use: crate::self_compiler::parser::ast}
+{fn: inl_max_cost}
+  @ret :: usize :
+  ~result 32
+{/fn: inl_max_cost}
+{struct: InlineCtx}
+  @cand_names :: Vec<String> :
+  @cand_fns :: Vec<ast::ItemFn> :
+  @counter :: usize :
+{/struct: InlineCtx}
+{fn: inl_ctx_new}
+  @ret :: InlineCtx :
+  ~result (new InlineCtx cand_names (fcall Vec::new) cand_fns (fcall Vec::new) counter 0)
+{/fn: inl_ctx_new}
+{fn: crate_has_inlinable_call}
+  {params}
+    @items :: &Vec<ast::Item> :
+  {/params}
+  @ret :: bool :
+  @names :: Vec<String> : (fcall Vec::new)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call items len))
+    {body}
+      {flow: stmt}
+        !kind : iflet
+        !pat : ast::Item::Fn(f)
+        !scrut : (ref (index items i))
+        {then}
+          {flow: result}
+            !kind : if
+            !cond : (fcall inl_is_candidate f)
+            {then}
+              !do : (call names push (call (field f name) clone))
+            {/then}
+          {/flow: result}
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq (call names len) 0)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  @j :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt j (call items len))
+    {body}
+      {flow: stmt}
+        !kind : iflet
+        !pat : ast::Item::Fn(f)
+        !scrut : (ref (index items j))
+        {then}
+          {flow: result}
+            !kind : match
+            !scrut : (call (field f body) as_deref)
+            {arm}
+              !pat : Some(b)
+              {body}
+                {flow: result}
+                  !kind : if
+                  !cond : (fcall inl_expr_calls_cand b (ref names))
+                  {then}
+                    !return : true
+                  {/then}
+                {/flow: result}
+              {/body}
+            {/arm}
+            {arm}
+              !pat : None
+              {body}
+              {/body}
+            {/arm}
+          {/flow: result}
+        {/then}
+      {/flow: stmt}
+      !set j : (add j 1)
+    {/body}
+  {/flow: stmt}
+  ~result false
+{/fn: crate_has_inlinable_call}
+{fn: inline_items}
+  {params}
+    @items :: &Vec<ast::Item> :
+  {/params}
+  @ret :: Vec<ast::Item> :
+  @ctx :: InlineCtx : (fcall inl_ctx_new)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call items len))
+    {body}
+      {flow: stmt}
+        !kind : iflet
+        !pat : ast::Item::Fn(f)
+        !scrut : (ref (index items i))
+        {then}
+          {flow: result}
+            !kind : if
+            !cond : (fcall inl_is_candidate f)
+            {then}
+              !do : (call (field ctx cand_names) push (call (field f name) clone))
+              !do : (call (field ctx cand_fns) push (call f clone))
+            {/then}
+          {/flow: result}
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  @out :: Vec<ast::Item> : (fcall Vec::new)
+  @j :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt j (call items len))
+    {body}
+      {flow: stmt}
+        !kind : iflet
+        !pat : ast::Item::Fn(f)
+        !scrut : (ref (index items j))
+        {then}
+          @nf :: ast::ItemFn : (fcall inl_rebuild_fn f (refmut ctx))
+          !do : (call out push (fcall ast::Item::Fn nf))
+        {/then}
+        {else}
+          !do : (call out push (call (index items j) clone))
+        {/else}
+      {/flow: stmt}
+      !set j : (add j 1)
+    {/body}
+  {/flow: stmt}
+  ~result out
+{/fn: inline_items}
+{fn: inl_rebuild_fn}
+  {params}
+    @f :: &ast::ItemFn :
+    @ctx :: &mut InlineCtx :
+  {/params}
+  @ret :: ast::ItemFn :
+  @new_body :: Option<Box<ast::Expr>> : (match (call (field f body) as_deref) (arm Some(b) (fcall Some (fcall Box::new (fcall inl_xform_expr b ctx)))) (arm None None))
+  @new_params :: Vec<ast::Param> : (fcall Vec::new)
+  @pi :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt pi (call (field f params) len))
+    {body}
+      !do : (call new_params push (call (index (field f params) pi) clone))
+      !set pi : (add pi 1)
+    {/body}
+  {/flow: stmt}
+  @new_ret :: Option<Box<ast::Type>> : (match (call (field f ret_type) as_deref) (arm Some(t) (fcall Some (fcall Box::new (call t clone)))) (arm None None))
+  ~result (new ast::ItemFn name (call (field f name) clone) generics (fcall inl_empty_generic) params new_params ret_type new_ret body new_body vis (new ast::Visibility is_pub (field (field f vis) is_pub) span None) is_async (field f is_async) span (call (field f span) clone))
+{/fn: inl_rebuild_fn}
+{fn: inl_empty_generic}
+  @ret :: ast::Generic :
+  ~result (new ast::Generic type_params (fcall Vec::new) lifetime_params (fcall Vec::new) const_params (fcall Vec::new) where_predicates (fcall Vec::new) span None)
+{/fn: inl_empty_generic}
+{fn: inl_is_candidate}
+  {params}
+    @f :: &ast::ItemFn :
+  {/params}
+  @ret :: bool :
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (call (field (field f generics) type_params) len) 0)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (call (field (field f generics) const_params) len) 0)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (field f is_async)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall str_eq_ub (call (field f name) as_str) "main")
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  @pnames :: Vec<String> : (fcall Vec::new)
+  @pi :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt pi (call (field f params) len))
+    {body}
+      @p :: &ast::Param : (ref (index (field f params) pi))
+      {flow: stmt}
+        !kind : if
+        !cond : (or (or (or (field p is_self) (field p is_mut_self)) (field p is_ref_self)) (field p is_ref_mut_self))
+        {then}
+          !return : false
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (eq (call (field p name) len) 0)
+        {then}
+          !return : false
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : match
+        !scrut : (call (field p ty) as_deref)
+        {arm}
+          !pat : Some(t)
+          {body}
+            {flow: result}
+              !kind : if
+              !cond : (not (fcall inl_type_simple t))
+              {then}
+                !return : false
+              {/then}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : None
+          {body}
+            !return : false
+          {/body}
+        {/arm}
+      {/flow: stmt}
+      !do : (call pnames push (call (field p name) clone))
+      !set pi : (add pi 1)
+    {/body}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : match
+    !scrut : (call (field f ret_type) as_deref)
+    {arm}
+      !pat : Some(t)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (not (fcall inl_type_simple t))
+          {then}
+            !return : false
+          {/then}
+        {/flow: stmt}
+        {flow: result}
+          !kind : if
+          !cond : (fcall inl_type_is_float t)
+          {then}
+            !return : false
+          {/then}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : None
+      {body}
+      {/body}
+    {/arm}
+  {/flow: stmt}
+  @body :: &ast::Expr : (match (call (field f body) as_deref) (arm Some(b) b) (arm None {body} !return : false {/body}))
+  {flow: stmt}
+    !kind : iflet
+    !pat : ast::Expr::Block(_s, _t)
+    !scrut : body
+    {then}
+    {/then}
+    {else}
+      !return : false
+    {/else}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (gt (fcall inl_cost_expr body) (fcall inl_max_cost))
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  @lnames :: Vec<String> : (fcall Vec::new)
+  !do : (fcall inl_collect_lets body (refmut lnames))
+  @li :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt li (call lnames len))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall inl_name_in (ref pnames) (call (index lnames li) as_str))
+        {then}
+          !return : false
+        {/then}
+      {/flow: stmt}
+      !set li : (add li 1)
+    {/body}
+  {/flow: stmt}
+  @bound :: Vec<String> : (fcall Vec::new)
+  @a :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt a (call pnames len))
+    {body}
+      !do : (call bound push (call (index pnames a) clone))
+      !set a : (add a 1)
+    {/body}
+  {/flow: stmt}
+  @b :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt b (call lnames len))
+    {body}
+      !do : (call bound push (call (index lnames b) clone))
+      !set b : (add b 1)
+    {/body}
+  {/flow: stmt}
+  ~result (fcall inl_expr_ok body (ref bound))
+{/fn: inl_is_candidate}
+{fn: inl_type_simple}
+  {params}
+    @t :: &ast::Type :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : t
+    {arm}
+      !pat : ast::Type::Path(_p)
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : ast::Type::Ref(inner, _m, _lt)
+      ~body : (fcall inl_type_simple inner)
+    {/arm}
+    {arm}
+      !pat : ast::Type::RawPtr(inner, _m)
+      ~body : (fcall inl_type_simple inner)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: inl_type_simple}
+{fn: inl_type_is_float}
+  {params}
+    @t :: &ast::Type :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : t
+    {arm}
+      !pat : ast::Type::Path(p)
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (eq (call (field p segments) len) 1)
+          {then}
+            @nm :: &str : (call (field (index (field p segments) 0) ident) as_str)
+            ~result (or (fcall str_eq_ub nm "f64") (fcall str_eq_ub nm "f32"))
+          {/then}
+          {else}
+            ~result false
+          {/else}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Type::Ref(inner, _m, _lt)
+      ~body : (fcall inl_type_is_float inner)
+    {/arm}
+    {arm}
+      !pat : ast::Type::RawPtr(inner, _m)
+      ~body : (fcall inl_type_is_float inner)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: inl_type_is_float}
+{fn: inl_name_in}
+  {params}
+    @names :: &Vec<String> :
+    @n :: &str :
+  {/params}
+  @ret :: bool :
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call names len))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall str_eq_ub (call (index names i) as_str) n)
+        {then}
+          !return : true
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result false
+{/fn: inl_name_in}
+{fn: inl_cost_expr}
+  {params}
+    @e :: &ast::Expr :
+  {/params}
+  @ret :: usize :
+  {flow: result}
+    !kind : match
+    !scrut : e
+    {arm}
+      !pat : ast::Expr::Lit(_)
+      ~body : 1
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Path(_)
+      ~body : 1
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Binary(_op, l, r)
+      ~body : (add (add 1 (fcall inl_cost_expr l)) (fcall inl_cost_expr r))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Unary(_op, x)
+      ~body : (add 1 (fcall inl_cost_expr x))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Call(fnc, args)
+      ~body : (add (add 1 (fcall inl_cost_expr fnc)) (fcall inl_cost_args args))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::MethodCall(recv, _n, args)
+      ~body : (add (add 1 (fcall inl_cost_expr recv)) (fcall inl_cost_args args))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Field(x, _n)
+      ~body : (add 1 (fcall inl_cost_expr x))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Index(bs, ix)
+      ~body : (add (add 1 (fcall inl_cost_expr bs)) (fcall inl_cost_expr ix))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Tuple(xs)
+      ~body : (add 1 (fcall inl_cost_args xs))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Array(xs)
+      ~body : (add 1 (fcall inl_cost_args xs))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Ref(x, _m)
+      ~body : (add 1 (fcall inl_cost_expr x))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Deref(x)
+      ~body : (add 1 (fcall inl_cost_expr x))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Paren(x)
+      ~body : (add 1 (fcall inl_cost_expr x))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::As(x, _t)
+      ~body : (add 1 (fcall inl_cost_expr x))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Assign(l, r)
+      ~body : (add (add 1 (fcall inl_cost_expr l)) (fcall inl_cost_expr r))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::AssignOp(_op, l, r)
+      ~body : (add (add 1 (fcall inl_cost_expr l)) (fcall inl_cost_expr r))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::If(c, t, els)
+      {body}
+        @e2 :: usize : (match (call els as_deref) (arm Some(x) (fcall inl_cost_expr x)) (arm None 0))
+        ~result (add (add (add 1 (fcall inl_cost_expr c)) (fcall inl_cost_expr t)) e2)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::While(c, bd, _l)
+      ~body : (add (add 1 (fcall inl_cost_expr c)) (fcall inl_cost_expr bd))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Block(stmts, tail)
+      {body}
+        @acc :: usize : 1
+        @i :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt i (call stmts len))
+          {body}
+            !set acc : (add acc (fcall inl_cost_stmt (ref (index stmts i))))
+            !set i : (add i 1)
+          {/body}
+        {/flow: stmt}
+        {flow: result}
+          !kind : match
+          !scrut : (call tail as_deref)
+          {arm}
+            !pat : Some(t)
+            ~body : (add acc (fcall inl_cost_expr t))
+          {/arm}
+          {arm}
+            !pat : None
+            ~body : acc
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : 1000000
+    {/arm}
+  {/flow: result}
+{/fn: inl_cost_expr}
+{fn: inl_cost_args}
+  {params}
+    @xs :: &Vec<ast::Expr> :
+  {/params}
+  @ret :: usize :
+  @acc :: usize : 0
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call xs len))
+    {body}
+      !set acc : (add acc (fcall inl_cost_expr (ref (index xs i))))
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result acc
+{/fn: inl_cost_args}
+{fn: inl_cost_stmt}
+  {params}
+    @s :: &ast::Stmt :
+  {/params}
+  @ret :: usize :
+  {flow: result}
+    !kind : match
+    !scrut : s
+    {arm}
+      !pat : ast::Stmt::Let(_p, _t, init)
+      {body}
+        {flow: result}
+          !kind : match
+          !scrut : (call init as_deref)
+          {arm}
+            !pat : Some(e)
+            ~body : (add 1 (fcall inl_cost_expr e))
+          {/arm}
+          {arm}
+            !pat : None
+            ~body : 1
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Stmt::Expr(e)
+      ~body : (fcall inl_cost_expr e)
+    {/arm}
+    {arm}
+      !pat : ast::Stmt::Semi(e)
+      ~body : (fcall inl_cost_expr e)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : 1000000
+    {/arm}
+  {/flow: result}
+{/fn: inl_cost_stmt}
+{fn: inl_expr_ok}
+  {params}
+    @e :: &ast::Expr :
+    @bound :: &Vec<String> :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : e
+    {arm}
+      !pat : ast::Expr::Lit(_)
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Path(p)
+      ~body : (fcall inl_path_bound p bound)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Binary(_op, l, r)
+      ~body : (and (fcall inl_expr_ok l bound) (fcall inl_expr_ok r bound))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Unary(_op, x)
+      ~body : (fcall inl_expr_ok x bound)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Call(fnc, args)
+      {body}
+        @callee_ok :: bool : (match (ref (deref (deref fnc))) (arm ast::Expr::Path(p) {body} {flow: result} !kind : if !cond : (eq (call (field p segments) len) 1) {then} ~result (fcall inl_path_bound p bound) {/then} {else} ~result true {/else} {/flow: result} {/body}) (arm _ (fcall inl_expr_ok fnc bound)))
+        {flow: stmt}
+          !kind : if
+          !cond : (not callee_ok)
+          {then}
+            !return : false
+          {/then}
+        {/flow: stmt}
+        ~result (fcall inl_args_ok args bound)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::MethodCall(recv, _n, args)
+      ~body : (and (fcall inl_expr_ok recv bound) (fcall inl_args_ok args bound))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Field(x, _n)
+      ~body : (fcall inl_expr_ok x bound)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Index(bs, ix)
+      ~body : (and (fcall inl_expr_ok bs bound) (fcall inl_expr_ok ix bound))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Tuple(xs)
+      ~body : (fcall inl_args_ok xs bound)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Array(xs)
+      ~body : (fcall inl_args_ok xs bound)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Ref(x, _m)
+      ~body : (fcall inl_expr_ok x bound)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Deref(x)
+      ~body : (fcall inl_expr_ok x bound)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Paren(x)
+      ~body : (fcall inl_expr_ok x bound)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::As(x, _t)
+      ~body : (fcall inl_expr_ok x bound)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Assign(l, r)
+      ~body : (and (fcall inl_expr_ok l bound) (fcall inl_expr_ok r bound))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::AssignOp(_op, l, r)
+      ~body : (and (fcall inl_expr_ok l bound) (fcall inl_expr_ok r bound))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::If(c, t, els)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (not (fcall inl_expr_ok c bound))
+          {then}
+            !return : false
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : (not (fcall inl_expr_ok t bound))
+          {then}
+            !return : false
+          {/then}
+        {/flow: stmt}
+        {flow: result}
+          !kind : match
+          !scrut : (call els as_deref)
+          {arm}
+            !pat : Some(x)
+            ~body : (fcall inl_expr_ok x bound)
+          {/arm}
+          {arm}
+            !pat : None
+            ~body : true
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::While(c, bd, _l)
+      ~body : (and (fcall inl_expr_ok c bound) (fcall inl_expr_ok bd bound))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Block(stmts, tail)
+      {body}
+        @i :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt i (call stmts len))
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (not (fcall inl_stmt_ok (ref (index stmts i)) bound))
+              {then}
+                !return : false
+              {/then}
+            {/flow: stmt}
+            !set i : (add i 1)
+          {/body}
+        {/flow: stmt}
+        {flow: result}
+          !kind : match
+          !scrut : (call tail as_deref)
+          {arm}
+            !pat : Some(t)
+            ~body : (fcall inl_expr_ok t bound)
+          {/arm}
+          {arm}
+            !pat : None
+            ~body : true
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: inl_expr_ok}
+{fn: inl_args_ok}
+  {params}
+    @xs :: &Vec<ast::Expr> :
+    @bound :: &Vec<String> :
+  {/params}
+  @ret :: bool :
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call xs len))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (not (fcall inl_expr_ok (ref (index xs i)) bound))
+        {then}
+          !return : false
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result true
+{/fn: inl_args_ok}
+{fn: inl_stmt_ok}
+  {params}
+    @s :: &ast::Stmt :
+    @bound :: &Vec<String> :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : s
+    {arm}
+      !pat : ast::Stmt::Let(_p, _t, init)
+      {body}
+        {flow: result}
+          !kind : match
+          !scrut : (call init as_deref)
+          {arm}
+            !pat : Some(e)
+            ~body : (fcall inl_expr_ok e bound)
+          {/arm}
+          {arm}
+            !pat : None
+            ~body : true
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Stmt::Expr(e)
+      ~body : (fcall inl_expr_ok e bound)
+    {/arm}
+    {arm}
+      !pat : ast::Stmt::Semi(e)
+      ~body : (fcall inl_expr_ok e bound)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: inl_stmt_ok}
+{fn: inl_path_bound}
+  {params}
+    @p :: &ast::Path :
+    @bound :: &Vec<String> :
+  {/params}
+  @ret :: bool :
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (call (field p segments) len) 1)
+    {then}
+      !return : true
+    {/then}
+  {/flow: stmt}
+  ~result (fcall inl_name_in bound (call (field (index (field p segments) 0) ident) as_str))
+{/fn: inl_path_bound}
+{fn: inl_collect_lets}
+  {params}
+    @e :: &ast::Expr :
+    @out :: &mut Vec<String> :
+  {/params}
+  {flow: result}
+    !kind : match
+    !scrut : e
+    {arm}
+      !pat : ast::Expr::Binary(_op, l, r)
+      {body}
+        !do : (fcall inl_collect_lets l out)
+        !do : (fcall inl_collect_lets r out)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Unary(_op, x)
+      ~body : (fcall inl_collect_lets x out)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Call(fnc, args)
+      {body}
+        !do : (fcall inl_collect_lets fnc out)
+        !do : (fcall inl_collect_lets_args args out)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::MethodCall(recv, _n, args)
+      {body}
+        !do : (fcall inl_collect_lets recv out)
+        !do : (fcall inl_collect_lets_args args out)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Field(x, _n)
+      ~body : (fcall inl_collect_lets x out)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Index(bs, ix)
+      {body}
+        !do : (fcall inl_collect_lets bs out)
+        !do : (fcall inl_collect_lets ix out)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Tuple(xs)
+      ~body : (fcall inl_collect_lets_args xs out)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Array(xs)
+      ~body : (fcall inl_collect_lets_args xs out)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Ref(x, _m)
+      ~body : (fcall inl_collect_lets x out)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Deref(x)
+      ~body : (fcall inl_collect_lets x out)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Paren(x)
+      ~body : (fcall inl_collect_lets x out)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::As(x, _t)
+      ~body : (fcall inl_collect_lets x out)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Assign(l, r)
+      {body}
+        !do : (fcall inl_collect_lets l out)
+        !do : (fcall inl_collect_lets r out)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::AssignOp(_op, l, r)
+      {body}
+        !do : (fcall inl_collect_lets l out)
+        !do : (fcall inl_collect_lets r out)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::If(c, t, els)
+      {body}
+        !do : (fcall inl_collect_lets c out)
+        !do : (fcall inl_collect_lets t out)
+        {flow: result}
+          !kind : match
+          !scrut : (call els as_deref)
+          {arm}
+            !pat : Some(x)
+            ~body : (fcall inl_collect_lets x out)
+          {/arm}
+          {arm}
+            !pat : None
+            {body}
+            {/body}
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::While(c, bd, _l)
+      {body}
+        !do : (fcall inl_collect_lets c out)
+        !do : (fcall inl_collect_lets bd out)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Block(stmts, tail)
+      {body}
+        @i :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt i (call stmts len))
+          {body}
+            {flow: stmt}
+              !kind : match
+              !scrut : (ref (index stmts i))
+              {arm}
+                !pat : ast::Stmt::Let(pat, _t, init)
+                {body}
+                  @nm :: String : (fcall inl_pattern_ident_name pat)
+                  {flow: stmt}
+                    !kind : if
+                    !cond : (gt (call nm len) 0)
+                    {then}
+                      !do : (call out push nm)
+                    {/then}
+                  {/flow: stmt}
+                  {flow: result}
+                    !kind : match
+                    !scrut : (call init as_deref)
+                    {arm}
+                      !pat : Some(e2)
+                      ~body : (fcall inl_collect_lets e2 out)
+                    {/arm}
+                    {arm}
+                      !pat : None
+                      {body}
+                      {/body}
+                    {/arm}
+                  {/flow: result}
+                {/body}
+              {/arm}
+              {arm}
+                !pat : ast::Stmt::Expr(e2)
+                ~body : (fcall inl_collect_lets e2 out)
+              {/arm}
+              {arm}
+                !pat : ast::Stmt::Semi(e2)
+                ~body : (fcall inl_collect_lets e2 out)
+              {/arm}
+              {arm}
+                !pat : _
+                {body}
+                {/body}
+              {/arm}
+            {/flow: stmt}
+            !set i : (add i 1)
+          {/body}
+        {/flow: stmt}
+        {flow: result}
+          !kind : match
+          !scrut : (call tail as_deref)
+          {arm}
+            !pat : Some(t)
+            ~body : (fcall inl_collect_lets t out)
+          {/arm}
+          {arm}
+            !pat : None
+            {body}
+            {/body}
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      {body}
+      {/body}
+    {/arm}
+  {/flow: result}
+{/fn: inl_collect_lets}
+{fn: inl_collect_lets_args}
+  {params}
+    @xs :: &Vec<ast::Expr> :
+    @out :: &mut Vec<String> :
+  {/params}
+  @i :: usize : 0
+  {flow: result}
+    !kind : while
+    !cond : (lt i (call xs len))
+    {body}
+      !do : (fcall inl_collect_lets (ref (index xs i)) out)
+      !set i : (add i 1)
+    {/body}
+  {/flow: result}
+{/fn: inl_collect_lets_args}
+{fn: inl_pattern_ident_name}
+  {params}
+    @pat :: &ast::Pattern :
+  {/params}
+  @ret :: String :
+  {flow: result}
+    !kind : match
+    !scrut : pat
+    {arm}
+      !pat : ast::Pattern::Ident(name, _m, _r, _sub)
+      ~body : (call name clone)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (fcall String::new)
+    {/arm}
+  {/flow: result}
+{/fn: inl_pattern_ident_name}
+{fn: inl_expr_calls_cand}
+  {params}
+    @e :: &ast::Expr :
+    @names :: &Vec<String> :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : e
+    {arm}
+      !pat : ast::Expr::Call(fnc, args)
+      {body}
+        {flow: stmt}
+          !kind : iflet
+          !pat : ast::Expr::Path(pth)
+          !scrut : (ref (deref (deref fnc)))
+          {then}
+            {flow: result}
+              !kind : if
+              !cond : (and (eq (call (field pth segments) len) 1) (fcall inl_name_in names (call (field (index (field pth segments) 0) ident) as_str)))
+              {then}
+                !return : true
+              {/then}
+            {/flow: result}
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : (fcall inl_expr_calls_cand fnc names)
+          {then}
+            !return : true
+          {/then}
+        {/flow: stmt}
+        ~result (fcall inl_any_calls_cand args names)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::MethodCall(recv, _n, args)
+      ~body : (or (fcall inl_expr_calls_cand recv names) (fcall inl_any_calls_cand args names))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Binary(_op, l, r)
+      ~body : (or (fcall inl_expr_calls_cand l names) (fcall inl_expr_calls_cand r names))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Unary(_op, x)
+      ~body : (fcall inl_expr_calls_cand x names)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Field(x, _n)
+      ~body : (fcall inl_expr_calls_cand x names)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Index(bs, ix)
+      ~body : (or (fcall inl_expr_calls_cand bs names) (fcall inl_expr_calls_cand ix names))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Tuple(xs)
+      ~body : (fcall inl_any_calls_cand xs names)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Array(xs)
+      ~body : (fcall inl_any_calls_cand xs names)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Struct(_p, fields, base)
+      {body}
+        @i :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt i (call fields len))
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (fcall inl_expr_calls_cand (ref (field (index fields i) value)) names)
+              {then}
+                !return : true
+              {/then}
+            {/flow: stmt}
+            !set i : (add i 1)
+          {/body}
+        {/flow: stmt}
+        {flow: result}
+          !kind : match
+          !scrut : (call base as_deref)
+          {arm}
+            !pat : Some(b)
+            ~body : (fcall inl_expr_calls_cand b names)
+          {/arm}
+          {arm}
+            !pat : None
+            ~body : false
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Ref(x, _m)
+      ~body : (fcall inl_expr_calls_cand x names)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Deref(x)
+      ~body : (fcall inl_expr_calls_cand x names)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Paren(x)
+      ~body : (fcall inl_expr_calls_cand x names)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::As(x, _t)
+      ~body : (fcall inl_expr_calls_cand x names)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Assign(l, r)
+      ~body : (or (fcall inl_expr_calls_cand l names) (fcall inl_expr_calls_cand r names))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::AssignOp(_op, l, r)
+      ~body : (or (fcall inl_expr_calls_cand l names) (fcall inl_expr_calls_cand r names))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Return(x)
+      ~body : (match (call x as_deref) (arm Some(i) (fcall inl_expr_calls_cand i names)) (arm None false))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Break(x, _l)
+      ~body : (match (call x as_deref) (arm Some(i) (fcall inl_expr_calls_cand i names)) (arm None false))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::If(c, t, els)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (fcall inl_expr_calls_cand c names)
+          {then}
+            !return : true
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : (fcall inl_expr_calls_cand t names)
+          {then}
+            !return : true
+          {/then}
+        {/flow: stmt}
+        {flow: result}
+          !kind : match
+          !scrut : (call els as_deref)
+          {arm}
+            !pat : Some(x)
+            ~body : (fcall inl_expr_calls_cand x names)
+          {/arm}
+          {arm}
+            !pat : None
+            ~body : false
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::While(c, bd, _l)
+      ~body : (or (fcall inl_expr_calls_cand c names) (fcall inl_expr_calls_cand bd names))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Loop(bd, _l)
+      ~body : (fcall inl_expr_calls_cand bd names)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::For(_p, it, bd, _l)
+      ~body : (or (fcall inl_expr_calls_cand it names) (fcall inl_expr_calls_cand bd names))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Match(sc, arms)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (fcall inl_expr_calls_cand sc names)
+          {then}
+            !return : true
+          {/then}
+        {/flow: stmt}
+        @i :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt i (call arms len))
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (fcall inl_expr_calls_cand (ref (field (index arms i) body)) names)
+              {then}
+                !return : true
+              {/then}
+            {/flow: stmt}
+            {flow: stmt}
+              !kind : match
+              !scrut : (call (field (index arms i) guard) as_deref)
+              {arm}
+                !pat : Some(g)
+                {body}
+                  {flow: result}
+                    !kind : if
+                    !cond : (fcall inl_expr_calls_cand g names)
+                    {then}
+                      !return : true
+                    {/then}
+                  {/flow: result}
+                {/body}
+              {/arm}
+              {arm}
+                !pat : None
+                {body}
+                {/body}
+              {/arm}
+            {/flow: stmt}
+            !set i : (add i 1)
+          {/body}
+        {/flow: stmt}
+        ~result false
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Range(lo, hi, _inc)
+      {body}
+        @a :: bool : (match (call lo as_deref) (arm Some(x) (fcall inl_expr_calls_cand x names)) (arm None false))
+        {flow: stmt}
+          !kind : if
+          !cond : a
+          {then}
+            !return : true
+          {/then}
+        {/flow: stmt}
+        {flow: result}
+          !kind : match
+          !scrut : (call hi as_deref)
+          {arm}
+            !pat : Some(x)
+            ~body : (fcall inl_expr_calls_cand x names)
+          {/arm}
+          {arm}
+            !pat : None
+            ~body : false
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Block(stmts, tail)
+      {body}
+        @i :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt i (call stmts len))
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (fcall inl_stmt_calls_cand (ref (index stmts i)) names)
+              {then}
+                !return : true
+              {/then}
+            {/flow: stmt}
+            !set i : (add i 1)
+          {/body}
+        {/flow: stmt}
+        {flow: result}
+          !kind : match
+          !scrut : (call tail as_deref)
+          {arm}
+            !pat : Some(t)
+            ~body : (fcall inl_expr_calls_cand t names)
+          {/arm}
+          {arm}
+            !pat : None
+            ~body : false
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: inl_expr_calls_cand}
+{fn: inl_any_calls_cand}
+  {params}
+    @xs :: &Vec<ast::Expr> :
+    @names :: &Vec<String> :
+  {/params}
+  @ret :: bool :
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call xs len))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall inl_expr_calls_cand (ref (index xs i)) names)
+        {then}
+          !return : true
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result false
+{/fn: inl_any_calls_cand}
+{fn: inl_stmt_calls_cand}
+  {params}
+    @s :: &ast::Stmt :
+    @names :: &Vec<String> :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : s
+    {arm}
+      !pat : ast::Stmt::Let(_p, _t, init)
+      ~body : (match (call init as_deref) (arm Some(e) (fcall inl_expr_calls_cand e names)) (arm None false))
+    {/arm}
+    {arm}
+      !pat : ast::Stmt::Expr(e)
+      ~body : (fcall inl_expr_calls_cand e names)
+    {/arm}
+    {arm}
+      !pat : ast::Stmt::Semi(e)
+      ~body : (fcall inl_expr_calls_cand e names)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: inl_stmt_calls_cand}
+{fn: inl_xform_expr}
+  {params}
+    @e :: &ast::Expr :
+    @ctx :: &mut InlineCtx :
+  {/params}
+  @ret :: ast::Expr :
+  {flow: result}
+    !kind : match
+    !scrut : e
+    {arm}
+      !pat : ast::Expr::Call(fnc, args)
+      {body}
+        @new_args :: Vec<ast::Expr> : (fcall inl_xform_args args ctx)
+        @ci :: usize : (call (field ctx cand_names) len)
+        {flow: stmt}
+          !kind : iflet
+          !pat : ast::Expr::Path(pth)
+          !scrut : (ref (deref (deref fnc)))
+          {then}
+            {flow: result}
+              !kind : if
+              !cond : (eq (call (field pth segments) len) 1)
+              {then}
+                @idx :: usize : (fcall inl_cand_index ctx (call (field (index (field pth segments) 0) ident) as_str))
+                {flow: result}
+                  !kind : if
+                  !cond : (lt idx (call (field ctx cand_names) len))
+                  {then}
+                    !set ci : idx
+                  {/then}
+                {/flow: result}
+              {/then}
+            {/flow: result}
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : (lt ci (call (field ctx cand_names) len))
+          {then}
+            @arity :: usize : (call (field (index (field ctx cand_fns) ci) params) len)
+            {flow: result}
+              !kind : if
+              !cond : (eq (call new_args len) arity)
+              {then}
+                !return : (fcall inl_build_inline ci new_args ctx)
+              {/then}
+            {/flow: result}
+          {/then}
+        {/flow: stmt}
+        @new_callee :: ast::Expr : (fcall inl_xform_expr fnc ctx)
+        ~result (fcall ast::Expr::Call (fcall Box::new new_callee) new_args)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::MethodCall(recv, name, args)
+      {body}
+        @nr :: ast::Expr : (fcall inl_xform_expr recv ctx)
+        @na :: Vec<ast::Expr> : (fcall inl_xform_args args ctx)
+        ~result (fcall ast::Expr::MethodCall (fcall Box::new nr) (call name clone) na)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Binary(op, l, r)
+      ~body : (fcall ast::Expr::Binary (call op clone) (fcall Box::new (fcall inl_xform_expr l ctx)) (fcall Box::new (fcall inl_xform_expr r ctx)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Unary(op, x)
+      ~body : (fcall ast::Expr::Unary (call op clone) (fcall Box::new (fcall inl_xform_expr x ctx)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Field(x, n)
+      ~body : (fcall ast::Expr::Field (fcall Box::new (fcall inl_xform_expr x ctx)) (call n clone))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Index(bs, ix)
+      ~body : (fcall ast::Expr::Index (fcall Box::new (fcall inl_xform_expr bs ctx)) (fcall Box::new (fcall inl_xform_expr ix ctx)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Tuple(xs)
+      ~body : (fcall ast::Expr::Tuple (fcall inl_xform_args xs ctx))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Array(xs)
+      ~body : (fcall ast::Expr::Array (fcall inl_xform_args xs ctx))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Ref(x, m)
+      ~body : (fcall ast::Expr::Ref (fcall Box::new (fcall inl_xform_expr x ctx)) (deref m))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Deref(x)
+      ~body : (fcall ast::Expr::Deref (fcall Box::new (fcall inl_xform_expr x ctx)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Paren(x)
+      ~body : (fcall ast::Expr::Paren (fcall Box::new (fcall inl_xform_expr x ctx)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::As(x, ty)
+      ~body : (fcall ast::Expr::As (fcall Box::new (fcall inl_xform_expr x ctx)) (call ty clone))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Assign(l, r)
+      ~body : (fcall ast::Expr::Assign (fcall Box::new (fcall inl_xform_expr l ctx)) (fcall Box::new (fcall inl_xform_expr r ctx)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::AssignOp(op, l, r)
+      ~body : (fcall ast::Expr::AssignOp (call op clone) (fcall Box::new (fcall inl_xform_expr l ctx)) (fcall Box::new (fcall inl_xform_expr r ctx)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Return(x)
+      {body}
+        @nx :: Option<Box<ast::Expr>> : (match (call x as_deref) (arm Some(i) (fcall Some (fcall Box::new (fcall inl_xform_expr i ctx)))) (arm None None))
+        ~result (fcall ast::Expr::Return nx)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::If(c, t, els)
+      {body}
+        @ne :: Option<Box<ast::Expr>> : (match (call els as_deref) (arm Some(x) (fcall Some (fcall Box::new (fcall inl_xform_expr x ctx)))) (arm None None))
+        ~result (fcall ast::Expr::If (fcall Box::new (fcall inl_xform_expr c ctx)) (fcall Box::new (fcall inl_xform_expr t ctx)) ne)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::While(c, bd, lbl)
+      ~body : (fcall ast::Expr::While (fcall Box::new (fcall inl_xform_expr c ctx)) (fcall Box::new (fcall inl_xform_expr bd ctx)) (call lbl clone))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Loop(bd, lbl)
+      ~body : (fcall ast::Expr::Loop (fcall Box::new (fcall inl_xform_expr bd ctx)) (call lbl clone))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Block(stmts, tail)
+      {body}
+        @ns :: Vec<ast::Stmt> : (fcall Vec::new)
+        @i :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt i (call stmts len))
+          {body}
+            !do : (call ns push (fcall inl_xform_stmt (ref (index stmts i)) ctx))
+            !set i : (add i 1)
+          {/body}
+        {/flow: stmt}
+        @nt :: Option<Box<ast::Expr>> : (match (call tail as_deref) (arm Some(t) (fcall Some (fcall Box::new (fcall inl_xform_expr t ctx)))) (arm None None))
+        ~result (fcall ast::Expr::Block ns nt)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (call e clone)
+    {/arm}
+  {/flow: result}
+{/fn: inl_xform_expr}
+{fn: inl_xform_args}
+  {params}
+    @xs :: &Vec<ast::Expr> :
+    @ctx :: &mut InlineCtx :
+  {/params}
+  @ret :: Vec<ast::Expr> :
+  @out :: Vec<ast::Expr> : (fcall Vec::new)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call xs len))
+    {body}
+      !do : (call out push (fcall inl_xform_expr (ref (index xs i)) ctx))
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result out
+{/fn: inl_xform_args}
+{fn: inl_xform_stmt}
+  {params}
+    @s :: &ast::Stmt :
+    @ctx :: &mut InlineCtx :
+  {/params}
+  @ret :: ast::Stmt :
+  {flow: result}
+    !kind : match
+    !scrut : s
+    {arm}
+      !pat : ast::Stmt::Let(pat, ty, init)
+      {body}
+        @ninit :: Option<Box<ast::Expr>> : (match (call init as_deref) (arm Some(e) (fcall Some (fcall Box::new (fcall inl_xform_expr e ctx)))) (arm None None))
+        ~result (fcall ast::Stmt::Let (call pat clone) (call ty clone) ninit)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Stmt::Expr(e)
+      ~body : (fcall ast::Stmt::Expr (fcall Box::new (fcall inl_xform_expr e ctx)))
+    {/arm}
+    {arm}
+      !pat : ast::Stmt::Semi(e)
+      ~body : (fcall ast::Stmt::Semi (fcall Box::new (fcall inl_xform_expr e ctx)))
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (call s clone)
+    {/arm}
+  {/flow: result}
+{/fn: inl_xform_stmt}
+{fn: inl_cand_index}
+  {params}
+    @ctx :: &InlineCtx :
+    @name :: &str :
+  {/params}
+  @ret :: usize :
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call (field ctx cand_names) len))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall str_eq_ub (call (index (field ctx cand_names) i) as_str) name)
+        {then}
+          !return : i
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result (call (field ctx cand_names) len)
+{/fn: inl_cand_index}
+{fn: inl_build_inline}
+  {params}
+    @ci :: usize :
+    @args :: Vec<ast::Expr> :
+    @ctx :: &mut InlineCtx :
+  {/params}
+  @ret :: ast::Expr :
+  @site :: usize : (field ctx counter)
+  !set (field ctx counter) : (add (field ctx counter) 1)
+  @prefix :: String : (fcall inl_site_prefix site)
+  @cand :: ast::ItemFn : (call (index (field ctx cand_fns) ci) clone)
+  @from :: Vec<String> : (fcall Vec::new)
+  @to :: Vec<String> : (fcall Vec::new)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call (field cand params) len))
+    {body}
+      @pn :: String : (call (field (index (field cand params) i) name) clone)
+      !do : (call from push (call pn clone))
+      @fresh :: String : (call prefix clone)
+      !do : (call fresh push_str (call pn as_str))
+      !do : (call to push fresh)
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  @stmts :: Vec<ast::Stmt> : (fcall Vec::new)
+  @j :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt j (call (field cand params) len))
+    {body}
+      @fresh :: String : (call (index to j) clone)
+      @ptype :: ast::Type : (match (call (field (index (field cand params) j) ty) as_deref) (arm Some(t) (call t clone)) (arm None ast::Type::Infer))
+      @pat :: ast::Pattern : (fcall ast::Pattern::Ident fresh true false None)
+      !do : (call stmts push (fcall ast::Stmt::Let (fcall Box::new pat) (fcall Some (fcall Box::new ptype)) (fcall Some (fcall Box::new (call (index args j) clone)))))
+      !set j : (add j 1)
+    {/body}
+  {/flow: stmt}
+  @tail :: Option<Box<ast::Expr>> : None
+  {flow: stmt}
+    !kind : match
+    !scrut : (call (field cand body) as_deref)
+    {arm}
+      !pat : Some(bexpr)
+      {body}
+        {flow: result}
+          !kind : iflet
+          !pat : ast::Expr::Block(bstmts, btail)
+          !scrut : bexpr
+          {then}
+            @k :: usize : 0
+            {flow: stmt}
+              !kind : while
+              !cond : (lt k (call bstmts len))
+              {body}
+                !do : (call stmts push (fcall inl_rename_stmt (ref (index bstmts k)) (ref from) (ref to)))
+                !set k : (add k 1)
+              {/body}
+            {/flow: stmt}
+            {flow: result}
+              !kind : match
+              !scrut : (call btail as_deref)
+              {arm}
+                !pat : Some(t)
+                {body}
+                  !set tail : (fcall Some (fcall Box::new (fcall inl_rename_expr t (ref from) (ref to))))
+                {/body}
+              {/arm}
+              {arm}
+                !pat : None
+                {body}
+                {/body}
+              {/arm}
+            {/flow: result}
+          {/then}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : None
+      {body}
+      {/body}
+    {/arm}
+  {/flow: stmt}
+  ~result (fcall ast::Expr::Block stmts tail)
+{/fn: inl_build_inline}
+{fn: inl_site_prefix}
+  {params}
+    @n :: usize :
+  {/params}
+  @ret :: String :
+  @s :: String : (fcall String::new)
+  !do : (call s push_str "__inl")
+  {flow: stmt}
+    !kind : if
+    !cond : (eq n 0)
+    {then}
+      !do : (call s push '0')
+    {/then}
+    {else}
+      @digits :: Vec<u8> : (fcall Vec::new)
+      @v :: usize : n
+      {flow: stmt}
+        !kind : while
+        !cond : (gt v 0)
+        {body}
+          !do : (call digits push (cast (rem v 10) u8))
+          !set v : (div v 10)
+        {/body}
+      {/flow: stmt}
+      @k :: usize : (call digits len)
+      {flow: result}
+        !kind : while
+        !cond : (gt k 0)
+        {body}
+          !set k : (sub k 1)
+          @dch :: u8 : (add 48 (index digits k))
+          !do : (call s push (cast dch char))
+        {/body}
+      {/flow: result}
+    {/else}
+  {/flow: stmt}
+  !do : (call s push '_')
+  ~result s
+{/fn: inl_site_prefix}
+{fn: inl_rename_expr}
+  {params}
+    @e :: &ast::Expr :
+    @from :: &Vec<String> :
+    @to :: &Vec<String> :
+  {/params}
+  @ret :: ast::Expr :
+  {flow: result}
+    !kind : match
+    !scrut : e
+    {arm}
+      !pat : ast::Expr::Path(p)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (eq (call (field p segments) len) 1)
+          {then}
+            @idx :: usize : (fcall inl_find from (call (field (index (field p segments) 0) ident) as_str))
+            {flow: result}
+              !kind : if
+              !cond : (lt idx (call from len))
+              {then}
+                !return : (fcall inl_path_expr (call (index to idx) as_str))
+              {/then}
+            {/flow: result}
+          {/then}
+        {/flow: stmt}
+        ~result (call e clone)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Lit(_)
+      ~body : (call e clone)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Binary(op, l, r)
+      ~body : (fcall ast::Expr::Binary (call op clone) (fcall Box::new (fcall inl_rename_expr l from to)) (fcall Box::new (fcall inl_rename_expr r from to)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Unary(op, x)
+      ~body : (fcall ast::Expr::Unary (call op clone) (fcall Box::new (fcall inl_rename_expr x from to)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Call(fnc, args)
+      ~body : (fcall ast::Expr::Call (fcall Box::new (fcall inl_rename_expr fnc from to)) (fcall inl_rename_args args from to))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::MethodCall(recv, n, args)
+      ~body : (fcall ast::Expr::MethodCall (fcall Box::new (fcall inl_rename_expr recv from to)) (call n clone) (fcall inl_rename_args args from to))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Field(x, n)
+      ~body : (fcall ast::Expr::Field (fcall Box::new (fcall inl_rename_expr x from to)) (call n clone))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Index(bs, ix)
+      ~body : (fcall ast::Expr::Index (fcall Box::new (fcall inl_rename_expr bs from to)) (fcall Box::new (fcall inl_rename_expr ix from to)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Tuple(xs)
+      ~body : (fcall ast::Expr::Tuple (fcall inl_rename_args xs from to))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Array(xs)
+      ~body : (fcall ast::Expr::Array (fcall inl_rename_args xs from to))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Ref(x, m)
+      ~body : (fcall ast::Expr::Ref (fcall Box::new (fcall inl_rename_expr x from to)) (deref m))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Deref(x)
+      ~body : (fcall ast::Expr::Deref (fcall Box::new (fcall inl_rename_expr x from to)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Paren(x)
+      ~body : (fcall ast::Expr::Paren (fcall Box::new (fcall inl_rename_expr x from to)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::As(x, ty)
+      ~body : (fcall ast::Expr::As (fcall Box::new (fcall inl_rename_expr x from to)) (call ty clone))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Assign(l, r)
+      ~body : (fcall ast::Expr::Assign (fcall Box::new (fcall inl_rename_expr l from to)) (fcall Box::new (fcall inl_rename_expr r from to)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::AssignOp(op, l, r)
+      ~body : (fcall ast::Expr::AssignOp (call op clone) (fcall Box::new (fcall inl_rename_expr l from to)) (fcall Box::new (fcall inl_rename_expr r from to)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::If(c, t, els)
+      {body}
+        @ne :: Option<Box<ast::Expr>> : (match (call els as_deref) (arm Some(x) (fcall Some (fcall Box::new (fcall inl_rename_expr x from to)))) (arm None None))
+        ~result (fcall ast::Expr::If (fcall Box::new (fcall inl_rename_expr c from to)) (fcall Box::new (fcall inl_rename_expr t from to)) ne)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::While(c, bd, lbl)
+      ~body : (fcall ast::Expr::While (fcall Box::new (fcall inl_rename_expr c from to)) (fcall Box::new (fcall inl_rename_expr bd from to)) (call lbl clone))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Block(stmts, tail)
+      {body}
+        @ns :: Vec<ast::Stmt> : (fcall Vec::new)
+        @i :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt i (call stmts len))
+          {body}
+            !do : (call ns push (fcall inl_rename_stmt (ref (index stmts i)) from to))
+            !set i : (add i 1)
+          {/body}
+        {/flow: stmt}
+        @nt :: Option<Box<ast::Expr>> : (match (call tail as_deref) (arm Some(t) (fcall Some (fcall Box::new (fcall inl_rename_expr t from to)))) (arm None None))
+        ~result (fcall ast::Expr::Block ns nt)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (call e clone)
+    {/arm}
+  {/flow: result}
+{/fn: inl_rename_expr}
+{fn: inl_rename_args}
+  {params}
+    @xs :: &Vec<ast::Expr> :
+    @from :: &Vec<String> :
+    @to :: &Vec<String> :
+  {/params}
+  @ret :: Vec<ast::Expr> :
+  @out :: Vec<ast::Expr> : (fcall Vec::new)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call xs len))
+    {body}
+      !do : (call out push (fcall inl_rename_expr (ref (index xs i)) from to))
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result out
+{/fn: inl_rename_args}
+{fn: inl_rename_stmt}
+  {params}
+    @s :: &ast::Stmt :
+    @from :: &Vec<String> :
+    @to :: &Vec<String> :
+  {/params}
+  @ret :: ast::Stmt :
+  {flow: result}
+    !kind : match
+    !scrut : s
+    {arm}
+      !pat : ast::Stmt::Let(pat, ty, init)
+      {body}
+        @ninit :: Option<Box<ast::Expr>> : (match (call init as_deref) (arm Some(e) (fcall Some (fcall Box::new (fcall inl_rename_expr e from to)))) (arm None None))
+        ~result (fcall ast::Stmt::Let (call pat clone) (call ty clone) ninit)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Stmt::Expr(e)
+      ~body : (fcall ast::Stmt::Expr (fcall Box::new (fcall inl_rename_expr e from to)))
+    {/arm}
+    {arm}
+      !pat : ast::Stmt::Semi(e)
+      ~body : (fcall ast::Stmt::Semi (fcall Box::new (fcall inl_rename_expr e from to)))
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (call s clone)
+    {/arm}
+  {/flow: result}
+{/fn: inl_rename_stmt}
+{fn: inl_find}
+  {params}
+    @names :: &Vec<String> :
+    @n :: &str :
+  {/params}
+  @ret :: usize :
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call names len))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall str_eq_ub (call (index names i) as_str) n)
+        {then}
+          !return : i
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result (call names len)
+{/fn: inl_find}
+{fn: inl_path_expr}
+  {params}
+    @name :: &str :
+  {/params}
+  @ret :: ast::Expr :
+  @v :: Vec<ast::PathSegment> : (fcall Vec::new)
+  !do : (call v push (new ast::PathSegment ident (fcall String::from name) generic_args (fcall Vec::new) span None))
+  ~result (fcall ast::Expr::Path (new ast::Path segments v is_global false span None))
+{/fn: inl_path_expr}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      1930

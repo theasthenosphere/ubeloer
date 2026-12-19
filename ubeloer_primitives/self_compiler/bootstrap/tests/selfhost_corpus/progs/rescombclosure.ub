@@ -1,0 +1,30 @@
+// Result combinators with a CLOSURE argument must use Ok/Err arms, not Some/None.
+//
+// Regression twin for a silent-wrong where `Err(7).map(|x| x+1)` returned the Err
+// DISCRIMINANT (1) instead of the payload (7). The parser desugared `.map(closure)` with
+// `desugar_option_map`, which is Option-SHAPED -- it emits
+// `match recv { Some(p) => Some(body), None => None }` with no check that the receiver is
+// an Option -- so a Result receiver got patterns that are not its variants at all.
+//
+// The CLOSURE is the trigger, and it is why this hid so long: the parser desugar fires
+// only for a unary-closure argument, so `.map(named_fn)` stayed a MethodCall and took the
+// correct MIR path. Named-vs-closure was the entire split -- keep BOTH forms here.
+//
+// WARNING when re-testing by hand: a `println!` anywhere in the function makes the program
+// return the CORRECT value, so a print-based probe reports success on broken code. Test
+// with tagged arms and the exit code, as below.
+fn inc(x: i64) -> i64 { x + 1 }
+fn main() -> i32 {
+    let a: Result<i64,i64> = Err(7);
+    let b: Result<i64,i64> = Ok(5);
+    let f1: i64 = match a.map(|x| x + 1)          { Ok(v) => v, Err(e) => e };  // 7 (was 1)
+    let f2: i64 = match b.map(|x| x + 1)          { Ok(v) => v, Err(e) => e };  // 6
+    let f3: i64 = match a.and_then(|x| Ok(x + 1)) { Ok(v) => v, Err(e) => e };  // 7 (was 1)
+    let f4: i64 = match b.map_err(|e| e + 1)      { Ok(v) => v, Err(e) => e };  // 5
+    let f5: i64 = match a.or_else(|e| Ok(e + 1))  { Ok(v) => v, Err(e) => e };  // 8
+    let f6: i64 = match a.map(inc)                { Ok(v) => v, Err(e) => e };  // 7 control
+    let n: i64 = f1 + f2 * 2 + f3 * 4 + f4 * 8 + f5 * 16;
+    // 7 + 12 + 28 + 40 + 128 = 215, plus the named-fn control 7 = 222.
+    // 185 + 7 = 192 if map/and_then lose the Err payload.
+    (n + f6) as i32
+}

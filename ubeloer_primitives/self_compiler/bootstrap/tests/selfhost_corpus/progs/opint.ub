@@ -1,0 +1,3 @@
+// B9-phase1 regression: primitive integer `+` is UNAFFECTED by the struct-overload
+// gate (no `i32::add` in fn_registry -> falls through to the primitive binop).
+fn main() -> i32 { 7 + 5 }

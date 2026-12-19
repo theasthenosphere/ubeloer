@@ -1,0 +1,304 @@
+// zzz_usermod_flatten.ub — usermod_flatten pass — flattens the user's `mod` tree into one flat item list before lowering.
+//
+// Walks the parsed AST module hierarchy (usermod_* helpers: name joining, collision guard,
+// duplicate-name abort), then flatten_modules/flatten_modules_fixpoint emit the flat item
+// stream mir/lower consumes. Called from mir/lower.ub during front-end lowering.
+
+// Naming: the `zzz_` prefix is DELIBERATE — tools/bundle_sources.py globs
+//       emit/runtime/*.ub sorted, and these passes must parse after the
+//       modules they reference. Not migration scaffold: they are live passes,
+//       called from mir/lower.ub (see queue postmortem 2026-09-29: moving them
+//       out breaks the bundle with unresolved mono/inline symbols).
+//
+// Owns: usermod_join_qual, crate_has_mod, usermod_names_eq, usermod_abort_on_collision, usermod_collision_guard, flatten_modules, flatten_modules_fixpoint
+// Depends on: stdlib, parser::ast
+
+{use: crate::stdlib::{String, Vec, Option, Box}}
+{use: crate::self_compiler::parser::ast}
+// =============================================================================
+// User `mod { ... }` flattening pass (AST -> AST preprocessing).
+// =============================================================================
+// A `mod m { <items> }` block introduces a namespace `m`. This pass hoists every
+// item OUT of the module to the top level, renaming it to its qualified path
+// (`m::f`). Because the call site already computes `m::f` for a 2-segment path,
+// a renamed top-level `fn "m::f"` is resolved by the EXISTING name-based
+// machinery with no resolver change. Dormant unless a `mod` block is present, so
+// the compiler's own (module-free) source is unaffected -> fixpoint-safe.
+// =============================================================================
+
+// usermod_join_qual: join `prefix` and `name` with `::` into `prefix::name`.
+// Self-contained byte-copy join (no cross-module helper dependency).
+{fn: usermod_join_qual}
+  {params}
+    @prefix :: &String :
+    @name :: &String :
+  {/params}
+  @ret :: String :
+  @out :: String : (fcall String::new)
+  @plen :: usize : (call prefix len)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i plen)
+    {body}
+      @b :: u8 : (index (call prefix as_bytes) i)
+      !do : (call out push (cast b char))
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  !do : (call out push (cast 58 char))
+  !do : (call out push (cast 58 char))
+  @nlen :: usize : (call name len)
+  @j :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt j nlen)
+    {body}
+      @b2 :: u8 : (index (call name as_bytes) j)
+      !do : (call out push (cast b2 char))
+      !set j : (add j 1)
+    {/body}
+  {/flow: stmt}
+  ~result out
+{/fn: usermod_join_qual}
+
+// crate_has_mod: does the top-level item list contain any `mod` block? Guards the
+// pass so it is a no-op (fixpoint-neutral) for module-free crates.
+{fn: crate_has_mod}
+  {params}
+    @items :: &Vec<ast::Item> :
+  {/params}
+  @ret :: bool :
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call items len))
+    {body}
+      {flow: stmt}
+        !kind : iflet
+        !pat : ast::Item::Mod(_)
+        !scrut : (ref (index items i))
+        {then}
+          !return : true
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result false
+{/fn: crate_has_mod}
+
+// usermod_names_eq: self-contained byte-exact String equality (no cross-module
+// helper dependency, same discipline as usermod_join_qual).
+{fn: usermod_names_eq}
+  {params}
+    @a :: &String :
+    @b :: &String :
+  {/params}
+  @ret :: bool :
+  @la :: usize : (call a len)
+  @lb :: usize : (call b len)
+  {flow: stmt}
+    !kind : if
+    !cond : (ne la lb)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  @ab (call a as_bytes)
+  @bb (call b as_bytes)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i la)
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (ne (index ab i) (index bb i))
+        {then}
+          !return : false
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result true
+{/fn: usermod_names_eq}
+
+// usermod_abort_on_collision: struct/enum in a module is hoisted with its BARE
+// name (so module-internal type use keeps working). That is SILENTLY WRONG if the
+// bare name collides with another top-level struct/enum (a module `S` vs a free
+// `S`, or two modules' `S`): the permissive struct resolver would pick one and
+// mis-build the other. Since an undefined/ambiguous struct literal NEVER fails on
+// its own (the resolver builds an aggregate regardless), we detect the collision
+// here and FAIL LOUD -- hard `exit_group 92` -- rather than emit a wrong value.
+// Proper `m::S` namespacing is deferred; this converts the miscompile into a clean
+// non-zero compile-fail. Dormant unless a `mod` is present with a colliding type.
+{fn: usermod_abort_on_collision}
+  {params}
+    @items :: &Vec<ast::Item> :
+  {/params}
+  @names :: Vec<String> : (fcall Vec::new)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call items len))
+    {body}
+      {flow: stmt}
+        !kind : iflet
+        !pat : ast::Item::Struct(s)
+        !scrut : (ref (index items i))
+        {then}
+          !do : (fcall usermod_collision_guard (ref names) (ref (field s name)))
+          !do : (call names push (call (field s name) clone))
+        {/then}
+        {else}
+          {flow: stmt}
+            !kind : iflet
+            !pat : ast::Item::Enum(e)
+            !scrut : (ref (index items i))
+            {then}
+              !do : (fcall usermod_collision_guard (ref names) (ref (field e name)))
+              !do : (call names push (call (field e name) clone))
+            {/then}
+          {/flow: stmt}
+        {/else}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+{/fn: usermod_abort_on_collision}
+
+// usermod_collision_guard: if `nm` already appears in `seen`, the flattened crate
+// has two top-level struct/enum decls of the same name -> LOUD abort (exit 92).
+{fn: usermod_collision_guard}
+  {params}
+    @seen :: &Vec<String> :
+    @nm :: &String :
+  {/params}
+  @k :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt k (call seen len))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall usermod_names_eq (ref (index seen k)) nm)
+        {then}
+          !do : (fcall exit_group 92)
+        {/then}
+      {/flow: stmt}
+      !set k : (add k 1)
+    {/body}
+  {/flow: stmt}
+{/fn: usermod_collision_guard}
+
+// flatten_modules: ONE flattening pass. Every non-mod item passes through
+// unchanged; each top-level `mod m { ... }` is replaced by its fns renamed under
+// `m::`, and any NESTED `mod b` inside it is re-emitted as a top-level `mod`
+// whose NAME is prefixed (`m::b`) so a subsequent pass hoists it as `m::b::f`.
+// Single level per call; `flatten_modules_fixpoint` iterates to full depth.
+// The emit loop is INLINED (pushes to the local `out`) and uses the direct
+// `&Option` match idiom -- `.as_ref()` on a borrowed struct field does not
+// survive self-compilation and silently drops the module body.
+{fn: flatten_modules}
+  {params}
+    @items :: &Vec<ast::Item> :
+  {/params}
+  @ret :: Vec<ast::Item> :
+  @out :: Vec<ast::Item> : (fcall Vec::new)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call items len))
+    {body}
+      {flow: stmt}
+        !kind : iflet
+        !pat : ast::Item::Mod(m)
+        !scrut : (ref (index items i))
+        {then}
+          {flow: stmt}
+            !kind : iflet
+            !pat : Some(inner)
+            !scrut : (ref (field m items))
+            {then}
+              @j :: usize : 0
+              {flow: stmt}
+                !kind : while
+                !cond : (lt j (call inner len))
+                {body}
+                  {flow: stmt}
+                    !kind : iflet
+                    !pat : ast::Item::Fn(f)
+                    !scrut : (ref (index inner j))
+                    {then}
+                      @nf :: ast::ItemFn : (call f clone)
+                      !set (field nf name) : (fcall usermod_join_qual (ref (field m name)) (ref (field f name)))
+                      !do : (call out push (fcall ast::Item::Fn nf))
+                    {/then}
+                    {else}
+                      {flow: stmt}
+                        !kind : iflet
+                        !pat : ast::Item::Mod(im)
+                        !scrut : (ref (index inner j))
+                        {then}
+                          @nm :: ast::ItemMod : (call im clone)
+                          !set (field nm name) : (fcall usermod_join_qual (ref (field m name)) (ref (field im name)))
+                          !do : (call out push (fcall ast::Item::Mod nm))
+                        {/then}
+                        {else}
+                          !do : (call out push (call (index inner j) clone))
+                        {/else}
+                      {/flow: stmt}
+                    {/else}
+                  {/flow: stmt}
+                  !set j : (add j 1)
+                {/body}
+              {/flow: stmt}
+            {/then}
+          {/flow: stmt}
+        {/then}
+        {else}
+          !do : (call out push (call (index items i) clone))
+        {/else}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result out
+{/fn: flatten_modules}
+
+// flatten_modules_fixpoint: run flatten_modules repeatedly until no `mod` remains.
+// Each pass strips one level of nesting (a nested `mod b` under `mod a` becomes a
+// top-level `mod a::b`, hoisted to `a::b::f` on the next pass), so the loop
+// terminates in (max module-nesting depth) passes. Iterative -- avoids recursion,
+// which does not survive self-compilation in this position.
+{fn: flatten_modules_fixpoint}
+  {params}
+    @items :: &Vec<ast::Item> :
+  {/params}
+  @ret :: Vec<ast::Item> :
+  @cur :: Vec<ast::Item> : (fcall flatten_modules items)
+  {flow: stmt}
+    !kind : while
+    !cond : (fcall crate_has_mod (ref cur))
+    {body}
+      @next :: Vec<ast::Item> : (fcall flatten_modules (ref cur))
+      !set cur : next
+    {/body}
+  {/flow: stmt}
+  ~result cur
+{/fn: flatten_modules_fixpoint}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      277

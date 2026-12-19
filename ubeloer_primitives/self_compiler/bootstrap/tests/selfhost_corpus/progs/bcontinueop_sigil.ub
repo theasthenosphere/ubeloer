@@ -1,0 +1,19 @@
+{fn: f}
+  @ret :: i64 :
+  @sum :: i64 : 0
+  @i :: i64 : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i 5)
+    {body}
+      !set i : (add i 1)
+      @v :: i64 : (if (eq i 3) (continue) i)
+      !set sum : (add sum v)
+    {/body}
+  {/flow: stmt}
+  ~result sum
+{/fn: f}
+{fn: main}
+  @ret :: i32 :
+  ~result (cast (fcall f) i32)
+{/fn: main}

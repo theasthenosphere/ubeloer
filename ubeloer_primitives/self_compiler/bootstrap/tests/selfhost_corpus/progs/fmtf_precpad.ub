@@ -1,0 +1,7 @@
+// {:.4} FLOAT precision, zero-pad beyond natural digits. 0.1 {:.4} -> "0.1000".
+// STDOUT "0.1000\n", exit 0. Sidecar-checked (fmtf_precpad.out).
+fn main() -> i32 {
+    let e: f64 = 0.1;
+    println!("{}", format!("{:.4}", e));
+    0
+}

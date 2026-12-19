@@ -1,0 +1,14 @@
+// REGRESSION TWIN (sibling of qchainmethod): direct-chain `?`-then-method on OPTION receivers.
+// `opt()?.m()` where opt() -> Option<T>. Same recv_has_top_try desugar path (Try over an Option ?
+// binds to a let then dispatches). Guards that the Option arm of the ?-payload works in direct-chain
+// form and that a Vec method (len) on an Option-? receiver is correct. Returns 42.
+struct Bx { v: i32 }
+impl Bx { fn dbl(&self) -> i32 { self.v * 2 } }
+fn optbx(ok: bool) -> Option<Bx> { if ok { Some(Bx { v: 20 }) } else { None } }
+fn optvec(ok: bool) -> Option<Vec<i32>> { if ok { let mut v: Vec<i32> = Vec::new(); v.push(1); v.push(2); Some(v) } else { None } }
+fn run() -> Option<i32> {
+    let a = optbx(true)?.dbl();
+    let b = optvec(true)?.len();
+    Some(a + (b as i32))
+}
+fn main() -> i32 { match run() { Some(v) => v, None => 200 } }

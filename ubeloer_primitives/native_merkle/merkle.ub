@@ -1,0 +1,127 @@
+// Experimental SHA-256 Merkle tree. Leaves and nodes have distinct domains.
+// Odd levels duplicate the final node. The root commits to the leaf count.
+pub fn merkle_leaf(payload: &Vec<u8>) -> [u32; 8] {
+    let mut bytes: Vec<u8> = Vec::new(); bytes.push(0);
+    let length: u64 = payload.len() as u64;
+    let mut i: usize = 0;
+    while i < 8 { bytes.push(((length >> ((7 - i) * 8)) & 255) as u8); i = i + 1; }
+    let mut j: usize = 0;
+    while j < payload.len() { bytes.push(payload[j]); j = j + 1; }
+    native_ledger::sha256(&bytes)
+}
+
+fn merkle_word(bytes: &Vec<u8>, offset: usize) -> [u32; 8] {
+    let mut out: [u32; 8] = [0; 8];
+    let mut i: usize = 0;
+    while i < 8 {
+        let mut w: u32 = 0;
+        let mut j: usize = 0;
+        while j < 4 { w = (w << 8) | (bytes[offset + i * 4 + j] as u32); j = j + 1; }
+        out[i] = w; i = i + 1;
+    }
+    out
+}
+
+pub fn merkle_node(left: &[u32; 8], right: &[u32; 8]) -> [u32; 8] {
+    let mut data: Vec<u8> = Vec::new(); data.push(1);
+    let a = native_ledger::ledger_digest_bytes(left);
+    let b = native_ledger::ledger_digest_bytes(right);
+    let mut i: usize = 0;
+    while i < 32 { data.push(a[i]); i = i + 1; }
+    let mut j: usize = 0;
+    while j < 32 { data.push(b[j]); j = j + 1; }
+    native_ledger::sha256(&data)
+}
+
+fn merkle_commit(tree: &[u32; 8], count: usize) -> [u32; 8] {
+    let mut data: Vec<u8> = Vec::new(); data.push(3);
+    let n: u64 = count as u64;
+    let mut i: usize = 0;
+    while i < 8 { data.push(((n >> ((7 - i) * 8)) & 255) as u8); i = i + 1; }
+    let hash = native_ledger::ledger_digest_bytes(tree);
+    let mut j: usize = 0;
+    while j < 32 { data.push(hash[j]); j = j + 1; }
+    native_ledger::sha256(&data)
+}
+
+fn merkle_level(level: &Vec<u8>) -> Vec<u8> {
+    let mut next: Vec<u8> = Vec::new();
+    let count: usize = level.len() / 32;
+    let mut i: usize = 0;
+    while i < count {
+        let left = merkle_word(level, i * 32);
+        let mut right = left;
+        if i + 1 < count { right = merkle_word(level, (i + 1) * 32); }
+        let parent = merkle_node(&left, &right);
+        let raw = native_ledger::ledger_digest_bytes(&parent);
+        let mut j: usize = 0;
+        while j < 32 { next.push(raw[j]); j = j + 1; }
+        i = i + 2;
+    }
+    next
+}
+
+// Input is a concatenation of 32-byte leaf hashes.
+pub fn merkle_root(leaves: &Vec<u8>) -> Option<[u32; 8]> {
+    if leaves.len() % 32 != 0 { return None; }
+    let count: usize = leaves.len() / 32;
+    if count == 0 {
+        let mut empty: Vec<u8> = Vec::new(); empty.push(2);
+        let tree = native_ledger::sha256(&empty);
+        return Some(merkle_commit(&tree, 0));
+    }
+    let mut level: Vec<u8> = Vec::new();
+    let mut i: usize = 0;
+    while i < leaves.len() { level.push(leaves[i]); i = i + 1; }
+    while level.len() > 32 { level = merkle_level(&level); }
+    let tree = merkle_word(&level, 0);
+    Some(merkle_commit(&tree, count))
+}
+
+// Proof contains one 32-byte sibling per level, including duplicated nodes.
+pub fn merkle_proof(leaves: &Vec<u8>, index: usize) -> Option<Vec<u8>> {
+    if leaves.len() % 32 != 0 || index >= leaves.len() / 32 { return None; }
+    let mut level: Vec<u8> = Vec::new();
+    let mut i: usize = 0;
+    while i < leaves.len() { level.push(leaves[i]); i = i + 1; }
+    let mut proof: Vec<u8> = Vec::new();
+    let mut pos: usize = index;
+    while level.len() > 32 {
+        let count: usize = level.len() / 32;
+        let mut sibling: usize = pos + 1;
+        if pos % 2 == 1 { sibling = pos - 1; }
+        if sibling >= count { sibling = pos; }
+        let mut j: usize = 0;
+        while j < 32 { proof.push(level[sibling * 32 + j]); j = j + 1; }
+        level = merkle_level(&level);
+        pos = pos / 2;
+    }
+    Some(proof)
+}
+
+pub fn merkle_verify(leaf: &[u32; 8], index: usize, count: usize,
+                     proof: &Vec<u8>, root: &[u32; 8]) -> bool {
+    if count == 0 || index >= count || proof.len() % 32 != 0 { return false; }
+    let mut current: [u32; 8] = [0; 8];
+    let mut copy: usize = 0;
+    while copy < 8 { current[copy] = leaf[copy]; copy = copy + 1; }
+    let mut pos: usize = index;
+    let mut width: usize = count;
+    let mut offset: usize = 0;
+    while width > 1 {
+        if proof.len() - offset < 32 { return false; }
+        let sibling = merkle_word(proof, offset);
+        if pos % 2 == 0 {
+            if pos == width - 1 && !native_ledger::ledger_equal(&current, &sibling) { return false; }
+            current = merkle_node(&current, &sibling);
+        } else {
+            current = merkle_node(&sibling, &current);
+        }
+        offset = offset + 32;
+        pos = pos / 2;
+        width = width / 2 + width % 2;
+    }
+    if offset != proof.len() { return false; }
+    let expected = merkle_commit(&current, count);
+    native_ledger::ledger_equal(&expected, root)
+}

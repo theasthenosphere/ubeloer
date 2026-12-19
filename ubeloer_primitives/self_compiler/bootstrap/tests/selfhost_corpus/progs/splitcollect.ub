@@ -1,0 +1,19 @@
+// REGRESSION TWIN: `str.split(d).collect::<Vec<&str>>()` / splitn(n,d).collect() — was a
+// silent-wrong EMPTY vec (capability-matrix bug #12). try_desugar_collect (parser.ub)
+// recognized keys/values/chars/iter as iterables but NOT split-family, so split-collect
+// left ok_src=false -> returned None -> fell through to an empty vec. `for x in s.split(d)`
+// already worked, so the fix adds split/splitn to the recognizer, routing them through the
+// same for-loop-push desugar. Verifies len (4), that the collected parts are USABLE (parse
+// -> sum 100), and splitn(2) (len 2). Oracle 7. chars/keys/values collect unaffected.
+// Self-host-safe: the compiler source uses no split-collect. (rsplit/split_whitespace are a
+// separate unsupported-method gap, deliberately NOT recognized here.)
+fn main() -> i32 {
+    let v: Vec<&str> = "10,20,30,40".split(',').collect();
+    let mut sum = 0;
+    for p in &v { sum = sum + p.parse::<i32>().unwrap(); }   // 100 (parts usable)
+    let v2: Vec<&str> = "a,b,c".splitn(2, ',').collect();
+    let a = if v.len() == 4 { 1 } else { 0 };
+    let b = if sum == 100 { 2 } else { 0 };
+    let c = if v2.len() == 2 { 4 } else { 0 };
+    a + b + c                                                 // 7
+}

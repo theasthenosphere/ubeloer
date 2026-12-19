@@ -1,0 +1,8 @@
+// M1 twin (Rust dialect): a generic identity fn `id<T>(x:T)->T` INSTANTIATED at a concrete
+// type -- id(88) at i32 -> id__i32 monomorphization -> returns 88. KNOWN-CORRECT exit 88.
+// Byte-identical to cgenfn_sigil.ub, which spells BOTH `id<T>` and `main` as sigil {fn:} blocks
+// (the FIRST twin to exercise the sigil GENERIC-DECL form `{fn: id<T>}` -- M1). If the generic
+// sigil decl were silently dropped (pre-M1 / pre-fail-loud), main's id(88) would resolve to a
+// noop and exit 0 -- the wrong-answer class this pair guards.
+fn id<T>(x: T) -> T { x }
+fn main() -> i32 { id(88) }

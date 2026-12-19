@@ -1,0 +1,195 @@
+// syscalls.ub — Linux x86-64 raw syscall wrappers (twin of syscalls.py).
+//
+// write/read/open/close/exit/exit_group/mmap/munmap/brk/getpid issue syscalls
+// directly (numbers as SYS_* consts). Canonical declarations in
+// decls/stdlib_decls.ub.
+//
+// Owns: SYS_READ, SYS_WRITE, SYS_OPEN, SYS_CLOSE, SYS_MMAP, SYS_MUNMAP, SYS_BRK, SYS_GETPID, SYS_EXIT, SYS_EXIT_GROUP, PROT_READ, PROT_WRITE, … (+12 more)
+// Depends on: (none)
+
+{extern: fn __ubeloer_syscall0}
+  {params}
+    @number :: usize :
+  {/params}
+  @ret :: isize :
+{/extern: __ubeloer_syscall0}
+{extern: fn __ubeloer_syscall1}
+  {params}
+    @number :: usize :
+    @arg1 :: usize :
+  {/params}
+  @ret :: isize :
+{/extern: __ubeloer_syscall1}
+{extern: fn __ubeloer_syscall2}
+  {params}
+    @number :: usize :
+    @arg1 :: usize :
+    @arg2 :: usize :
+  {/params}
+  @ret :: isize :
+{/extern: __ubeloer_syscall2}
+{extern: fn __ubeloer_syscall3}
+  {params}
+    @number :: usize :
+    @arg1 :: usize :
+    @arg2 :: usize :
+    @arg3 :: usize :
+  {/params}
+  @ret :: isize :
+{/extern: __ubeloer_syscall3}
+{extern: fn __ubeloer_syscall6}
+  {params}
+    @number :: usize :
+    @arg1 :: usize :
+    @arg2 :: usize :
+    @arg3 :: usize :
+    @arg4 :: usize :
+    @arg5 :: usize :
+    @arg6 :: usize :
+  {/params}
+  @ret :: isize :
+{/extern: __ubeloer_syscall6}
+{const: SYS_READ}
+  @ :: usize : 0
+{/const: SYS_READ}
+{const: SYS_WRITE}
+  @ :: usize : 1
+{/const: SYS_WRITE}
+{const: SYS_OPEN}
+  @ :: usize : 2
+{/const: SYS_OPEN}
+{const: SYS_CLOSE}
+  @ :: usize : 3
+{/const: SYS_CLOSE}
+{const: SYS_MMAP}
+  @ :: usize : 9
+{/const: SYS_MMAP}
+{const: SYS_MUNMAP}
+  @ :: usize : 11
+{/const: SYS_MUNMAP}
+{const: SYS_BRK}
+  @ :: usize : 12
+{/const: SYS_BRK}
+{const: SYS_GETPID}
+  @ :: usize : 39
+{/const: SYS_GETPID}
+{const: SYS_EXIT}
+  @ :: usize : 60
+{/const: SYS_EXIT}
+{const: SYS_EXIT_GROUP}
+  @ :: usize : 231
+{/const: SYS_EXIT_GROUP}
+{const: PROT_READ}
+  @ :: usize : 1
+{/const: PROT_READ}
+{const: PROT_WRITE}
+  @ :: usize : 2
+{/const: PROT_WRITE}
+{const: MAP_PRIVATE}
+  @ :: usize : 2
+{/const: MAP_PRIVATE}
+{const: MAP_ANONYMOUS}
+  @ :: usize : 32
+{/const: MAP_ANONYMOUS}
+pub {fn: write}
+  {params}
+    @fd :: i32 :
+    @buf :: *const u8 :
+    @count :: usize :
+  {/params}
+  @ret :: isize :
+  ~result (fcall __ubeloer_syscall3 SYS_WRITE (cast fd usize) (cast buf usize) count)
+{/fn: write}
+pub {fn: read}
+  {params}
+    @fd :: i32 :
+    @buf :: *mut u8 :
+    @count :: usize :
+  {/params}
+  @ret :: isize :
+  ~result (fcall __ubeloer_syscall3 SYS_READ (cast fd usize) (cast buf usize) count)
+{/fn: read}
+pub {fn: open}
+  {params}
+    @path :: *const u8 :
+    @flags :: i32 :
+    @mode :: u32 :
+  {/params}
+  @ret :: i32 :
+  ~result (cast (fcall __ubeloer_syscall3 SYS_OPEN (cast path usize) (cast flags usize) (cast mode usize)) i32)
+{/fn: open}
+pub {fn: close}
+  {params}
+    @fd :: i32 :
+  {/params}
+  @ret :: i32 :
+  ~result (cast (fcall __ubeloer_syscall1 SYS_CLOSE (cast fd usize)) i32)
+{/fn: close}
+pub {fn: exit}
+  {params}
+    @status :: i32 :
+  {/params}
+  @ret :: ! :
+  !do : (fcall __ubeloer_syscall1 SYS_EXIT (cast status usize))
+  {flow: result}
+    !kind : loop
+    {body}
+    {/body}
+  {/flow: result}
+{/fn: exit}
+pub {fn: exit_group}
+  {params}
+    @status :: i32 :
+  {/params}
+  @ret :: ! :
+  !do : (fcall __ubeloer_syscall1 SYS_EXIT_GROUP (cast status usize))
+  {flow: result}
+    !kind : loop
+    {body}
+    {/body}
+  {/flow: result}
+{/fn: exit_group}
+pub {fn: mmap}
+  {params}
+    @addr :: *mut u8 :
+    @length :: usize :
+    @prot :: i32 :
+    @flags :: i32 :
+    @fd :: i32 :
+    @offset :: usize :
+  {/params}
+  @ret :: *mut u8 :
+  ~result (cast (fcall __ubeloer_syscall6 SYS_MMAP (cast addr usize) length (cast prot usize) (cast flags usize) (cast fd usize) offset) *mut u8)
+{/fn: mmap}
+pub {fn: munmap}
+  {params}
+    @addr :: *mut u8 :
+    @length :: usize :
+  {/params}
+  @ret :: i32 :
+  ~result (cast (fcall __ubeloer_syscall2 SYS_MUNMAP (cast addr usize) length) i32)
+{/fn: munmap}
+pub {fn: brk}
+  {params}
+    @addr :: *mut u8 :
+  {/params}
+  @ret :: *mut u8 :
+  ~result (cast (fcall __ubeloer_syscall1 SYS_BRK (cast addr usize)) *mut u8)
+{/fn: brk}
+pub {fn: getpid}
+  @ret :: i32 :
+  ~result (cast (fcall __ubeloer_syscall0 SYS_GETPID) i32)
+{/fn: getpid}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      174

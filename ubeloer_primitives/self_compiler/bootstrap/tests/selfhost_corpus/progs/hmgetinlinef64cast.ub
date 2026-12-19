@@ -1,0 +1,12 @@
+// item CC (R234) regression: the INLINE combined deref-and-cast on an f64 map --
+// `(*m.get(&k).unwrap()) as i32`, NOT bound to a local first. The deref operand is a
+// get-CHAIN, so R233/BB's provenance arm (scalar_get_float_locals, a Path) never matches;
+// lower_as's src_is_float missed the float source -> no cvttsd2si -> raw f64 bits mis-cast
+// to 0. cast_inner_deref_is_float now ALSO matches `*<f64-map-get>` structurally via the
+// F4/R204 deref_hashmap_float_f4 predicate. HashMap<String,f64> {k:33.0} -> 33.
+fn main() -> i32 {
+    let mut m: HashMap<String, f64> = HashMap::new();
+    m.insert(String::from("k"), 33.0);
+    let key = String::from("k");
+    (*m.get(&key).unwrap()) as i32
+}

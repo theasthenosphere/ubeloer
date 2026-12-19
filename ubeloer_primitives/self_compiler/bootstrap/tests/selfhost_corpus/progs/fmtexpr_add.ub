@@ -1,0 +1,12 @@
+// FMT-INT Face 1 -- println!("{}", a + b) with a,b NON-CONST i64 locals. The Add result
+// temp's integer type is dropped by infer (the Trap-2 param/local infer-scope gap), so the
+// UNFIXED compiler emits the <UBELOER:UNPRINTABLE-FMT-ARG> sentinel; the fix recovers the
+// operand integer type at the print-lowering site so the int print path emits the value.
+// (println_int.ub's `6*7` CONST-FOLDS to a literal and does NOT exercise this path.)
+// STDOUT "42\n", exit 0. Sidecar-checked (fmtexpr_add.out).
+fn main() -> i32 {
+    let a: i64 = 20;
+    let b: i64 = 22;
+    println!("{}", a + b);
+    0
+}

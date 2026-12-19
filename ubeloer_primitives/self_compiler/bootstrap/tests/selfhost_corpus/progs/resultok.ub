@@ -1,0 +1,10 @@
+// REGRESSION TWIN: Result::ok() -> Option (was loud-refuse 91). lower_method_call desugars a 0-arg
+// `.ok()` on a Result receiver (cmb_recv_kind=="Result") to `match r { Ok(v)=>Some(v), Err(_)=>None }`
+// via the proven mk_cmb_match/mk_bind_arm helpers. Returns 42.
+fn main() -> i32 {
+    let a: Result<i32, i32> = Ok(30);
+    let b: Result<i32, i32> = Err(1);
+    let x = match a.ok() { Some(v) => v, None => 0 };   // Ok(30).ok() = Some(30)
+    let y = match b.ok() { Some(v) => v, None => 12 };   // Err(1).ok() = None -> 12
+    x + y
+}

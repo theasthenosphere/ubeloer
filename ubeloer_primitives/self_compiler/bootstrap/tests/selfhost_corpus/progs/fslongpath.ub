@@ -1,0 +1,26 @@
+// P3 path-bound corpus twin (Rust dialect): an over-long path is REJECTED loudly, not overflowed.
+// __ubfs_cstr copies the path into a fixed 4096-byte scratch page. Pre-P3 it copied load_u32(path)
+// bytes unconditionally, so a path >= 4096 bytes overflowed the page (OOB write of attacker path
+// bytes -> SIGSEGV / adjacent clobber). The P3 __ubfs_cstr takes the scratch cap and REJECTS
+// (returns 0) any path whose length >= cap before copying; the caller turns the 0 into Err(8).
+// This twin builds a [u32 len=5000][5000 'a'] &str region at runtime (a 5000-byte literal is
+// unwieldy) and passes it to std [cc] fs [cc] read; the length (5000 >= 4096) trips the bound so
+// the call returns Err(8) BEFORE ever calling open() -> exit 44. An Ok, a different Err code
+// (e.g. the kernel's ENAMETOOLONG had the bound not fired), or a SIGSEGV all yield != 44.
+// ==-internal oracle asserting specifically our Err(8), exit <= 255. Marker only in the call.
+fn mk_store(addr: usize, val: u8) -> usize { let p: &mut u8 = addr as &mut u8; *p = val; addr + 1 }
+fn mk_mmap(size: usize) -> usize { __ubeloer_syscall6(9, 0, size, 3, 34, 0 - 1, 0) as usize }
+fn main() -> i32 {
+    let pb: usize = mk_mmap(8192);
+    mk_store(pb, 136);
+    mk_store(pb + 1, 19);
+    mk_store(pb + 2, 0);
+    mk_store(pb + 3, 0);
+    let mut i: usize = 0;
+    loop { if i >= 5000 { break; } mk_store(pb + 4 + i, 97); i = i + 1; }
+    let pstr: &str = pb as &str;
+    match std::fs::read(pstr) {
+        Ok(_) => 0,
+        Err(e) => if e == 8 { 44 } else { 0 },
+    }
+}

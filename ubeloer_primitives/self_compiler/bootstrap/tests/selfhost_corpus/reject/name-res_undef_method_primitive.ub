@@ -1,0 +1,1 @@
+fn main() -> i32 { let x: i64 = 5; let y: i64 = x.frobnicate(); y as i32 }

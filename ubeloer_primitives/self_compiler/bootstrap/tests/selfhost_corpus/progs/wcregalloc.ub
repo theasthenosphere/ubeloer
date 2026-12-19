@@ -1,0 +1,24 @@
+fn main() -> i32 {
+    let sent = "apple banana apple cherry banana apple date";
+    let mut counts: HashMap<String, i64> = HashMap::new();
+    let mut dlens: Vec<i64> = Vec::new();
+    let mut distinct: i64 = 0;
+    for p in sent.split(' ') {
+        if counts.contains_key(&p) {
+            let c = match counts.get(&p) { Some(x) => *x, None => 0 };
+            counts.insert(p, c + 1);
+        } else {
+            distinct = distinct + 1;
+            dlens.push(p.len() as i64);
+            counts.insert(p, 1);
+        }
+    }
+    let mut dlen_total: i64 = 0;
+    for i in 0..dlens.len() { dlen_total = dlen_total + dlens[i]; }
+    let mut max: i64 = 0; let mut winlen: i64 = 0;
+    for p in sent.split(' ') {
+        let c = match counts.get(&p) { Some(x) => *x, None => 0 };
+        if c > max { max = c; winlen = p.len() as i64; }
+    }
+    (winlen + max + distinct + dlen_total) as i32
+}

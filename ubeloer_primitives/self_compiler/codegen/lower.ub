@@ -1,0 +1,5511 @@
+// lower.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: CodegenError, binop_to_opcode, binop_to_unsigned_aware_opcode, binop_to_float_opcode, binop_is_comparison, c2_is_imm_binop, c2_binop_to_imm_opcode, unop_to_opcode, unop_to_int_aware_opcode, int_width, uint_width, float_width, … (+48 more)
+// Depends on: stdlib, mir::mir, codegen::bytecode, codegen::regalloc, lexer::token::Span
+
+{use: crate::stdlib::{String, Vec, HashMap, Option, Result, Box}}
+{use: crate::self_compiler::mir::mir::{MirCrate, MirItem, MirFn, MirStruct, MirEnum, MirTrait, MirImpl, MirConst, MirStatic, MirTypeAlias, MirBody, Local, LocalId, BasicBlock, BasicBlockId, Statement, Terminator, Place, PlaceElem, Rvalue, Operand, Ty, IntTy, UIntTy, FloatTy, FnSig, GenericArgs, Region, Const, BinOp, UnOp, CastKind, AggregateKind, Mutability, SwitchTargets}}
+{use: crate::self_compiler::codegen::bytecode::{Opcode, Instruction, ConstEntry, ConstKind, BytecodeFn, BytecodeModule, BytecodeCrate, Import, Export}}
+{use: crate::self_compiler::codegen::regalloc::{LinearScanAllocator, RegAllocResult}}
+{use: crate::self_compiler::lexer::token::Span}
+pub {struct: CodegenError}
+  @message :: String :
+  @span :: Option<Span> :
+{/struct: CodegenError}
+{impl: CodegenError}
+  pub {fn: new}
+    {params}
+      @message :: String :
+      @span :: Option<Span> :
+    {/params}
+    @ret :: CodegenError :
+    ~result (new CodegenError message message span span)
+  {/fn: new}
+{/impl: CodegenError}
+{fn: binop_to_opcode}
+  {params}
+    @op :: &BinOp :
+  {/params}
+  @ret :: Opcode :
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : BinOp::Add
+      ~body : Opcode::Add
+    {/arm}
+    {arm}
+      !pat : BinOp::Sub
+      ~body : Opcode::Sub
+    {/arm}
+    {arm}
+      !pat : BinOp::Mul
+      ~body : Opcode::Mul
+    {/arm}
+    {arm}
+      !pat : BinOp::Div
+      ~body : Opcode::Div
+    {/arm}
+    {arm}
+      !pat : BinOp::Rem
+      ~body : Opcode::Mod
+    {/arm}
+    {arm}
+      !pat : BinOp::BitAnd
+      ~body : Opcode::And
+    {/arm}
+    {arm}
+      !pat : BinOp::BitOr
+      ~body : Opcode::Or
+    {/arm}
+    {arm}
+      !pat : BinOp::BitXor
+      ~body : Opcode::Xor
+    {/arm}
+    {arm}
+      !pat : BinOp::Shl
+      ~body : Opcode::Shl
+    {/arm}
+    {arm}
+      !pat : BinOp::Shr
+      ~body : Opcode::Shr
+    {/arm}
+    {arm}
+      !pat : BinOp::Eq
+      ~body : Opcode::Eq
+    {/arm}
+    {arm}
+      !pat : BinOp::Ne
+      ~body : Opcode::Ne
+    {/arm}
+    {arm}
+      !pat : BinOp::Lt
+      ~body : Opcode::Lt
+    {/arm}
+    {arm}
+      !pat : BinOp::Gt
+      ~body : Opcode::Gt
+    {/arm}
+    {arm}
+      !pat : BinOp::Le
+      ~body : Opcode::Le
+    {/arm}
+    {arm}
+      !pat : BinOp::Ge
+      ~body : Opcode::Ge
+    {/arm}
+  {/flow: result}
+{/fn: binop_to_opcode}
+{fn: binop_to_unsigned_aware_opcode}
+  {params}
+    @op :: &BinOp :
+    @is_unsigned :: bool :
+  {/params}
+  @ret :: Opcode :
+  {flow: stmt}
+    !kind : if
+    !cond : is_unsigned
+    {then}
+      {flow: result}
+        !kind : match
+        !scrut : op
+        {arm}
+          !pat : BinOp::Div
+          ~body : (return Opcode::UDiv)
+        {/arm}
+        {arm}
+          !pat : BinOp::Rem
+          ~body : (return Opcode::UMod)
+        {/arm}
+        {arm}
+          !pat : BinOp::Gt
+          ~body : (return Opcode::UGt)
+        {/arm}
+        {arm}
+          !pat : BinOp::Lt
+          ~body : (return Opcode::ULt)
+        {/arm}
+        {arm}
+          !pat : BinOp::Ge
+          ~body : (return Opcode::UGe)
+        {/arm}
+        {arm}
+          !pat : BinOp::Le
+          ~body : (return Opcode::ULe)
+        {/arm}
+        {arm}
+          !pat : _
+          {body}
+          {/body}
+        {/arm}
+      {/flow: result}
+    {/then}
+    {else}
+      {flow: result}
+        !kind : match
+        !scrut : op
+        {arm}
+          !pat : BinOp::Shr
+          ~body : (return Opcode::Sar)
+        {/arm}
+        {arm}
+          !pat : _
+          {body}
+          {/body}
+        {/arm}
+      {/flow: result}
+    {/else}
+  {/flow: stmt}
+  ~result (fcall binop_to_opcode op)
+{/fn: binop_to_unsigned_aware_opcode}
+{fn: binop_to_float_opcode}
+  {params}
+    @op :: &BinOp :
+  {/params}
+  @ret :: Opcode :
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : BinOp::Lt
+      ~body : Opcode::Flt
+    {/arm}
+    {arm}
+      !pat : BinOp::Gt
+      ~body : Opcode::Fgt
+    {/arm}
+    {arm}
+      !pat : BinOp::Le
+      ~body : Opcode::Fle
+    {/arm}
+    {arm}
+      !pat : BinOp::Ge
+      ~body : Opcode::Fge
+    {/arm}
+    {arm}
+      !pat : BinOp::Eq
+      ~body : Opcode::Feq
+    {/arm}
+    {arm}
+      !pat : BinOp::Ne
+      ~body : Opcode::Fne
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (fcall binop_to_opcode op)
+    {/arm}
+  {/flow: result}
+{/fn: binop_to_float_opcode}
+{fn: binop_is_comparison}
+  {params}
+    @op :: &BinOp :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : BinOp::Lt
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : BinOp::Gt
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : BinOp::Le
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : BinOp::Ge
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : BinOp::Eq
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : BinOp::Ne
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: binop_is_comparison}
+{fn: c2_is_imm_binop}
+  {params}
+    @op :: &BinOp :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : BinOp::Add
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : BinOp::Sub
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : BinOp::BitAnd
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : BinOp::BitOr
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : BinOp::BitXor
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: c2_is_imm_binop}
+{fn: c2_binop_to_imm_opcode}
+  {params}
+    @op :: &BinOp :
+  {/params}
+  @ret :: Opcode :
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : BinOp::Add
+      ~body : Opcode::AddImm
+    {/arm}
+    {arm}
+      !pat : BinOp::Sub
+      ~body : Opcode::SubImm
+    {/arm}
+    {arm}
+      !pat : BinOp::BitAnd
+      ~body : Opcode::AndImm
+    {/arm}
+    {arm}
+      !pat : BinOp::BitOr
+      ~body : Opcode::OrImm
+    {/arm}
+    {arm}
+      !pat : BinOp::BitXor
+      ~body : Opcode::XorImm
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : Opcode::AddImm
+    {/arm}
+  {/flow: result}
+{/fn: c2_binop_to_imm_opcode}
+{fn: unop_to_opcode}
+  {params}
+    @op :: &UnOp :
+  {/params}
+  @ret :: Opcode :
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : UnOp::Neg
+      ~body : Opcode::Neg
+    {/arm}
+    {arm}
+      !pat : UnOp::Not
+      ~body : Opcode::Not
+    {/arm}
+  {/flow: result}
+{/fn: unop_to_opcode}
+{fn: unop_to_int_aware_opcode}
+  {params}
+    @op :: &UnOp :
+    @is_integer :: bool :
+  {/params}
+  @ret :: Opcode :
+  {flow: stmt}
+    !kind : if
+    !cond : is_integer
+    {then}
+      {flow: result}
+        !kind : match
+        !scrut : op
+        {arm}
+          !pat : UnOp::Not
+          ~body : (return Opcode::BitNot)
+        {/arm}
+        {arm}
+          !pat : _
+          {body}
+          {/body}
+        {/arm}
+      {/flow: result}
+    {/then}
+  {/flow: stmt}
+  ~result (fcall unop_to_opcode op)
+{/fn: unop_to_int_aware_opcode}
+{fn: int_width}
+  {params}
+    @ity :: &IntTy :
+  {/params}
+  @ret :: usize :
+  {flow: result}
+    !kind : match
+    !scrut : ity
+    {arm}
+      !pat : IntTy::I8
+      ~body : 8
+    {/arm}
+    {arm}
+      !pat : IntTy::I16
+      ~body : 16
+    {/arm}
+    {arm}
+      !pat : IntTy::I32
+      ~body : 32
+    {/arm}
+    {arm}
+      !pat : IntTy::I64
+      ~body : 64
+    {/arm}
+    {arm}
+      !pat : IntTy::I128
+      ~body : 128
+    {/arm}
+    {arm}
+      !pat : IntTy::Isize
+      ~body : 64
+    {/arm}
+  {/flow: result}
+{/fn: int_width}
+{fn: uint_width}
+  {params}
+    @uty :: &UIntTy :
+  {/params}
+  @ret :: usize :
+  {flow: result}
+    !kind : match
+    !scrut : uty
+    {arm}
+      !pat : UIntTy::U8
+      ~body : 8
+    {/arm}
+    {arm}
+      !pat : UIntTy::U16
+      ~body : 16
+    {/arm}
+    {arm}
+      !pat : UIntTy::U32
+      ~body : 32
+    {/arm}
+    {arm}
+      !pat : UIntTy::U64
+      ~body : 64
+    {/arm}
+    {arm}
+      !pat : UIntTy::U128
+      ~body : 128
+    {/arm}
+    {arm}
+      !pat : UIntTy::Usize
+      ~body : 64
+    {/arm}
+  {/flow: result}
+{/fn: uint_width}
+{fn: float_width}
+  {params}
+    @fty :: &FloatTy :
+  {/params}
+  @ret :: usize :
+  {flow: result}
+    !kind : match
+    !scrut : fty
+    {arm}
+      !pat : FloatTy::F32
+      ~body : 32
+    {/arm}
+    {arm}
+      !pat : FloatTy::F64
+      ~body : 64
+    {/arm}
+  {/flow: result}
+{/fn: float_width}
+{fn: join_qualified}
+  {params}
+    @ty :: &String :
+    @method :: &String :
+  {/params}
+  @ret :: String :
+  @out :: String : (fcall String::new)
+  @tlen (call ty len)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i tlen)
+    {body}
+      @b :: u8 : (index (call ty as_bytes) i)
+      !do : (call out push (cast b char))
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  !do : (call out push (cast 58 char))
+  !do : (call out push (cast 58 char))
+  @mlen (call method len)
+  @j :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt j mlen)
+    {body}
+      @b2 :: u8 : (index (call method as_bytes) j)
+      !do : (call out push (cast b2 char))
+      !set j : (add j 1)
+    {/body}
+  {/flow: stmt}
+  ~result out
+{/fn: join_qualified}
+{fn: str_content_eq}
+  {params}
+    @a :: &String :
+    @b :: &String :
+  {/params}
+  @ret :: bool :
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (call a len) (call b len))
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  @alen (call a len)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i alen)
+    {body}
+      @ba :: u8 : (index (call a as_bytes) i)
+      @bb :: u8 : (index (call b as_bytes) i)
+      {flow: stmt}
+        !kind : if
+        !cond : (ne ba bb)
+        {then}
+          !return : false
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result true
+{/fn: str_content_eq}
+{fn: str_has_colon_colon}
+  {params}
+    @name :: &String :
+  {/params}
+  @ret :: bool :
+  @nlen (call name len)
+  {flow: stmt}
+    !kind : if
+    !cond : (lt nlen 2)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt (add i 1) nlen)
+    {body}
+      @c0 :: u8 : (index (call name as_bytes) i)
+      @c1 :: u8 : (index (call name as_bytes) (add i 1))
+      {flow: stmt}
+        !kind : if
+        !cond : (eq c0 58)
+        {then}
+          {flow: result}
+            !kind : if
+            !cond : (eq c1 58)
+            {then}
+              !return : true
+            {/then}
+          {/flow: result}
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result false
+{/fn: str_has_colon_colon}
+{fn: qual_ends_with_bare}
+  {params}
+    @qual :: &String :
+    @bare :: &String :
+  {/params}
+  @ret :: bool :
+  @qlen (call qual len)
+  @blen (call bare len)
+  {flow: stmt}
+    !kind : if
+    !cond : (lt qlen (add blen 2))
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  @base (sub qlen blen)
+  @c0 :: u8 : (index (call qual as_bytes) (sub base 2))
+  @c1 :: u8 : (index (call qual as_bytes) (sub base 1))
+  {flow: stmt}
+    !kind : if
+    !cond : (ne c0 58)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne c1 58)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i blen)
+    {body}
+      @bq :: u8 : (index (call qual as_bytes) (add base i))
+      @bb :: u8 : (index (call bare as_bytes) i)
+      {flow: stmt}
+        !kind : if
+        !cond : (ne bq bb)
+        {then}
+          !return : false
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result true
+{/fn: qual_ends_with_bare}
+pub {struct: BytecodeLowerer}
+  @bc_fn :: BytecodeFn :
+  @module_consts :: Vec<ConstEntry> :
+  @reg_alloc :: RegAllocResult :
+  @bb_to_offset :: HashMap<BasicBlockId, usize> :
+  @pending_jumps :: Vec<(usize, BasicBlockId)> :
+  @fn_name_to_id :: HashMap<String, i64> :
+  @fn_lookup_names :: Vec<String> :
+  @fn_lookup_ids :: Vec<i64> :
+  @extern_fn_names :: Vec<String> :
+  @extern_fn_ids :: Vec<i64> :
+  @str_const_base :: i64 :
+  @new_str_consts :: Vec<ConstEntry> :
+  @addr_taken :: Vec<LocalId> :
+  @byte_pointee_locals :: Vec<LocalId> :
+  @byte_ref_pointee_locals :: Vec<LocalId> :
+  @unsigned_int_locals :: Vec<LocalId> :
+  @int_locals :: Vec<LocalId> :
+  @float_locals :: Vec<LocalId> :
+  @string_locals :: Vec<LocalId> :
+  @uint_width_masks :: Vec<i64> :
+  @emit_stderr :: bool :
+{/struct: BytecodeLowerer}
+{impl: BytecodeLowerer}
+  {fn: is_addr_taken}
+    {params}
+      @self :: refself :
+      @local :: LocalId :
+    {/params}
+    @ret :: bool :
+    {flow: stmt}
+      !kind : for
+      !pat : ref lid
+      !iter : (ref (field self addr_taken))
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (eq lid local)
+          {then}
+            !return : true
+          {/then}
+        {/flow: result}
+      {/body}
+    {/flow: stmt}
+    ~result false
+  {/fn: is_addr_taken}
+  {fn: is_byte_pointee}
+    {params}
+      @self :: refself :
+      @local :: LocalId :
+    {/params}
+    @ret :: bool :
+    {flow: stmt}
+      !kind : for
+      !pat : ref lid
+      !iter : (ref (field self byte_pointee_locals))
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (eq lid local)
+          {then}
+            !return : true
+          {/then}
+        {/flow: result}
+      {/body}
+    {/flow: stmt}
+    ~result false
+  {/fn: is_byte_pointee}
+  {fn: is_byte_ref_pointee}
+    {params}
+      @self :: refself :
+      @local :: LocalId :
+    {/params}
+    @ret :: bool :
+    {flow: stmt}
+      !kind : for
+      !pat : ref lid
+      !iter : (ref (field self byte_ref_pointee_locals))
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (eq lid local)
+          {then}
+            !return : true
+          {/then}
+        {/flow: result}
+      {/body}
+    {/flow: stmt}
+    ~result false
+  {/fn: is_byte_ref_pointee}
+  {fn: is_unsigned_local}
+    {params}
+      @self :: refself :
+      @local :: LocalId :
+    {/params}
+    @ret :: bool :
+    {flow: stmt}
+      !kind : for
+      !pat : ref lid
+      !iter : (ref (field self unsigned_int_locals))
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (eq lid local)
+          {then}
+            !return : true
+          {/then}
+        {/flow: result}
+      {/body}
+    {/flow: stmt}
+    ~result false
+  {/fn: is_unsigned_local}
+  {fn: operand_is_unsigned}
+    {params}
+      @self :: refself :
+      @operand :: &Operand :
+    {/params}
+    @ret :: bool :
+    {flow: result}
+      !kind : match
+      !scrut : operand
+      {arm}
+        !pat : Operand::Copy(place)
+        ~body : (and (call (field place projection) is_empty) (call self is_unsigned_local (field place local)))
+      {/arm}
+      {arm}
+        !pat : Operand::Move(place)
+        ~body : (and (call (field place projection) is_empty) (call self is_unsigned_local (field place local)))
+      {/arm}
+      {arm}
+        !pat : Operand::Constant(c)
+        {body}
+          {flow: result}
+            !kind : match
+            !scrut : c
+            {arm}
+              !pat : Const::Scalar(_val, ty)
+              ~body : (fcall is_unsigned_int_ty ty)
+            {/arm}
+            {arm}
+              !pat : _
+              ~body : false
+            {/arm}
+          {/flow: result}
+        {/body}
+      {/arm}
+    {/flow: result}
+  {/fn: operand_is_unsigned}
+  {fn: is_float_local}
+    {params}
+      @self :: refself :
+      @local :: LocalId :
+    {/params}
+    @ret :: bool :
+    {flow: stmt}
+      !kind : for
+      !pat : ref lid
+      !iter : (ref (field self float_locals))
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (eq lid local)
+          {then}
+            !return : true
+          {/then}
+        {/flow: result}
+      {/body}
+    {/flow: stmt}
+    ~result false
+  {/fn: is_float_local}
+  {fn: is_string_local}
+    {params}
+      @self :: refself :
+      @local :: LocalId :
+    {/params}
+    @ret :: bool :
+    {flow: stmt}
+      !kind : for
+      !pat : ref lid
+      !iter : (ref (field self string_locals))
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (eq lid local)
+          {then}
+            !return : true
+          {/then}
+        {/flow: result}
+      {/body}
+    {/flow: stmt}
+    ~result false
+  {/fn: is_string_local}
+  {fn: operand_is_float}
+    {params}
+      @self :: refself :
+      @operand :: &Operand :
+    {/params}
+    @ret :: bool :
+    {flow: result}
+      !kind : match
+      !scrut : operand
+      {arm}
+        !pat : Operand::Copy(place)
+        ~body : (and (call (field place projection) is_empty) (call self is_float_local (field place local)))
+      {/arm}
+      {arm}
+        !pat : Operand::Move(place)
+        ~body : (and (call (field place projection) is_empty) (call self is_float_local (field place local)))
+      {/arm}
+      {arm}
+        !pat : Operand::Constant(c)
+        {body}
+          {flow: result}
+            !kind : match
+            !scrut : c
+            {arm}
+              !pat : Const::Scalar(_val, ty)
+              ~body : (fcall is_float_int_ty ty)
+            {/arm}
+            {arm}
+              !pat : _
+              ~body : false
+            {/arm}
+          {/flow: result}
+        {/body}
+      {/arm}
+    {/flow: result}
+  {/fn: operand_is_float}
+  {fn: is_integer_local}
+    {params}
+      @self :: refself :
+      @local :: LocalId :
+    {/params}
+    @ret :: bool :
+    {flow: stmt}
+      !kind : for
+      !pat : ref lid
+      !iter : (ref (field self int_locals))
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (eq lid local)
+          {then}
+            !return : true
+          {/then}
+        {/flow: result}
+      {/body}
+    {/flow: stmt}
+    ~result false
+  {/fn: is_integer_local}
+  {fn: emit_signed_print_prep}
+    {params}
+      @self :: refmutself :
+      @val_reg :: usize :
+      @local :: LocalId :
+    {/params}
+    @ret :: usize :
+    {flow: stmt}
+      !kind : if
+      !cond : (not (and (call self is_integer_local local) (not (call self is_unsigned_local local))))
+      {then}
+        !return : val_reg
+      {/then}
+    {/flow: stmt}
+    @work (call self alloc_temp_reg)
+    !do : (call self emit (new Instruction opcode Opcode::Mov operands (mac vec (cast work i64) (cast val_reg i64))))
+    @sign (call self alloc_temp_reg)
+    !do : (call self emit (new Instruction opcode Opcode::Mov operands (mac vec (cast sign i64) (cast work i64))))
+    !do : (call self emit (new Instruction opcode Opcode::SarImm operands (mac vec (cast sign i64) 63)))
+    @jz_idx (call self emit (new Instruction opcode Opcode::Jz operands (mac vec (cast sign i64) 0)))
+    @minus (fcall String::new)
+    @dash :: u8 : 45
+    !do : (call minus push (cast dash char))
+    !do : (call self emit_puts_str minus)
+    !do : (call self emit (new Instruction opcode Opcode::Neg operands (mac vec (cast work i64) (cast work i64))))
+    @skip (call (field (field self bc_fn) instructions) len)
+    !set (index (field (index (field (field self bc_fn) instructions) jz_idx) operands) 1) : (cast skip i64)
+    ~result work
+  {/fn: emit_signed_print_prep}
+  {fn: operand_is_integer}
+    {params}
+      @self :: refself :
+      @operand :: &Operand :
+    {/params}
+    @ret :: bool :
+    {flow: result}
+      !kind : match
+      !scrut : operand
+      {arm}
+        !pat : Operand::Copy(place)
+        ~body : (and (call (field place projection) is_empty) (call self is_integer_local (field place local)))
+      {/arm}
+      {arm}
+        !pat : Operand::Move(place)
+        ~body : (and (call (field place projection) is_empty) (call self is_integer_local (field place local)))
+      {/arm}
+      {arm}
+        !pat : Operand::Constant(c)
+        {body}
+          {flow: result}
+            !kind : match
+            !scrut : c
+            {arm}
+              !pat : Const::Scalar(_val, ty)
+              ~body : (fcall is_integer_int_ty ty)
+            {/arm}
+            {arm}
+              !pat : _
+              ~body : false
+            {/arm}
+          {/flow: result}
+        {/body}
+      {/arm}
+    {/flow: result}
+  {/fn: operand_is_integer}
+  {fn: local_uint_mask}
+    {params}
+      @self :: refself :
+      @local :: LocalId :
+    {/params}
+    @ret :: i64 :
+    {flow: stmt}
+      !kind : if
+      !cond : (ge (cast local usize) (call (field self uint_width_masks) len))
+      {then}
+        !return : 0
+      {/then}
+    {/flow: stmt}
+    ~result (index (field self uint_width_masks) (cast local usize))
+  {/fn: local_uint_mask}
+  {fn: operand_uint_mask}
+    {params}
+      @self :: refself :
+      @operand :: &Operand :
+    {/params}
+    @ret :: i64 :
+    {flow: result}
+      !kind : match
+      !scrut : operand
+      {arm}
+        !pat : Operand::Copy(place)
+        {body}
+          {flow: stmt}
+            !kind : if
+            !cond : (call (field place projection) is_empty)
+            {then}
+              !return : (call self local_uint_mask (field place local))
+            {/then}
+          {/flow: stmt}
+          ~result 0
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Operand::Move(place)
+        {body}
+          {flow: stmt}
+            !kind : if
+            !cond : (call (field place projection) is_empty)
+            {then}
+              !return : (call self local_uint_mask (field place local))
+            {/then}
+          {/flow: stmt}
+          ~result 0
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Operand::Constant(c)
+        {body}
+          {flow: result}
+            !kind : match
+            !scrut : c
+            {arm}
+              !pat : Const::Scalar(_val, ty)
+              ~body : (fcall uint_ty_mask ty)
+            {/arm}
+            {arm}
+              !pat : _
+              ~body : 0
+            {/arm}
+          {/flow: result}
+        {/body}
+      {/arm}
+    {/flow: result}
+  {/fn: operand_uint_mask}
+  pub {fn: new}
+    {params}
+      @mir_fn :: &MirFn :
+      @str_const_base :: i64 :
+      @reg_alloc :: RegAllocResult :
+      @module_consts :: Vec<ConstEntry> :
+      @fn_name_to_id :: HashMap<String, i64> :
+      @fn_lookup_names :: Vec<String> :
+      @fn_lookup_ids :: Vec<i64> :
+      @extern_fn_names :: Vec<String> :
+    {/params}
+    @ret :: BytecodeLowerer :
+    ~result (new BytecodeLowerer bc_fn (new BytecodeFn name (call (field mir_fn name) clone) locals_count 0 regs_count 0 param_count 0 param_count_known false instructions (fcall Vec::new) is_generic false) module_consts module_consts reg_alloc reg_alloc bb_to_offset (fcall HashMap::new) pending_jumps (fcall Vec::new) fn_name_to_id fn_name_to_id fn_lookup_names fn_lookup_names fn_lookup_ids fn_lookup_ids extern_fn_names extern_fn_names extern_fn_ids (fcall Vec::new) str_const_base str_const_base new_str_consts (fcall Vec::new) addr_taken (fcall collect_addr_taken mir_fn) byte_pointee_locals (fcall collect_byte_pointee_locals mir_fn) byte_ref_pointee_locals (fcall collect_byte_ref_pointee_locals mir_fn) unsigned_int_locals (fcall collect_unsigned_int_locals mir_fn) int_locals (fcall collect_int_locals mir_fn) float_locals (fcall collect_float_locals mir_fn) string_locals (fcall collect_string_locals mir_fn) uint_width_masks (fcall collect_uint_width_masks mir_fn) emit_stderr false)
+  {/fn: new}
+  pub {fn: lower}
+    {params}
+      @self :: refmutself :
+      @body :: &MirBody :
+    {/params}
+    @ret :: BytecodeFn :
+    !set (field (field self bc_fn) locals_count) : (cast (call (field body locals) len) u32)
+    @alloc_regs (field (field self reg_alloc) regs_used)
+    @local_count (call (field body locals) len)
+    !set (field (field self bc_fn) regs_count) : (if (gt alloc_regs local_count) (cast alloc_regs u32) (cast local_count u32))
+    !set (field (field self bc_fn) param_count) : (cast (field body arg_count) u32)
+    // What: mark the arity above as KNOWN, including when it is zero.
+    // Why:  this is the ONE site that has the real answer (MirBody.arg_count comes
+    //       from the function signature). Without the flag a nullary function is
+    //       indistinguishable from an unpopulated one, and the adapter sends it to
+    //       the over-reporting inference heuristic. See BytecodeFn.param_count_known.
+    !set (field (field self bc_fn) param_count_known) : true
+    @arg_count (field body arg_count)
+    @p :: usize : 1
+    {flow: stmt}
+      !kind : while
+      !cond : (le p arg_count)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (call self is_addr_taken p)
+          {then}
+            @preg (call self reg_for_local p)
+            !do : (call self emit (new Instruction opcode Opcode::Store operands (mac vec (cast p i64) (cast preg i64))))
+          {/then}
+        {/flow: stmt}
+        !set p : (add p 1)
+      {/body}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : for
+      !pat : bb
+      !iter : (ref (field body basic_blocks))
+      {body}
+        !do : (call self lower_basic_block bb body)
+      {/body}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : for
+      !pat : ref (instr_idx target_bb)
+      !iter : (ref (field self pending_jumps))
+      {body}
+        {flow: target_offset}
+          !kind : match
+          !scrut : (call (field self bb_to_offset) get (ref target_bb))
+          {arm}
+            !pat : Some(off)
+            ~body : (fcall __ubeloer_load_ptr (cast off usize))
+          {/arm}
+          {arm}
+            !pat : None
+            ~body : 0
+          {/arm}
+        {/flow: target_offset}
+        {flow: target_op_idx}
+          !kind : match
+          !scrut : (field (index (field (field self bc_fn) instructions) instr_idx) opcode)
+          {arm}
+            !pat : Opcode::Jmp
+            ~body : 0
+          {/arm}
+          {arm}
+            !pat : _
+            ~body : 1
+          {/arm}
+        {/flow: target_op_idx}
+        !set (index (field (index (field (field self bc_fn) instructions) instr_idx) operands) target_op_idx) : (cast target_offset i64)
+      {/body}
+    {/flow: stmt}
+    ~result (call (field self bc_fn) clone)
+  {/fn: lower}
+  {fn: lower_basic_block}
+    {params}
+      @self :: refmutself :
+      @bb :: &BasicBlock :
+      @body :: &MirBody :
+    {/params}
+    !do : (call (field self bb_to_offset) insert (field bb id) (call (field (field self bc_fn) instructions) len))
+    {flow: stmt}
+      !kind : if
+      !cond : (call self try_lower_relational_branch bb body)
+      {then}
+        !return
+      {/then}
+    {/flow: stmt}
+    @__si :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt __si (call (field bb statements) len))
+      {body}
+        !do : (call self lower_statement (ref (index (field bb statements) __si)))
+        !set __si : (add __si 1)
+      {/body}
+    {/flow: stmt}
+    {flow: result}
+      !kind : match
+      !scrut : (ref (field bb terminator))
+      {arm}
+        !pat : Some(term)
+        {body}
+          !do : (call self lower_terminator term body)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : None
+        {body}
+        {/body}
+      {/arm}
+    {/flow: result}
+  {/fn: lower_basic_block}
+  {fn: operand_bare_local_id}
+    {params}
+      @self :: refself :
+      @op :: &Operand :
+    {/params}
+    @ret :: i64 :
+    {flow: result}
+      !kind : match
+      !scrut : op
+      {arm}
+        !pat : Operand::Copy(place)
+        {body}
+          {flow: result}
+            !kind : if
+            !cond : (call (field place projection) is_empty)
+            {then}
+              ~result (cast (field place local) i64)
+            {/then}
+            {else}
+              ~result (neg 1)
+            {/else}
+          {/flow: result}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Operand::Move(place)
+        {body}
+          {flow: result}
+            !kind : if
+            !cond : (call (field place projection) is_empty)
+            {then}
+              ~result (cast (field place local) i64)
+            {/then}
+            {else}
+              ~result (neg 1)
+            {/else}
+          {/flow: result}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : _
+        ~body : (neg 1)
+      {/arm}
+    {/flow: result}
+  {/fn: operand_bare_local_id}
+  {fn: try_lower_relational_branch}
+    {params}
+      @self :: refmutself :
+      @bb :: &BasicBlock :
+      @body :: &MirBody :
+    {/params}
+    @ret :: bool :
+    @n (call (field bb statements) len)
+    {flow: stmt}
+      !kind : if
+      !cond : (eq n 0)
+      {then}
+        !return : false
+      {/then}
+    {/flow: stmt}
+    {flow: discr_local}
+      !kind : match
+      !scrut : (ref (field bb terminator))
+      {arm}
+        !pat : Some(term)
+        ~body : (match term (arm Terminator::SwitchInt(discr_op, _targets) (call self operand_bare_local_id discr_op)) (arm _ (neg 1)))
+      {/arm}
+      {arm}
+        !pat : None
+        ~body : (neg 1)
+      {/arm}
+    {/flow: discr_local}
+    {flow: stmt}
+      !kind : if
+      !cond : (lt discr_local 0)
+      {then}
+        !return : false
+      {/then}
+    {/flow: stmt}
+    @sw_nvals :: usize : 0
+    @sw_val :: i64 : (neg 1)
+    @sw_target :: usize : 0
+    @sw_other :: usize : 0
+    {flow: stmt}
+      !kind : match
+      !scrut : (ref (field bb terminator))
+      {arm}
+        !pat : Some(term)
+        ~body : (match term (arm Terminator::SwitchInt(_discr_op, targets) {body} !set sw_nvals : (call (field targets values) len) !set sw_other : (field targets otherwise) {flow: result} !kind : for !pat : ref (vv ttb) !iter : (ref (field targets values)) {body} !set sw_val : (cast vv i64) !set sw_target : ttb {/body} {/flow: result} {/body}) (arm _ {body} {/body}))
+      {/arm}
+      {arm}
+        !pat : None
+        {body}
+        {/body}
+      {/arm}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (ne sw_nvals 1)
+      {then}
+        !return : false
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (and (ne sw_val 0) (ne sw_val 1))
+      {then}
+        !return : false
+      {/then}
+    {/flow: stmt}
+    {flow: result}
+      !kind : match
+      !scrut : (ref (index (field bb statements) (sub n 1)))
+      {arm}
+        !pat : Statement::Assign(place, rvalue)
+        {body}
+          {flow: stmt}
+            !kind : if
+            !cond : (not (call (field place projection) is_empty))
+            {then}
+              !return : false
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : (ne (cast (field place local) i64) discr_local)
+            {then}
+              !return : false
+            {/then}
+          {/flow: stmt}
+          {flow: result}
+            !kind : match
+            !scrut : rvalue
+            {arm}
+              !pat : Rvalue::BinaryOp(op, lhs, rhs)
+              {body}
+                {flow: stmt}
+                  !kind : if
+                  !cond : (not (fcall binop_is_comparison op))
+                  {then}
+                    !return : false
+                  {/then}
+                {/flow: stmt}
+                {flow: stmt}
+                  !kind : if
+                  !cond : (or (call self operand_is_float lhs) (call self operand_is_float rhs))
+                  {then}
+                    !return : false
+                  {/then}
+                {/flow: stmt}
+                {flow: stmt}
+                  !kind : if
+                  !cond : (call self is_addr_taken (field place local))
+                  {then}
+                    !return : false
+                  {/then}
+                {/flow: stmt}
+                {flow: stmt}
+                  !kind : if
+                  !cond : (eq (field place local) (field body return_local))
+                  {then}
+                    !return : false
+                  {/then}
+                {/flow: stmt}
+                {flow: stmt}
+                  !kind : if
+                  !cond : (ne (fcall o1c_count_mentions body (field place local)) 2)
+                  {then}
+                    !return : false
+                  {/then}
+                {/flow: stmt}
+                @si :: usize : 0
+                {flow: stmt}
+                  !kind : while
+                  !cond : (lt si (sub n 1))
+                  {body}
+                    !do : (call self lower_statement (ref (index (field bb statements) si)))
+                    !set si : (add si 1)
+                  {/body}
+                {/flow: stmt}
+                @lhs_reg (call self lower_operand lhs)
+                @rhs_reg (call self lower_operand rhs)
+                @is_unsigned (or (call self operand_is_unsigned lhs) (call self operand_is_unsigned rhs))
+                @cmp_op (fcall binop_to_unsigned_aware_opcode op is_unsigned)
+                @cmp_reg (call self alloc_temp_reg)
+                !do : (call self emit (new Instruction opcode cmp_op operands (mac vec (cast cmp_reg i64) (cast lhs_reg i64) (cast rhs_reg i64))))
+                {flow: br_op}
+                  !kind : if
+                  !cond : (eq sw_val 1)
+                  {then}
+                    ~result Opcode::Jnz
+                  {/then}
+                  {else}
+                    ~result Opcode::Jz
+                  {/else}
+                {/flow: br_op}
+                @bidx (call self emit (new Instruction opcode br_op operands (mac vec (cast cmp_reg i64) 0)))
+                !do : (call (field self pending_jumps) push (tuple bidx sw_target))
+                @jidx (call self emit (new Instruction opcode Opcode::Jmp operands (mac vec 0)))
+                !do : (call (field self pending_jumps) push (tuple jidx sw_other))
+                ~result true
+              {/body}
+            {/arm}
+            {arm}
+              !pat : _
+              ~body : false
+            {/arm}
+          {/flow: result}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : _
+        ~body : false
+      {/arm}
+    {/flow: result}
+  {/fn: try_lower_relational_branch}
+  {fn: lower_statement}
+    {params}
+      @self :: refmutself :
+      @stmt :: &Statement :
+    {/params}
+    {flow: result}
+      !kind : match
+      !scrut : stmt
+      {arm}
+        !pat : Statement::Assign(place, rvalue)
+        {body}
+          @result_reg (call self lower_rvalue rvalue)
+          !do : (call self store_to_place place result_reg)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Statement::StorageLive(_)
+        {body}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Statement::StorageDead(_)
+        {body}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Statement::Nop
+        {body}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Statement::SetStatic(name, rvalue)
+        {body}
+          @src_reg (call self lower_rvalue rvalue)
+          @const_id (call self find_extern_ref_const name)
+          !do : (call self emit (new Instruction opcode Opcode::StoreExtern operands (mac vec const_id (cast src_reg i64))))
+        {/body}
+      {/arm}
+    {/flow: result}
+  {/fn: lower_statement}
+  {fn: lower_terminator}
+    {params}
+      @self :: refmutself :
+      @term :: &Terminator :
+      @body :: &MirBody :
+    {/params}
+    {flow: result}
+      !kind : match
+      !scrut : term
+      {arm}
+        !pat : Terminator::Goto(target_bb)
+        {body}
+          @idx (call self emit (new Instruction opcode Opcode::Jmp operands (mac vec 0)))
+          !do : (call (field self pending_jumps) push (tuple idx (deref target_bb)))
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Terminator::SwitchInt(discr_operand, targets)
+        {body}
+          @discr_reg (call self lower_operand discr_operand)
+          !do : (call self lower_switch_int discr_reg targets)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Terminator::Return
+        {body}
+          @ret_reg (cast (call self reg_for_local 0) i64)
+          !do : (call self emit (new Instruction opcode Opcode::Return operands (mac vec ret_reg)))
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Terminator::Unreachable
+        {body}
+          !do : (call self emit (new Instruction opcode Opcode::Panic operands (mac vec 0)))
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Terminator::Drop(_place, target_bb, _unwind)
+        {body}
+          @idx (call self emit (new Instruction opcode Opcode::Jmp operands (mac vec 0)))
+          !do : (call (field self pending_jumps) push (tuple idx (deref target_bb)))
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Terminator::Call(func_operand, arg_operands, destination, target_bb)
+        {body}
+          !do : (call self lower_call func_operand arg_operands destination target_bb body)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Terminator::Assert(cond_operand, expected, target_bb, msg)
+        {body}
+          !do : (call self lower_assert cond_operand (deref expected) (deref target_bb) msg)
+        {/body}
+      {/arm}
+    {/flow: result}
+  {/fn: lower_terminator}
+  {fn: lower_switch_int}
+    {params}
+      @self :: refmutself :
+      @discr_reg :: usize :
+      @targets :: &SwitchTargets :
+    {/params}
+    @tmp_reg (call self alloc_temp_reg)
+    {flow: stmt}
+      !kind : for
+      !pat : ref (val target_bb)
+      !iter : (ref (field targets values))
+      {body}
+        @val_reg (call self alloc_temp_reg)
+        !do : (call self emit (new Instruction opcode Opcode::Load operands (mac vec (cast val_reg i64) (cast val i64))))
+        !do : (call self emit (new Instruction opcode Opcode::Eq operands (mac vec (cast tmp_reg i64) (cast discr_reg i64) (cast val_reg i64))))
+        @idx (call self emit (new Instruction opcode Opcode::Jnz operands (mac vec (cast tmp_reg i64) 0)))
+        !do : (call (field self pending_jumps) push (tuple idx target_bb))
+      {/body}
+    {/flow: stmt}
+    @idx (call self emit (new Instruction opcode Opcode::Jmp operands (mac vec 0)))
+    !do : (call (field self pending_jumps) push (tuple idx (field targets otherwise)))
+  {/fn: lower_switch_int}
+  {fn: lower_call}
+    {params}
+      @self :: refmutself :
+      @func_operand :: &Operand :
+      @arg_operands :: &Vec<Operand> :
+      @destination :: &Option<Place> :
+      @target_bb :: &Option<BasicBlockId> :
+      @body :: &MirBody :
+    {/params}
+    {flow: stmt}
+      !kind : if
+      !cond : (call self try_lower_print_literal func_operand arg_operands destination target_bb body)
+      {then}
+        !return
+      {/then}
+    {/flow: stmt}
+    @(fn_id_or_vreg is_indirect) (call self resolve_fn_operand func_operand)
+    @arg_regs :: Vec<i64> : (fcall Vec::new)
+    {flow: stmt}
+      !kind : for
+      !pat : arg
+      !iter : arg_operands
+      {body}
+        !do : (call arg_regs push (cast (call self lower_operand arg) i64))
+      {/body}
+    {/flow: stmt}
+    {flow: dest_reg}
+      !kind : match
+      !scrut : destination
+      {arm}
+        !pat : Some(place)
+        ~body : (cast (call self reg_for_local (field place local)) i64)
+      {/arm}
+      {arm}
+        !pat : None
+        ~body : 0
+      {/arm}
+    {/flow: dest_reg}
+    {flow: opcode}
+      !kind : if
+      !cond : is_indirect
+      {then}
+        ~result Opcode::CallIndirect
+      {/then}
+      {else}
+        ~result Opcode::Call
+      {/else}
+    {/flow: opcode}
+    @call_operands :: Vec<i64> : (fcall Vec::new)
+    !do : (call call_operands push fn_id_or_vreg)
+    !do : (call call_operands push 0)
+    !do : (call call_operands push dest_reg)
+    @ai :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt ai (call arg_regs len))
+      {body}
+        !do : (call call_operands push (index arg_regs ai))
+        !set ai : (add ai 1)
+      {/body}
+    {/flow: stmt}
+    !do : (call self emit (new Instruction opcode opcode operands call_operands))
+    {flow: result}
+      !kind : match
+      !scrut : target_bb
+      {arm}
+        !pat : Some(bb)
+        {body}
+          @idx (call self emit (new Instruction opcode Opcode::Jmp operands (mac vec 0)))
+          !do : (call (field self pending_jumps) push (tuple idx (deref bb)))
+        {/body}
+      {/arm}
+      {arm}
+        !pat : None
+        {body}
+        {/body}
+      {/arm}
+    {/flow: result}
+  {/fn: lower_call}
+  {fn: try_lower_print_literal}
+    {params}
+      @self :: refmutself :
+      @func_operand :: &Operand :
+      @arg_operands :: &Vec<Operand> :
+      @destination :: &Option<Place> :
+      @target_bb :: &Option<BasicBlockId> :
+      @body :: &MirBody :
+    {/params}
+    @ret :: bool :
+    {flow: name}
+      !kind : iflet
+      !pat : Operand::Constant(c)
+      !scrut : func_operand
+      {then}
+        {flow: result}
+          !kind : match
+          !scrut : c
+          {arm}
+            !pat : Const::Unevaluated(n)
+            ~body : (call n clone)
+          {/arm}
+          {arm}
+            !pat : _
+            {body}
+              !return : false
+            {/body}
+          {/arm}
+        {/flow: result}
+      {/then}
+      {else}
+        !return : false
+      {/else}
+    {/flow: name}
+    @is_println (fcall str_content_eq (ref name) (ref (fcall String::from "println")))
+    @is_print (fcall str_content_eq (ref name) (ref (fcall String::from "print")))
+    @is_eprintln (fcall str_content_eq (ref name) (ref (fcall String::from "eprintln")))
+    @is_eprint (fcall str_content_eq (ref name) (ref (fcall String::from "eprint")))
+    {flow: stmt}
+      !kind : if
+      !cond : (and (and (and (not is_println) (not is_print)) (not is_eprintln)) (not is_eprint))
+      {then}
+        !return : false
+      {/then}
+    {/flow: stmt}
+    !set (field self emit_stderr) : (or is_eprintln is_eprint)
+    @add_nl :: bool : (or is_println is_eprintln)
+    {flow: stmt}
+      !kind : if
+      !cond : (lt (call arg_operands len) 1)
+      {then}
+        !return : false
+      {/then}
+    {/flow: stmt}
+    {flow: fmt_local}
+      !kind : match
+      !scrut : (ref (index arg_operands 0))
+      {arm}
+        !pat : Operand::Copy(place)
+        {body}
+          {flow: stmt}
+            !kind : if
+            !cond : (not (call (field place projection) is_empty))
+            {then}
+              !return : false
+            {/then}
+          {/flow: stmt}
+          ~result (field place local)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Operand::Move(place)
+        {body}
+          {flow: stmt}
+            !kind : if
+            !cond : (not (call (field place projection) is_empty))
+            {then}
+              !return : false
+            {/then}
+          {/flow: stmt}
+          ~result (field place local)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : _
+        {body}
+          !return : false
+        {/body}
+      {/arm}
+    {/flow: fmt_local}
+    @(found fmt) (fcall trace_str_literal body fmt_local)
+    {flow: stmt}
+      !kind : if
+      !cond : (not found)
+      {then}
+        !return : false
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (not (call self fmt_render (ref fmt) arg_operands add_nl body false))
+      {then}
+        {flow: stmt}
+          !kind : if
+          !cond : (eq (call arg_operands len) 2)
+          {then}
+            !return : (call self try_lower_print_int add_nl arg_operands destination target_bb body)
+          {/then}
+        {/flow: stmt}
+        !return : false
+      {/then}
+    {/flow: stmt}
+    !do : (call self fmt_render (ref fmt) arg_operands add_nl body true)
+    {flow: stmt}
+      !kind : match
+      !scrut : destination
+      {arm}
+        !pat : Some(place)
+        {body}
+          @dest_reg (call self reg_for_local (field place local))
+          !do : (call self emit (new Instruction opcode Opcode::Load operands (mac vec (cast dest_reg i64) 0)))
+        {/body}
+      {/arm}
+      {arm}
+        !pat : None
+        {body}
+        {/body}
+      {/arm}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : match
+      !scrut : target_bb
+      {arm}
+        !pat : Some(bb)
+        {body}
+          @idx (call self emit (new Instruction opcode Opcode::Jmp operands (mac vec 0)))
+          !do : (call (field self pending_jumps) push (tuple idx (deref bb)))
+        {/body}
+      {/arm}
+      {arm}
+        !pat : None
+        {body}
+        {/body}
+      {/arm}
+    {/flow: stmt}
+    ~result true
+  {/fn: try_lower_print_literal}
+  {fn: emit_puts_str}
+    {params}
+      @self :: refmutself :
+      @s :: String :
+    {/params}
+    @byte_len :: i64 : (cast (call s len) i64)
+    @cid :: i64 : (add (field self str_const_base) (cast (call (field self new_str_consts) len) i64))
+    !do : (call (field self new_str_consts) push (new ConstEntry kind ConstKind::String value 0 type_tag s))
+    @buf_reg (call self alloc_temp_reg)
+    !do : (call self emit (new Instruction opcode Opcode::LoadConstRef operands (mac vec (cast buf_reg i64) cid)))
+    @len_reg (call self alloc_temp_reg)
+    !do : (call self emit (new Instruction opcode Opcode::Load operands (mac vec (cast len_reg i64) byte_len)))
+    !do : (call self emit (new Instruction opcode (if (field self emit_stderr) Opcode::Eputs Opcode::Puts) operands (mac vec (cast buf_reg i64) (cast len_reg i64))))
+  {/fn: emit_puts_str}
+  {fn: emit_str_const_ref}
+    {params}
+      @self :: refmutself :
+      @s :: String :
+    {/params}
+    @ret :: usize :
+    @cid :: i64 : (add (field self str_const_base) (cast (call (field self new_str_consts) len) i64))
+    !do : (call (field self new_str_consts) push (new ConstEntry kind ConstKind::String value 0 type_tag s))
+    @buf_reg (call self alloc_temp_reg)
+    !do : (call self emit (new Instruction opcode Opcode::LoadConstRef operands (mac vec (cast buf_reg i64) cid)))
+    ~result buf_reg
+  {/fn: emit_str_const_ref}
+  {fn: find_extern_ref_const}
+    {params}
+      @self :: refmutself :
+      @name :: &String :
+    {/params}
+    @ret :: i64 :
+    // What: Find or create the const-table entry that carries an extern static's
+    //       linker symbol name, and return its const id.
+    // Why:  LoadExtern / StoreExtern instructions carry only i64 operands, so the
+    //       symbol NAME reaches the MOM adapter through the const table. Mirrors
+    //       canon codegen/lower.py:_find_extern_ref_const, adapted to the .ub
+    //       ConstEntry layout: the payload lives in type_tag (value is i64 here),
+    //       tagged with the "extern::" prefix, exactly as fn-as-value consts use
+    //       "fn_ref::". Deduplicates so repeated writes to one static share an entry.
+    @tag (fcall String::from "extern::")
+    !do : (call tag push_str (call name as_str))
+    @i :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt i (call (field self module_consts) len))
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (fcall str_content_eq (ref (field (index (field self module_consts) i) type_tag)) (ref tag))
+          {then}
+            !return : (cast i i64)
+          {/then}
+        {/flow: stmt}
+        !set i : (add i 1)
+      {/body}
+    {/flow: stmt}
+    @j :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt j (call (field self new_str_consts) len))
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (fcall str_content_eq (ref (field (index (field self new_str_consts) j) type_tag)) (ref tag))
+          {then}
+            !return : (add (field self str_const_base) (cast j i64))
+          {/then}
+        {/flow: stmt}
+        !set j : (add j 1)
+      {/body}
+    {/flow: stmt}
+    @cid :: i64 : (add (field self str_const_base) (cast (call (field self new_str_consts) len) i64))
+    !do : (call (field self new_str_consts) push (new ConstEntry kind ConstKind::String value 0 type_tag tag))
+    ~result cid
+  {/fn: find_extern_ref_const}
+  {fn: emit_puts_value}
+    {params}
+      @self :: refmutself :
+      @buf_reg :: usize :
+    {/params}
+    @len_reg (call self alloc_temp_reg)
+    !do : (call self emit (new Instruction opcode Opcode::LoadByteMem operands (mac vec (cast len_reg i64) (cast buf_reg i64))))
+    @b1addr (call self alloc_temp_reg)
+    !do : (call self emit (new Instruction opcode Opcode::AddImm operands (mac vec (cast b1addr i64) (cast buf_reg i64) 1)))
+    @b1 (call self alloc_temp_reg)
+    !do : (call self emit (new Instruction opcode Opcode::LoadByteMem operands (mac vec (cast b1 i64) (cast b1addr i64))))
+    !do : (call self emit (new Instruction opcode Opcode::ShlImm operands (mac vec (cast b1 i64) 8)))
+    !do : (call self emit (new Instruction opcode Opcode::Or operands (mac vec (cast len_reg i64) (cast len_reg i64) (cast b1 i64))))
+    !do : (call self emit (new Instruction opcode (if (field self emit_stderr) Opcode::Eputs Opcode::Puts) operands (mac vec (cast buf_reg i64) (cast len_reg i64))))
+  {/fn: emit_puts_value}
+  {fn: emit_bool_print}
+    {params}
+      @self :: refmutself :
+      @val_reg :: usize :
+    {/params}
+    @jz_idx (call self emit (new Instruction opcode Opcode::Jz operands (mac vec (cast val_reg i64) 0)))
+    @strue (fcall owned_str "true")
+    !do : (call self emit_puts_str strue)
+    @jmp_idx (call self emit (new Instruction opcode Opcode::Jmp operands (mac vec 0)))
+    @else_t (call (field (field self bc_fn) instructions) len)
+    !set (index (field (index (field (field self bc_fn) instructions) jz_idx) operands) 1) : (cast else_t i64)
+    @sfalse (fcall owned_str "false")
+    !do : (call self emit_puts_str sfalse)
+    @end_t (call (field (field self bc_fn) instructions) len)
+    !set (index (field (index (field (field self bc_fn) instructions) jmp_idx) operands) 0) : (cast end_t i64)
+  {/fn: emit_bool_print}
+  {fn: emit_char_print}
+    {params}
+      @self :: refmutself :
+      @val_reg :: usize :
+    {/params}
+    @buf (call self alloc_temp_reg)
+    !do : (call self emit (new Instruction opcode Opcode::Alloc operands (mac vec (cast buf i64) 1)))
+    @dst (call self alloc_temp_reg)
+    !do : (call self emit (new Instruction opcode Opcode::AddImm operands (mac vec (cast dst i64) (cast buf i64) 4)))
+    !do : (call self emit (new Instruction opcode Opcode::StoreByteMem operands (mac vec (cast dst i64) (cast val_reg i64))))
+    @len_reg (call self alloc_temp_reg)
+    !do : (call self emit (new Instruction opcode Opcode::Load operands (mac vec (cast len_reg i64) 1)))
+    !do : (call self emit (new Instruction opcode (if (field self emit_stderr) Opcode::Eputs Opcode::Puts) operands (mac vec (cast buf i64) (cast len_reg i64))))
+  {/fn: emit_char_print}
+  {fn: emit_radix_print}
+    {params}
+      @self :: refmutself :
+      @val_reg :: usize :
+      @base :: i64 :
+      @uppercase :: bool :
+    {/params}
+    @base_reg (call self alloc_temp_reg)
+    !do : (call self emit (new Instruction opcode Opcode::Load operands (mac vec (cast base_reg i64) base)))
+    @table_str (fcall String::new)
+    {flow: stmt}
+      !kind : if
+      !cond : uppercase
+      {then}
+        !set table_str : (fcall owned_str "0123456789ABCDEF")
+      {/then}
+      {else}
+        !set table_str : (fcall owned_str "0123456789abcdef")
+      {/else}
+    {/flow: stmt}
+    @table (call self emit_str_const_ref table_str)
+    @n1 (call self alloc_temp_reg)
+    !do : (call self emit (new Instruction opcode Opcode::Mov operands (mac vec (cast n1 i64) (cast val_reg i64))))
+    @count (call self alloc_temp_reg)
+    !do : (call self emit (new Instruction opcode Opcode::Load operands (mac vec (cast count i64) 0)))
+    @header1 (call (field (field self bc_fn) instructions) len)
+    !do : (call self emit (new Instruction opcode Opcode::AddImm operands (mac vec (cast count i64) (cast count i64) 1)))
+    !do : (call self emit (new Instruction opcode Opcode::UDiv operands (mac vec (cast n1 i64) (cast n1 i64) (cast base_reg i64))))
+    !do : (call self emit (new Instruction opcode Opcode::Jnz operands (mac vec (cast n1 i64) (cast header1 i64))))
+    @buf (call self alloc_temp_reg)
+    !do : (call self emit (new Instruction opcode Opcode::Alloc operands (mac vec (cast buf i64) 9)))
+    @n2 (call self alloc_temp_reg)
+    !do : (call self emit (new Instruction opcode Opcode::Mov operands (mac vec (cast n2 i64) (cast val_reg i64))))
+    @pos (call self alloc_temp_reg)
+    !do : (call self emit (new Instruction opcode Opcode::SubImm operands (mac vec (cast pos i64) (cast count i64) 1)))
+    @cnt (call self alloc_temp_reg)
+    !do : (call self emit (new Instruction opcode Opcode::Mov operands (mac vec (cast cnt i64) (cast count i64))))
+    @header2 (call (field (field self bc_fn) instructions) len)
+    @digit (call self alloc_temp_reg)
+    !do : (call self emit (new Instruction opcode Opcode::UMod operands (mac vec (cast digit i64) (cast n2 i64) (cast base_reg i64))))
+    !do : (call self emit (new Instruction opcode Opcode::UDiv operands (mac vec (cast n2 i64) (cast n2 i64) (cast base_reg i64))))
+    @chaddr (call self alloc_temp_reg)
+    !do : (call self emit (new Instruction opcode Opcode::AddImm operands (mac vec (cast chaddr i64) (cast table i64) 4)))
+    !do : (call self emit (new Instruction opcode Opcode::Add operands (mac vec (cast chaddr i64) (cast chaddr i64) (cast digit i64))))
+    @ch (call self alloc_temp_reg)
+    !do : (call self emit (new Instruction opcode Opcode::LoadByteMem operands (mac vec (cast ch i64) (cast chaddr i64))))
+    @dstaddr (call self alloc_temp_reg)
+    !do : (call self emit (new Instruction opcode Opcode::AddImm operands (mac vec (cast dstaddr i64) (cast buf i64) 4)))
+    !do : (call self emit (new Instruction opcode Opcode::Add operands (mac vec (cast dstaddr i64) (cast dstaddr i64) (cast pos i64))))
+    !do : (call self emit (new Instruction opcode Opcode::StoreByteMem operands (mac vec (cast dstaddr i64) (cast ch i64))))
+    !do : (call self emit (new Instruction opcode Opcode::SubImm operands (mac vec (cast pos i64) (cast pos i64) 1)))
+    !do : (call self emit (new Instruction opcode Opcode::SubImm operands (mac vec (cast cnt i64) (cast cnt i64) 1)))
+    !do : (call self emit (new Instruction opcode Opcode::Jnz operands (mac vec (cast cnt i64) (cast header2 i64))))
+    !do : (call self emit (new Instruction opcode (if (field self emit_stderr) Opcode::Eputs Opcode::Puts) operands (mac vec (cast buf i64) (cast count i64))))
+  {/fn: emit_radix_print}
+  {fn: emit_signed_print_prep_flag}
+    {params}
+      @self :: refmutself :
+      @val_reg :: usize :
+      @is_signed :: bool :
+    {/params}
+    @ret :: usize :
+    {flow: stmt}
+      !kind : if
+      !cond : (not is_signed)
+      {then}
+        !return : val_reg
+      {/then}
+    {/flow: stmt}
+    @work (call self alloc_temp_reg)
+    !do : (call self emit (new Instruction opcode Opcode::Mov operands (mac vec (cast work i64) (cast val_reg i64))))
+    @sign (call self alloc_temp_reg)
+    !do : (call self emit (new Instruction opcode Opcode::Mov operands (mac vec (cast sign i64) (cast work i64))))
+    !do : (call self emit (new Instruction opcode Opcode::SarImm operands (mac vec (cast sign i64) 63)))
+    @jz_idx (call self emit (new Instruction opcode Opcode::Jz operands (mac vec (cast sign i64) 0)))
+    @minus (fcall String::new)
+    @dash :: u8 : 45
+    !do : (call minus push (cast dash char))
+    !do : (call self emit_puts_str minus)
+    !do : (call self emit (new Instruction opcode Opcode::Neg operands (mac vec (cast work i64) (cast work i64))))
+    @skip (call (field (field self bc_fn) instructions) len)
+    !set (index (field (index (field (field self bc_fn) instructions) jz_idx) operands) 1) : (cast skip i64)
+    ~result work
+  {/fn: emit_signed_print_prep_flag}
+  {fn: operand_is_signed_int}
+    {params}
+      @self :: refself :
+      @operand :: &Operand :
+    {/params}
+    @ret :: bool :
+    ~result (and (call self operand_is_integer operand) (not (call self operand_is_unsigned operand)))
+  {/fn: operand_is_signed_int}
+  {fn: local_is_call_int}
+    {params}
+      @self :: refself :
+      @body :: &MirBody :
+      @local :: LocalId :
+    {/params}
+    @ret :: bool :
+    @bb_idx :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt bb_idx (call (field body basic_blocks) len))
+      {body}
+        @bb (ref (index (field body basic_blocks) bb_idx))
+        !set bb_idx : (add bb_idx 1)
+        {flow: stmt}
+          !kind : iflet
+          !pat : Some(term)
+          !scrut : (ref (field bb terminator))
+          {then}
+            {flow: stmt}
+              !kind : iflet
+              !pat : Terminator::Call(func, _cargs, dest_opt, _ctarget)
+              !scrut : term
+              {then}
+                {flow: stmt}
+                  !kind : iflet
+                  !pat : Some(dest)
+                  !scrut : dest_opt
+                  {then}
+                    {flow: stmt}
+                      !kind : if
+                      !cond : (and (eq (field dest local) local) (call (field dest projection) is_empty))
+                      {then}
+                        {flow: stmt}
+                          !kind : iflet
+                          !pat : Operand::Constant(c)
+                          !scrut : func
+                          {then}
+                            {flow: stmt}
+                              !kind : iflet
+                              !pat : Const::Unevaluated(name)
+                              !scrut : c
+                              {then}
+                                {flow: stmt}
+                                  !kind : if
+                                  !cond : (fcall callee_name_is_int (ref name))
+                                  {then}
+                                    !return : true
+                                  {/then}
+                                {/flow: stmt}
+                              {/then}
+                            {/flow: stmt}
+                          {/then}
+                        {/flow: stmt}
+                      {/then}
+                    {/flow: stmt}
+                  {/then}
+                {/flow: stmt}
+              {/then}
+            {/flow: stmt}
+          {/then}
+        {/flow: stmt}
+      {/body}
+    {/flow: stmt}
+    ~result false
+  {/fn: local_is_call_int}
+  {fn: print_place_kind}
+    {params}
+      @self :: refself :
+      @place :: &Place :
+      @body :: &MirBody :
+    {/params}
+    @ret :: i64 :
+    {flow: stmt}
+      !kind : if
+      !cond : (not (call (field place projection) is_empty))
+      {then}
+        !return : 0
+      {/then}
+    {/flow: stmt}
+    @local (field place local)
+    {flow: stmt}
+      !kind : if
+      !cond : (call self is_integer_local local)
+      {then}
+        !return : 1
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (call self is_string_local local)
+      {then}
+        !return : 2
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (call self is_float_local local)
+      {then}
+        !return : 5
+      {/then}
+    {/flow: stmt}
+    @k (fcall local_display_kind body local)
+    {flow: stmt}
+      !kind : if
+      !cond : (ne k 0)
+      {then}
+        !return : k
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (call self local_is_call_int body local)
+      {then}
+        !return : 1
+      {/then}
+    {/flow: stmt}
+    ~result 0
+  {/fn: print_place_kind}
+  {fn: print_arg_kind}
+    {params}
+      @self :: refself :
+      @operand :: &Operand :
+      @body :: &MirBody :
+    {/params}
+    @ret :: i64 :
+    {flow: result}
+      !kind : match
+      !scrut : operand
+      {arm}
+        !pat : Operand::Copy(place)
+        ~body : (call self print_place_kind place body)
+      {/arm}
+      {arm}
+        !pat : Operand::Move(place)
+        ~body : (call self print_place_kind place body)
+      {/arm}
+      {arm}
+        !pat : Operand::Constant(c)
+        {body}
+          {flow: result}
+            !kind : match
+            !scrut : c
+            {arm}
+              !pat : Const::Scalar(_val, ty)
+              ~body : (fcall arg_ty_kind ty)
+            {/arm}
+            {arm}
+              !pat : Const::Str(_s)
+              ~body : 2
+            {/arm}
+            {arm}
+              !pat : Const::Unevaluated(_n)
+              ~body : 2
+            {/arm}
+            {arm}
+              !pat : _
+              ~body : 0
+            {/arm}
+          {/flow: result}
+        {/body}
+      {/arm}
+    {/flow: result}
+  {/fn: print_arg_kind}
+  {fn: render_one_arg}
+    {params}
+      @self :: refmutself :
+      @operand :: &Operand :
+      @kind :: i64 :
+      @argk :: i64 :
+    {/params}
+    @val_reg (call self lower_operand operand)
+    {flow: stmt}
+      !kind : if
+      !cond : (ne kind 0)
+      {then}
+        @base :: i64 : (if (or (eq kind 1) (eq kind 2)) 16 (if (eq kind 3) 2 8))
+        @uppercase (eq kind 2)
+        !do : (call self emit_radix_print val_reg base uppercase)
+        !return
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (eq argk 1)
+      {then}
+        @is_signed (call self operand_is_signed_int operand)
+        @print_reg (call self emit_signed_print_prep_flag val_reg is_signed)
+        !do : (call self emit (new Instruction opcode (if (field self emit_stderr) Opcode::Eprint Opcode::Print) operands (mac vec (cast print_reg i64))))
+        !return
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (eq argk 2)
+      {then}
+        !do : (call self emit_puts_value val_reg)
+        !return
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (eq argk 3)
+      {then}
+        !do : (call self emit_bool_print val_reg)
+        !return
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (eq argk 4)
+      {then}
+        !do : (call self emit_char_print val_reg)
+        !return
+      {/then}
+    {/flow: stmt}
+  {/fn: render_one_arg}
+  {fn: fmt_render}
+    {params}
+      @self :: refmutself :
+      @fmt :: &String :
+      @arg_operands :: &Vec<Operand> :
+      @is_println :: bool :
+      @body :: &MirBody :
+      @do_emit :: bool :
+    {/params}
+    @ret :: bool :
+    @n :: usize : (call fmt len)
+    @i :: usize : 0
+    @arg_idx :: usize : 1
+    @lit (fcall String::new)
+    {flow: stmt}
+      !kind : while
+      !cond : (lt i n)
+      {body}
+        @b :: u8 : (index (call fmt as_bytes) i)
+        {flow: dispatch}
+          !kind : if
+          !cond : (eq b 123)
+          {then}
+            {flow: result}
+              !kind : if
+              !cond : (and (lt (add i 1) n) (eq (index (call fmt as_bytes) (add i 1)) 123))
+              {then}
+                !do : (call lit push (cast b char))
+                !set i : (add i 2)
+              {/then}
+              {else}
+                @j :: usize : (add i 1)
+                @spec (fcall String::new)
+                @closed false
+                @brace_pos :: usize : i
+                {flow: stmt}
+                  !kind : while
+                  !cond : (and (lt j n) (not closed))
+                  {body}
+                    @c :: u8 : (index (call fmt as_bytes) j)
+                    {flow: result}
+                      !kind : if
+                      !cond : (eq c 125)
+                      {then}
+                        !set closed : true
+                        !set brace_pos : j
+                      {/then}
+                      {else}
+                        !do : (call spec push (cast c char))
+                        !set j : (add j 1)
+                      {/else}
+                    {/flow: result}
+                  {/body}
+                {/flow: stmt}
+                {flow: stmt}
+                  !kind : if
+                  !cond : (not closed)
+                  {then}
+                    !return : false
+                  {/then}
+                {/flow: stmt}
+                @(spec_ok kind) (fcall parse_fmt_spec (ref spec))
+                {flow: stmt}
+                  !kind : if
+                  !cond : (not spec_ok)
+                  {then}
+                    !return : false
+                  {/then}
+                {/flow: stmt}
+                {flow: stmt}
+                  !kind : if
+                  !cond : (ge arg_idx (call arg_operands len))
+                  {then}
+                    !return : false
+                  {/then}
+                {/flow: stmt}
+                @argk (call self print_arg_kind (ref (index arg_operands arg_idx)) body)
+                {flow: stmt}
+                  !kind : if
+                  !cond : (ne kind 0)
+                  {then}
+                    {flow: stmt}
+                      !kind : if
+                      !cond : (ne argk 1)
+                      {then}
+                        !return : false
+                      {/then}
+                    {/flow: stmt}
+                  {/then}
+                  {else}
+                    {flow: stmt}
+                      !kind : if
+                      !cond : (or (eq argk 0) (eq argk 5))
+                      {then}
+                        !return : false
+                      {/then}
+                    {/flow: stmt}
+                  {/else}
+                {/flow: stmt}
+                {flow: stmt}
+                  !kind : if
+                  !cond : do_emit
+                  {then}
+                    {flow: stmt}
+                      !kind : if
+                      !cond : (gt (call lit len) 0)
+                      {then}
+                        !do : (call self emit_puts_str lit)
+                        !set lit : (fcall String::new)
+                      {/then}
+                    {/flow: stmt}
+                    !do : (call self render_one_arg (ref (index arg_operands arg_idx)) kind argk)
+                  {/then}
+                {/flow: stmt}
+                !set arg_idx : (add arg_idx 1)
+                !set i : (add brace_pos 1)
+              {/else}
+            {/flow: result}
+          {/then}
+          {else}
+            {flow: result}
+              !kind : if
+              !cond : (eq b 125)
+              {then}
+                {flow: result}
+                  !kind : if
+                  !cond : (and (lt (add i 1) n) (eq (index (call fmt as_bytes) (add i 1)) 125))
+                  {then}
+                    !do : (call lit push (cast b char))
+                    !set i : (add i 2)
+                  {/then}
+                  {else}
+                    !return : false
+                  {/else}
+                {/flow: result}
+              {/then}
+              {else}
+                !do : (call lit push (cast b char))
+                !set i : (add i 1)
+              {/else}
+            {/flow: result}
+          {/else}
+        {/flow: dispatch}
+      {/body}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (ne arg_idx (call arg_operands len))
+      {then}
+        !return : false
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : do_emit
+      {then}
+        {flow: stmt}
+          !kind : if
+          !cond : is_println
+          {then}
+            @nlb :: u8 : 10
+            !do : (call lit push (cast nlb char))
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : (gt (call lit len) 0)
+          {then}
+            !do : (call self emit_puts_str lit)
+          {/then}
+        {/flow: stmt}
+      {/then}
+    {/flow: stmt}
+    ~result true
+  {/fn: fmt_render}
+  {fn: try_lower_print_int}
+    {params}
+      @self :: refmutself :
+      @is_println :: bool :
+      @arg_operands :: &Vec<Operand> :
+      @destination :: &Option<Place> :
+      @target_bb :: &Option<BasicBlockId> :
+      @body :: &MirBody :
+    {/params}
+    @ret :: bool :
+    {flow: fmt_local}
+      !kind : match
+      !scrut : (ref (index arg_operands 0))
+      {arm}
+        !pat : Operand::Copy(place)
+        {body}
+          {flow: stmt}
+            !kind : if
+            !cond : (not (call (field place projection) is_empty))
+            {then}
+              !return : false
+            {/then}
+          {/flow: stmt}
+          ~result (field place local)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Operand::Move(place)
+        {body}
+          {flow: stmt}
+            !kind : if
+            !cond : (not (call (field place projection) is_empty))
+            {then}
+              !return : false
+            {/then}
+          {/flow: stmt}
+          ~result (field place local)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : _
+        {body}
+          !return : false
+        {/body}
+      {/arm}
+    {/flow: fmt_local}
+    @(found fmt) (fcall trace_str_literal body fmt_local)
+    {flow: stmt}
+      !kind : if
+      !cond : (not found)
+      {then}
+        !return : false
+      {/then}
+    {/flow: stmt}
+    @(ok prefix suffix) (fcall split_fmt_once (ref fmt))
+    {flow: stmt}
+      !kind : if
+      !cond : (not ok)
+      {then}
+        !return : false
+      {/then}
+    {/flow: stmt}
+    {flow: val_local}
+      !kind : match
+      !scrut : (ref (index arg_operands 1))
+      {arm}
+        !pat : Operand::Copy(place)
+        {body}
+          {flow: stmt}
+            !kind : if
+            !cond : (not (call (field place projection) is_empty))
+            {then}
+              !return : false
+            {/then}
+          {/flow: stmt}
+          ~result (field place local)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Operand::Move(place)
+        {body}
+          {flow: stmt}
+            !kind : if
+            !cond : (not (call (field place projection) is_empty))
+            {then}
+              !return : false
+            {/then}
+          {/flow: stmt}
+          ~result (field place local)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : _
+        {body}
+          !return : false
+        {/body}
+      {/arm}
+    {/flow: val_local}
+    {flow: stmt}
+      !kind : if
+      !cond : (not (call self is_integer_local val_local))
+      {then}
+        @marker (fcall String::from "<UBELOER:UNPRINTABLE-FMT-ARG>")
+        {flow: stmt}
+          !kind : if
+          !cond : is_println
+          {then}
+            @nlb :: u8 : 10
+            !do : (call marker push (cast nlb char))
+          {/then}
+        {/flow: stmt}
+        !do : (call self emit_puts_str marker)
+        {flow: stmt}
+          !kind : match
+          !scrut : destination
+          {arm}
+            !pat : Some(place)
+            {body}
+              @dest_reg (call self reg_for_local (field place local))
+              !do : (call self emit (new Instruction opcode Opcode::Load operands (mac vec (cast dest_reg i64) 0)))
+            {/body}
+          {/arm}
+          {arm}
+            !pat : None
+            {body}
+            {/body}
+          {/arm}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : match
+          !scrut : target_bb
+          {arm}
+            !pat : Some(bb)
+            {body}
+              @idx (call self emit (new Instruction opcode Opcode::Jmp operands (mac vec 0)))
+              !do : (call (field self pending_jumps) push (tuple idx (deref bb)))
+            {/body}
+          {/arm}
+          {arm}
+            !pat : None
+            {body}
+            {/body}
+          {/arm}
+        {/flow: stmt}
+        !return : true
+      {/then}
+    {/flow: stmt}
+    @val_reg (call self lower_operand (ref (index arg_operands 1)))
+    {flow: stmt}
+      !kind : if
+      !cond : (gt (call prefix len) 0)
+      {then}
+        !do : (call self emit_puts_str prefix)
+      {/then}
+    {/flow: stmt}
+    @print_reg (call self emit_signed_print_prep val_reg val_local)
+    !do : (call self emit (new Instruction opcode (if (field self emit_stderr) Opcode::Eprint Opcode::Print) operands (mac vec (cast print_reg i64))))
+    @tail suffix
+    {flow: stmt}
+      !kind : if
+      !cond : is_println
+      {then}
+        @nlb :: u8 : 10
+        !do : (call tail push (cast nlb char))
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (gt (call tail len) 0)
+      {then}
+        !do : (call self emit_puts_str tail)
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : match
+      !scrut : destination
+      {arm}
+        !pat : Some(place)
+        {body}
+          @dest_reg (call self reg_for_local (field place local))
+          !do : (call self emit (new Instruction opcode Opcode::Load operands (mac vec (cast dest_reg i64) 0)))
+        {/body}
+      {/arm}
+      {arm}
+        !pat : None
+        {body}
+        {/body}
+      {/arm}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : match
+      !scrut : target_bb
+      {arm}
+        !pat : Some(bb)
+        {body}
+          @idx (call self emit (new Instruction opcode Opcode::Jmp operands (mac vec 0)))
+          !do : (call (field self pending_jumps) push (tuple idx (deref bb)))
+        {/body}
+      {/arm}
+      {arm}
+        !pat : None
+        {body}
+        {/body}
+      {/arm}
+    {/flow: stmt}
+    ~result true
+  {/fn: try_lower_print_int}
+  {fn: lower_assert}
+    {params}
+      @self :: refmutself :
+      @cond_operand :: &Operand :
+      @expected :: bool :
+      @target_bb :: BasicBlockId :
+      @_msg :: &String :
+    {/params}
+    @cond_reg (call self lower_operand cond_operand)
+    {flow: stmt}
+      !kind : if
+      !cond : expected
+      {then}
+        @idx (call self emit (new Instruction opcode Opcode::Jnz operands (mac vec (cast cond_reg i64) 0)))
+        !do : (call self emit (new Instruction opcode Opcode::Panic operands (mac vec 0)))
+        @skip_target (call (field (field self bc_fn) instructions) len)
+        !set (index (field (index (field (field self bc_fn) instructions) idx) operands) 1) : (cast skip_target i64)
+      {/then}
+      {else}
+        @idx (call self emit (new Instruction opcode Opcode::Jz operands (mac vec (cast cond_reg i64) 0)))
+        !do : (call self emit (new Instruction opcode Opcode::Panic operands (mac vec 0)))
+        @skip_target (call (field (field self bc_fn) instructions) len)
+        !set (index (field (index (field (field self bc_fn) instructions) idx) operands) 1) : (cast skip_target i64)
+      {/else}
+    {/flow: stmt}
+    @jump_idx (call self emit (new Instruction opcode Opcode::Jmp operands (mac vec 0)))
+    !do : (call (field self pending_jumps) push (tuple jump_idx target_bb))
+  {/fn: lower_assert}
+  {fn: normalize_width}
+    {params}
+      @self :: refmutself :
+      @reg :: usize :
+      @width :: usize :
+      @is_signed :: bool :
+    {/params}
+    {flow: stmt}
+      !kind : if
+      !cond : (or (eq width 0) (ge width 64))
+      {then}
+        !return
+      {/then}
+    {/flow: stmt}
+    {flow: result}
+      !kind : if
+      !cond : is_signed
+      {then}
+        @sh (cast (sub 64 width) i64)
+        !do : (call self emit (new Instruction opcode Opcode::ShlImm operands (mac vec (cast reg i64) sh)))
+        !do : (call self emit (new Instruction opcode Opcode::SarImm operands (mac vec (cast reg i64) sh)))
+      {/then}
+      {else}
+        @mask :: i64 : (sub (shl (cast 1 i64) (cast width i64)) 1)
+        @mask_reg (call self alloc_temp_reg)
+        !do : (call self emit (new Instruction opcode Opcode::Load operands (mac vec (cast mask_reg i64) mask)))
+        !do : (call self emit (new Instruction opcode Opcode::And operands (mac vec (cast reg i64) (cast reg i64) (cast mask_reg i64))))
+      {/else}
+    {/flow: result}
+  {/fn: normalize_width}
+  {fn: normalize_reg_to_ty}
+    {params}
+      @self :: refmutself :
+      @reg :: usize :
+      @ty :: &Ty :
+    {/params}
+    @width (fcall norm_width_of_ty ty)
+    {flow: stmt}
+      !kind : if
+      !cond : (eq width 0)
+      {then}
+        !return
+      {/then}
+    {/flow: stmt}
+    @is_signed (fcall ty_is_signed_int ty)
+    !do : (call self normalize_width reg width is_signed)
+  {/fn: normalize_reg_to_ty}
+  {fn: lower_rvalue}
+    {params}
+      @self :: refmutself :
+      @rvalue :: &Rvalue :
+    {/params}
+    @ret :: usize :
+    {flow: result}
+      !kind : match
+      !scrut : rvalue
+      {arm}
+        !pat : Rvalue::Use(operand)
+        ~body : (call self lower_operand operand)
+      {/arm}
+      {arm}
+        !pat : Rvalue::BinaryOp(op, lhs, rhs)
+        {body}
+          {flow: stmt}
+            !kind : if
+            !cond : (fcall c2_is_imm_binop op)
+            {then}
+              {flow: result}
+                !kind : iflet
+                !pat : Operand::Constant(c)
+                !scrut : rhs
+                {then}
+                  {flow: result}
+                    !kind : iflet
+                    !pat : Const::Scalar(v, ty)
+                    !scrut : c
+                    {then}
+                      {flow: result}
+                        !kind : if
+                        !cond : (fcall is_integer_int_ty ty)
+                        {then}
+                          @iv :: i64 : (cast (deref v) i64)
+                          {flow: result}
+                            !kind : if
+                            !cond : (and (ge iv (neg 2147483648)) (le iv 2147483647))
+                            {then}
+                              @lhs_reg (call self lower_operand lhs)
+                              @dest_reg (call self alloc_temp_reg)
+                              !do : (call self emit (new Instruction opcode (fcall c2_binop_to_imm_opcode op) operands (mac vec (cast dest_reg i64) (cast lhs_reg i64) iv)))
+                              !return : dest_reg
+                            {/then}
+                          {/flow: result}
+                        {/then}
+                      {/flow: result}
+                    {/then}
+                  {/flow: result}
+                {/then}
+              {/flow: result}
+            {/then}
+          {/flow: stmt}
+          @lhs_reg (call self lower_operand lhs)
+          @rhs_reg (call self lower_operand rhs)
+          @dest_reg (call self alloc_temp_reg)
+          @is_float (or (call self operand_is_float lhs) (call self operand_is_float rhs))
+          @is_unsigned (or (call self operand_is_unsigned lhs) (call self operand_is_unsigned rhs))
+          {flow: opcode}
+            !kind : if
+            !cond : (and is_float (fcall binop_is_comparison op))
+            {then}
+              ~result (fcall binop_to_float_opcode op)
+            {/then}
+            {else}
+              ~result (fcall binop_to_unsigned_aware_opcode op is_unsigned)
+            {/else}
+          {/flow: opcode}
+          !do : (call self emit (new Instruction opcode opcode operands (mac vec (cast dest_reg i64) (cast lhs_reg i64) (cast rhs_reg i64))))
+          ~result dest_reg
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Rvalue::UnaryOp(op, operand)
+        {body}
+          @src_reg (call self lower_operand operand)
+          @dest_reg (call self alloc_temp_reg)
+          @is_integer (call self operand_is_integer operand)
+          @opcode (fcall unop_to_int_aware_opcode op is_integer)
+          !do : (call self emit (new Instruction opcode opcode operands (mac vec (cast dest_reg i64) (cast src_reg i64))))
+          // Narrow-width `!` correction (2026-09-25): BitNotR is a full 64-bit NOT,
+          // but u8/u16/u32 cells only own the low bits -- the untracked `!x:u32`
+          // defect flipped every upper bit. Fuse the width mask at emission so the
+          // documented `x ^ 0xFFFFFFFFu32` workaround becomes the semantics.
+          // NOTE: AndImm CANNOT carry 0xFFFFFFFF -- x86 imm32 sign-extends it to
+          // all-ones (identity AND). Materialize via Load + reg-form And.
+          // FLAT formulation (no match-in-arm): the stage-0 spill/branch rewrite
+          // path miscompiled the nested {arm{body{if{then}}}} version (canon
+          // emitted wrong CP50; stage2 emitted right) -- keep this level shallow.
+          @is_not (fcall unop_is_not op)
+          @mask (call self operand_uint_mask operand)
+          {flow: stmt}
+            !kind : if
+            !cond : (and is_not (ne mask 0))
+            {then}
+              @mask_reg (call self alloc_temp_reg)
+              !do : (call self emit (new Instruction opcode Opcode::Load operands (mac vec (cast mask_reg i64) mask)))
+              !do : (call self emit (new Instruction opcode Opcode::And operands (mac vec (cast dest_reg i64) (cast dest_reg i64) (cast mask_reg i64))))
+            {/then}
+          {/flow: stmt}
+          ~result dest_reg
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Rvalue::Ref(_region, mutability, place)
+        {body}
+          {flow: stmt}
+            !kind : if
+            !cond : (and (and (and (call (field place projection) is_empty) (not (fcall ref_is_mut mutability))) (call self is_addr_taken (field place local))) (call self is_string_local (field place local)))
+            {then}
+              !return : (call self reg_for_place place)
+            {/then}
+          {/flow: stmt}
+          ~result (call self addr_of_place place)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Rvalue::AddressOf(_mutability, place)
+        ~body : (call self addr_of_place place)
+      {/arm}
+      {arm}
+        !pat : Rvalue::Cast(kind, operand, target_ty)
+        {body}
+          @src_reg (call self lower_operand operand)
+          @dest_reg (call self alloc_temp_reg)
+          {flow: cop}
+            !kind : match
+            !scrut : kind
+            {arm}
+              !pat : CastKind::FloatToInt
+              ~body : Opcode::FcvtF2i
+            {/arm}
+            {arm}
+              !pat : CastKind::IntToFloat
+              ~body : Opcode::FcvtI2f
+            {/arm}
+            {arm}
+              !pat : _
+              ~body : Opcode::Mov
+            {/arm}
+          {/flow: cop}
+          !do : (call self emit (new Instruction opcode cop operands (mac vec (cast dest_reg i64) (cast src_reg i64))))
+          !do : (call self normalize_reg_to_ty dest_reg target_ty)
+          ~result dest_reg
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Rvalue::Aggregate(_kind, _name, operands)
+        {body}
+          @dest_reg (call self alloc_temp_reg)
+          @field_count (call operands len)
+          !do : (call self emit (new Instruction opcode Opcode::Alloc operands (mac vec (cast dest_reg i64) (cast field_count i64))))
+          {flow: stmt}
+            !kind : for
+            !pat : i
+            !iter : (range 0 (call operands len))
+            {body}
+              @field_reg (call self lower_operand (ref (index operands i)))
+              !do : (call self emit (new Instruction opcode Opcode::Store operands (mac vec (cast dest_reg i64) (cast i i64) (cast field_reg i64))))
+            {/body}
+          {/flow: stmt}
+          ~result dest_reg
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Rvalue::Discriminant(place)
+        {body}
+          @base_reg (call self reg_for_place place)
+          @dest_reg (call self alloc_temp_reg)
+          !do : (call self emit (new Instruction opcode Opcode::LoadMem operands (mac vec (cast dest_reg i64) (cast base_reg i64) 0)))
+          ~result dest_reg
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Rvalue::Repeat(operand, count)
+        {body}
+          @src_reg (call self lower_operand operand)
+          @dest_reg (call self alloc_temp_reg)
+          !do : (call self emit (new Instruction opcode Opcode::Alloc operands (mac vec (cast dest_reg i64) (cast (deref count) i64))))
+          {flow: stmt}
+            !kind : if
+            !cond : (le (deref count) 8)
+            {then}
+              {flow: result}
+                !kind : for
+                !pat : i
+                !iter : (range 0 (deref count))
+                {body}
+                  !do : (call self emit (new Instruction opcode Opcode::Store operands (mac vec (cast dest_reg i64) (cast i i64) (cast src_reg i64))))
+                {/body}
+              {/flow: result}
+            {/then}
+            {else}
+              @counter_reg (call self alloc_temp_reg)
+              @limit_reg (call self alloc_temp_reg)
+              @cmp_reg (call self alloc_temp_reg)
+              @one_reg (call self alloc_temp_reg)
+              !do : (call self emit (new Instruction opcode Opcode::Load operands (mac vec (cast counter_reg i64) 0)))
+              !do : (call self emit (new Instruction opcode Opcode::Load operands (mac vec (cast limit_reg i64) (cast (deref count) i64))))
+              !do : (call self emit (new Instruction opcode Opcode::Load operands (mac vec (cast one_reg i64) 1)))
+              @loop_top (call (field (field self bc_fn) instructions) len)
+              !do : (call self emit (new Instruction opcode Opcode::Lt operands (mac vec (cast cmp_reg i64) (cast counter_reg i64) (cast limit_reg i64))))
+              @exit_idx (call self emit (new Instruction opcode Opcode::Jz operands (mac vec (cast cmp_reg i64) 0)))
+              !do : (call self emit (new Instruction opcode Opcode::Store operands (mac vec (cast dest_reg i64) 0 (cast src_reg i64))))
+              !do : (call self emit (new Instruction opcode Opcode::Add operands (mac vec (cast counter_reg i64) (cast counter_reg i64) (cast one_reg i64))))
+              !do : (call self emit (new Instruction opcode Opcode::Jmp operands (mac vec (cast loop_top i64))))
+              @exit_offset (call (field (field self bc_fn) instructions) len)
+              !set (index (field (index (field (field self bc_fn) instructions) exit_idx) operands) 1) : (cast exit_offset i64)
+            {/else}
+          {/flow: stmt}
+          ~result dest_reg
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Rvalue::Len(place)
+        {body}
+          @base_reg (call self reg_for_place place)
+          @dest_reg (call self alloc_temp_reg)
+          !do : (call self emit (new Instruction opcode Opcode::LoadMem operands (mac vec (cast dest_reg i64) (cast base_reg i64) (neg 1))))
+          ~result dest_reg
+        {/body}
+      {/arm}
+    {/flow: result}
+  {/fn: lower_rvalue}
+  {fn: lower_operand}
+    {params}
+      @self :: refmutself :
+      @operand :: &Operand :
+    {/params}
+    @ret :: usize :
+    {flow: result}
+      !kind : match
+      !scrut : operand
+      {arm}
+        !pat : Operand::Copy(place)
+        ~body : (call self reg_for_place place)
+      {/arm}
+      {arm}
+        !pat : Operand::Move(place)
+        ~body : (call self reg_for_place place)
+      {/arm}
+      {arm}
+        !pat : Operand::Constant(c)
+        ~body : (call self lower_const c)
+      {/arm}
+    {/flow: result}
+  {/fn: lower_operand}
+  {fn: lower_const}
+    {params}
+      @self :: refmutself :
+      @c :: &Const :
+    {/params}
+    @ret :: usize :
+    @reg (call self alloc_temp_reg)
+    {flow: stmt}
+      !kind : match
+      !scrut : c
+      {arm}
+        !pat : Const::Scalar(val, _ty)
+        {body}
+          !do : (call self emit (new Instruction opcode Opcode::Load operands (mac vec (cast reg i64) (cast (deref val) i64))))
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Const::ZeroSized(_)
+        {body}
+          !do : (call self emit (new Instruction opcode Opcode::Load operands (mac vec (cast reg i64) 0)))
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Const::Unevaluated(name)
+        {body}
+          @const_id :: i64 : (add (field self str_const_base) (cast (call (field self new_str_consts) len) i64))
+          @tag (fcall String::new)
+          !do : (call tag push 'f')
+          !do : (call tag push 'n')
+          !do : (call tag push 'a')
+          !do : (call tag push 'd')
+          !do : (call tag push 'd')
+          !do : (call tag push 'r')
+          !do : (call tag push ':')
+          !do : (call tag push ':')
+          @nk :: usize : 0
+          {flow: stmt}
+            !kind : while
+            !cond : (lt nk (call name len))
+            {body}
+              !do : (call tag push (cast (index (call name as_bytes) nk) char))
+              !set nk : (add nk 1)
+            {/body}
+          {/flow: stmt}
+          !do : (call (field self new_str_consts) push (new ConstEntry kind ConstKind::String value 0 type_tag tag))
+          !do : (call self emit (new Instruction opcode Opcode::LoadConstRef operands (mac vec (cast reg i64) const_id)))
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Const::Str(s)
+        {body}
+          @const_id :: i64 : (add (field self str_const_base) (cast (call (field self new_str_consts) len) i64))
+          !do : (call (field self new_str_consts) push (new ConstEntry kind ConstKind::String value 0 type_tag (call s clone)))
+          !do : (call self emit (new Instruction opcode Opcode::LoadConstRef operands (mac vec (cast reg i64) const_id)))
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Const::ExternStatic(name, _ty)
+        {body}
+          // What: Read of a linker-resolved global -- emit LoadExtern.
+          // Why:  Mirror of canon codegen/lower.py:1333-1342. Canon emits a
+          //       LOAD_CONST_REF of an EXTERN_REF const and lets the MOM adapter
+          //       rewrite it into LOAD_EXTERN; .ub emits the final opcode here,
+          //       because find_extern_ref_const already resolves the symbol name
+          //       into the const table (the same channel the StoreExtern write
+          //       path at lower_statement uses), so no rewrite pass is needed.
+          //       Operand order (dst_reg, const_id) matches map_load_extern.
+          @es_const_id (call self find_extern_ref_const name)
+          !do : (call self emit (new Instruction opcode Opcode::LoadExtern operands (mac vec (cast reg i64) es_const_id)))
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Const::Aggregate(fields, _ty)
+        {body}
+          @field_count (call fields len)
+          !do : (call self emit (new Instruction opcode Opcode::Alloc operands (mac vec (cast reg i64) (cast field_count i64))))
+          {flow: result}
+            !kind : for
+            !pat : i
+            !iter : (range 0 (call fields len))
+            {body}
+              @field_reg (call self lower_const (ref (index fields i)))
+              !do : (call self emit (new Instruction opcode Opcode::Store operands (mac vec (cast reg i64) (cast i i64) (cast field_reg i64))))
+            {/body}
+          {/flow: result}
+        {/body}
+      {/arm}
+    {/flow: stmt}
+    ~result reg
+  {/fn: lower_const}
+  {fn: reg_for_local}
+    {params}
+      @self :: refself :
+      @local_id :: LocalId :
+    {/params}
+    @ret :: usize :
+    ~result (call (field self reg_alloc) reg_for local_id)
+  {/fn: reg_for_local}
+  {fn: value_reg_for_local}
+    {params}
+      @self :: refmutself :
+      @local_id :: LocalId :
+    {/params}
+    @ret :: usize :
+    {flow: stmt}
+      !kind : if
+      !cond : (call self is_addr_taken local_id)
+      {then}
+        @dest (call self alloc_temp_reg)
+        !do : (call self emit (new Instruction opcode Opcode::LoadMem operands (mac vec (cast dest i64) (cast local_id i64))))
+        !return : dest
+      {/then}
+    {/flow: stmt}
+    ~result (call self reg_for_local local_id)
+  {/fn: value_reg_for_local}
+  {fn: reg_for_place}
+    {params}
+      @self :: refmutself :
+      @place :: &Place :
+    {/params}
+    @ret :: usize :
+    {flow: stmt}
+      !kind : if
+      !cond : (and (call (field place projection) is_empty) (call self is_addr_taken (field place local)))
+      {then}
+        @dest (call self alloc_temp_reg)
+        !do : (call self emit (new Instruction opcode Opcode::LoadMem operands (mac vec (cast dest i64) (cast (field place local) i64))))
+        !return : dest
+      {/then}
+    {/flow: stmt}
+    @base_reg (call self reg_for_local (field place local))
+    {flow: stmt}
+      !kind : if
+      !cond : (call (field place projection) is_empty)
+      {then}
+        !return : base_reg
+      {/then}
+    {/flow: stmt}
+    @current_reg base_reg
+    @proj_len (call (field place projection) len)
+    @after_downcast false
+    {flow: stmt}
+      !kind : for
+      !pat : (i proj)
+      !iter : (call (call (field place projection) iter) enumerate)
+      {body}
+        @is_last (eq i (sub proj_len 1))
+        @dest (call self alloc_temp_reg)
+        {flow: stmt}
+          !kind : match
+          !scrut : proj
+          {arm}
+            !pat : PlaceElem::Field(idx, _ty)
+            {body}
+              @field_idx (deref idx)
+              {flow: stmt}
+                !kind : if
+                !cond : after_downcast
+                {then}
+                  !set field_idx : (add field_idx 1)
+                  !set after_downcast : false
+                {/then}
+              {/flow: stmt}
+              !do : (call self emit (new Instruction opcode Opcode::LoadMem operands (mac vec (cast dest i64) (cast current_reg i64) (cast field_idx i64))))
+            {/body}
+          {/arm}
+          {arm}
+            !pat : PlaceElem::Index(idx_local, elem_size, trusted)
+            {body}
+              @idx_reg (call self value_reg_for_local (deref idx_local))
+              @ops :: Vec<i64> : (mac vec (cast dest i64) (cast current_reg i64) (cast idx_reg i64))
+              {flow: stmt}
+                !kind : if
+                !cond : (deref trusted)
+                {then}
+                  !do : (call ops push 1)
+                {/then}
+              {/flow: stmt}
+              {flow: result}
+                !kind : if
+                !cond : (eq (deref elem_size) 1)
+                {then}
+                  !do : (call self emit (new Instruction opcode Opcode::VecGetByte operands ops))
+                {/then}
+                {else}
+                  !do : (call self emit (new Instruction opcode Opcode::VecGet operands ops))
+                {/else}
+              {/flow: result}
+            {/body}
+          {/arm}
+          {arm}
+            !pat : PlaceElem::Subslice(lo_local, hi_local)
+            {body}
+              @lo_reg (call self value_reg_for_local (deref lo_local))
+              @hi_reg (call self value_reg_for_local (deref hi_local))
+              !do : (call self emit (new Instruction opcode Opcode::StrSlice operands (mac vec (cast dest i64) (cast current_reg i64) (cast lo_reg i64) (cast hi_reg i64))))
+            {/body}
+          {/arm}
+          {arm}
+            !pat : PlaceElem::Deref
+            {body}
+              {flow: result}
+                !kind : if
+                !cond : is_last
+                {then}
+                  {flow: result}
+                    !kind : if
+                    !cond : (call self is_byte_ref_pointee (field place local))
+                    {then}
+                      !do : (call self emit (new Instruction opcode Opcode::LoadByteMem operands (mac vec (cast dest i64) (cast current_reg i64))))
+                    {/then}
+                    {else}
+                      !do : (call self emit (new Instruction opcode Opcode::LoadMem operands (mac vec (cast dest i64) (cast current_reg i64) 0)))
+                    {/else}
+                  {/flow: result}
+                {/then}
+                {else}
+                  !do : (call self emit (new Instruction opcode Opcode::Mov operands (mac vec (cast dest i64) (cast current_reg i64))))
+                {/else}
+              {/flow: result}
+            {/body}
+          {/arm}
+          {arm}
+            !pat : PlaceElem::Downcast(_)
+            {body}
+              !do : (call self emit (new Instruction opcode Opcode::Mov operands (mac vec (cast dest i64) (cast current_reg i64))))
+              !set after_downcast : true
+            {/body}
+          {/arm}
+        {/flow: stmt}
+        !set current_reg : dest
+      {/body}
+    {/flow: stmt}
+    ~result current_reg
+  {/fn: reg_for_place}
+  {fn: addr_of_place}
+    {params}
+      @self :: refmutself :
+      @place :: &Place :
+    {/params}
+    @ret :: usize :
+    {flow: stmt}
+      !kind : if
+      !cond : (call (field place projection) is_empty)
+      {then}
+        {flow: stmt}
+          !kind : if
+          !cond : (call self is_addr_taken (field place local))
+          {then}
+            @dest (call self alloc_temp_reg)
+            !do : (call self emit (new Instruction opcode Opcode::LeaLocal operands (mac vec (cast dest i64) (cast (field place local) i64))))
+            !return : dest
+          {/then}
+        {/flow: stmt}
+        @base_reg (call self reg_for_local (field place local))
+        !return : base_reg
+      {/then}
+    {/flow: stmt}
+    @base_reg (call self reg_for_local (field place local))
+    @current_reg base_reg
+    @proj_len (call (field place projection) len)
+    @after_downcast false
+    {flow: stmt}
+      !kind : for
+      !pat : (i proj)
+      !iter : (call (call (field place projection) iter) enumerate)
+      {body}
+        @is_last (eq i (sub proj_len 1))
+        @dest (call self alloc_temp_reg)
+        {flow: stmt}
+          !kind : match
+          !scrut : proj
+          {arm}
+            !pat : PlaceElem::Field(idx, fty)
+            {body}
+              @field_idx (deref idx)
+              {flow: stmt}
+                !kind : if
+                !cond : after_downcast
+                {then}
+                  !set field_idx : (add field_idx 1)
+                  !set after_downcast : false
+                {/then}
+              {/flow: stmt}
+              {flow: result}
+                !kind : if
+                !cond : is_last
+                {then}
+                  {flow: field_is_scalar}
+                    !kind : match
+                    !scrut : fty
+                    {arm}
+                      !pat : Some(t)
+                      ~body : (fcall is_homed_scalar_ty t)
+                    {/arm}
+                    {arm}
+                      !pat : None
+                      ~body : false
+                    {/arm}
+                  {/flow: field_is_scalar}
+                  {flow: result}
+                    !kind : if
+                    !cond : field_is_scalar
+                    {then}
+                      !do : (call self emit (new Instruction opcode Opcode::LeaField operands (mac vec (cast dest i64) (cast current_reg i64) (cast field_idx i64))))
+                    {/then}
+                    {else}
+                      !do : (call self emit (new Instruction opcode Opcode::LoadMem operands (mac vec (cast dest i64) (cast current_reg i64) (cast field_idx i64))))
+                    {/else}
+                  {/flow: result}
+                {/then}
+                {else}
+                  !do : (call self emit (new Instruction opcode Opcode::LoadMem operands (mac vec (cast dest i64) (cast current_reg i64) (cast field_idx i64))))
+                {/else}
+              {/flow: result}
+            {/body}
+          {/arm}
+          {arm}
+            !pat : PlaceElem::Index(idx_local, elem_size, trusted)
+            {body}
+              @idx_reg (call self value_reg_for_local (deref idx_local))
+              @ops :: Vec<i64> : (mac vec (cast dest i64) (cast current_reg i64) (cast idx_reg i64))
+              {flow: stmt}
+                !kind : if
+                !cond : (deref trusted)
+                {then}
+                  !do : (call ops push 1)
+                {/then}
+              {/flow: stmt}
+              {flow: result}
+                !kind : if
+                !cond : (eq (deref elem_size) 1)
+                {then}
+                  !do : (call self emit (new Instruction opcode Opcode::VecGetByte operands ops))
+                {/then}
+                {else}
+                  !do : (call self emit (new Instruction opcode Opcode::VecGet operands ops))
+                {/else}
+              {/flow: result}
+            {/body}
+          {/arm}
+          {arm}
+            !pat : PlaceElem::Subslice(lo_local, hi_local)
+            {body}
+              @lo_reg (call self value_reg_for_local (deref lo_local))
+              @hi_reg (call self value_reg_for_local (deref hi_local))
+              !do : (call self emit (new Instruction opcode Opcode::StrSlice operands (mac vec (cast dest i64) (cast current_reg i64) (cast lo_reg i64) (cast hi_reg i64))))
+            {/body}
+          {/arm}
+          {arm}
+            !pat : PlaceElem::Deref
+            {body}
+              !do : (call self emit (new Instruction opcode Opcode::Mov operands (mac vec (cast dest i64) (cast current_reg i64))))
+            {/body}
+          {/arm}
+          {arm}
+            !pat : PlaceElem::Downcast(_)
+            {body}
+              !set after_downcast : true
+              !do : (call self emit (new Instruction opcode Opcode::Mov operands (mac vec (cast dest i64) (cast current_reg i64))))
+            {/body}
+          {/arm}
+        {/flow: stmt}
+        !set current_reg : dest
+      {/body}
+    {/flow: stmt}
+    ~result current_reg
+  {/fn: addr_of_place}
+  {fn: store_to_place}
+    {params}
+      @self :: refmutself :
+      @place :: &Place :
+      @src_reg :: usize :
+    {/params}
+    {flow: stmt}
+      !kind : if
+      !cond : (call (field place projection) is_empty)
+      {then}
+        {flow: stmt}
+          !kind : if
+          !cond : (call self is_addr_taken (field place local))
+          {then}
+            !do : (call self emit (new Instruction opcode Opcode::Store operands (mac vec (cast (field place local) i64) (cast src_reg i64))))
+            !return
+          {/then}
+        {/flow: stmt}
+        @dest_reg (call self reg_for_local (field place local))
+        !do : (call self emit (new Instruction opcode Opcode::Mov operands (mac vec (cast dest_reg i64) (cast src_reg i64))))
+        !return
+      {/then}
+    {/flow: stmt}
+    @base_reg (call self reg_for_local (field place local))
+    {flow: stmt}
+      !kind : if
+      !cond : (eq (call (field place projection) len) 1)
+      {then}
+        {flow: result}
+          !kind : match
+          !scrut : (ref (index (field place projection) 0))
+          {arm}
+            !pat : PlaceElem::Field(idx, _ty)
+            {body}
+              !do : (call self emit (new Instruction opcode Opcode::Store operands (mac vec (cast base_reg i64) (cast (deref idx) i64) (cast src_reg i64))))
+              !return
+            {/body}
+          {/arm}
+          {arm}
+            !pat : PlaceElem::Deref
+            {body}
+              {flow: stmt}
+                !kind : if
+                !cond : (call self is_byte_pointee (field place local))
+                {then}
+                  !do : (call self emit (new Instruction opcode Opcode::StoreByteMem operands (mac vec (cast base_reg i64) (cast src_reg i64))))
+                {/then}
+                {else}
+                  !do : (call self emit (new Instruction opcode Opcode::Store operands (mac vec (cast base_reg i64) 0 (cast src_reg i64))))
+                {/else}
+              {/flow: stmt}
+              !return
+            {/body}
+          {/arm}
+          {arm}
+            !pat : _
+            {body}
+            {/body}
+          {/arm}
+        {/flow: result}
+      {/then}
+    {/flow: stmt}
+    @current_reg base_reg
+    @proj_count (call (field place projection) len)
+    {flow: stmt}
+      !kind : for
+      !pat : i
+      !iter : (range 0 (sub proj_count 1))
+      {body}
+        @dest (call self alloc_temp_reg)
+        {flow: stmt}
+          !kind : iflet
+          !pat : PlaceElem::Field(idx, _ty)
+          !scrut : (ref (index (field place projection) i))
+          {then}
+            !do : (call self emit (new Instruction opcode Opcode::LoadMem operands (mac vec (cast dest i64) (cast current_reg i64) (cast (deref idx) i64))))
+          {/then}
+          {else}
+            !do : (call self emit (new Instruction opcode Opcode::Mov operands (mac vec (cast dest i64) (cast current_reg i64))))
+          {/else}
+        {/flow: stmt}
+        !set current_reg : dest
+      {/body}
+    {/flow: stmt}
+    {flow: result}
+      !kind : match
+      !scrut : (ref (index (field place projection) (sub proj_count 1)))
+      {arm}
+        !pat : PlaceElem::Field(idx, _ty)
+        {body}
+          !do : (call self emit (new Instruction opcode Opcode::Store operands (mac vec (cast current_reg i64) (cast (deref idx) i64) (cast src_reg i64))))
+        {/body}
+      {/arm}
+      {arm}
+        !pat : PlaceElem::Index(idx_local, elem_size, _trusted)
+        {body}
+          @idx_reg (call self value_reg_for_local (deref idx_local))
+          {flow: result}
+            !kind : if
+            !cond : (eq (deref elem_size) 1)
+            {then}
+              !do : (call self emit (new Instruction opcode Opcode::VecSetByte operands (mac vec (cast current_reg i64) (cast idx_reg i64) (cast src_reg i64))))
+            {/then}
+            {else}
+              !do : (call self emit (new Instruction opcode Opcode::VecSet operands (mac vec (cast current_reg i64) (cast idx_reg i64) (cast src_reg i64))))
+            {/else}
+          {/flow: result}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : _
+        {body}
+          !do : (call self emit (new Instruction opcode Opcode::Mov operands (mac vec (cast current_reg i64) (cast src_reg i64))))
+        {/body}
+      {/arm}
+    {/flow: result}
+  {/fn: store_to_place}
+  {fn: alloc_temp_reg}
+    {params}
+      @self :: refmutself :
+    {/params}
+    @ret :: usize :
+    @reg (cast (field (field self bc_fn) regs_count) usize)
+    !set (field (field self bc_fn) regs_count) : (add (field (field self bc_fn) regs_count) 1)
+    ~result reg
+  {/fn: alloc_temp_reg}
+  {fn: emit}
+    {params}
+      @self :: refmutself :
+      @instr :: Instruction :
+    {/params}
+    @ret :: usize :
+    @idx (call (field (field self bc_fn) instructions) len)
+    !do : (call (field (field self bc_fn) instructions) push instr)
+    ~result idx
+  {/fn: emit}
+  {fn: resolve_fn_operand}
+    {params}
+      @self :: refself :
+      @operand :: &Operand :
+    {/params}
+    @ret :: (i64, bool) :
+    {flow: result}
+      !kind : match
+      !scrut : operand
+      {arm}
+        !pat : Operand::Constant(c)
+        {body}
+          {flow: result}
+            !kind : match
+            !scrut : c
+            {arm}
+              !pat : Const::Unevaluated(name)
+              {body}
+                @ei :: usize : 0
+                @found_id :: i64 : 0
+                @found :: bool : false
+                {flow: stmt}
+                  !kind : while
+                  !cond : (lt ei (call (field self extern_fn_names) len))
+                  {body}
+                    {flow: stmt}
+                      !kind : if
+                      !cond : (fcall str_content_eq (ref (index (field self extern_fn_names) ei)) name)
+                      {then}
+                        !set found_id : (index (field self extern_fn_ids) ei)
+                        !set found : true
+                      {/then}
+                    {/flow: stmt}
+                    !set ei : (add ei 1)
+                  {/body}
+                {/flow: stmt}
+                {flow: result}
+                  !kind : if
+                  !cond : found
+                  {then}
+                    ~result (tuple found_id false)
+                  {/then}
+                  {else}
+                    @li :: usize : 0
+                    @lid :: i64 : 0
+                    @lfound :: bool : false
+                    {flow: stmt}
+                      !kind : while
+                      !cond : (lt li (call (field self fn_lookup_names) len))
+                      {body}
+                        {flow: stmt}
+                          !kind : if
+                          !cond : (not lfound)
+                          {then}
+                            {flow: result}
+                              !kind : if
+                              !cond : (fcall str_content_eq (ref (index (field self fn_lookup_names) li)) name)
+                              {then}
+                                !set lid : (index (field self fn_lookup_ids) li)
+                                !set lfound : true
+                              {/then}
+                            {/flow: result}
+                          {/then}
+                        {/flow: stmt}
+                        !set li : (add li 1)
+                      {/body}
+                    {/flow: stmt}
+                    {flow: stmt}
+                      !kind : if
+                      !cond : (not lfound)
+                      {then}
+                        @suffix_target :: String : (call name clone)
+                        @is_qualified_call :: bool : (fcall str_has_colon_colon (ref suffix_target))
+                        @lj :: usize : 0
+                        {flow: result}
+                          !kind : while
+                          !cond : (lt lj (call (field self fn_lookup_names) len))
+                          {body}
+                            {flow: stmt}
+                              !kind : if
+                              !cond : (not lfound)
+                              {then}
+                                {flow: result}
+                                  !kind : if
+                                  !cond : is_qualified_call
+                                  {then}
+                                    {flow: result}
+                                      !kind : if
+                                      !cond : (fcall qual_ends_with_bare (ref suffix_target) (ref (index (field self fn_lookup_names) lj)))
+                                      {then}
+                                        !set lid : (index (field self fn_lookup_ids) lj)
+                                        !set lfound : true
+                                      {/then}
+                                    {/flow: result}
+                                  {/then}
+                                  {else}
+                                    {flow: result}
+                                      !kind : if
+                                      !cond : (fcall qual_ends_with_bare (ref (index (field self fn_lookup_names) lj)) (ref suffix_target))
+                                      {then}
+                                        !set lid : (index (field self fn_lookup_ids) lj)
+                                        !set lfound : true
+                                      {/then}
+                                    {/flow: result}
+                                  {/else}
+                                {/flow: result}
+                              {/then}
+                            {/flow: stmt}
+                            !set lj : (add lj 1)
+                          {/body}
+                        {/flow: result}
+                      {/then}
+                    {/flow: stmt}
+                    {flow: result}
+                      !kind : if
+                      !cond : lfound
+                      {then}
+                        ~result (tuple lid false)
+                      {/then}
+                      {else}
+                        ~result (tuple 0 false)
+                      {/else}
+                    {/flow: result}
+                  {/else}
+                {/flow: result}
+              {/body}
+            {/arm}
+            {arm}
+              !pat : _
+              ~body : (tuple 0 false)
+            {/arm}
+          {/flow: result}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Operand::Copy(place)
+        ~body : (tuple (cast (call self reg_for_local (field place local)) i64) true)
+      {/arm}
+      {arm}
+        !pat : Operand::Move(place)
+        ~body : (tuple (cast (call self reg_for_local (field place local)) i64) true)
+      {/arm}
+    {/flow: result}
+  {/fn: resolve_fn_operand}
+{/impl: BytecodeLowerer}
+{fn: is_homed_scalar_ty}
+  {params}
+    @ty :: &Ty :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : ty
+    {arm}
+      !pat : Ty::Int(_)
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : Ty::UInt(_)
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : Ty::Float(_)
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : Ty::Bool
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : Ty::Char
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: is_homed_scalar_ty}
+{fn: is_string_ty}
+  {params}
+    @ty :: &Ty :
+  {/params}
+  @ret :: bool :
+  @tv :: usize : (cast (cast ty *const Ty) usize)
+  {flow: stmt}
+    !kind : if
+    !cond : (lt tv 4096)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: result}
+    !kind : match
+    !scrut : ty
+    {arm}
+      !pat : Ty::Path(name)
+      ~body : (eq (call name as_str) "String")
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: is_string_ty}
+{fn: is_u8_ty}
+  {params}
+    @ty :: &Ty :
+  {/params}
+  @ret :: bool :
+  {flow: stmt}
+    !kind : if
+    !cond : (lt (cast (cast ty *const Ty) usize) 4096)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: result}
+    !kind : match
+    !scrut : ty
+    {arm}
+      !pat : Ty::UInt(UIntTy::U8)
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: is_u8_ty}
+{fn: is_unsigned_int_ty}
+  {params}
+    @ty :: &Ty :
+  {/params}
+  @ret :: bool :
+  {flow: stmt}
+    !kind : if
+    !cond : (lt (cast (cast ty *const Ty) usize) 4096)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: result}
+    !kind : match
+    !scrut : ty
+    {arm}
+      !pat : Ty::UInt(_)
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: is_unsigned_int_ty}
+{fn: is_float_int_ty}
+  {params}
+    @ty :: &Ty :
+  {/params}
+  @ret :: bool :
+  {flow: stmt}
+    !kind : if
+    !cond : (lt (cast (cast ty *const Ty) usize) 4096)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: result}
+    !kind : match
+    !scrut : ty
+    {arm}
+      !pat : Ty::Float(_)
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: is_float_int_ty}
+{fn: is_integer_int_ty}
+  {params}
+    @ty :: &Ty :
+  {/params}
+  @ret :: bool :
+  {flow: stmt}
+    !kind : if
+    !cond : (lt (cast (cast ty *const Ty) usize) 4096)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: result}
+    !kind : match
+    !scrut : ty
+    {arm}
+      !pat : Ty::Int(_)
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : Ty::UInt(_)
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: is_integer_int_ty}
+{fn: norm_width_of_ty}
+  {params}
+    @ty :: &Ty :
+  {/params}
+  @ret :: usize :
+  {flow: stmt}
+    !kind : if
+    !cond : (lt (cast (cast ty *const Ty) usize) 4096)
+    {then}
+      !return : 0
+    {/then}
+  {/flow: stmt}
+  {flow: result}
+    !kind : match
+    !scrut : ty
+    {arm}
+      !pat : Ty::Int(it)
+      {body}
+        {flow: result}
+          !kind : match
+          !scrut : it
+          {arm}
+            !pat : IntTy::I8
+            ~body : 8
+          {/arm}
+          {arm}
+            !pat : IntTy::I16
+            ~body : 16
+          {/arm}
+          {arm}
+            !pat : IntTy::I32
+            ~body : 32
+          {/arm}
+          {arm}
+            !pat : _
+            ~body : 0
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Ty::UInt(ut)
+      {body}
+        {flow: result}
+          !kind : match
+          !scrut : ut
+          {arm}
+            !pat : UIntTy::U8
+            ~body : 8
+          {/arm}
+          {arm}
+            !pat : UIntTy::U16
+            ~body : 16
+          {/arm}
+          {arm}
+            !pat : UIntTy::U32
+            ~body : 32
+          {/arm}
+          {arm}
+            !pat : _
+            ~body : 0
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : 0
+    {/arm}
+  {/flow: result}
+{/fn: norm_width_of_ty}
+{fn: ty_is_signed_int}
+  {params}
+    @ty :: &Ty :
+  {/params}
+  @ret :: bool :
+  {flow: stmt}
+    !kind : if
+    !cond : (lt (cast (cast ty *const Ty) usize) 4096)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: result}
+    !kind : match
+    !scrut : ty
+    {arm}
+      !pat : Ty::Int(_)
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: ty_is_signed_int}
+{fn: is_u8_pointee_ty}
+  {params}
+    @ty :: &Ty :
+  {/params}
+  @ret :: bool :
+  {flow: stmt}
+    !kind : if
+    !cond : (lt (cast (cast ty *const Ty) usize) 4096)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: result}
+    !kind : match
+    !scrut : ty
+    {arm}
+      !pat : Ty::Ref(_region, pointee, _mut)
+      ~body : (fcall is_u8_ty pointee)
+    {/arm}
+    {arm}
+      !pat : Ty::RawPtr(pointee, _mut)
+      ~body : (fcall is_u8_ty pointee)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: is_u8_pointee_ty}
+{fn: is_u8_ref_pointee_ty}
+  {params}
+    @ty :: &Ty :
+  {/params}
+  @ret :: bool :
+  {flow: stmt}
+    !kind : if
+    !cond : (lt (cast (cast ty *const Ty) usize) 4096)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: result}
+    !kind : match
+    !scrut : ty
+    {arm}
+      !pat : Ty::Ref(_region, pointee, _mut)
+      ~body : (fcall is_u8_ty pointee)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: is_u8_ref_pointee_ty}
+{fn: local_idx_homed_scalar}
+  {params}
+    @body :: &MirBody :
+    @idx :: usize :
+  {/params}
+  @ret :: bool :
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : for
+    !pat : local
+    !iter : (ref (field body locals))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (eq i idx)
+        {then}
+          !return : (fcall is_homed_scalar_ty (ref (field local ty)))
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result false
+{/fn: local_idx_homed_scalar}
+{fn: local_idx_is_string}
+  {params}
+    @body :: &MirBody :
+    @idx :: usize :
+  {/params}
+  @ret :: bool :
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : for
+    !pat : local
+    !iter : (ref (field body locals))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (eq i idx)
+        {then}
+          !return : (fcall is_string_ty (ref (field local ty)))
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result false
+{/fn: local_idx_is_string}
+{fn: ref_is_mut}
+  {params}
+    @m :: &Mutability :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : m
+    {arm}
+      !pat : Mutability::Mut
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : Mutability::Immut
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: ref_is_mut}
+{fn: collect_addr_taken}
+  {params}
+    @mir_fn :: &MirFn :
+  {/params}
+  @ret :: Vec<LocalId> :
+  @taken :: Vec<LocalId> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : match
+    !scrut : (ref (field mir_fn body))
+    {arm}
+      !pat : None
+      {body}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Some(body)
+      {body}
+        {flow: result}
+          !kind : for
+          !pat : bb
+          !iter : (ref (field body basic_blocks))
+          {body}
+            {flow: result}
+              !kind : for
+              !pat : stmt
+              !iter : (ref (field bb statements))
+              {body}
+                {flow: result}
+                  !kind : iflet
+                  !pat : Statement::Assign(_dest, rvalue)
+                  !scrut : stmt
+                  {then}
+                    {flow: result}
+                      !kind : match
+                      !scrut : rvalue
+                      {arm}
+                        !pat : Rvalue::Ref(_region, mutability, place)
+                        {body}
+                          {flow: result}
+                            !kind : if
+                            !cond : (and (call (field place projection) is_empty) (lt (field place local) (call (field body locals) len)))
+                            {then}
+                              {flow: result}
+                                !kind : if
+                                !cond : (fcall local_idx_homed_scalar body (field place local))
+                                {then}
+                                  !do : (call taken push (field place local))
+                                {/then}
+                                {else}
+                                  {flow: result}
+                                    !kind : if
+                                    !cond : (and (fcall ref_is_mut mutability) (fcall local_idx_is_string body (field place local)))
+                                    {then}
+                                      !do : (call taken push (field place local))
+                                    {/then}
+                                  {/flow: result}
+                                {/else}
+                              {/flow: result}
+                            {/then}
+                          {/flow: result}
+                        {/body}
+                      {/arm}
+                      {arm}
+                        !pat : Rvalue::AddressOf(_mutability, place)
+                        {body}
+                          {flow: result}
+                            !kind : if
+                            !cond : (and (and (call (field place projection) is_empty) (lt (field place local) (call (field body locals) len))) (fcall local_idx_homed_scalar body (field place local)))
+                            {then}
+                              !do : (call taken push (field place local))
+                            {/then}
+                          {/flow: result}
+                        {/body}
+                      {/arm}
+                      {arm}
+                        !pat : _
+                        {body}
+                        {/body}
+                      {/arm}
+                    {/flow: result}
+                  {/then}
+                {/flow: result}
+              {/body}
+            {/flow: result}
+          {/body}
+        {/flow: result}
+      {/body}
+    {/arm}
+  {/flow: stmt}
+  ~result taken
+{/fn: collect_addr_taken}
+{fn: collect_byte_pointee_locals}
+  {params}
+    @mir_fn :: &MirFn :
+  {/params}
+  @ret :: Vec<LocalId> :
+  @locals :: Vec<LocalId> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : match
+    !scrut : (ref (field mir_fn body))
+    {arm}
+      !pat : None
+      {body}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Some(body)
+      {body}
+        @lid :: usize : 0
+        {flow: result}
+          !kind : for
+          !pat : local
+          !iter : (ref (field body locals))
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (fcall is_u8_pointee_ty (ref (field local ty)))
+              {then}
+                !do : (call locals push lid)
+              {/then}
+            {/flow: stmt}
+            !set lid : (add lid 1)
+          {/body}
+        {/flow: result}
+      {/body}
+    {/arm}
+  {/flow: stmt}
+  ~result locals
+{/fn: collect_byte_pointee_locals}
+{fn: collect_byte_ref_pointee_locals}
+  {params}
+    @mir_fn :: &MirFn :
+  {/params}
+  @ret :: Vec<LocalId> :
+  @locals :: Vec<LocalId> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : match
+    !scrut : (ref (field mir_fn body))
+    {arm}
+      !pat : None
+      {body}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Some(body)
+      {body}
+        @lid :: usize : 0
+        {flow: result}
+          !kind : for
+          !pat : local
+          !iter : (ref (field body locals))
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (fcall is_u8_ref_pointee_ty (ref (field local ty)))
+              {then}
+                !do : (call locals push lid)
+              {/then}
+            {/flow: stmt}
+            !set lid : (add lid 1)
+          {/body}
+        {/flow: result}
+      {/body}
+    {/arm}
+  {/flow: stmt}
+  ~result locals
+{/fn: collect_byte_ref_pointee_locals}
+{fn: collect_unsigned_int_locals}
+  {params}
+    @mir_fn :: &MirFn :
+  {/params}
+  @ret :: Vec<LocalId> :
+  @locals :: Vec<LocalId> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : match
+    !scrut : (ref (field mir_fn body))
+    {arm}
+      !pat : None
+      {body}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Some(body)
+      {body}
+        @lid :: usize : 0
+        {flow: result}
+          !kind : for
+          !pat : local
+          !iter : (ref (field body locals))
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (fcall is_unsigned_int_ty (ref (field local ty)))
+              {then}
+                !do : (call locals push lid)
+              {/then}
+            {/flow: stmt}
+            !set lid : (add lid 1)
+          {/body}
+        {/flow: result}
+      {/body}
+    {/arm}
+  {/flow: stmt}
+  ~result locals
+{/fn: collect_unsigned_int_locals}
+{fn: collect_float_locals}
+  {params}
+    @mir_fn :: &MirFn :
+  {/params}
+  @ret :: Vec<LocalId> :
+  @locals :: Vec<LocalId> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : match
+    !scrut : (ref (field mir_fn body))
+    {arm}
+      !pat : None
+      {body}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Some(body)
+      {body}
+        @lid :: usize : 0
+        {flow: result}
+          !kind : for
+          !pat : local
+          !iter : (ref (field body locals))
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (fcall is_float_int_ty (ref (field local ty)))
+              {then}
+                !do : (call locals push lid)
+              {/then}
+            {/flow: stmt}
+            !set lid : (add lid 1)
+          {/body}
+        {/flow: result}
+      {/body}
+    {/arm}
+  {/flow: stmt}
+  ~result locals
+{/fn: collect_float_locals}
+{fn: collect_string_locals}
+  {params}
+    @mir_fn :: &MirFn :
+  {/params}
+  @ret :: Vec<LocalId> :
+  @locals :: Vec<LocalId> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : match
+    !scrut : (ref (field mir_fn body))
+    {arm}
+      !pat : None
+      {body}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Some(body)
+      {body}
+        @lid :: usize : 0
+        {flow: result}
+          !kind : for
+          !pat : local
+          !iter : (ref (field body locals))
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (fcall is_string_ty (ref (field local ty)))
+              {then}
+                !do : (call locals push lid)
+              {/then}
+            {/flow: stmt}
+            !set lid : (add lid 1)
+          {/body}
+        {/flow: result}
+      {/body}
+    {/arm}
+  {/flow: stmt}
+  ~result locals
+{/fn: collect_string_locals}
+{fn: collect_int_locals}
+  {params}
+    @mir_fn :: &MirFn :
+  {/params}
+  @ret :: Vec<LocalId> :
+  @locals :: Vec<LocalId> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : match
+    !scrut : (ref (field mir_fn body))
+    {arm}
+      !pat : None
+      {body}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Some(body)
+      {body}
+        @lid :: usize : 0
+        {flow: result}
+          !kind : for
+          !pat : local
+          !iter : (ref (field body locals))
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (fcall is_integer_int_ty (ref (field local ty)))
+              {then}
+                !do : (call locals push lid)
+              {/then}
+            {/flow: stmt}
+            !set lid : (add lid 1)
+          {/body}
+        {/flow: result}
+      {/body}
+    {/arm}
+  {/flow: stmt}
+  ~result locals
+{/fn: collect_int_locals}
+{fn: uint_ty_mask}
+  {params}
+    @ty :: &Ty :
+  {/params}
+  @ret :: i64 :
+  {flow: stmt}
+    !kind : if
+    !cond : (lt (cast (cast ty *const Ty) usize) 4096)
+    {then}
+      !return : 0
+    {/then}
+  {/flow: stmt}
+  {flow: result}
+    !kind : match
+    !scrut : ty
+    {arm}
+      !pat : Ty::UInt(UIntTy::U8)
+      ~body : 255
+    {/arm}
+    {arm}
+      !pat : Ty::UInt(UIntTy::U16)
+      ~body : 65535
+    {/arm}
+    {arm}
+      !pat : Ty::UInt(UIntTy::U32)
+      ~body : 4294967295
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : 0
+    {/arm}
+  {/flow: result}
+{/fn: uint_ty_mask}
+{fn: unop_is_not}
+  {params}
+    @op :: &UnOp :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : UnOp::Not
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: unop_is_not}
+{fn: collect_uint_width_masks}
+  {params}
+    @mir_fn :: &MirFn :
+  {/params}
+  @ret :: Vec<i64> :
+  @masks :: Vec<i64> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : match
+    !scrut : (ref (field mir_fn body))
+    {arm}
+      !pat : None
+      {body}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Some(body)
+      {body}
+        {flow: result}
+          !kind : for
+          !pat : local
+          !iter : (ref (field body locals))
+          {body}
+            !do : (call masks push (fcall uint_ty_mask (ref (field local ty))))
+          {/body}
+        {/flow: result}
+      {/body}
+    {/arm}
+  {/flow: stmt}
+  ~result masks
+{/fn: collect_uint_width_masks}
+{fn: collect_unresolved_call_names}
+  {params}
+    @mir_fn :: &MirFn :
+    @fn_names :: &Vec<String> :
+    @out :: &mut Vec<String> :
+  {/params}
+  {flow: result}
+    !kind : match
+    !scrut : (ref (field mir_fn body))
+    {arm}
+      !pat : None
+      {body}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Some(body)
+      {body}
+        @bb_idx :: usize : 0
+        {flow: result}
+          !kind : while
+          !cond : (lt bb_idx (call (field body basic_blocks) len))
+          {body}
+            @bb (ref (index (field body basic_blocks) bb_idx))
+            !set bb_idx : (add bb_idx 1)
+            {flow: result}
+              !kind : match
+              !scrut : (ref (field bb terminator))
+              {arm}
+                !pat : Some(term)
+                {body}
+                  {flow: result}
+                    !kind : iflet
+                    !pat : Terminator::Call(func_op, _, _, _)
+                    !scrut : term
+                    {then}
+                      {flow: result}
+                        !kind : iflet
+                        !pat : Operand::Constant(c)
+                        !scrut : func_op
+                        {then}
+                          {flow: result}
+                            !kind : iflet
+                            !pat : Const::Unevaluated(name)
+                            !scrut : c
+                            {then}
+                              @name_local (call name clone)
+                              @is_known :: bool : false
+                              @ki :: usize : 0
+                              {flow: stmt}
+                                !kind : while
+                                !cond : (lt ki (call fn_names len))
+                                {body}
+                                  {flow: stmt}
+                                    !kind : if
+                                    !cond : (fcall str_content_eq (ref (index fn_names ki)) (ref name_local))
+                                    {then}
+                                      !set is_known : true
+                                    {/then}
+                                  {/flow: stmt}
+                                  {flow: stmt}
+                                    !kind : if
+                                    !cond : (fcall qual_ends_with_bare (ref name_local) (ref (index fn_names ki)))
+                                    {then}
+                                      !set is_known : true
+                                    {/then}
+                                  {/flow: stmt}
+                                  !set ki : (add ki 1)
+                                {/body}
+                              {/flow: stmt}
+                              {flow: result}
+                                !kind : if
+                                !cond : (not is_known)
+                                {then}
+                                  !do : (call out push name_local)
+                                {/then}
+                              {/flow: result}
+                            {/then}
+                          {/flow: result}
+                        {/then}
+                      {/flow: result}
+                    {/then}
+                  {/flow: result}
+                {/body}
+              {/arm}
+              {arm}
+                !pat : None
+                {body}
+                {/body}
+              {/arm}
+            {/flow: result}
+          {/body}
+        {/flow: result}
+      {/body}
+    {/arm}
+  {/flow: result}
+{/fn: collect_unresolved_call_names}
+{fn: trace_str_literal}
+  {params}
+    @body :: &MirBody :
+    @local :: LocalId :
+  {/params}
+  @ret :: (bool, String) :
+  @bb_idx :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt bb_idx (call (field body basic_blocks) len))
+    {body}
+      @bb (ref (index (field body basic_blocks) bb_idx))
+      !set bb_idx : (add bb_idx 1)
+      @st_idx :: usize : 0
+      {flow: result}
+        !kind : while
+        !cond : (lt st_idx (call (field bb statements) len))
+        {body}
+          @stmt (ref (index (field bb statements) st_idx))
+          !set st_idx : (add st_idx 1)
+          {flow: result}
+            !kind : iflet
+            !pat : Statement::Assign(place, rvalue)
+            !scrut : stmt
+            {then}
+              {flow: result}
+                !kind : if
+                !cond : (and (eq (field place local) local) (call (field place projection) is_empty))
+                {then}
+                  {flow: result}
+                    !kind : iflet
+                    !pat : Rvalue::Use(operand)
+                    !scrut : rvalue
+                    {then}
+                      {flow: result}
+                        !kind : iflet
+                        !pat : Operand::Constant(c)
+                        !scrut : operand
+                        {then}
+                          {flow: result}
+                            !kind : iflet
+                            !pat : Const::Str(s)
+                            !scrut : c
+                            {then}
+                              !return : (tuple true (call s clone))
+                            {/then}
+                          {/flow: result}
+                        {/then}
+                      {/flow: result}
+                    {/then}
+                  {/flow: result}
+                {/then}
+              {/flow: result}
+            {/then}
+          {/flow: result}
+        {/body}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  ~result (tuple false (fcall String::new))
+{/fn: trace_str_literal}
+{fn: o1c_place_mentions}
+  {params}
+    @place :: &Place :
+    @target :: LocalId :
+  {/params}
+  @ret :: usize :
+  @c :: usize : 0
+  {flow: stmt}
+    !kind : if
+    !cond : (eq (field place local) target)
+    {then}
+      !set c : (add c 1)
+    {/then}
+  {/flow: stmt}
+  @pi :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt pi (call (field place projection) len))
+    {body}
+      {flow: stmt}
+        !kind : match
+        !scrut : (ref (index (field place projection) pi))
+        {arm}
+          !pat : PlaceElem::Index(idl, _sz, _t)
+          {body}
+            {flow: result}
+              !kind : if
+              !cond : (eq (deref idl) target)
+              {then}
+                !set c : (add c 1)
+              {/then}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : PlaceElem::Subslice(lo, hi)
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (eq (deref lo) target)
+              {then}
+                !set c : (add c 1)
+              {/then}
+            {/flow: stmt}
+            {flow: result}
+              !kind : if
+              !cond : (eq (deref hi) target)
+              {then}
+                !set c : (add c 1)
+              {/then}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : _
+          {body}
+          {/body}
+        {/arm}
+      {/flow: stmt}
+      !set pi : (add pi 1)
+    {/body}
+  {/flow: stmt}
+  ~result c
+{/fn: o1c_place_mentions}
+{fn: o1c_operand_mentions}
+  {params}
+    @op :: &Operand :
+    @target :: LocalId :
+  {/params}
+  @ret :: usize :
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : Operand::Copy(place)
+      ~body : (fcall o1c_place_mentions place target)
+    {/arm}
+    {arm}
+      !pat : Operand::Move(place)
+      ~body : (fcall o1c_place_mentions place target)
+    {/arm}
+    {arm}
+      !pat : Operand::Constant(_c)
+      ~body : 0
+    {/arm}
+  {/flow: result}
+{/fn: o1c_operand_mentions}
+{fn: o1c_rvalue_mentions}
+  {params}
+    @rv :: &Rvalue :
+    @target :: LocalId :
+  {/params}
+  @ret :: usize :
+  {flow: result}
+    !kind : match
+    !scrut : rv
+    {arm}
+      !pat : Rvalue::Use(op)
+      ~body : (fcall o1c_operand_mentions op target)
+    {/arm}
+    {arm}
+      !pat : Rvalue::BinaryOp(_op, a, b)
+      ~body : (add (fcall o1c_operand_mentions a target) (fcall o1c_operand_mentions b target))
+    {/arm}
+    {arm}
+      !pat : Rvalue::UnaryOp(_op, op)
+      ~body : (fcall o1c_operand_mentions op target)
+    {/arm}
+    {arm}
+      !pat : Rvalue::Ref(_r, _m, place)
+      ~body : (fcall o1c_place_mentions place target)
+    {/arm}
+    {arm}
+      !pat : Rvalue::AddressOf(_m, place)
+      ~body : (fcall o1c_place_mentions place target)
+    {/arm}
+    {arm}
+      !pat : Rvalue::Cast(_k, op, _ty)
+      ~body : (fcall o1c_operand_mentions op target)
+    {/arm}
+    {arm}
+      !pat : Rvalue::Aggregate(_k, _n, ops)
+      {body}
+        @c :: usize : 0
+        @oi :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt oi (call ops len))
+          {body}
+            !set c : (add c (fcall o1c_operand_mentions (ref (index ops oi)) target))
+            !set oi : (add oi 1)
+          {/body}
+        {/flow: stmt}
+        ~result c
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Rvalue::Discriminant(place)
+      ~body : (fcall o1c_place_mentions place target)
+    {/arm}
+    {arm}
+      !pat : Rvalue::Repeat(op, _n)
+      ~body : (fcall o1c_operand_mentions op target)
+    {/arm}
+    {arm}
+      !pat : Rvalue::Len(place)
+      ~body : (fcall o1c_place_mentions place target)
+    {/arm}
+  {/flow: result}
+{/fn: o1c_rvalue_mentions}
+{fn: o1c_stmt_mentions}
+  {params}
+    @stmt :: &Statement :
+    @target :: LocalId :
+  {/params}
+  @ret :: usize :
+  {flow: result}
+    !kind : match
+    !scrut : stmt
+    {arm}
+      !pat : Statement::Assign(place, rv)
+      ~body : (add (fcall o1c_place_mentions place target) (fcall o1c_rvalue_mentions rv target))
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : 0
+    {/arm}
+  {/flow: result}
+{/fn: o1c_stmt_mentions}
+{fn: o1c_term_mentions}
+  {params}
+    @term :: &Terminator :
+    @target :: LocalId :
+  {/params}
+  @ret :: usize :
+  {flow: result}
+    !kind : match
+    !scrut : term
+    {arm}
+      !pat : Terminator::SwitchInt(op, _t)
+      ~body : (fcall o1c_operand_mentions op target)
+    {/arm}
+    {arm}
+      !pat : Terminator::Drop(place, _bb, _u)
+      ~body : (fcall o1c_place_mentions place target)
+    {/arm}
+    {arm}
+      !pat : Terminator::Call(f, args, dest, _bb)
+      {body}
+        @c :: usize : (fcall o1c_operand_mentions f target)
+        @ai :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt ai (call args len))
+          {body}
+            !set c : (add c (fcall o1c_operand_mentions (ref (index args ai)) target))
+            !set ai : (add ai 1)
+          {/body}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : match
+          !scrut : dest
+          {arm}
+            !pat : Some(p)
+            {body}
+              !set c : (add c (fcall o1c_place_mentions p target))
+            {/body}
+          {/arm}
+          {arm}
+            !pat : None
+            {body}
+            {/body}
+          {/arm}
+        {/flow: stmt}
+        ~result c
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Terminator::Assert(op, _e, _bb, _m)
+      ~body : (fcall o1c_operand_mentions op target)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : 0
+    {/arm}
+  {/flow: result}
+{/fn: o1c_term_mentions}
+{fn: o1c_count_mentions}
+  {params}
+    @body :: &MirBody :
+    @target :: LocalId :
+  {/params}
+  @ret :: usize :
+  @c :: usize : 0
+  @bi :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt bi (call (field body basic_blocks) len))
+    {body}
+      @bb (ref (index (field body basic_blocks) bi))
+      !set bi : (add bi 1)
+      @si :: usize : 0
+      {flow: stmt}
+        !kind : while
+        !cond : (lt si (call (field bb statements) len))
+        {body}
+          !set c : (add c (fcall o1c_stmt_mentions (ref (index (field bb statements) si)) target))
+          !set si : (add si 1)
+        {/body}
+      {/flow: stmt}
+      {flow: result}
+        !kind : match
+        !scrut : (ref (field bb terminator))
+        {arm}
+          !pat : Some(t)
+          {body}
+            !set c : (add c (fcall o1c_term_mentions t target))
+          {/body}
+        {/arm}
+        {arm}
+          !pat : None
+          {body}
+          {/body}
+        {/arm}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  ~result c
+{/fn: o1c_count_mentions}
+{fn: str_has_brace}
+  {params}
+    @s :: &String :
+  {/params}
+  @ret :: bool :
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call s len))
+    {body}
+      @b :: u8 : (index (call s as_bytes) i)
+      {flow: stmt}
+        !kind : if
+        !cond : (or (eq b 123) (eq b 125))
+        {then}
+          !return : true
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result false
+{/fn: str_has_brace}
+{fn: split_fmt_once}
+  {params}
+    @s :: &String :
+  {/params}
+  @ret :: (bool, String, String) :
+  @n :: usize : (call s len)
+  @hole :: i64 : (neg 1)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt (add i 1) n)
+    {body}
+      {flow: result}
+        !kind : if
+        !cond : (and (eq (index (call s as_bytes) i) 123) (eq (index (call s as_bytes) (add i 1)) 125))
+        {then}
+          !set hole : (cast i i64)
+          !set i : n
+        {/then}
+        {else}
+          !set i : (add i 1)
+        {/else}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (lt hole 0)
+    {then}
+      !return : (tuple false (fcall String::new) (fcall String::new))
+    {/then}
+  {/flow: stmt}
+  @h :: usize : (cast hole usize)
+  @prefix (fcall String::new)
+  @k :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt k h)
+    {body}
+      @b :: u8 : (index (call s as_bytes) k)
+      {flow: stmt}
+        !kind : if
+        !cond : (or (eq b 123) (eq b 125))
+        {then}
+          !return : (tuple false (fcall String::new) (fcall String::new))
+        {/then}
+      {/flow: stmt}
+      !do : (call prefix push (cast b char))
+      !set k : (add k 1)
+    {/body}
+  {/flow: stmt}
+  @suffix (fcall String::new)
+  @j :: usize : (add h 2)
+  {flow: stmt}
+    !kind : while
+    !cond : (lt j n)
+    {body}
+      @b :: u8 : (index (call s as_bytes) j)
+      {flow: stmt}
+        !kind : if
+        !cond : (or (eq b 123) (eq b 125))
+        {then}
+          !return : (tuple false (fcall String::new) (fcall String::new))
+        {/then}
+      {/flow: stmt}
+      !do : (call suffix push (cast b char))
+      !set j : (add j 1)
+    {/body}
+  {/flow: stmt}
+  ~result (tuple true prefix suffix)
+{/fn: split_fmt_once}
+{fn: owned_str}
+  {params}
+    @s :: &str :
+  {/params}
+  @ret :: String :
+  @out (fcall String::new)
+  @n (call s len)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i n)
+    {body}
+      !do : (call out push (cast (index (call s as_bytes) i) char))
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result out
+{/fn: owned_str}
+{fn: arg_ty_kind}
+  {params}
+    @ty :: &Ty :
+  {/params}
+  @ret :: i64 :
+  {flow: stmt}
+    !kind : if
+    !cond : (lt (cast (cast ty *const Ty) usize) 4096)
+    {then}
+      !return : 0
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall is_integer_int_ty ty)
+    {then}
+      !return : 1
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall is_float_int_ty ty)
+    {then}
+      !return : 5
+    {/then}
+  {/flow: stmt}
+  {flow: result}
+    !kind : match
+    !scrut : ty
+    {arm}
+      !pat : Ty::Bool
+      ~body : 3
+    {/arm}
+    {arm}
+      !pat : Ty::Char
+      ~body : 4
+    {/arm}
+    {arm}
+      !pat : Ty::Str
+      ~body : 2
+    {/arm}
+    {arm}
+      !pat : Ty::Path(name)
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (eq (call name as_str) "String")
+          {then}
+            ~result 2
+          {/then}
+          {else}
+            ~result 0
+          {/else}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Ty::Ref(_region, pointee, _mut)
+      ~body : (fcall arg_ty_kind pointee)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : 0
+    {/arm}
+  {/flow: result}
+{/fn: arg_ty_kind}
+{fn: local_display_kind}
+  {params}
+    @body :: &MirBody :
+    @idx :: usize :
+  {/params}
+  @ret :: i64 :
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : for
+    !pat : local
+    !iter : (ref (field body locals))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (eq i idx)
+        {then}
+          !return : (fcall arg_ty_kind (ref (field local ty)))
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result 0
+{/fn: local_display_kind}
+{fn: str_tail_eq}
+  {params}
+    @name :: &String :
+    @tail :: &str :
+  {/params}
+  @ret :: bool :
+  @nl (call name len)
+  @tl (call tail len)
+  {flow: stmt}
+    !kind : if
+    !cond : (lt nl tl)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  @off (sub nl tl)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i tl)
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (ne (index (call name as_bytes) (add off i)) (index (call tail as_bytes) i))
+        {then}
+          !return : false
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result true
+{/fn: str_tail_eq}
+{fn: callee_name_is_int}
+  {params}
+    @name :: &String :
+  {/params}
+  @ret :: bool :
+  ~result (or (fcall str_tail_eq name "len") (fcall str_tail_eq name "count"))
+{/fn: callee_name_is_int}
+{fn: parse_fmt_spec}
+  {params}
+    @spec :: &String :
+  {/params}
+  @ret :: (bool, i64) :
+  @sl (call spec len)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq sl 0)
+    {then}
+      !return : (tuple true 0)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (or (ne sl 2) (ne (index (call spec as_bytes) 0) 58))
+    {then}
+      !return : (tuple false 0)
+    {/then}
+  {/flow: stmt}
+  @sc :: u8 : (index (call spec as_bytes) 1)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq sc 120)
+    {then}
+      !return : (tuple true 1)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq sc 88)
+    {then}
+      !return : (tuple true 2)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq sc 98)
+    {then}
+      !return : (tuple true 3)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq sc 111)
+    {then}
+      !return : (tuple true 4)
+    {/then}
+  {/flow: stmt}
+  ~result (tuple false 0)
+{/fn: parse_fmt_spec}
+{fn: lower_fn_to_bytecode}
+  {params}
+    @mir_fn :: &MirFn :
+    @module_consts :: Vec<ConstEntry> :
+    @fn_name_to_id :: &HashMap<String, i64> :
+    @fn_lookup_names :: &Vec<String> :
+    @fn_lookup_ids :: &Vec<i64> :
+    @extern_fn_names :: &Vec<String> :
+    @extern_fn_ids :: &Vec<i64> :
+    @str_const_base :: i64 :
+  {/params}
+  @ret :: (BytecodeFn, Vec<ConstEntry>) :
+  {flow: result}
+    !kind : match
+    !scrut : (ref (field mir_fn body))
+    {arm}
+      !pat : None
+      ~body : (tuple (new BytecodeFn name (call (field mir_fn name) clone) locals_count 0 regs_count 0 param_count 0 param_count_known false instructions (fcall Vec::new) is_generic false) (fcall Vec::new))
+    {/arm}
+    {arm}
+      !pat : Some(body)
+      {body}
+        @allocator (fcall LinearScanAllocator::default)
+        @reg_result (call allocator allocate body)
+        @lowerer (fcall BytecodeLowerer::new mir_fn str_const_base reg_result module_consts (call fn_name_to_id clone) (call fn_lookup_names clone) (call fn_lookup_ids clone) (call extern_fn_names clone))
+        !set (field lowerer extern_fn_ids) : (call extern_fn_ids clone)
+        @bc_fn (call lowerer lower body)
+        ~result (tuple bc_fn (call (field lowerer new_str_consts) clone))
+      {/body}
+    {/arm}
+  {/flow: result}
+{/fn: lower_fn_to_bytecode}
+{fn: fn_has_float_bitwise}
+  {params}
+    @mir_fn :: &MirFn :
+  {/params}
+  @ret :: bool :
+  @float_locals (fcall collect_float_locals mir_fn)
+  {flow: result}
+    !kind : match
+    !scrut : (ref (field mir_fn body))
+    {arm}
+      !pat : None
+      ~body : false
+    {/arm}
+    {arm}
+      !pat : Some(body)
+      {body}
+        @bb_idx :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt bb_idx (call (field body basic_blocks) len))
+          {body}
+            @bb (ref (index (field body basic_blocks) bb_idx))
+            !set bb_idx : (add bb_idx 1)
+            @st_idx :: usize : 0
+            {flow: result}
+              !kind : while
+              !cond : (lt st_idx (call (field bb statements) len))
+              {body}
+                @stmt (ref (index (field bb statements) st_idx))
+                !set st_idx : (add st_idx 1)
+                {flow: result}
+                  !kind : iflet
+                  !pat : Statement::Assign(_dest, rvalue)
+                  !scrut : stmt
+                  {then}
+                    {flow: result}
+                      !kind : iflet
+                      !pat : Rvalue::BinaryOp(op, lhs, rhs)
+                      !scrut : rvalue
+                      {then}
+                        {flow: is_bitwise}
+                          !kind : match
+                          !scrut : op
+                          {arm}
+                            !pat : BinOp::BitAnd
+                            ~body : true
+                          {/arm}
+                          {arm}
+                            !pat : BinOp::BitOr
+                            ~body : true
+                          {/arm}
+                          {arm}
+                            !pat : BinOp::BitXor
+                            ~body : true
+                          {/arm}
+                          {arm}
+                            !pat : BinOp::Shl
+                            ~body : true
+                          {/arm}
+                          {arm}
+                            !pat : BinOp::Shr
+                            ~body : true
+                          {/arm}
+                          {arm}
+                            !pat : _
+                            ~body : false
+                          {/arm}
+                        {/flow: is_bitwise}
+                        {flow: result}
+                          !kind : if
+                          !cond : is_bitwise
+                          {then}
+                            {flow: result}
+                              !kind : if
+                              !cond : (or (fcall operand_is_float_local lhs (ref float_locals)) (fcall operand_is_float_local rhs (ref float_locals)))
+                              {then}
+                                !return : true
+                              {/then}
+                            {/flow: result}
+                          {/then}
+                        {/flow: result}
+                      {/then}
+                    {/flow: result}
+                  {/then}
+                {/flow: result}
+              {/body}
+            {/flow: result}
+          {/body}
+        {/flow: stmt}
+        ~result false
+      {/body}
+    {/arm}
+  {/flow: result}
+{/fn: fn_has_float_bitwise}
+{fn: operand_is_float_local}
+  {params}
+    @operand :: &Operand :
+    @float_locals :: &Vec<LocalId> :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : operand
+    {arm}
+      !pat : Operand::Copy(place)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (call (field place projection) is_empty)
+          {then}
+            @i :: usize : 0
+            {flow: result}
+              !kind : while
+              !cond : (lt i (call float_locals len))
+              {body}
+                {flow: stmt}
+                  !kind : if
+                  !cond : (eq (index float_locals i) (field place local))
+                  {then}
+                    !return : true
+                  {/then}
+                {/flow: stmt}
+                !set i : (add i 1)
+              {/body}
+            {/flow: result}
+          {/then}
+        {/flow: stmt}
+        ~result false
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Operand::Move(place)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (call (field place projection) is_empty)
+          {then}
+            @i :: usize : 0
+            {flow: result}
+              !kind : while
+              !cond : (lt i (call float_locals len))
+              {body}
+                {flow: stmt}
+                  !kind : if
+                  !cond : (eq (index float_locals i) (field place local))
+                  {then}
+                    !return : true
+                  {/then}
+                {/flow: stmt}
+                !set i : (add i 1)
+              {/body}
+            {/flow: result}
+          {/then}
+        {/flow: stmt}
+        ~result false
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Operand::Constant(c)
+      {body}
+        {flow: result}
+          !kind : match
+          !scrut : c
+          {arm}
+            !pat : Const::Scalar(_val, ty)
+            ~body : (fcall is_float_int_ty ty)
+          {/arm}
+          {arm}
+            !pat : _
+            ~body : false
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+  {/flow: result}
+{/fn: operand_is_float_local}
+pub {fn: lower_mir_crate}
+  {params}
+    @mir_crate :: &MirCrate :
+  {/params}
+  @ret :: Result<BytecodeCrate, CodegenError> :
+  {flow: stmt}
+    !kind : for
+    !pat : item
+    !iter : (ref (field mir_crate items))
+    {body}
+      {flow: result}
+        !kind : match
+        !scrut : item
+        {arm}
+          !pat : MirItem::Fn(mir_fn)
+          {body}
+            {flow: result}
+              !kind : if
+              !cond : (fcall fn_has_float_bitwise mir_fn)
+              {then}
+                !return : (fcall Err (fcall CodegenError::new (fcall String::from "bitwise/shift operator requires integer operands, found float") None))
+              {/then}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MirItem::Impl(impl_item)
+          {body}
+            @mi :: usize : 0
+            {flow: result}
+              !kind : while
+              !cond : (lt mi (call (field impl_item methods) len))
+              {body}
+                @method (ref (index (field impl_item methods) mi))
+                !set mi : (add mi 1)
+                {flow: result}
+                  !kind : if
+                  !cond : (fcall fn_has_float_bitwise method)
+                  {then}
+                    !return : (fcall Err (fcall CodegenError::new (fcall String::from "bitwise/shift operator requires integer operands, found float") None))
+                  {/then}
+                {/flow: result}
+              {/body}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : _
+          {body}
+          {/body}
+        {/arm}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  @bc_crate (new BytecodeCrate name (call (field mir_crate name) clone) modules (fcall Vec::new) version (fcall String::from "0.1.0") target_triple (fcall String::from "ubeloer-vm") enum_variants (fcall Vec::new))
+  @module (new BytecodeModule name (call (field mir_crate name) clone) functions (fcall Vec::new) consts (fcall Vec::new) imports (fcall Vec::new) exports (fcall Vec::new))
+  @fn_name_to_id :: HashMap<String, i64> : (fcall HashMap::new)
+  @fn_items :: Vec<MirFn> : (fcall Vec::new)
+  @fn_names :: Vec<String> : (fcall Vec::new)
+  @fn_qual_names :: Vec<String> : (fcall Vec::new)
+  @fn_lookup_names :: Vec<String> : (fcall Vec::new)
+  @fn_lookup_ids :: Vec<i64> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : for
+    !pat : item
+    !iter : (ref (field mir_crate items))
+    {body}
+      {flow: result}
+        !kind : match
+        !scrut : item
+        {arm}
+          !pat : MirItem::Fn(mir_fn)
+          {body}
+            !do : (call fn_name_to_id insert (call (field mir_fn name) clone) (cast (call fn_items len) i64))
+            !do : (call fn_names push (call (field mir_fn name) clone))
+            !do : (call fn_qual_names push (call (field mir_fn name) clone))
+            !do : (call fn_lookup_names push (call (field mir_fn name) clone))
+            !do : (call fn_lookup_ids push (cast (call fn_items len) i64))
+            !do : (call fn_items push (call mir_fn clone))
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MirItem::Impl(impl_item)
+          {body}
+            @self_ty_name :: String : (call (field impl_item self_type_name) clone)
+            {flow: result}
+              !kind : for
+              !pat : method
+              !iter : (ref (field impl_item methods))
+              {body}
+                @qualified (call self_ty_name clone)
+                !do : (call qualified push_str "::")
+                !do : (call qualified push_str (ref (field method name)))
+                !do : (call fn_name_to_id insert qualified (cast (call fn_items len) i64))
+                !do : (call fn_name_to_id insert (call (field method name) clone) (cast (call fn_items len) i64))
+                !do : (call fn_names push (call (field method name) clone))
+                !do : (call fn_qual_names push (call (field method name) clone))
+                !do : (call fn_lookup_names push (call (field method name) clone))
+                !do : (call fn_lookup_ids push (cast (call fn_items len) i64))
+                !do : (call fn_items push (call method clone))
+              {/body}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MirItem::Enum(mir_enum)
+          {body}
+            @enum_nm :: String : (call (field mir_enum name) clone)
+            @variant_names :: Vec<String> : (fcall Vec::new)
+            @evi :: usize : 0
+            {flow: stmt}
+              !kind : while
+              !cond : (lt evi (call (field mir_enum variants) len))
+              {body}
+                @vtuple (ref (index (field mir_enum variants) evi))
+                !do : (call variant_names push (call (field vtuple 0) clone))
+                !set evi : (add evi 1)
+              {/body}
+            {/flow: stmt}
+            @existing_idx :: i64 : (neg 1)
+            @eei :: usize : 0
+            {flow: stmt}
+              !kind : while
+              !cond : (lt eei (call (field bc_crate enum_variants) len))
+              {body}
+                {flow: stmt}
+                  !kind : if
+                  !cond : (eq (field (index (field bc_crate enum_variants) eei) 0) enum_nm)
+                  {then}
+                    !set existing_idx : (cast eei i64)
+                  {/then}
+                {/flow: stmt}
+                !set eei : (add eei 1)
+              {/body}
+            {/flow: stmt}
+            {flow: result}
+              !kind : if
+              !cond : (lt existing_idx 0)
+              {then}
+                !do : (call (field bc_crate enum_variants) push (tuple enum_nm variant_names))
+              {/then}
+              {else}
+                @exi :: usize : (cast existing_idx usize)
+                {flow: result}
+                  !kind : if
+                  !cond : (gt (call variant_names len) (call (field (index (field bc_crate enum_variants) exi) 1) len))
+                  {then}
+                    !set (index (field bc_crate enum_variants) exi) : (tuple enum_nm variant_names)
+                  {/then}
+                {/flow: result}
+              {/else}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MirItem::Static(mir_static)
+          {body}
+            // Register every static EAGERLY as an extern-ref const entry, and carry
+            // its folded INITIALIZER in the entry's `value` field.
+            //
+            // Two things happen here, and only the second is new behaviour:
+            //
+            // (1) EAGER registration. Previously .ub created this entry LAZILY, in
+            //     find_extern_ref_const, at the first read/write site -- so a static
+            //     that is never referenced got no entry and no slot. Canon has always
+            //     done it eagerly (codegen/lower.py:_register_static_item), so doing
+            //     it here CONVERGES the mirrors rather than diverging them.
+            //     find_extern_ref_const still works unchanged: it searches
+            //     module_consts by type_tag FIRST, finds the entry this loop planted,
+            //     and returns its index, so no duplicate is ever created and the
+            //     initializer that entry carries is preserved.
+            //
+            // (2) The initializer rides in `value`. On the .ub side ConstEntry.value
+            //     is an i64 that is DEAD for extern refs -- the symbol name lives in
+            //     type_tag behind an "extern::" prefix -- so it is a free carrier and
+            //     needs no new field. (Canon cannot reuse `value` the same way: there
+            //     it holds the symbol NAME, so the canon mirror encodes the initializer
+            //     in the type_tag string instead. Same information, different carrier,
+            //     because the two ConstEntry layouts are transposed.)
+            @init_val :: i64 : 0
+            {flow: stmt}
+              !kind : iflet
+              !pat : Some(cv)
+              !scrut : (ref (field mir_static value))
+              {then}
+                {flow: result}
+                  !kind : match
+                  !scrut : cv
+                  {arm}
+                    !pat : Const::Scalar(sv, _)
+                    {body}
+                      !set init_val : (cast (deref sv) i64)
+                    {/body}
+                  {/arm}
+                  {arm}
+                    !pat : _
+                    {body}
+                      // LOUD REFUSAL, and the whole point of keeping Unevaluated
+                      // distinct from None back in lower_static_item. An initializer
+                      // WAS written but does not const-fold (struct, array, or a
+                      // non-foldable expression). The old behaviour was to zero the
+                      // slot and say nothing -- that IS the bug this change exists to
+                      // fix, so falling back to 0 here would reintroduce it in a new
+                      // place. Refuse instead.
+                      //
+                      // This must be a real returned Err: the assert macro is a NOOP
+                      // in the self-hosted compiler, so an assert here would be no
+                      // guard at all.
+                      @serr (fcall String::from "static initializer is not a compile-time scalar: ")
+                      !do : (call serr push_str (call (field mir_static name) as_str))
+                      !return : (fcall Err (fcall CodegenError::new serr None))
+                    {/body}
+                  {/arm}
+                {/flow: result}
+              {/then}
+            {/flow: stmt}
+            @stag (fcall String::from "extern::")
+            !do : (call stag push_str (call (field mir_static name) as_str))
+            // Dedup by hand (str_content_eq + a boolean), NOT Vec::contains: that
+            // helper has reported a hit on an EMPTY vec on this receiver form in both
+            // mom/adapter.ub and emit/elf/crate_to_elf.ub, silently swallowing every
+            // name. Same shape, same avoidance.
+            @sdup :: bool : false
+            @sci :: usize : 0
+            {flow: stmt}
+              !kind : while
+              !cond : (lt sci (call (field module consts) len))
+              {body}
+                {flow: stmt}
+                  !kind : if
+                  !cond : (fcall str_content_eq (ref (field (index (field module consts) sci) type_tag)) (ref stag))
+                  {then}
+                    !set sdup : true
+                  {/then}
+                {/flow: stmt}
+                !set sci : (add sci 1)
+              {/body}
+            {/flow: stmt}
+            {flow: stmt}
+              !kind : if
+              !cond : (not sdup)
+              {then}
+                !do : (call (field module consts) push (new ConstEntry kind ConstKind::String value init_val type_tag stag))
+              {/then}
+            {/flow: stmt}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : _
+          {body}
+          {/body}
+        {/arm}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  @unresolved_names :: Vec<String> : (fcall Vec::new)
+  @pre_idx :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt pre_idx (call fn_items len))
+    {body}
+      !do : (fcall collect_unresolved_call_names (ref (index fn_items pre_idx)) (ref fn_names) (refmut unresolved_names))
+      !set pre_idx : (add pre_idx 1)
+    {/body}
+  {/flow: stmt}
+  @extern_fn_names :: Vec<String> : (fcall Vec::new)
+  @extern_fn_ids :: Vec<i64> : (fcall Vec::new)
+  @uri :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt uri (call unresolved_names len))
+    {body}
+      @uname (ref (index unresolved_names uri))
+      !set uri : (add uri 1)
+      @already :: bool : false
+      @di :: usize : 0
+      {flow: stmt}
+        !kind : while
+        !cond : (lt di (call extern_fn_names len))
+        {body}
+          {flow: stmt}
+            !kind : if
+            !cond : (fcall str_content_eq (ref (index extern_fn_names di)) uname)
+            {then}
+              !set already : true
+            {/then}
+          {/flow: stmt}
+          !set di : (add di 1)
+        {/body}
+      {/flow: stmt}
+      {flow: result}
+        !kind : if
+        !cond : (not already)
+        {then}
+          @const_id :: i64 : (cast (call (field module consts) len) i64)
+          @tag (fcall String::from "fn_ref::")
+          !do : (call tag push_str (call uname as_str))
+          !do : (call (field module consts) push (new ConstEntry kind ConstKind::String value 0 type_tag tag))
+          !do : (call extern_fn_names push (call uname clone))
+          !do : (call extern_fn_ids push (neg (add const_id 1)))
+        {/then}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  @base_const_count :: usize : (call (field module consts) len)
+  @all_str_consts :: Vec<ConstEntry> : (fcall Vec::new)
+  @fidx :: usize : 0
+  {flow: stmt}
+    !kind : for
+    !pat : mir_fn
+    !iter : (ref fn_items)
+    {body}
+      @str_base :: i64 : (cast (add base_const_count (call all_str_consts len)) i64)
+      @(bc_fn new_strs) (fcall lower_fn_to_bytecode mir_fn (call (field module consts) clone) (ref fn_name_to_id) (ref fn_lookup_names) (ref fn_lookup_ids) (ref extern_fn_names) (ref extern_fn_ids) str_base)
+      @qname :: String : (call (index fn_qual_names fidx) clone)
+      !set (field bc_fn name) : (call qname clone)
+      @nsi :: usize : 0
+      {flow: stmt}
+        !kind : while
+        !cond : (lt nsi (call new_strs len))
+        {body}
+          !do : (call all_str_consts push (call (index new_strs nsi) clone))
+          !set nsi : (add nsi 1)
+        {/body}
+      {/flow: stmt}
+      !do : (call (field module exports) push (new Export item_name qname kind (fcall String::from "fn") fn_id (fcall Some (cast (call (field module functions) len) u32))))
+      !do : (call (field module functions) push bc_fn)
+      !set fidx : (add fidx 1)
+    {/body}
+  {/flow: stmt}
+  @asi :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt asi (call all_str_consts len))
+    {body}
+      !do : (call (field module consts) push (call (index all_str_consts asi) clone))
+      !set asi : (add asi 1)
+    {/body}
+  {/flow: stmt}
+  !do : (call (field bc_crate modules) push module)
+  ~result (fcall Ok bc_crate)
+{/fn: lower_mir_crate}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      5315

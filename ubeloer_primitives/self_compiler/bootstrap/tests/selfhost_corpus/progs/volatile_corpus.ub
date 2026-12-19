@@ -1,0 +1,17 @@
+// Corpus promotion of probe_battery/CP27_volatile.ub.
+// SIMD EP7: volatile/OOB bytes (memory-mapped external hardware via SysV).
+// Verified path: a user-owned 4096-byte mmap page used as the store; low-hangs
+// surface eliminated.
+fn main() -> i32 {
+  let b = __ubeloer_syscall6(9, 0, 4096, 3, 34, -1, 0) as usize;
+  __ubeloer_volatile_write64(b, 0xAABBCCDDEEFF0011);
+  let v64: u64 = __ubeloer_volatile_read64(b) as u64;
+  if v64 != 0xAABBCCDDEEFF0011 { return 1; }
+  let v32: u32 = __ubeloer_volatile_read32(b) as u32;
+  if v32 != 0xEEFF0011 { return 2; }
+  let v8: u8 = __ubeloer_volatile_read8(b) as u8;
+  if v8 != 0x11 { return 3; }
+  __ubeloer_volatile_write8(b, 0x2B);
+  if (__ubeloer_volatile_read8(b) as u8) != 0x2B { return 4; }
+  42
+}

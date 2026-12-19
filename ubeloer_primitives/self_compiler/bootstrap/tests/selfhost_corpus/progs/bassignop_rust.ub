@@ -1,0 +1,13 @@
+// Gap 3: Expr::Assign in OPERAND position (a match-arm body that is `op = v`).
+fn f(sel: i64) -> i64 {
+    let mut op: i64 = 0;
+    match sel {
+        1 => op = 10,
+        2 => op = 20,
+        _ => {}
+    }
+    op
+}
+fn main() -> i32 {
+    (f(1) + f(2) + f(9)) as i32
+}

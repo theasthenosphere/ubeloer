@@ -1,0 +1,14 @@
+// BUG-2 regression: f64 STRUCT-FIELD cast `w.v as i32`. Three root gaps closed:
+// (1) mir/lower.ub never pre-registered INLINE (fn-local) struct definitions, so the
+//     struct-field registries + flat shadow were EMPTY at field-access time (the .ub
+//     port dropped lower.py's _collect_local_structs). register_local_structs walks
+//     the body's top-level Item stmts via the native-safe `&**boxed_item` Box deref
+//     (.as_ref() reads corrupt under self-host) and register_struct's each.
+// (2) the field temp carried a NON-float type (native infer_expr(Field) resolves the
+//     base via Trap-2 ctx.lookup -> empty), so the cast lowered as Misc/Mov (no
+//     cvttsd2si) -> raw f64 bits truncated to 0. lower_field now re-resolves a float
+//     field type from the DENSE scalar sf_field_float shadow column.
+// (3) lower_as detects a float field-source from sf_field_float (not the Vec<Ty>
+//     element, which self-hosts unreliably) -> CastKind::FloatToInt.
+// Pins canon == stage2 == 7.
+fn main() -> i32 { struct W { v: f64 } let w = W { v: 7 as f64 }; w.v as i32 }

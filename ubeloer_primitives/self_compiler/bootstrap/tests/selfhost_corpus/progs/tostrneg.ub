@@ -1,0 +1,20 @@
+// TWIN: scalar (signed int).to_string() was silent-wrong -- it read the value UNSIGNED
+// ((-42i64).to_string() -> "18446744073709551574", len 20, first byte '1') instead of Display.
+// Now routes through the fixed format!("{}") path: (-42i64) -> "-42" (len 3: '-'=45 '4'=52
+// '2'=50) and a negative LOCAL var (-100i64) -> "-100" (len 4, leading '-'=45); both must
+// equal format!("{}", ..). Fix @HEAD: scalar .to_string() desugars to format!("{}", recv).
+fn main() -> i32 {
+    let s = (-42i64).to_string();
+    let sb = s.as_bytes();
+    let n = -100i64;
+    let v = n.to_string();
+    let vb = v.as_bytes();
+    let f = format!("{}", -42i64);
+    if s.len() == 3 && sb[0] == 45 && sb[1] == 52 && sb[2] == 50
+        && v.len() == 4 && vb[0] == 45
+        && s.len() == f.len() && sb[0] == f.as_bytes()[0] {
+        42
+    } else {
+        1
+    }
+}

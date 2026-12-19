@@ -1,0 +1,2 @@
+// B3 float method: f64 .floor() -> __ubeloer_ffloor (ROUNDSD mode 1). floor(3.7) = 3.
+fn main() -> i32 { let x: f64 = 3.7; x.floor() as i32 }

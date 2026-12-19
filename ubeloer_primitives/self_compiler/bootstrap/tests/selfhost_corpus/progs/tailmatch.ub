@@ -1,0 +1,12 @@
+// R212b CONTROL: a block whose TAIL expr is a `match` -> value must still be returned.
+fn classify(n: i32) -> i32 {
+    match n {
+        0 => 100,
+        1 => 101,
+        _ => 102,
+    }
+}
+
+fn main() -> i32 {
+    classify(0)
+}

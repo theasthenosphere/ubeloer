@@ -1,0 +1,681 @@
+// Reference CPU inference operations. Inputs are finite f64, row-major.
+// Shape errors return None. This is a small dense-network runtime.
+pub fn infer_dense(x: &Vec<f64>, weights: &Vec<f64>, bias: &Vec<f64>) -> Option<Vec<f64>> {
+    let cols: usize = x.len();
+    let rows: usize = bias.len();
+    if cols == 0 || rows == 0 || weights.len() % cols != 0 || weights.len() / cols != rows {
+        return None;
+    }
+    let mut out: Vec<f64> = Vec::new();
+    let mut r: usize = 0;
+    while r < rows {
+        let mut sum: f64 = bias[r];
+        let mut c: usize = 0;
+        while c < cols {
+            sum = sum + weights[r * cols + c] * x[c];
+            c = c + 1;
+        }
+        out.push(sum);
+        r = r + 1;
+    }
+    Some(out)
+}
+
+pub fn infer_relu(x: &Vec<f64>) -> Vec<f64> {
+    let mut out: Vec<f64> = Vec::new();
+    let mut i: usize = 0;
+    while i < x.len() {
+        let mut v: f64 = x[i];
+        if v < 0.0 { v = 0.0; }
+        out.push(v);
+        i = i + 1;
+    }
+    out
+}
+
+// Approximate exp(x) on [-80, 0] using range reduction and a Taylor
+// polynomial. Values below -80 are treated as zero for softmax.
+pub fn infer_exp_negative(x: f64) -> f64 {
+    if x < -80.0 { return 0.0; }
+    let y: f64 = x / 64.0;
+    let mut term: f64 = 1.0;
+    let mut sum: f64 = 1.0;
+    let mut i: i32 = 1;
+    while i <= 20 {
+        term = term * y / (i as f64);
+        sum = sum + term;
+        i = i + 1;
+    }
+    let mut k: i32 = 0;
+    while k < 6 { sum = sum * sum; k = k + 1; }
+    sum
+}
+
+pub fn infer_softmax(x: &Vec<f64>) -> Option<Vec<f64>> {
+    if x.len() == 0 { return None; }
+    let mut mx: f64 = x[0];
+    let mut i: usize = 1;
+    while i < x.len() {
+        if x[i] > mx { mx = x[i]; }
+        i = i + 1;
+    }
+    let mut out: Vec<f64> = Vec::new();
+    let mut total: f64 = 0.0;
+    let mut j: usize = 0;
+    while j < x.len() {
+        let v: f64 = infer_exp_negative(x[j] - mx);
+        out.push(v);
+        total = total + v;
+        j = j + 1;
+    }
+    let mut k: usize = 0;
+    while k < out.len() { out[k] = out[k] / total; k = k + 1; }
+    Some(out)
+}
+
+pub fn infer_argmax(x: &Vec<f64>) -> Option<usize> {
+    if x.len() == 0 { return None; }
+    let mut best: usize = 0;
+    let mut i: usize = 1;
+    while i < x.len() {
+        if x[i] > x[best] { best = i; }
+        i = i + 1;
+    }
+    Some(best)
+}
+
+// Two dense layers with a ReLU between them and softmax at the output.
+pub fn infer_mlp(x: &Vec<f64>, w1: &Vec<f64>, b1: &Vec<f64>,
+                 w2: &Vec<f64>, b2: &Vec<f64>) -> Option<Vec<f64>> {
+    match infer_dense(x, w1, b1) {
+        Some(h) => {
+            let activated = infer_relu(&h);
+            match infer_dense(&activated, w2, b2) {
+                Some(logits) => infer_softmax(&logits),
+                None => None,
+            }
+        },
+        None => None,
+    }
+}
+
+// Single-head causal scaled dot-product attention. Q, K and V are
+// row-major [tokens, dim]. Returns None on shape mismatch.
+pub fn infer_causal_attention(q: &Vec<f64>, k: &Vec<f64>, v: &Vec<f64>,
+                              dim: usize) -> Option<Vec<f64>> {
+    if dim == 0 { return None; }
+    if q.len() == 0 || q.len() % dim != 0 || k.len() != q.len() || v.len() != q.len() {
+        return None;
+    }
+    let tokens: usize = q.len() / dim;
+    let scale: f64 = (dim as f64).sqrt();
+    let mut output: Vec<f64> = Vec::new();
+    let mut t: usize = 0;
+    while t < tokens {
+        let mut scores: Vec<f64> = Vec::new();
+        let mut j: usize = 0;
+        while j <= t {
+            let mut dot: f64 = 0.0;
+            let mut c: usize = 0;
+            while c < dim {
+                dot = dot + q[t * dim + c] * k[j * dim + c];
+                c = c + 1;
+            }
+            scores.push(dot / scale);
+            j = j + 1;
+        }
+        match infer_softmax(&scores) {
+            Some(probs) => {
+                let mut c: usize = 0;
+                while c < dim {
+                    let mut sum: f64 = 0.0;
+                    let mut n: usize = 0;
+                    while n <= t {
+                        sum = sum + probs[n] * v[n * dim + c];
+                        n = n + 1;
+                    }
+                    output.push(sum);
+                    c = c + 1;
+                }
+            },
+            None => { return None; },
+        }
+        t = t + 1;
+    }
+    Some(output)
+}
+
+pub fn infer_layer_norm(x: &Vec<f64>, epsilon: f64) -> Option<Vec<f64>> {
+    if x.len() == 0 || epsilon <= 0.0 { return None; }
+    let mut mean: f64 = 0.0;
+    let mut i: usize = 0;
+    while i < x.len() { mean = mean + x[i]; i = i + 1; }
+    mean = mean / (x.len() as f64);
+    let mut variance: f64 = 0.0;
+    let mut j: usize = 0;
+    while j < x.len() {
+        let d: f64 = x[j] - mean;
+        variance = variance + d * d;
+        j = j + 1;
+    }
+    let scale: f64 = (variance / (x.len() as f64) + epsilon).sqrt();
+    let mut out: Vec<f64> = Vec::new();
+    let mut k: usize = 0;
+    while k < x.len() { out.push((x[k] - mean) / scale); k = k + 1; }
+    Some(out)
+}
+
+// Internal row-major projection used after the block validates all dimensions.
+fn infer_linear_rows(x: &Vec<f64>, weights: &Vec<f64>, input_dim: usize,
+                     output_dim: usize, offset: usize) -> Vec<f64> {
+    let mut out: Vec<f64> = Vec::new();
+    let tokens: usize = x.len() / input_dim;
+    let mut t: usize = 0;
+    while t < tokens {
+        let mut r: usize = 0;
+        while r < output_dim {
+            let mut sum: f64 = 0.0;
+            let mut c: usize = 0;
+            while c < input_dim {
+                sum = sum + x[t * input_dim + c] * weights[offset + r * input_dim + c];
+                c = c + 1;
+            }
+            out.push(sum);
+            r = r + 1;
+        }
+        t = t + 1;
+    }
+    out
+}
+
+fn infer_norm_rows(x: &Vec<f64>, dim: usize, epsilon: f64) -> Option<Vec<f64>> {
+    if dim == 0 || x.len() % dim != 0 { return None; }
+    let mut result: Vec<f64> = Vec::new();
+    let mut pos: usize = 0;
+    while pos < x.len() {
+        let mut row: Vec<f64> = Vec::new();
+        let mut c: usize = 0;
+        while c < dim { row.push(x[pos + c]); c = c + 1; }
+        match infer_layer_norm(&row, epsilon) {
+            Some(norm) => {
+                let mut j: usize = 0;
+                while j < dim { result.push(norm[j]); j = j + 1; }
+            },
+            None => { return None; },
+        }
+        pos = pos + dim;
+    }
+    Some(result)
+}
+
+// A pre-normalized, single-head causal transformer block with ReLU FFN.
+// Weights are packed row-major in Q,K,V,O,up,down order. Inputs are
+// token embeddings [tokens, dim], with any positional encoding already applied.
+pub fn infer_transformer_block(x: &Vec<f64>, weights: &Vec<f64>, dim: usize,
+                               ff: usize, epsilon: f64) -> Option<Vec<f64>> {
+    if dim == 0 || ff == 0 || dim > 4096 || ff > 16384 || epsilon <= 0.0 { return None; }
+    if x.len() == 0 || x.len() % dim != 0 { return None; }
+    let square: usize = dim * dim;
+    let up_size: usize = ff * dim;
+    if weights.len() != 4 * square + 2 * up_size { return None; }
+    match infer_norm_rows(x, dim, epsilon) {
+        Some(norm) => {
+            let q = infer_linear_rows(&norm, weights, dim, dim, 0);
+            let k = infer_linear_rows(&norm, weights, dim, dim, square);
+            let v = infer_linear_rows(&norm, weights, dim, dim, 2 * square);
+            match infer_causal_attention(&q, &k, &v, dim) {
+                Some(attn) => {
+                    let projected = infer_linear_rows(&attn, weights, dim, dim, 3 * square);
+                    let mut residual: Vec<f64> = Vec::new();
+                    let mut i: usize = 0;
+                    while i < x.len() { residual.push(x[i] + projected[i]); i = i + 1; }
+                    match infer_norm_rows(&residual, dim, epsilon) {
+                        Some(norm2) => {
+                            let up = infer_linear_rows(&norm2, weights, dim, ff, 4 * square);
+                            let active = infer_relu(&up);
+                            let down = infer_linear_rows(&active, weights, ff, dim, 4 * square + up_size);
+                            let mut out: Vec<f64> = Vec::new();
+                            let mut j: usize = 0;
+                            while j < residual.len() { out.push(residual[j] + down[j]); j = j + 1; }
+                            Some(out)
+                        },
+                        None => None,
+                    }
+                },
+                None => None,
+            }
+        },
+        None => None,
+    }
+}
+
+pub fn infer_token_embeddings(ids: &Vec<usize>, table: &Vec<f64>, dim: usize) -> Option<Vec<f64>> {
+    if dim == 0 { return None; }
+    if ids.len() == 0 || table.len() % dim != 0 { return None; }
+    let rows: usize = table.len() / dim;
+    let mut out: Vec<f64> = Vec::new();
+    let mut i: usize = 0;
+    while i < ids.len() {
+        if ids[i] >= rows { return None; }
+        let mut j: usize = 0;
+        while j < dim { out.push(table[ids[i] * dim + j]); j = j + 1; }
+        i = i + 1;
+    }
+    Some(out)
+}
+
+// Project the final token to vocabulary logits. The caller can chain blocks
+// before this operation. Vocabulary rows are stored contiguously.
+pub fn infer_last_logits(hidden: &Vec<f64>, head: &Vec<f64>, dim: usize) -> Option<Vec<f64>> {
+    if dim == 0 { return None; }
+    if hidden.len() < dim || hidden.len() % dim != 0 || head.len() == 0 || head.len() % dim != 0 {
+        return None;
+    }
+    let start: usize = hidden.len() - dim;
+    let vocab: usize = head.len() / dim;
+    let mut out: Vec<f64> = Vec::new();
+    let mut r: usize = 0;
+    while r < vocab {
+        let mut sum: f64 = 0.0;
+        let mut c: usize = 0;
+        while c < dim { sum = sum + hidden[start + c] * head[r * dim + c]; c = c + 1; }
+        out.push(sum);
+        r = r + 1;
+    }
+    Some(out)
+}
+
+// Multi-head causal attention. Q/K/V are row-major [tokens, dim], with
+// contiguous head channels. Head outputs are concatenated in the original order.
+pub fn infer_multihead_causal_attention(q: &Vec<f64>, k: &Vec<f64>, v: &Vec<f64>,
+                                       dim: usize, heads: usize) -> Option<Vec<f64>> {
+    if dim == 0 || heads == 0 || heads > dim || dim % heads != 0 { return None; }
+    if q.len() == 0 || q.len() % dim != 0 || k.len() != q.len() || v.len() != q.len() {
+        return None;
+    }
+    let tokens: usize = q.len() / dim;
+    let width: usize = dim / heads;
+    let mut out: Vec<f64> = Vec::new();
+    let mut z: usize = 0;
+    while z < q.len() { out.push(0.0); z = z + 1; }
+    let mut h: usize = 0;
+    while h < heads {
+        let mut hq: Vec<f64> = Vec::new();
+        let mut hk: Vec<f64> = Vec::new();
+        let mut hv: Vec<f64> = Vec::new();
+        let mut t: usize = 0;
+        while t < tokens {
+            let mut c: usize = 0;
+            while c < width {
+                let ix: usize = t * dim + h * width + c;
+                hq.push(q[ix]); hk.push(k[ix]); hv.push(v[ix]);
+                c = c + 1;
+            }
+            t = t + 1;
+        }
+        match infer_causal_attention(&hq, &hk, &hv, width) {
+            Some(values) => {
+                let mut n: usize = 0;
+                while n < tokens {
+                    let mut j: usize = 0;
+                    while j < width {
+                        out[n * dim + h * width + j] = values[n * width + j];
+                        j = j + 1;
+                    }
+                    n = n + 1;
+                }
+            },
+            None => { return None; },
+        }
+        h = h + 1;
+    }
+    Some(out)
+}
+
+// Packed block layout matches infer_transformer_block. The heads share the
+// packed projections and are split only for attention.
+pub fn infer_multihead_block(x: &Vec<f64>, weights: &Vec<f64>, dim: usize,
+                             heads: usize, ff: usize, epsilon: f64) -> Option<Vec<f64>> {
+    if dim == 0 || dim > 4096 || ff == 0 || ff > 16384 || heads == 0 || dim % heads != 0 {
+        return None;
+    }
+    if x.len() == 0 || x.len() % dim != 0 || epsilon <= 0.0 { return None; }
+    let square: usize = dim * dim;
+    let up_size: usize = ff * dim;
+    if weights.len() != 4 * square + 2 * up_size { return None; }
+    match infer_norm_rows(x, dim, epsilon) {
+        Some(norm) => {
+            let q = infer_linear_rows(&norm, weights, dim, dim, 0);
+            let k = infer_linear_rows(&norm, weights, dim, dim, square);
+            let v = infer_linear_rows(&norm, weights, dim, dim, 2 * square);
+            match infer_multihead_causal_attention(&q, &k, &v, dim, heads) {
+                Some(attn) => {
+                    let projected = infer_linear_rows(&attn, weights, dim, dim, 3 * square);
+                    let mut residual: Vec<f64> = Vec::new();
+                    let mut i: usize = 0;
+                    while i < x.len() { residual.push(x[i] + projected[i]); i = i + 1; }
+                    match infer_norm_rows(&residual, dim, epsilon) {
+                        Some(norm2) => {
+                            let up = infer_linear_rows(&norm2, weights, dim, ff, 4 * square);
+                            let active = infer_relu(&up);
+                            let down = infer_linear_rows(&active, weights, ff, dim, 4 * square + up_size);
+                            let mut out: Vec<f64> = Vec::new();
+                            let mut j: usize = 0;
+                            while j < residual.len() { out.push(residual[j] + down[j]); j = j + 1; }
+                            Some(out)
+                        },
+                        None => None,
+                    }
+                },
+                None => None,
+            }
+        },
+        None => None,
+    }
+}
+
+// Run a sequence of equally shaped blocks, each with its own packed weights.
+pub fn infer_multihead_stack(x: &Vec<f64>, weights: &Vec<f64>, dim: usize, heads: usize,
+                            ff: usize, layers: usize, epsilon: f64) -> Option<Vec<f64>> {
+    if dim == 0 || dim > 4096 || ff == 0 || ff > 16384 || layers == 0 || layers > 256 {
+        return None;
+    }
+    let block: usize = 4 * dim * dim + 2 * ff * dim;
+    if weights.len() % block != 0 || weights.len() / block != layers { return None; }
+    let mut hidden: Vec<f64> = Vec::new();
+    let mut i: usize = 0;
+    while i < x.len() { hidden.push(x[i]); i = i + 1; }
+    let mut layer: usize = 0;
+    while layer < layers {
+        let mut w: Vec<f64> = Vec::new();
+        let mut j: usize = 0;
+        while j < block { w.push(weights[layer * block + j]); j = j + 1; }
+        match infer_multihead_block(&hidden, &w, dim, heads, ff, epsilon) {
+            Some(next) => { hidden = next; },
+            None => { return None; },
+        }
+        layer = layer + 1;
+    }
+    Some(hidden)
+}
+
+// UBELQ8 v1: magic "UBELQ8", 0, 1; rows:u32be, cols:u32be,
+// scale divisor:u32be, followed by row-major signed two's-complement bytes.
+// Limits bound allocation and multiplication before interpreting untrusted bytes.
+fn infer_q8_u32(data: &Vec<u8>, offset: usize) -> usize {
+    let mut value: usize = 0;
+    let mut i: usize = 0;
+    while i < 4 { value = (value << 8) | (data[offset + i] as usize); i = i + 1; }
+    value
+}
+
+pub fn infer_q8_dense(x: &Vec<f64>, blob: &Vec<u8>, bias: &Vec<f64>) -> Option<Vec<f64>> {
+    if blob.len() < 20 { return None; }
+    if blob[0] != 85 || blob[1] != 66 || blob[2] != 69 || blob[3] != 76 ||
+       blob[4] != 81 || blob[5] != 56 || blob[6] != 0 || blob[7] != 1 { return None; }
+    let rows: usize = infer_q8_u32(blob, 8);
+    let cols: usize = infer_q8_u32(blob, 12);
+    let divisor: usize = infer_q8_u32(blob, 16);
+    if rows == 0 || cols == 0 || rows > 16384 || cols > 16384 || divisor == 0 {
+        return None;
+    }
+    if rows > 16777216 / cols || blob.len() - 20 != rows * cols ||
+       x.len() != cols || bias.len() != rows { return None; }
+    let mut out: Vec<f64> = Vec::new();
+    let mut r: usize = 0;
+    while r < rows {
+        let mut sum: f64 = bias[r];
+        let mut c: usize = 0;
+        while c < cols {
+            let mut code: i32 = blob[20 + r * cols + c] as i32;
+            if code >= 128 { code = code - 256; }
+            sum = sum + (code as f64) * x[c] / (divisor as f64);
+            c = c + 1;
+        }
+        out.push(sum);
+        r = r + 1;
+    }
+    Some(out)
+}
+
+// End-to-end decoder reference. Position vectors, when used, are supplied in
+// the embedding table or applied by the caller before invoking the stack.
+// Output head rows correspond to vocabulary entries.
+pub fn infer_next_logits(ids: &Vec<usize>, embeddings: &Vec<f64>, weights: &Vec<f64>,
+                         output_head: &Vec<f64>, dim: usize, heads: usize, ff: usize,
+                         layers: usize, epsilon: f64) -> Option<Vec<f64>> {
+    match infer_token_embeddings(ids, embeddings, dim) {
+        Some(input) => {
+            match infer_multihead_stack(&input, weights, dim, heads, ff, layers, epsilon) {
+                Some(hidden) => infer_last_logits(&hidden, output_head, dim),
+                None => None,
+            }
+        },
+        None => None,
+    }
+}
+
+// UBELM8 v1: 8-byte magic, then six u32be values (dim, heads, ff,
+// layers, vocabulary, divisor). Signed int8 payload holds embeddings,
+// packed blocks and output head in that order. One scale covers all weights.
+pub fn infer_model_q8_next(ids: &Vec<usize>, blob: &Vec<u8>, epsilon: f64) -> Option<Vec<f64>> {
+    if blob.len() < 32 || epsilon <= 0.0 { return None; }
+    if blob[0] != 85 || blob[1] != 66 || blob[2] != 69 || blob[3] != 76 ||
+       blob[4] != 77 || blob[5] != 56 || blob[6] != 0 || blob[7] != 1 { return None; }
+    let dim: usize = infer_q8_u32(blob, 8);
+    let heads: usize = infer_q8_u32(blob, 12);
+    let ff: usize = infer_q8_u32(blob, 16);
+    let layers: usize = infer_q8_u32(blob, 20);
+    let vocab: usize = infer_q8_u32(blob, 24);
+    let divisor: usize = infer_q8_u32(blob, 28);
+    if dim == 0 || dim > 256 || heads == 0 || heads > dim || dim % heads != 0 ||
+       ff == 0 || ff > 1024 || layers == 0 || layers > 32 ||
+       vocab == 0 || vocab > 65536 || divisor == 0 { return None; }
+    let embedding_size: usize = vocab * dim;
+    let block_size: usize = 4 * dim * dim + 2 * ff * dim;
+    let size: usize = 2 * embedding_size + layers * block_size;
+    if size > 16777216 || blob.len() - 32 != size { return None; }
+    let mut embeddings: Vec<f64> = Vec::new();
+    let mut weights: Vec<f64> = Vec::new();
+    let mut output: Vec<f64> = Vec::new();
+    let mut i: usize = 0;
+    while i < size {
+        let mut code: i32 = blob[32 + i] as i32;
+        if code >= 128 { code = code - 256; }
+        let value: f64 = (code as f64) / (divisor as f64);
+        if i < embedding_size { embeddings.push(value); }
+        else if i < embedding_size + layers * block_size { weights.push(value); }
+        else { output.push(value); }
+        i = i + 1;
+    }
+    infer_next_logits(ids, &embeddings, &weights, &output, dim, heads, ff, layers, epsilon)
+}
+
+// Incremental decoder step. Cache layout is token-major, then layer, then
+// channel. x is one position-adjusted hidden row. On failure caches are unchanged.
+pub fn infer_cached_stack_step(x: &Vec<f64>, weights: &Vec<f64>,
+    cache_k: &mut Vec<f64>, cache_v: &mut Vec<f64>, dim: usize, heads: usize,
+    ff: usize, layers: usize, epsilon: f64) -> Option<Vec<f64>> {
+    if dim == 0 || dim > 4096 || heads == 0 || heads > dim || dim % heads != 0 ||
+       ff == 0 || ff > 16384 || layers == 0 || layers > 256 || epsilon <= 0.0 {
+        return None;
+    }
+    if x.len() != dim || cache_k.len() != cache_v.len() { return None; }
+    let stride: usize = dim * layers;
+    if cache_k.len() % stride != 0 || cache_k.len() / stride >= 4096 { return None; }
+    let square: usize = dim * dim;
+    let up: usize = dim * ff;
+    let block: usize = 4 * square + 2 * up;
+    if weights.len() % block != 0 || weights.len() / block != layers { return None; }
+    let past: usize = cache_k.len() / stride;
+    let width: usize = dim / heads;
+    let mut pending_k: Vec<f64> = Vec::new();
+    let mut pending_v: Vec<f64> = Vec::new();
+    let mut hidden: Vec<f64> = Vec::new();
+    let mut c0: usize = 0;
+    while c0 < dim { hidden.push(x[c0]); c0 = c0 + 1; }
+    let mut layer: usize = 0;
+    while layer < layers {
+        let offset: usize = layer * block;
+        match infer_norm_rows(&hidden, dim, epsilon) {
+            Some(norm) => {
+                let q = infer_linear_rows(&norm, weights, dim, dim, offset);
+                let k = infer_linear_rows(&norm, weights, dim, dim, offset + square);
+                let v = infer_linear_rows(&norm, weights, dim, dim, offset + 2 * square);
+                let mut attention: Vec<f64> = Vec::new();
+                let mut h: usize = 0;
+                while h < heads {
+                    let mut scores: Vec<f64> = Vec::new();
+                    let mut t: usize = 0;
+                    // Scaling uses the same approximation as the full attention path.
+                    while t <= past {
+                        let mut dot: f64 = 0.0;
+                        let mut c: usize = 0;
+                        while c < width {
+                            let channel: usize = h * width + c;
+                            let mut key: f64 = k[channel];
+                            if t < past { key = cache_k[t * stride + layer * dim + channel]; }
+                            dot = dot + q[channel] * key;
+                            c = c + 1;
+                        }
+                        scores.push(dot / (width as f64).sqrt());
+                        t = t + 1;
+                    }
+                    match infer_softmax(&scores) {
+                        Some(prob) => {
+                            let mut j: usize = 0;
+                            while j < width {
+                                let channel: usize = h * width + j;
+                                let mut value: f64 = 0.0;
+                                let mut p: usize = 0;
+                                while p <= past {
+                                    let mut element: f64 = v[channel];
+                                    if p < past { element = cache_v[p * stride + layer * dim + channel]; }
+                                    value = value + prob[p] * element;
+                                    p = p + 1;
+                                }
+                                attention.push(value);
+                                j = j + 1;
+                            }
+                        },
+                        None => { return None; },
+                    }
+                    h = h + 1;
+                }
+                let projected = infer_linear_rows(&attention, weights, dim, dim, offset + 3 * square);
+                let mut residual: Vec<f64> = Vec::new();
+                let mut r: usize = 0;
+                while r < dim { residual.push(hidden[r] + projected[r]); r = r + 1; }
+                match infer_norm_rows(&residual, dim, epsilon) {
+                    Some(norm2) => {
+                        let raised = infer_linear_rows(&norm2, weights, dim, ff, offset + 4 * square);
+                        let active = infer_relu(&raised);
+                        let down = infer_linear_rows(&active, weights, ff, dim, offset + 4 * square + up);
+                        let mut next: Vec<f64> = Vec::new();
+                        let mut n: usize = 0;
+                        while n < dim { next.push(residual[n] + down[n]); n = n + 1; }
+                        hidden = next;
+                    },
+                    None => { return None; },
+                }
+                let mut p: usize = 0;
+                while p < dim { pending_k.push(k[p]); pending_v.push(v[p]); p = p + 1; }
+            },
+            None => { return None; },
+        }
+        layer = layer + 1;
+    }
+    let mut i: usize = 0;
+    while i < pending_k.len() {
+        cache_k.push(pending_k[i]); cache_v.push(pending_v[i]); i = i + 1;
+    }
+    Some(hidden)
+}
+
+// Greedy generation using the incremental cache. positions supplies one
+// additive position vector per prompt and generated token, including the last
+// generated token. Returns generated IDs only. Ties choose the lowest ID.
+pub fn infer_generate_greedy(ids: &Vec<usize>, embeddings: &Vec<f64>,
+    weights: &Vec<f64>, head: &Vec<f64>, positions: &Vec<f64>, dim: usize,
+    heads: usize, ff: usize, layers: usize, steps: usize, epsilon: f64) -> Option<Vec<usize>> {
+    if dim == 0 || dim > 4096 || ids.len() == 0 || ids.len() > 4096 ||
+       steps == 0 || steps > 4096 - ids.len() { return None; }
+    if embeddings.len() == 0 || embeddings.len() % dim != 0 ||
+       head.len() != embeddings.len() || positions.len() != (ids.len() + steps) * dim {
+        return None;
+    }
+    let vocab: usize = embeddings.len() / dim;
+    if vocab > 65536 { return None; }
+    let mut t: usize = 0;
+    while t < ids.len() { if ids[t] >= vocab { return None; } t = t + 1; }
+    let mut k: Vec<f64> = Vec::new();
+    let mut v: Vec<f64> = Vec::new();
+    let mut generated: Vec<usize> = Vec::new();
+    let mut pos: usize = 0;
+    let mut token: usize = 0;
+    while pos < ids.len() + steps - 1 {
+        if pos < ids.len() { token = ids[pos]; }
+        else { token = generated[generated.len() - 1]; }
+        let mut row: Vec<f64> = Vec::new();
+        let mut c: usize = 0;
+        while c < dim {
+            row.push(embeddings[token * dim + c] + positions[pos * dim + c]);
+            c = c + 1;
+        }
+        match infer_cached_stack_step(&row, weights, &mut k, &mut v, dim, heads, ff, layers, epsilon) {
+            Some(hidden) => {
+                if pos + 1 >= ids.len() {
+                    match infer_last_logits(&hidden, head, dim) {
+                        Some(logits) => {
+                            match infer_argmax(&logits) {
+                                Some(next) => { generated.push(next); },
+                                None => { return None; },
+                            }
+                        },
+                        None => { return None; },
+                    }
+                }
+            },
+            None => { return None; },
+        }
+        pos = pos + 1;
+    }
+    Some(generated)
+}
+
+// Load the bounded UBELM8 format and generate with the cached decoder.
+// positions follows infer_generate_greedy's additive-position convention.
+pub fn infer_model_q8_generate(ids: &Vec<usize>, blob: &Vec<u8>,
+    positions: &Vec<f64>, steps: usize, epsilon: f64) -> Option<Vec<usize>> {
+    if blob.len() < 32 || epsilon <= 0.0 { return None; }
+    if blob[0] != 85 || blob[1] != 66 || blob[2] != 69 || blob[3] != 76 ||
+       blob[4] != 77 || blob[5] != 56 || blob[6] != 0 || blob[7] != 1 { return None; }
+    let dim: usize = infer_q8_u32(blob, 8);
+    let heads: usize = infer_q8_u32(blob, 12);
+    let ff: usize = infer_q8_u32(blob, 16);
+    let layers: usize = infer_q8_u32(blob, 20);
+    let vocab: usize = infer_q8_u32(blob, 24);
+    let divisor: usize = infer_q8_u32(blob, 28);
+    if dim == 0 || dim > 256 || heads == 0 || heads > dim || dim % heads != 0 ||
+       ff == 0 || ff > 1024 || layers == 0 || layers > 32 ||
+       vocab == 0 || vocab > 65536 || divisor == 0 { return None; }
+    let embedding_size: usize = vocab * dim;
+    let block_size: usize = 4 * dim * dim + 2 * ff * dim;
+    let size: usize = 2 * embedding_size + layers * block_size;
+    if size > 16777216 || blob.len() - 32 != size { return None; }
+    let mut embeddings: Vec<f64> = Vec::new();
+    let mut weights: Vec<f64> = Vec::new();
+    let mut head: Vec<f64> = Vec::new();
+    let mut i: usize = 0;
+    while i < size {
+        let mut code: i32 = blob[32 + i] as i32;
+        if code >= 128 { code = code - 256; }
+        let value: f64 = (code as f64) / (divisor as f64);
+        if i < embedding_size { embeddings.push(value); }
+        else if i < embedding_size + layers * block_size { weights.push(value); }
+        else { head.push(value); }
+        i = i + 1;
+    }
+    infer_generate_greedy(ids, &embeddings, &weights, &head, positions,
+                          dim, heads, ff, layers, steps, epsilon)
+}

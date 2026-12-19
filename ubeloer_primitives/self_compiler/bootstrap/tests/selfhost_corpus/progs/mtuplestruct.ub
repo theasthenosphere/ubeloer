@@ -1,0 +1,5 @@
+// M4 twin (Rust dialect): a two-field tuple struct declared + constructed + field-read.
+// Proves StructKind::Tuple reaches codegen (positional field offsets drive s.0/s.1).
+// s.0=7, s.1=9 -> 16.
+struct S(i64, i64);
+fn main() -> i32 { let s = S(7, 9); (s.0 + s.1) as i32 }

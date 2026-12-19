@@ -1,0 +1,10 @@
+// R154 regression: index a borrowed fixed array `&[T; N]`. The ref local already
+// holds the inline array block address, so `t[i]` must reuse the inline-addr
+// sequence (addr = base + i*8 + terminal Deref), NOT the generic PlaceElem::Index
+// double-deref (which treats element 0 as a Vec data_ptr -> SIGSEGV on canon AND
+// stage2). The gate peels a leading Ref via a native-safe box-binding-to-&Ty pass.
+fn pick(t: &[i32;4], i: i32) -> i32 { t[i as usize] }
+fn main() -> i32 {
+    let a: [i32;4] = [10,20,30,64];
+    pick(&a, 3)
+}

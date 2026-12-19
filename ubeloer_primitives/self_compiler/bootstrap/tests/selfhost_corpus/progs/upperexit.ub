@@ -1,0 +1,6 @@
+// batch25 -- `<str>.to_uppercase()` (ASCII) builds a NEW String, each byte in
+// 'a'..'z' mapped to its uppercase form by slicing a constant alphabet, others
+// unchanged. Result typed String (type_inference to_uppercase arm) so the chained
+// .as_bytes()[i] routes through lower_str_byte_index. "abc"->"ABC", byte[0]='A'=65.
+// Pins canon == stage2 == 65.
+fn main() -> i32 { "abc".to_uppercase().as_bytes()[0] as i32 }

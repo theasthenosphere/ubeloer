@@ -1,0 +1,8 @@
+// item MM (R246) regression: the SECOND tuple element `t.1` is the String.
+// `(i64, String)` -> t.1.len() must route to String::len (2 for "hi"). Pre-fix
+// canon=0 (Vec-layout misread), stage2=2. Pins that the native-safe for-loop-clone
+// element resolution indexes the RIGHT element (idx=1), not just element 0.
+fn main() -> i32 {
+    let t = (0, String::from("hi"));
+    t.1.len() as i32
+}

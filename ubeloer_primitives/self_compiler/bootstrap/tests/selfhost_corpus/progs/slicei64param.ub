@@ -1,0 +1,11 @@
+// R229 CONTROL: a `&[i64]` slice PARAMETER index MUST stay stride-8. The R229 fix
+// reads the element stride from the R224 slice_param_stride shadow, which gives 8
+// for a non-byte element (slice_elem_stride: u8/i8 -> 1, else 8), so xs[i] keeps
+// the qword load. Guards against a regression that would force byte-stride on all
+// slice params. xs[2] = 30.
+fn pick(xs: &[i64], i: usize) -> i64 {
+    xs[i]
+}
+fn main() -> i32 {
+    pick(&[10, 20, 30, 40], 2) as i32
+}

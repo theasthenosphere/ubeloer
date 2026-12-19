@@ -1,0 +1,3 @@
+// REGRESSION TWIN: (a..a).fold(INIT, ...) over an EMPTY range returns INIT unchanged
+// (loop body never runs). (5..5) empty, init 7 -> 7.
+fn main() -> i32 { let s: i32 = (5..5).fold(7, |a, x| a + x); s }

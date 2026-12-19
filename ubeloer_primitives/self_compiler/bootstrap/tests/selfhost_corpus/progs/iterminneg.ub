@@ -1,0 +1,4 @@
+// Vec iterator reducer SIGNEDNESS guard: v.iter().min() over negatives must use a
+// SIGNED compare (Lt on i32 locals -> Opcode::Lt, not ULt), so the most-negative
+// element wins. min[-3,-8,-5] = -8; +20 keeps the exit in range. Oracle: -8+20 = 12.
+fn main() -> i32 { let v: Vec<i32> = vec![-3, -8, -5]; match v.iter().min() { Some(m) => (*m + 20) as i32, None => 0 } }

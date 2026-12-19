@@ -1,0 +1,5 @@
+// R215 control -- inline runtime `match` as the RHS operand (`5 + match`).
+// This shape worked pre-R215; it must STAY correct after the block reorder.
+// f(1) => 5 + (match 1 { 1=>10, _=>20 }) = 5 + 10 = 15.
+fn f(x:i64) -> i64 { let y = 5 + (match x { 1 => 10, _ => 20 }); y }
+fn main() -> i32 { f(1) as i32 }

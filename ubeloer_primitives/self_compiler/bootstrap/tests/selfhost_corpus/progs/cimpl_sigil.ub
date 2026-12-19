@@ -1,0 +1,32 @@
+// GATE-3 slice-9' twin (sigil): the {struct: P} decl (slice-4') + a FULLY-SIGIL-BLOCK
+// {impl: P} block whose {fn: addk} method carries a `@self :: refself :` receiver line +
+// a regular `@a :: i64 :` param, BYTE-IDENTICAL to cimpl.ub's Rust
+//   impl P { fn addk(&self, a: i64) -> i64 { a + 9 } }
+// -> identical ELF. The self-receiver encoding is proven by byte-identity: `@self :: refself :`
+// must build the SAME Param (name "self", pattern None, ty None, is_ref_self true) that
+// try_parse_self_param builds for `&self`; a wrong receiver kind would change the `p.addk(7)`
+// call ABI (&p by-ref vs p by-value) and break byte-identity. self.x/self.y field-reads are
+// DEFERRED (self is not yet a sigil operand leaf), so the body reads the regular param:
+//   @self :: refself :                 == &self          (Param is_ref_self)
+//   @a :: i64 :                        == a: i64
+//   ~result :: i64 : add a 9           == a + 9
+// main stays Rust (struct-literal + method-call + `as` cast have no sigil forms yet), isolating
+// the {impl}-block + method-decl proof. x=7,y=9 init the struct; a=7 -> 16.
+{struct: P}
+  @x :: i64 :
+  @y :: i64 :
+{/struct: P}
+{impl: P}
+  {fn: addk}
+    {params}
+      @self :: refself :
+      @a :: i64 :
+    {/params}
+    @ret :: i64 :
+    ~result :: i64 : add a 9
+  {/fn: addk}
+{/impl: P}
+fn main() -> i32 {
+    let p = P { x: 7, y: 9 };
+    p.addk(7) as i32
+}

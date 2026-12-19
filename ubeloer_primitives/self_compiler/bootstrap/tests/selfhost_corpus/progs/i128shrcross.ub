@@ -1,0 +1,13 @@
+// i128/u128 {lo,hi} carrier — wide logical SHR crossing DOWN across the word.
+// c = 2^80 (built by 2^40 * 2^40, lo=0, hi=2^16); c >> 70 = 2^10 = 1024. The
+// high word's bits must shift down into the low word (n>=64 path). A single-word
+// shift sees lo=0 and yields 0. Read back by exact COMPARE. Hand-oracle: 0.
+fn main() -> i32 {
+    let a: u128 = 1099511627776;
+    let b: u128 = 1099511627776;
+    let c: u128 = a * b;
+    let sh: u32 = 70;
+    let x: u128 = c >> sh;
+    let k1024: u128 = 1024;
+    if x == k1024 { 0 } else { 1 }
+}

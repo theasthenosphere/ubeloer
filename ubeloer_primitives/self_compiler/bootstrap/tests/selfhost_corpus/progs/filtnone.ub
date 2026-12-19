@@ -1,0 +1,14 @@
+// ORACLE NOTE: this test's natural answer IS 0 (an emptied/none/zero-count case), which is
+// also what every likely miscompile returns -- a ~result 0 sink, an uninitialised temp, an
+// unlowered path. `main` therefore offsets the probe by 7 so "correctly 0" is distinguishable
+// from "defaulted to 0". The tested logic below is UNCHANGED.
+// filter passing NONE: count 0, sum 0, collect empty (len 0). Pins canon == stage2 == 0.
+fn probe() -> i32 {
+    let mut v: Vec<i32> = Vec::new();
+    v.push(1); v.push(3); v.push(5);
+    let c = v.iter().filter(|x| x % 2 == 0).count() as i32;
+    let s: i32 = v.iter().filter(|x| x % 2 == 0).sum();
+    let ys: Vec<i32> = v.iter().filter(|x| x % 2 == 0).collect();
+    c + s + (ys.len() as i32)
+}
+fn main() -> i32 { probe() + 7 }

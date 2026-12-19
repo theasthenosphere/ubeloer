@@ -1,0 +1,8 @@
+// Slice-index bound then printed: `let x = s[0]; println!("{}", x)`. The let-path elem
+// typing (resolve_vec_elem_type) now resolves x to the element type via inferred_vec. Prints v[1].
+fn main() {
+    let v = vec![10, 20, 30, 40, 50];
+    let s = &v[1..4];
+    let x = s[0];
+    println!("{}", x);
+}

@@ -1,0 +1,6 @@
+fn main() -> i32 {
+    let mut width: usize = 5; let mut levels: usize = 0;
+    while width > 1 { width = width / 2 + width % 2; levels = levels + 1; }
+    if levels != 3 { return 1; }
+    0
+}

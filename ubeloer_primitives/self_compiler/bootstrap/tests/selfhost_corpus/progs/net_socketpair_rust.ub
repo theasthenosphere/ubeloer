@@ -1,0 +1,86 @@
+// B10 std::net ERGONOMIC twin (Rust dialect): a hermetic AF_UNIX socketpair send/recv
+// round-trip through the std::net wrapper layer -- struct TcpStream{fd} + TcpStream::from_fd
+// + &self send_at/recv_at methods + a typed NetError enum, Result-returning and composed with
+// `?`. The ergonomic layer over e4_socketpair.ub's raw syscalls (which had NO Result/?). No
+// external network: a socketpair is an in-kernel connected byte-stream pair (deterministic).
+//
+// FLOW: mmap a page -> socketpair(AF_UNIX=1,SOCK_STREAM=1,0,&fds) -> wrap fd0/fd1 in TcpStream
+// -> exchange() send_at("XYZ",3)? on one end, recv_at(3)? on the other, Ok(count) -> write the
+// 3 received bytes to stdout (so the exchange is observable) -> exit = received count (3).
+// stdout is asserted byte-exact via the net_socketpair_rust.out sidecar ("XYZ").
+//
+// TWIN: net_socketpair_sigil.ub is the fully-sigil BEHAVIORAL twin (same stdout "XYZ", exit 3)
+// over the free-function try_* + Result + `?` subset -- sigil has no method-call surface yet.
+
+fn store_byte(addr: usize, val: u8) -> usize {
+    let mut ptr: &mut u8 = addr as &mut u8;
+    *ptr = val;
+    addr + 1
+}
+fn load_byte(addr: usize) -> u8 {
+    let ptr: &u8 = addr as &u8;
+    *ptr
+}
+fn sys_mmap_anon(size: usize) -> usize {
+    __ubeloer_syscall6(9, 0, size, 3, 34, 0 - 1, 0) as usize
+}
+fn sys_socketpair(domain: usize, ty: usize, proto: usize, fds: usize) -> i32 {
+    __ubeloer_syscall4(53, domain, ty, proto, fds) as i32
+}
+fn sys_send(fd: i32, buf: usize, n: usize, flags: usize) -> isize {
+    __ubeloer_syscall6(44, fd as usize, buf, n, flags, 0, 0)
+}
+fn sys_recv(fd: i32, buf: usize, n: usize, flags: usize) -> isize {
+    __ubeloer_syscall6(45, fd as usize, buf, n, flags, 0, 0)
+}
+fn sys_write(fd: i32, buf: usize, n: usize) -> isize {
+    __ubeloer_syscall3(1, fd as usize, buf, n)
+}
+
+enum NetError {
+    ConnRefused,
+    AddrInUse,
+    Timeout,
+    Other,
+}
+fn errno_to_net(e: i32) -> NetError {
+    if e == 111 { NetError::ConnRefused }
+    else { if e == 98 { NetError::AddrInUse }
+    else { if e == 110 { NetError::Timeout }
+    else { NetError::Other } } }
+}
+
+struct TcpStream { fd: i32 }
+impl TcpStream {
+    fn from_fd(fd: i32) -> TcpStream { TcpStream { fd: fd } }
+    fn send_at(&self, buf: usize, n: usize) -> Result<usize, NetError> {
+        let s: isize = sys_send(self.fd, buf, n, 0);
+        if s < 0 { Err(errno_to_net(0 - (s as i32))) } else { Ok(s as usize) }
+    }
+    fn recv_at(&self, buf: usize, n: usize) -> Result<usize, NetError> {
+        let r: isize = sys_recv(self.fd, buf, n, 0);
+        if r < 0 { Err(errno_to_net(0 - (r as i32))) } else { Ok(r as usize) }
+    }
+}
+
+fn exchange(a: TcpStream, b: TcpStream, data: usize, back: usize) -> Result<usize, NetError> {
+    let s: usize = a.send_at(data, 3)?;
+    let r: usize = b.recv_at(back, 3)?;
+    Ok(r)
+}
+
+fn main() -> i32 {
+    let buf: usize = sys_mmap_anon(4096);
+    let fds: usize = buf;
+    let sp: i32 = sys_socketpair(1, 1, 0, fds);
+    let a: TcpStream = TcpStream::from_fd(load_byte(fds) as i32);
+    let b: TcpStream = TcpStream::from_fd(load_byte(fds + 4) as i32);
+    let mut q: usize = buf + 64;
+    q = store_byte(q, 88);
+    q = store_byte(q, 89);
+    q = store_byte(q, 90);
+    let back: usize = buf + 128;
+    let n: i32 = match exchange(a, b, buf + 64, back) { Ok(k) => k as i32, Err(e) => 0 - 1 };
+    let wr: isize = sys_write(1, back, n as usize);
+    n
+}

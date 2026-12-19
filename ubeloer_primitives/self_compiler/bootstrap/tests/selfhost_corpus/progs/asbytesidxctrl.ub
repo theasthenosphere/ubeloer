@@ -1,0 +1,13 @@
+// R235 (item DD) CONTROL -- the let-bound `bytes[i]` INDEX form (the provenance channel the
+// R235 fix mirrors) must stay UNCHANGED: lower_index reads it via base_is_as_bytes_local,
+// disjoint from the for-loop detectors. A while+index sum proves the index read still works
+// after the detect_slice_local_iter change. "DE" bytes 68+69 = 137.
+// Pins canon == stage2 == 137.
+fn main() -> i32 {
+    let s = String::from("DE");
+    let bytes = s.as_bytes();
+    let mut c: i64 = 0;
+    let mut i: usize = 0;
+    while i < 2 { c = c + (bytes[i] as i64); i = i + 1; }
+    c as i32
+}

@@ -1,0 +1,8 @@
+fn main() -> i32 {
+    let a: u32 = 4294967295; let b: u32 = 1;
+    let sum: u64 = (a as u64) + (b as u64);
+    let low: u32 = sum as u32; let carry: u64 = sum >> 32;
+    let diff: u64 = 4294967296u64 + (low as u64) - 1;
+    if low != 0 || carry != 1 || (diff as u32) != a { return 1; }
+    0
+}

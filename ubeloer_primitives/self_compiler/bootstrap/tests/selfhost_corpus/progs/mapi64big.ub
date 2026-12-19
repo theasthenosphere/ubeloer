@@ -1,0 +1,10 @@
+// F4 (R204) regression: HashMap<String,i64> with a LARGE value (>= 0x10000). 100000 was
+// stored RAW by the magnitude gate, so `*get().unwrap()` derefed it as an address ->
+// SIGSEGV. Proves the class is NOT f64-specific: ANY scalar VALUE >= 65536 hits it. The
+// type-directed fix boxes every scalar V regardless of magnitude. 100000 & 0xff = 0xA0 = 160.
+fn main() -> i32 {
+    let mut m: HashMap<String, i64> = HashMap::new();
+    m.insert(String::from("k"), 100000);
+    let v = *m.get(&String::from("k")).unwrap();
+    (v & 0xff) as i32
+}

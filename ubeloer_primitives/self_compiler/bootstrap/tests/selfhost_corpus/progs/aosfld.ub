@@ -1,0 +1,6 @@
+// B6-phase1: array-of-structs non-first-field read a[0].y. Root cause:
+// indexed_field_idx -> ty_slice_elem_name only matched Ty::Slice, not Ty::Array,
+// so the struct name could not be recovered from [P;2] and field_idx defaulted
+// to 0 (aliased field x). Fix adds a Ty::Array arm to ty_slice_elem_name.
+struct P { x: i32, y: i32 }
+fn main() -> i32 { let a: [P; 2] = [P { x: 1, y: 2 }, P { x: 3, y: 4 }]; a[0].y }

@@ -1,0 +1,1 @@
+fn main() -> i32 { let t: &str = "x"; let n: i64 = t; n as i32 }

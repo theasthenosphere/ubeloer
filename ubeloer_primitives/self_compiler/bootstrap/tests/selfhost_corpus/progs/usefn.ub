@@ -1,0 +1,7 @@
+// use-import (fn): a module fn `m::f` brought into UNQUALIFIED scope by
+// `use m::f;` -> the bare call `f(41)` resolves to the same definition the
+// qualified `m::f(41)` reaches. Pre-fix this refused (exit 91): `use` parsed but
+// was ignored for name resolution. 41 + 1 = 42.
+mod m { pub fn f(x: i64) -> i64 { x + 1 } }
+use m::f;
+fn main() -> i32 { f(41) as i32 }

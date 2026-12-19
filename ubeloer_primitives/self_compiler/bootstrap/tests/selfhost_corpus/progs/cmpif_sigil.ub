@@ -1,0 +1,35 @@
+{fn: main}
+  @ret :: i32 :
+  @i :: i32 : 107
+  {flow: a}
+    !kind : if
+    !cond : eq i 107
+    {then}
+      ~result :: i32 : 1
+    {/then}
+    {else}
+      ~result :: i32 : 0
+    {/else}
+  {/flow: a}
+  {flow: b}
+    !kind : if
+    !cond : ne i 50
+    {then}
+      ~result :: i32 : 1
+    {/then}
+    {else}
+      ~result :: i32 : 0
+    {/else}
+  {/flow: b}
+  {flow: c}
+    !kind : if
+    !cond : eq i 9
+    {then}
+      ~result :: i32 : 1
+    {/then}
+    {else}
+      ~result :: i32 : 0
+    {/else}
+  {/flow: c}
+  ~result :: i32 : add (add (mul a 100) (mul b 10)) c
+{/fn: main}

@@ -1,0 +1,33 @@
+// Regression: `static mut` with a NON-ZERO initializer (Rust surface twin).
+//
+// Before the fix the initializer was SILENTLY DROPPED: lower_static_item hardcoded
+// `value None`, so a static mut reached the emitter as a NAME with no value and got
+// an 8-byte ZERO-FILLED slot. `static mut A: i64 = 9;` read back 0.
+//
+// The pre-existing mut-static twins (bstaticmutptr_*) could NOT catch this: both
+// initialise to ZERO, where a dropped initializer and a correct one are
+// indistinguishable. Every initializer here is deliberately NON-ZERO.
+//
+// Covers, in one data-dependent exit code: a plain positive initializer (A), a
+// NEGATIVE one (B, two's-complement round-trip through the 8-byte slot), a folded
+// constant EXPRESSION (C = 3*14), a CAST initializer (P, the `(cast .. *mut ..)`
+// shape the compiler's own FREE_LIST uses), MUTATION after initialisation (A = A+1,
+// proving the slot is still writable storage and not an inlined constant), and
+// MULTIPLE statics at once (proving name/initializer index alignment through the
+// adapter and emitter -- a skew would write one static's value into another's slot).
+//
+// Expectation is rustc-derived, NOT captured from this compiler's output:
+//   A=9 -> 10 after mutation; B=-7; C=42; P as usize = 17.
+//   10 + (-7) + 42 + 17 = 62.  Data-dependent exit = 62.
+// Verified against rustc (unsafe-wrapped equivalent) which exits 62.
+// No .out sidecar on purpose: printing a static-derived value currently yields the
+// loud <UBELOER:UNPRINTABLE-FMT-ARG> sentinel, a SEPARATE pre-existing gap, and
+// capturing that sentinel as "expected" would create an oracle tautology.
+static mut A: i64 = 9;
+static mut B: i64 = -7;
+static mut C: i64 = 3 * 14;
+static mut P: *mut u8 = 17 as *mut u8;
+fn main() -> i32 {
+    A = A + 1;
+    (A + B + C + (P as usize as i64)) as i32
+}

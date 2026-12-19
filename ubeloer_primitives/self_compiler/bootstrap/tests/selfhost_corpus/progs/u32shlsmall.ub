@@ -1,0 +1,12 @@
+// ORACLE NOTE: success value is 7, deliberately NOT 0. Every likely miscompile
+// degrades to 0 (a ~result 0 sink, an uninitialised temp, an unlowered path), so a
+// 0-expecting negative control passes under the exact failure it exists to catch.
+// SHIFT-COUNT WIDTH (regression guard): a small u32 count (< 32, where the old
+// truncation happened to be harmless) must stay correct. `1u64 << n` with n:u32=5
+// == 32. Guards against the fix over-reaching and breaking the working small-count
+// case. Hand-oracle: 0.
+fn main() -> i32 {
+    let x: u64 = 1;
+    let n: u32 = 5;
+    if (x << n) == 32 { 7 } else { 1 }
+}

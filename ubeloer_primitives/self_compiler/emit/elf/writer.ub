@@ -1,0 +1,1076 @@
+// writer.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: name_is_dot_text, SymbolRecord, RelocationRecord, SectionEntry, DEFAULT_EXEC_BASE, PAGE_SIZE, section_class, ElfWriter, SectionMeta, (+18 methods)
+// Depends on: std::collections::HashMap, emit::elf::elf_types, emit::elf::section_builder
+
+{use: std::collections::HashMap}
+{use: crate::emit::elf::elf_types::{ELF_IDENT, Elf64Ehdr, Elf64Phdr, Elf64Shdr, Elf64Sym, Elf64Rela, ET_REL, ET_EXEC, EM_X86_64, EV_CURRENT, SHT_NULL, SHT_PROGBITS, SHT_SYMTAB, SHT_STRTAB, SHT_RELA, SHT_NOBITS, SHF_ALLOC, SHF_EXECINSTR, SHF_WRITE, PT_LOAD, PT_NOTE, PT_NULL, PF_R, PF_W, PF_X, SHN_UNDEF, elf64_st_info, elf64_r_info, STB_LOCAL, STT_NOTYPE, STT_SECTION, STV_DEFAULT}}
+{use: crate::emit::elf::section_builder::{ElfSection, StringTable, make_null_section, make_shstrtab_section, make_strtab_section, make_symtab_section, make_rela_section, make_note_ubmeta_section, make_note_ubmeta_section_default}}
+{fn: name_is_dot_text}
+  {params}
+    @s :: &String :
+  {/params}
+  @ret :: bool :
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (call s len) 5)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call s as_bytes) 0) 46)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call s as_bytes) 1) 116)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call s as_bytes) 2) 101)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call s as_bytes) 3) 120)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call s as_bytes) 4) 116)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  ~result true
+{/fn: name_is_dot_text}
+{struct: SymbolRecord}
+  @name :: String :
+  @section_idx :: i32 :
+  @offset :: u64 :
+  @size :: u64 :
+  @binding :: u8 :
+  @type_ :: u8 :
+{/struct: SymbolRecord}
+{struct: RelocationRecord}
+  @section_idx :: usize :
+  @offset :: u64 :
+  @sym_idx :: usize :
+  @type_ :: u32 :
+  @addend :: i64 :
+{/struct: RelocationRecord}
+{struct: SectionEntry}
+  @name :: String :
+  @type_ :: u32 :
+  @flags :: u64 :
+  @addralign :: u64 :
+  @entsize :: u64 :
+  @link :: u32 :
+  @info :: u32 :
+  @data :: Vec<u8> :
+  @bss_size :: u64 :
+  @final_shndx :: usize :
+{/struct: SectionEntry}
+pub {const: DEFAULT_EXEC_BASE}
+  @ :: u64 : 4194304
+{/const: DEFAULT_EXEC_BASE}
+pub {const: PAGE_SIZE}
+  @ :: u64 : 4096
+{/const: PAGE_SIZE}
+{fn: section_class}
+  // What: Protection class of a section: 0=RW, 1=RX, 2=RO, 3=NONALLOC.
+  // Why:  One PT_LOAD per class instead of a single PT_LOAD whose flags are
+  //       OR'd across every section (which is why emitted binaries are R+W+E).
+  // NOTE: WRITE is tested BEFORE EXECINSTR deliberately, and that is still the
+  //       correct order even though `.text` no longer carries SHF_WRITE. The
+  //       rule this encodes is "anything writable is RW, whatever else it is",
+  //       which is the CONSERVATIVE direction: a section that ever regains
+  //       SHF_WRITE lands in RW and gets a W-but-not-X segment, rather than
+  //       being classed RX and silently losing the write. Emitted binaries are
+  //       W^X-clean now (.data=RW, .text=RX, .rodata=RO) -- keep it that way by
+  //       never adding SHF_WRITE to an executable section; the classifier will
+  //       not save you, it will just move the whole section out of RX.
+  // NOTE: pure integer flag arithmetic on purpose -- no string compares, so it
+  //       sidesteps the known .ub &String-param / Vec-contains miscompiles.
+  {params}
+    @flags :: u64 :
+  {/params}
+  @ret :: usize :
+  {flow: stmt}
+    !kind : if
+    !cond : (eq (bitand flags SHF_ALLOC) 0)
+    {then}
+      !return : 3
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (bitand flags SHF_WRITE) 0)
+    {then}
+      !return : 0
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (bitand flags SHF_EXECINSTR) 0)
+    {then}
+      !return : 1
+    {/then}
+  {/flow: stmt}
+  ~result 2
+{/fn: section_class}
+pub {struct: ElfWriter}
+  @sections :: Vec<ElfSection> :
+  @symbols :: Vec<SymbolRecord> :
+  @relocations :: Vec<RelocationRecord> :
+  @entry_offset :: u64 :
+  @exec_dreloc_text_sec :: Vec<usize> :
+  @exec_dreloc_text_off :: Vec<usize> :
+  @exec_dreloc_data_sec :: Vec<usize> :
+  @exec_dreloc_data_off :: Vec<usize> :
+  @os_mode :: bool :
+{/struct: ElfWriter}
+{impl: ElfWriter}
+  pub {fn: new}
+    @ret :: Self :
+    ~result (new ElfWriter sections (fcall Vec::new) symbols (fcall Vec::new) relocations (fcall Vec::new) entry_offset 0 exec_dreloc_text_sec (fcall Vec::new) exec_dreloc_text_off (fcall Vec::new) exec_dreloc_data_sec (fcall Vec::new) exec_dreloc_data_off (fcall Vec::new) os_mode false)
+  {/fn: new}
+  pub {fn: set_os_mode}
+    {params}
+      @self :: refmutself :
+    {/params}
+    !set (field self os_mode) : true
+  {/fn: set_os_mode}
+  pub {fn: add_exec_data_reloc}
+    {params}
+      @self :: refmutself :
+      @text_sec :: usize :
+      @text_off :: usize :
+      @data_sec :: usize :
+      @data_off :: usize :
+    {/params}
+    !do : (call (field self exec_dreloc_text_sec) push text_sec)
+    !do : (call (field self exec_dreloc_text_off) push text_off)
+    !do : (call (field self exec_dreloc_data_sec) push data_sec)
+    !do : (call (field self exec_dreloc_data_off) push data_off)
+  {/fn: add_exec_data_reloc}
+  pub {fn: add_section}
+    {params}
+      @self :: refmutself :
+      @section :: ElfSection :
+    {/params}
+    @ret :: usize :
+    @idx (call (field self sections) len)
+    !do : (call (field self sections) push section)
+    ~result idx
+  {/fn: add_section}
+  pub {fn: add_ubmeta_note}
+    {params}
+      @self :: refmutself :
+      @abi_major :: u32 :
+      @abi_minor :: u32 :
+      @min_kernel :: u32 :
+      @flags :: u32 :
+    {/params}
+    @ret :: usize :
+    ~result (call self add_section (fcall make_note_ubmeta_section abi_major abi_minor min_kernel flags))
+  {/fn: add_ubmeta_note}
+  pub {fn: add_ubmeta_note_default}
+    {params}
+      @self :: refmutself :
+    {/params}
+    @ret :: usize :
+    ~result (call self add_section (fcall make_note_ubmeta_section_default))
+  {/fn: add_ubmeta_note_default}
+  pub {fn: add_symbol}
+    {params}
+      @self :: refmutself :
+      @name :: &str :
+      @section_idx :: i32 :
+      @offset :: u64 :
+      @size :: u64 :
+      @binding :: u8 :
+      @type_ :: u8 :
+    {/params}
+    @ret :: usize :
+    @idx (call (field self symbols) len)
+    !do : (call (field self symbols) push (new SymbolRecord name (fcall String::from name) section_idx section_idx offset offset size size binding binding type_ type_))
+    ~result idx
+  {/fn: add_symbol}
+  pub {fn: add_relocation}
+    {params}
+      @self :: refmutself :
+      @section_idx :: usize :
+      @offset :: u64 :
+      @sym_idx :: usize :
+      @type_ :: u32 :
+      @addend :: i64 :
+    {/params}
+    !do : (call (field self relocations) push (new RelocationRecord section_idx section_idx offset offset sym_idx sym_idx type_ type_ addend addend))
+  {/fn: add_relocation}
+  pub {fn: set_entry_point}
+    {params}
+      @self :: refmutself :
+      @offset :: u64 :
+    {/params}
+    !set (field self entry_offset) : offset
+  {/fn: set_entry_point}
+  pub {fn: build_relocatable}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: Vec<u8> :
+    ~result (call self build ET_REL)
+  {/fn: build_relocatable}
+  pub {fn: build_executable}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: Vec<u8> :
+    ~result (call self build ET_EXEC)
+  {/fn: build_executable}
+  {fn: build}
+    {params}
+      @self :: refself :
+      @elf_type :: u16 :
+    {/params}
+    @ret :: Vec<u8> :
+    @user_to_final :: HashMap<usize, usize> : (fcall HashMap::new)
+    {flow: stmt}
+      !kind : for
+      !pat : i
+      !iter : (range 0 (call (field self sections) len))
+      {body}
+        !do : (call user_to_final insert i (add i 1))
+      {/body}
+    {/flow: stmt}
+    @n_user (call (field self sections) len)
+    @symtab_shndx :: usize : (add n_user 1)
+    @strtab_shndx :: usize : (add n_user 2)
+    @rela_by_section :: HashMap<usize, usize> : (fcall HashMap::new)
+    {flow: stmt}
+      !kind : for
+      !pat : rel
+      !iter : (ref (field self relocations))
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (not (call rela_by_section contains_key (field rel section_idx)))
+          {then}
+            !do : (call rela_by_section insert (field rel section_idx) 1)
+          {/then}
+        {/flow: stmt}
+      {/body}
+    {/flow: stmt}
+    @rela_shndx_map :: HashMap<usize, usize> : (fcall HashMap::new)
+    @next_idx :: usize : (add strtab_shndx 1)
+    @sorted_rela_keys :: Vec<usize> : (call (call (call rela_by_section keys) cloned) collect)
+    !do : (call sorted_rela_keys sort)
+    {flow: stmt}
+      !kind : for
+      !pat : user_idx
+      !iter : (ref sorted_rela_keys)
+      {body}
+        !do : (call rela_shndx_map insert (deref user_idx) next_idx)
+        !set next_idx : (add next_idx 1)
+      {/body}
+    {/flow: stmt}
+    @shstrtab_shndx :: usize : next_idx
+    @total_sections :: usize : (add shstrtab_shndx 1)
+    @strtab (fcall StringTable::new)
+    @shstrtab (fcall StringTable::new)
+    !do : (call shstrtab add "")
+    {flow: stmt}
+      !kind : for
+      !pat : sec
+      !iter : (ref (field self sections))
+      {body}
+        !do : (call shstrtab add (ref (field sec name)))
+      {/body}
+    {/flow: stmt}
+    !do : (call shstrtab add ".symtab")
+    !do : (call shstrtab add ".strtab")
+    {flow: stmt}
+      !kind : for
+      !pat : user_idx
+      !iter : (ref sorted_rela_keys)
+      {body}
+        @target_name (ref (field (index (field self sections) (deref user_idx)) name))
+        @rela_name (mac format ".rela{}" target_name)
+        !do : (call shstrtab add (ref rela_name))
+      {/body}
+    {/flow: stmt}
+    !do : (call shstrtab add ".shstrtab")
+    !do : (call strtab add "")
+    {flow: stmt}
+      !kind : for
+      !pat : sym
+      !iter : (ref (field self symbols))
+      {body}
+        !do : (call strtab add (ref (field sym name)))
+      {/body}
+    {/flow: stmt}
+    @local_indices :: Vec<usize> : (fcall Vec::new)
+    @global_indices :: Vec<usize> : (fcall Vec::new)
+    {flow: stmt}
+      !kind : for
+      !pat : (idx sym)
+      !iter : (call (call (field self symbols) iter) enumerate)
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (eq (field sym binding) STB_LOCAL)
+          {then}
+            !do : (call local_indices push idx)
+          {/then}
+          {else}
+            !do : (call global_indices push idx)
+          {/else}
+        {/flow: result}
+      {/body}
+    {/flow: stmt}
+    @ordered_indices :: Vec<usize> : (fcall Vec::new)
+    !do : (call ordered_indices extend_from_slice (ref local_indices))
+    !do : (call ordered_indices extend_from_slice (ref global_indices))
+    @old_to_new_sym :: HashMap<usize, usize> : (fcall HashMap::new)
+    {flow: stmt}
+      !kind : for
+      !pat : (new_pos ref old_idx)
+      !iter : (call (call ordered_indices iter) enumerate)
+      {body}
+        !do : (call old_to_new_sym insert (deref old_idx) (add new_pos 1))
+      {/body}
+    {/flow: stmt}
+    @first_global :: u32 : (cast (add (call local_indices len) 1) u32)
+    @symtab_data :: Vec<u8> : (fcall Vec::new)
+    !do : (call symtab_data extend_from_slice (ref (call (fcall Elf64Sym::new) pack)))
+    {flow: stmt}
+      !kind : for
+      !pat : ref old_idx
+      !iter : (ref ordered_indices)
+      {body}
+        @sym (ref (index (field self symbols) old_idx))
+        @final_shndx :: u16 : (if (ge (field sym section_idx) 0) (cast (deref (call (call user_to_final get (ref (cast (field sym section_idx) usize))) unwrap_or (ref 0))) u16) SHN_UNDEF)
+        @entry (new Elf64Sym st_name (call strtab offset_of (ref (field sym name))) st_info (fcall elf64_st_info (field sym binding) (field sym type_)) st_other STV_DEFAULT st_shndx final_shndx st_value (field sym offset) st_size (field sym size))
+        !do : (call symtab_data extend_from_slice (ref (call entry pack)))
+      {/body}
+    {/flow: stmt}
+    @rela_sections_data :: HashMap<usize, Vec<u8>> : (fcall HashMap::new)
+    {flow: stmt}
+      !kind : for
+      !pat : user_idx
+      !iter : (ref sorted_rela_keys)
+      {body}
+        @rela_data :: Vec<u8> : (fcall Vec::new)
+        {flow: stmt}
+          !kind : for
+          !pat : (rel_idx rel)
+          !iter : (call (call (field self relocations) iter) enumerate)
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (eq (field rel section_idx) (deref user_idx))
+              {then}
+                @rel_sym :: usize : (field rel sym_idx)
+                @new_sym_idx (deref (call (call old_to_new_sym get (ref rel_sym)) unwrap_or (ref 0)))
+                @entry (new Elf64Rela r_offset (field rel offset) r_info (fcall elf64_r_info (cast new_sym_idx u32) (field rel type_)) r_addend (field rel addend))
+                !do : (call rela_data extend_from_slice (ref (call entry pack)))
+              {/then}
+            {/flow: stmt}
+          {/body}
+        {/flow: stmt}
+        !do : (call rela_sections_data insert (deref user_idx) rela_data)
+      {/body}
+    {/flow: stmt}
+    @is_exec :: bool : (eq elf_type ET_EXEC)
+    @n_phdr :: usize : (if is_exec (call self count_load_segments) 0)
+    @data_start :: usize : (add Elf64Ehdr::SIZE (mul n_phdr Elf64Phdr::SIZE))
+    @all_sections :: Vec<SectionEntry> : (fcall Vec::new)
+    !do : (call all_sections push (new SectionEntry name (fcall String::new) type_ SHT_NULL flags 0 addralign 0 entsize 0 link 0 info 0 data (fcall Vec::new) bss_size 0 final_shndx 0))
+    {flow: stmt}
+      !kind : for
+      !pat : (i sec)
+      !iter : (call (call (field self sections) iter) enumerate)
+      {body}
+        !do : (call all_sections push (new SectionEntry name (call (field sec name) clone) type_ (field sec type_) flags (field sec flags) addralign (field sec addralign) entsize (field sec entsize) link (field sec link) info (field sec info) data (call (field sec data) clone) bss_size (field sec bss_size) final_shndx (deref (call (call user_to_final get (ref i)) unwrap))))
+      {/body}
+    {/flow: stmt}
+    !do : (call all_sections push (new SectionEntry name (fcall String::from ".symtab") type_ SHT_SYMTAB flags 0 addralign 8 entsize (cast Elf64Sym::SIZE u64) link (cast strtab_shndx u32) info first_global data (call symtab_data clone) bss_size 0 final_shndx symtab_shndx))
+    @strtab_bytes (call strtab data)
+    !do : (call all_sections push (new SectionEntry name (fcall String::from ".strtab") type_ SHT_STRTAB flags 0 addralign 1 entsize 0 link 0 info 0 data strtab_bytes bss_size 0 final_shndx strtab_shndx))
+    {flow: stmt}
+      !kind : for
+      !pat : user_idx
+      !iter : (ref sorted_rela_keys)
+      {body}
+        @target_name (ref (field (index (field self sections) (deref user_idx)) name))
+        @rela_name (mac format ".rela{}" target_name)
+        @rela_data (call (call (call rela_sections_data get user_idx) unwrap) clone)
+        !do : (call all_sections push (new SectionEntry name rela_name type_ SHT_RELA flags 0 addralign 8 entsize (cast Elf64Rela::SIZE u64) link (cast symtab_shndx u32) info (cast (deref (call (call user_to_final get user_idx) unwrap)) u32) data rela_data bss_size 0 final_shndx (deref (call (call rela_shndx_map get user_idx) unwrap))))
+      {/body}
+    {/flow: stmt}
+    @shstrtab_bytes (call shstrtab data)
+    !do : (call all_sections push (new SectionEntry name (fcall String::from ".shstrtab") type_ SHT_STRTAB flags 0 addralign 1 entsize 0 link 0 info 0 data shstrtab_bytes bss_size 0 final_shndx shstrtab_shndx))
+    !do : (mac assert (eq (call all_sections len) total_sections) "Expected {} sections, got {}" total_sections (call all_sections len))
+    // -- File layout: partition loadable sections by protection class -------
+    // Why:  A single PT_LOAD covering everything must OR together every
+    //       section's flags, so it comes out R+W+E. Assigning offsets class by
+    //       class, page-aligned, lets each class get its own PT_LOAD with only
+    //       the permissions it needs.
+    // Order: PROLOGUE (ehdr+phdrs) -> RW -> RX -> RO -> NONALLOC. With n_phdr
+    //       pinned at the constant 4, data_start is always 64 + 4*56 = 0x120,
+    //       so the RW class ALWAYS begins at file 0x1000 / vaddr 0x401000 no
+    //       matter how big .text or .rodata get. That is what makes the argv
+    //       magic table's address STRUCTURALLY constant instead of incidental
+    //       -- mir/lower.ub::magic_extern_static_addr and the three movabs
+    //       immediates in crate_to_elf.ub hard-code it and must move in
+    //       lockstep with this.
+    // Vaddrs stay an IDENTITY map (p_vaddr = DEFAULT_EXEC_BASE + p_offset), so
+    //       vaddr_for_offset's flat `BASE + file_offset` remains correct and
+    //       the vaddr===offset (mod PAGE_SIZE) congruence holds by
+    //       CONSTRUCTION rather than by check.
+    // !! offsets are NO LONGER monotonic in section index. The emission loop
+    //    below pads FORWARD ONLY, so it MUST walk emit_order (ascending file
+    //    offset), never the section index. Walking by index here is exactly
+    //    the defect that silently emitted .text ~2.9MB past where every header
+    //    said it was.
+    // ET_REL keeps the old behaviour byte-for-byte: class is forced to 0 for
+    //    every section, the null section participates, and no page alignment
+    //    is applied -- so class 0 degenerates to the original in-index-order
+    //    pass. Object files have no segments to protect.
+    @emit_order :: Vec<usize> : (fcall Vec::new)
+    @emit_offs :: Vec<usize> : (fcall Vec::new)
+    @seg_starts :: Vec<usize> : (fcall Vec::new)
+    @seg_ends :: Vec<usize> : (fcall Vec::new)
+    @seg_memends :: Vec<usize> : (fcall Vec::new)
+    @seg_flagsv :: Vec<u32> : (fcall Vec::new)
+    @seg_anyv :: Vec<usize> : (fcall Vec::new)
+    @current_offset :: usize : data_start
+    @si_start :: usize : (if is_exec 1 0)
+    @cls :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt cls 4)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (and (and is_exec (lt cls 3)) (ne (rem current_offset 4096) 0))
+          {then}
+            !set current_offset : (add current_offset (sub 4096 (rem current_offset 4096)))
+          {/then}
+        {/flow: stmt}
+        @seg_start :: usize : current_offset
+        // ENFORCE the constant the extern-static ABI is pinned to. cls 0 is the RW
+        // class; on the exec path it MUST begin at file 0x1000, which under the
+        // identity vaddr map is 0x401000.
+        //
+        // Why this is worth a runtime check rather than a comment: three separate
+        // things silently depend on it and NONE of them would fail loudly if it
+        // drifted. mir/lower.ub's magic_extern_static_addr hardcodes 0x401000 + 8i
+        // for the seven ABI names; crate_to_elf.ub's _start stub hardcodes three
+        // movabs immediates writing argc/argv/envp to 0x401000/8/16; and .data
+        // being FIRST in class RW is what puts the ABI block at the class origin.
+        // Change the section order, add a second RW section ahead of .data, or
+        // alter n_phdr, and the stub writes argc somewhere else while every reader
+        // still loads from 0x401000 -- argc reads back garbage, silently, in every
+        // emitted binary. Demonstrated during the W^X campaign: feeding
+        // .text + .rodata + .bss makes .bss take 0x401000 and pushes .text to
+        // 0x402000.
+        //
+        // This became checkable only at 85f0837, which made `assert` real -- it
+        // had been a noop stub, so every assert in this file was decoration.
+        {flow: stmt}
+          !kind : if
+          !cond : (and is_exec (eq cls 0))
+          {then}
+            !do : (mac assert (eq seg_start 4096) "RW class must start at file 0x1000 (extern-static ABI is pinned to 0x401000), got {}" seg_start)
+          {/then}
+        {/flow: stmt}
+        @seg_memend :: usize : current_offset
+        @seg_flags :: u32 : PF_R
+        @seg_any :: usize : 0
+        @si :: usize : si_start
+        {flow: stmt}
+          !kind : while
+          !cond : (lt si (call all_sections len))
+          {body}
+            @csec (ref (index all_sections si))
+            @csec_cls :: usize : (if is_exec (fcall section_class (field csec flags)) 0)
+            {flow: stmt}
+              !kind : if
+              !cond : (eq csec_cls cls)
+              {then}
+                {flow: calign}
+                  !kind : if
+                  !cond : (gt (field csec addralign) 1)
+                  {then}
+                    ~result (cast (field csec addralign) usize)
+                  {/then}
+                  {else}
+                    ~result 1
+                  {/else}
+                {/flow: calign}
+                {flow: stmt}
+                  !kind : if
+                  !cond : (ne (rem current_offset calign) 0)
+                  {then}
+                    !set current_offset : (add current_offset (sub calign (rem current_offset calign)))
+                  {/then}
+                {/flow: stmt}
+                !do : (call emit_order push si)
+                !do : (call emit_offs push current_offset)
+                !set seg_any : 1
+                {flow: stmt}
+                  !kind : if
+                  !cond : (ne (bitand (field csec flags) SHF_WRITE) 0)
+                  {then}
+                    !set seg_flags : (bitor seg_flags PF_W)
+                  {/then}
+                {/flow: stmt}
+                {flow: stmt}
+                  !kind : if
+                  !cond : (ne (bitand (field csec flags) SHF_EXECINSTR) 0)
+                  {then}
+                    !set seg_flags : (bitor seg_flags PF_X)
+                  {/then}
+                {/flow: stmt}
+                {flow: stmt}
+                  !kind : if
+                  !cond : (eq (field csec type_) SHT_NOBITS)
+                  {then}
+                    @bss_end :: usize : (add current_offset (cast (field csec bss_size) usize))
+                    {flow: stmt}
+                      !kind : if
+                      !cond : (gt bss_end seg_memend)
+                      {then}
+                        !set seg_memend : bss_end
+                      {/then}
+                    {/flow: stmt}
+                  {/then}
+                  {else}
+                    !set current_offset : (add current_offset (call (field csec data) len))
+                  {/else}
+                {/flow: stmt}
+              {/then}
+            {/flow: stmt}
+            !set si : (add si 1)
+          {/body}
+        {/flow: stmt}
+        @seg_end :: usize : current_offset
+        {flow: stmt}
+          !kind : if
+          !cond : (lt seg_memend seg_end)
+          {then}
+            !set seg_memend : seg_end
+          {/then}
+        {/flow: stmt}
+        // Why: the next class must start past this one's MEMORY end, not just
+        //      its file end, or a NOBITS tail would zero-fill over the next
+        //      segment's vaddrs (identity map => mem overlap iff offset
+        //      overlap). No NOBITS reaches the exec path today, so this is a
+        //      no-op in practice; it keeps the invariant true if one ever does.
+        // ★ EXEC ONLY. ET_REL has NO PT_LOAD segments, so there is no memory
+        //   overlap to prevent -- and charging a NOBITS section's memory size to
+        //   the file cursor there is simply WRONG: a NOBITS section occupies ZERO
+        //   file bytes by definition. Unguarded, this grew every relocatable
+        //   object by exactly bss_size (measured: 512 -> 640 for a 128-byte .bss)
+        //   as dead padding before the section-header table. That is the LIVE
+        //   canon bootstrap path (builder.py build_relocatable), so every
+        //   bootstrap object carried it.
+        {flow: stmt}
+          !kind : if
+          !cond : is_exec
+          {then}
+            !set current_offset : seg_memend
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : (lt cls 3)
+          {then}
+            !do : (call seg_starts push seg_start)
+            !do : (call seg_ends push seg_end)
+            !do : (call seg_memends push seg_memend)
+            !do : (call seg_flagsv push seg_flags)
+            !do : (call seg_anyv push seg_any)
+          {/then}
+        {/flow: stmt}
+        !set cls : (add cls 1)
+      {/body}
+    {/flow: stmt}
+    // What: re-key the class-ordered offsets back onto section INDEX, because
+    //       every consumer below (shdrs, e_entry, dreloc, symtab fixup) looks
+    //       up offsets[section_index]. Linear scan: a handful of sections.
+    //       Index 0 (SHT_NULL) is absent from emit_order on the exec path and
+    //       correctly falls through to offset 0.
+    @offsets :: Vec<usize> : (fcall Vec::new)
+    @oi :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt oi (call all_sections len))
+      {body}
+        @found :: usize : 0
+        @ok :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt ok (call emit_order len))
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (eq (index emit_order ok) oi)
+              {then}
+                !set found : (index emit_offs ok)
+              {/then}
+            {/flow: stmt}
+            !set ok : (add ok 1)
+          {/body}
+        {/flow: stmt}
+        !do : (call offsets push found)
+        !set oi : (add oi 1)
+      {/body}
+    {/flow: stmt}
+    @sh_table_offset :: usize : current_offset
+    {flow: stmt}
+      !kind : if
+      !cond : (ne (rem sh_table_offset 8) 0)
+      {then}
+        !set sh_table_offset : (add sh_table_offset (sub 8 (rem sh_table_offset 8)))
+      {/then}
+    {/flow: stmt}
+    @note_off :: u64 : 0
+    {flow: stmt}
+      !kind : if
+      !cond : (and is_exec (field self os_mode))
+      {then}
+        {flow: stmt}
+          !kind : for
+          !pat : (idx sec)
+          !iter : (call (call all_sections iter) enumerate)
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (eq (field sec type_) 7)
+              {then}
+                !set note_off : (cast (index offsets idx) u64)
+                !break
+              {/then}
+            {/flow: stmt}
+          {/body}
+        {/flow: stmt}
+      {/then}
+    {/flow: stmt}
+    @phdrs :: Vec<Elf64Phdr> : (if is_exec (call self build_program_headers (ref seg_starts) (ref seg_ends) (ref seg_memends) (ref seg_flagsv) (ref seg_anyv) data_start n_phdr note_off) (fcall Vec::new))
+    @dreloc_offsets :: Vec<usize> : (fcall Vec::new)
+    @dreloc_vaddrs :: Vec<u64> : (fcall Vec::new)
+    @dreloc_text_final :: i64 : (neg 1)
+    {flow: stmt}
+      !kind : if
+      !cond : is_exec
+      {then}
+        @dr :: usize : 0
+        {flow: result}
+          !kind : while
+          !cond : (lt dr (call (field self exec_dreloc_text_sec) len))
+          {body}
+            @text_final :: usize : (add (index (field self exec_dreloc_text_sec) dr) 1)
+            @data_final :: usize : (add (index (field self exec_dreloc_data_sec) dr) 1)
+            @text_off :: usize : (index (field self exec_dreloc_text_off) dr)
+            @data_off :: usize : (index (field self exec_dreloc_data_off) dr)
+            !set dr : (add dr 1)
+            !set dreloc_text_final : (cast text_final i64)
+            @data_file_off :: u64 : (add (cast (index offsets data_final) u64) (cast data_off u64))
+            @target_vaddr :: u64 : (fcall Self::vaddr_for_offset data_file_off (ref phdrs))
+            !do : (call dreloc_offsets push text_off)
+            !do : (call dreloc_vaddrs push target_vaddr)
+          {/body}
+        {/flow: result}
+      {/then}
+    {/flow: stmt}
+    @shdrs :: Vec<Vec<u8>> : (fcall Vec::new)
+    {flow: stmt}
+      !kind : for
+      !pat : (idx sec)
+      !iter : (call (call all_sections iter) enumerate)
+      {body}
+        @sh_size :: u64 : (if (eq (field sec type_) SHT_NOBITS) (field sec bss_size) (cast (call (field sec data) len) u64))
+        @sh_addr :: u64 : 0
+        @sec_is_alloc :: bool : false
+        {flow: stmt}
+          !kind : if
+          !cond : (ne (bitand (field sec flags) SHF_ALLOC) 0)
+          {then}
+            !set sec_is_alloc : true
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : (and is_exec sec_is_alloc)
+          {then}
+            !set sh_addr : (fcall Self::vaddr_for_offset (cast (index offsets idx) u64) (ref phdrs))
+          {/then}
+        {/flow: stmt}
+        @shdr (new Elf64Shdr sh_name (call shstrtab offset_of (ref (field sec name))) sh_type (field sec type_) sh_flags (field sec flags) sh_addr sh_addr sh_offset (cast (index offsets idx) u64) sh_size sh_size sh_link (field sec link) sh_info (field sec info) sh_addralign (field sec addralign) sh_entsize (field sec entsize))
+        !do : (call shdrs push (call shdr pack))
+      {/body}
+    {/flow: stmt}
+    @entry_vaddr :: u64 : 0
+    {flow: stmt}
+      !kind : if
+      !cond : is_exec
+      {then}
+        {flow: result}
+          !kind : for
+          !pat : (idx sec)
+          !iter : (call (call all_sections iter) enumerate)
+          {body}
+            @sec_is_exec_text :: bool : false
+            {flow: stmt}
+              !kind : if
+              !cond : (ne (bitand (field sec flags) SHF_EXECINSTR) 0)
+              {then}
+                !set sec_is_exec_text : true
+              {/then}
+            {/flow: stmt}
+            {flow: result}
+              !kind : if
+              !cond : (and (fcall name_is_dot_text (ref (field sec name))) sec_is_exec_text)
+              {then}
+                !set entry_vaddr : (fcall Self::vaddr_for_offset (cast (index offsets idx) u64) (ref phdrs))
+                !set entry_vaddr : (add entry_vaddr (field self entry_offset))
+                !break
+              {/then}
+            {/flow: result}
+          {/body}
+        {/flow: result}
+      {/then}
+    {/flow: stmt}
+    @ehdr (new Elf64Ehdr e_ident ELF_IDENT e_type elf_type e_machine EM_X86_64 e_version (cast EV_CURRENT u32) e_entry entry_vaddr e_phoff (if (gt n_phdr 0) (cast Elf64Ehdr::SIZE u64) 0) e_shoff (cast sh_table_offset u64) e_flags 0 e_ehsize (cast Elf64Ehdr::SIZE u16) e_phentsize (if (gt n_phdr 0) (cast Elf64Phdr::SIZE u16) 0) e_phnum (cast n_phdr u16) e_shentsize (cast Elf64Shdr::SIZE u16) e_shnum (cast total_sections u16) e_shstrndx (cast shstrtab_shndx u16))
+    @output :: Vec<u8> : (fcall Vec::new)
+    !do : (call output extend_from_slice (ref (call ehdr pack)))
+    {flow: stmt}
+      !kind : for
+      !pat : phdr
+      !iter : (ref phdrs)
+      {body}
+        !do : (call output extend_from_slice (ref (call phdr pack)))
+      {/body}
+    {/flow: stmt}
+    // !! Walk emit_order (ASCENDING FILE OFFSET), never the section index.
+    //    This loop pads FORWARD ONLY -- it cannot move the cursor backwards --
+    //    so if it walked by index while offsets are assigned by protection
+    //    class, the pad would be skipped and section data appended wherever
+    //    the cursor happened to be, while sh_offset / p_offset / e_entry all
+    //    still advertised the intended offset. Silently wrong, not a crash.
+    //    The assert makes that failure mode loud instead of silent.
+    @eo :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt eo (call emit_order len))
+      {body}
+        @idx :: usize : (index emit_order eo)
+        @sec (ref (index all_sections idx))
+        @target_offset (index emit_offs eo)
+        // NOTE: the cursor advances HERE, at the top, not at the bottom of the
+        // body. A {flow: result} block is its block's TAIL expression, so it
+        // must be the LAST thing in the body -- putting a statement after the
+        // trailing {flow: result} below makes the parser abandon the enclosing
+        // impl block wholesale and SILENTLY emit a truncated module (every
+        // ElfWriter method vanishes and `build` returns nothing, so every
+        // emitted binary comes out zero bytes with exit 0). Everything derived
+        // from `eo` is already bound above, so bumping it here is equivalent.
+        !set eo : (add eo 1)
+        !do : (mac assert (le (call output len) target_offset) "ELF emission cursor {} past section {} target offset {} (offsets not ascending)" (call output len) idx target_offset)
+        {flow: stmt}
+          !kind : while
+          !cond : (lt (call output len) target_offset)
+          {body}
+            !do : (call output push 0)
+          {/body}
+        {/flow: stmt}
+        {flow: result}
+          !kind : if
+          !cond : (ne (field sec type_) SHT_NOBITS)
+          {then}
+            {flow: result}
+              !kind : if
+              !cond : (and (and is_exec (eq (cast idx i64) dreloc_text_final)) (not (call dreloc_offsets is_empty)))
+              {then}
+                @sd :: Vec<u8> : (call (field sec data) clone)
+                @dn :: usize : (call sd len)
+                @bi :: usize : 0
+                {flow: result}
+                  !kind : while
+                  !cond : (lt bi dn)
+                  {body}
+                    @hit :: i64 : (neg 1)
+                    @k :: usize : 0
+                    {flow: stmt}
+                      !kind : while
+                      !cond : (lt k (call dreloc_offsets len))
+                      {body}
+                        {flow: stmt}
+                          !kind : if
+                          !cond : (eq (index dreloc_offsets k) bi)
+                          {then}
+                            !set hit : (cast k i64)
+                          {/then}
+                        {/flow: stmt}
+                        !set k : (add k 1)
+                      {/body}
+                    {/flow: stmt}
+                    {flow: result}
+                      !kind : if
+                      !cond : (and (ge hit 0) (le (add bi 8) dn))
+                      {then}
+                        @va :: u64 : (index dreloc_vaddrs (cast hit usize))
+                        @wb :: usize : 0
+                        {flow: stmt}
+                          !kind : while
+                          !cond : (lt wb 8)
+                          {body}
+                            @shifted :: u64 : (shr va (mul (cast wb u64) 8))
+                            !do : (call output push (cast (bitand shifted 255) u8))
+                            !set wb : (add wb 1)
+                          {/body}
+                        {/flow: stmt}
+                        !set bi : (add bi 8)
+                      {/then}
+                      {else}
+                        !do : (call output push (index sd bi))
+                        !set bi : (add bi 1)
+                      {/else}
+                    {/flow: result}
+                  {/body}
+                {/flow: result}
+              {/then}
+              {else}
+                !do : (call output extend_from_slice (ref (field sec data)))
+              {/else}
+            {/flow: result}
+          {/then}
+        {/flow: result}
+      {/body}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : while
+      !cond : (lt (call output len) sh_table_offset)
+      {body}
+        !do : (call output push 0)
+      {/body}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : for
+      !pat : shdr_bytes
+      !iter : (ref shdrs)
+      {body}
+        !do : (call output extend_from_slice shdr_bytes)
+      {/body}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : is_exec
+      {then}
+        !do : (call self fixup_symtab_for_exec (refmut output) (ref all_sections) (ref offsets) (ref phdrs) symtab_shndx (index offsets symtab_shndx) (ref ordered_indices) (ref user_to_final))
+      {/then}
+    {/flow: stmt}
+    ~result output
+  {/fn: build}
+  {fn: count_load_segments}
+    // What: program-header count for ET_EXEC. FIXED at 4, never derived from
+    //       which sections happen to be present.
+    // Why:  data_start = 64 + n_phdr*56, and every class offset is measured
+    //       from data_start. If n_phdr varied with the section mix, so would
+    //       data_start, and so would the address of the argv magic table --
+    //       which mir/lower.ub::magic_extern_static_addr and the movabs
+    //       immediates in crate_to_elf.ub hard-code. Pinning it at 4 makes
+    //       64 + 4*56 = 288 = 0x120 < 0x1000, so the first class always lands
+    //       at file 0x1000 / vaddr 0x401000 for ANY program. The constant is
+    //       PROLOGUE + RW + RX + RO; classes with no sections are emitted as
+    //       PT_NULL padding rather than shrinking the table.
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: usize :
+    ~result (if (field self os_mode) 5 4)
+  {/fn: count_load_segments}
+  {fn: build_program_headers}
+    // What: one PT_LOAD per non-empty protection class, in ascending file
+    //       offset: PROLOGUE, then RW, RX, RO as laid out in `build`.
+    // Why:  the previous version emitted a SINGLE PT_LOAD spanning offset 0 to
+    //       the last ALLOC section, with p_flags OR'd across every section --
+    //       so any binary containing both writable data and code came out
+    //       R+W+E. The classes are already laid out page-aligned and disjoint;
+    //       this just describes them honestly to the loader.
+    // Empty classes contribute no PT_LOAD, so the emitted PT_LOADs stay sorted
+    //       by both p_offset and p_vaddr (ELF requires ascending p_vaddr), and
+    //       the table is padded to the constant n_phdr with PT_NULL.
+    {params}
+      @self :: refself :
+      @seg_starts :: &Vec<usize> :
+      @seg_ends :: &Vec<usize> :
+      @seg_memends :: &Vec<usize> :
+      @seg_flagsv :: &Vec<u32> :
+      @seg_anyv :: &Vec<usize> :
+      @data_start :: usize :
+      @n_phdr :: usize :
+      @note_off :: u64 :
+    {/params}
+    @ret :: Vec<Elf64Phdr> :
+    @phdrs :: Vec<Elf64Phdr> : (fcall Vec::new)
+    @exec_base :: u64 : (if (field self os_mode) 67108864u64 DEFAULT_EXEC_BASE)
+    // PROLOGUE: the ELF header plus the program-header table itself. Mapped
+    // read-only -- it must be resident (things read the phdrs at runtime) but
+    // nothing needs to write or execute it.
+    !do : (call phdrs push (new Elf64Phdr p_type PT_LOAD p_flags PF_R p_offset 0 p_vaddr exec_base p_paddr exec_base p_filesz (cast data_start u64) p_memsz (cast data_start u64) p_align PAGE_SIZE))
+    @c :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt c (call seg_anyv len))
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (eq (index seg_anyv c) 1)
+          {then}
+            @s_off :: u64 : (cast (index seg_starts c) u64)
+            @s_fsz :: u64 : (cast (sub (index seg_ends c) (index seg_starts c)) u64)
+            @s_msz :: u64 : (cast (sub (index seg_memends c) (index seg_starts c)) u64)
+            // IDENTITY vaddr map: p_vaddr = exec_base + p_offset.
+            !do : (call phdrs push (new Elf64Phdr p_type PT_LOAD p_flags (index seg_flagsv c) p_offset s_off p_vaddr (add exec_base s_off) p_paddr (add exec_base s_off) p_filesz s_fsz p_memsz s_msz p_align PAGE_SIZE))
+          {/then}
+        {/flow: stmt}
+        !set c : (add c 1)
+      {/body}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (and (field self os_mode) (gt note_off 0))
+      {then}
+        !do : (call phdrs push (new Elf64Phdr p_type PT_NOTE p_flags PF_R p_offset note_off p_vaddr (add exec_base note_off) p_paddr (add exec_base note_off) p_filesz 36 p_memsz 36 p_align 4))
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : while
+      !cond : (lt (call phdrs len) n_phdr)
+      {body}
+        !do : (call phdrs push (new Elf64Phdr p_type PT_NULL p_flags 0 p_offset 0 p_vaddr 0 p_paddr 0 p_filesz 0 p_memsz 0 p_align 0))
+      {/body}
+    {/flow: stmt}
+    ~result phdrs
+  {/fn: build_program_headers}
+  {fn: vaddr_for_offset}
+    {params}
+      @file_offset :: u64 :
+      @phdrs :: &Vec<Elf64Phdr> :
+    {/params}
+    @ret :: u64 :
+    @base :: u64 : (if (gt (call phdrs len) 0) (field (index phdrs 0) p_vaddr) DEFAULT_EXEC_BASE)
+    !return : (add base file_offset)
+  {/fn: vaddr_for_offset}
+  {fn: fixup_symtab_for_exec}
+    {params}
+      @self :: refself :
+      @output :: &mut Vec<u8> :
+      @all_sections :: &Vec<SectionEntry> :
+      @offsets :: &Vec<usize> :
+      @phdrs :: &Vec<Elf64Phdr> :
+      @symtab_shndx :: usize :
+      @symtab_file_offset :: usize :
+      @ordered_indices :: &Vec<usize> :
+      @user_to_final :: &HashMap<usize, usize> :
+    {/params}
+    @sym_offset :: usize : (add symtab_file_offset Elf64Sym::SIZE)
+    {flow: result}
+      !kind : for
+      !pat : ref old_idx
+      !iter : ordered_indices
+      {body}
+        @sym (ref (index (field self symbols) old_idx))
+        {flow: stmt}
+          !kind : if
+          !cond : (ge (field sym section_idx) 0)
+          {then}
+            @final_idx (deref (call (call user_to_final get (ref (cast (field sym section_idx) usize))) unwrap_or (ref 0)))
+            @sec_file_offset (cast (index offsets final_idx) u64)
+            @vaddr (fcall Self::vaddr_for_offset (add sec_file_offset (field sym offset)) phdrs)
+            @value_offset (add sym_offset 8)
+            {flow: result}
+              !kind : if
+              !cond : (le (add value_offset 8) (call output len))
+              {then}
+                @vb :: usize : 0
+                {flow: result}
+                  !kind : while
+                  !cond : (lt vb 8)
+                  {body}
+                    @vshift :: u64 : (shr vaddr (mul (cast vb u64) 8))
+                    !set (index output (add value_offset vb)) : (cast (bitand vshift 255) u8)
+                    !set vb : (add vb 1)
+                  {/body}
+                {/flow: result}
+              {/then}
+            {/flow: result}
+          {/then}
+        {/flow: stmt}
+        !set sym_offset : (add sym_offset Elf64Sym::SIZE)
+      {/body}
+    {/flow: result}
+  {/fn: fixup_symtab_for_exec}
+{/impl: ElfWriter}
+{trait: SectionMeta}
+  {fn: sec_name}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: &str :
+  {/fn: sec_name}
+  {fn: sec_type}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: u32 :
+  {/fn: sec_type}
+  {fn: sec_flags}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: u64 :
+  {/fn: sec_flags}
+  {fn: sec_data_len}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: usize :
+  {/fn: sec_data_len}
+  {fn: sec_bss_size}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: u64 :
+  {/fn: sec_bss_size}
+{/trait: SectionMeta}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      993

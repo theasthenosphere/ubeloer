@@ -1,0 +1,8 @@
+// b06c -- `<str>.find(pat) -> Option<usize>` (was SIGSEGV). find("llo") in "hello" = 2;
+// absent -> None -> use -1. 2. Pins canon == stage2 == 2.
+fn main() -> i32 {
+    let s = "hello";
+    let a = match s.find("llo") { Some(i) => i as i32, None => -1 };
+    let b = match s.find("z") { Some(i) => i as i32, None => 0 };
+    a + b
+}

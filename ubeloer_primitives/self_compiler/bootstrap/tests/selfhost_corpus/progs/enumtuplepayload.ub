@@ -1,0 +1,2 @@
+enum E { V(i64), W(i64) }
+fn main() -> i32 { let a = E::V(3); let b = E::W(4); let r = match (a, b) { (E::V(x), E::W(y)) => x + y, (_, _) => 0 }; r as i32 }

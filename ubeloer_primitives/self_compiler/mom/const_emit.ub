@@ -1,0 +1,261 @@
+// const_emit.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: DataEntry, ConstEmitter, (+9 methods)
+// Depends on: stdlib, codegen::bytecode, mom::microop::DataSegment
+
+{use: crate::stdlib::{String, Vec, HashMap, Option, Result}}
+{use: crate::self_compiler::codegen::bytecode::{ConstEntry, ConstKind}}
+{use: crate::self_compiler::mom::microop::DataSegment}
+pub {struct: DataEntry}
+  @const_index :: usize :
+  @offset :: usize :
+  @size :: usize :
+  @kind :: ConstKind :
+{/struct: DataEntry}
+pub {struct: ConstEmitter}
+  @alignment :: usize :
+{/struct: ConstEmitter}
+{impl: ConstEmitter}
+  pub {fn: new}
+    @ret :: ConstEmitter :
+    ~result (new ConstEmitter alignment 8)
+  {/fn: new}
+  pub {fn: emit}
+    {params}
+      @self :: refself :
+      @consts :: &Vec<ConstEntry> :
+    {/params}
+    @ret :: (DataSegment, Vec<DataEntry>, HashMap<usize, usize>) :
+    @buf :: Vec<u8> : (fcall Vec::new)
+    @entries :: Vec<DataEntry> : (fcall Vec::new)
+    @offset_map :: HashMap<usize, usize> : (fcall HashMap::new)
+    {flow: stmt}
+      !kind : for
+      !pat : idx
+      !iter : (range 0 (call consts len))
+      {body}
+        @c (ref (index consts idx))
+        @offset (call buf len)
+        !do : (call offset_map insert idx offset)
+        @data (call self serialize_const c)
+        @size (call data len)
+        !do : (call entries push (new DataEntry const_index idx offset offset size size kind (call (field c kind) clone)))
+        {flow: stmt}
+          !kind : for
+          !pat : b
+          !iter : (ref data)
+          {body}
+            !do : (call buf push (deref b))
+          {/body}
+        {/flow: stmt}
+        @pad (rem (sub (field self alignment) (rem (call buf len) (field self alignment))) (field self alignment))
+        {flow: result}
+          !kind : for
+          !pat : _
+          !iter : (range 0 pad)
+          {body}
+            !do : (call buf push 0)
+          {/body}
+        {/flow: result}
+      {/body}
+    {/flow: stmt}
+    @segment (new DataSegment data buf entries (call (call (call entries iter) map (closure e : (tuple (field e offset) (field e size)))) collect))
+    ~result (tuple segment entries offset_map)
+  {/fn: emit}
+  {fn: serialize_const}
+    {params}
+      @self :: refself :
+      @c :: &ConstEntry :
+    {/params}
+    @ret :: Vec<u8> :
+    {flow: result}
+      !kind : match
+      !scrut : (field c kind)
+      {arm}
+        !pat : ConstKind::Int
+        ~body : (call self emit_int (field c value))
+      {/arm}
+      {arm}
+        !pat : ConstKind::Float
+        ~body : (call self emit_float (cast (field c value) f64))
+      {/arm}
+      {arm}
+        !pat : ConstKind::Bool
+        ~body : (call self emit_bool (ne (field c value) 0))
+      {/arm}
+      {arm}
+        !pat : ConstKind::String
+        ~body : (call self emit_string (ref (field c type_tag)))
+      {/arm}
+      {arm}
+        !pat : ConstKind::Unit
+        ~body : (call self emit_unit)
+      {/arm}
+      {arm}
+        !pat : ConstKind::Char
+        ~body : (call self emit_char (ref (field c type_tag)))
+      {/arm}
+    {/flow: result}
+  {/fn: serialize_const}
+  {fn: emit_int}
+    {params}
+      @self :: refself :
+      @value :: i64 :
+    {/params}
+    @ret :: Vec<u8> :
+    @buf (fcall Vec::new)
+    @u (cast value u64)
+    {flow: stmt}
+      !kind : for
+      !pat : i
+      !iter : (range 0 8)
+      {body}
+        !do : (call buf push (cast (bitand (shr u (mul i 8)) 255) u8))
+      {/body}
+    {/flow: stmt}
+    ~result buf
+  {/fn: emit_int}
+  {fn: emit_float}
+    {params}
+      @self :: refself :
+      @value :: f64 :
+    {/params}
+    @ret :: Vec<u8> :
+    @buf (fcall Vec::new)
+    @bits (call value to_bits)
+    {flow: stmt}
+      !kind : for
+      !pat : i
+      !iter : (range 0 8)
+      {body}
+        !do : (call buf push (cast (bitand (shr bits (mul i 8)) 255) u8))
+      {/body}
+    {/flow: stmt}
+    ~result buf
+  {/fn: emit_float}
+  {fn: emit_bool}
+    {params}
+      @self :: refself :
+      @value :: bool :
+    {/params}
+    @ret :: Vec<u8> :
+    @buf (fcall Vec::new)
+    !do : (call buf push (if value 1 0))
+    {flow: stmt}
+      !kind : for
+      !pat : _
+      !iter : (range 0 7)
+      {body}
+        !do : (call buf push 0)
+      {/body}
+    {/flow: stmt}
+    ~result buf
+  {/fn: emit_bool}
+  {fn: emit_string}
+    {params}
+      @self :: refself :
+      @value :: &str :
+    {/params}
+    @ret :: Vec<u8> :
+    // #FE-const-str -- read the byte length the str-native way (String::len ->
+    // __ubeloer_str_len, u32 @ offset 0). `value.as_bytes().len()` dispatches
+    // `.len()` on the &[u8] result, which does NOT route to the str-layout
+    // length intrinsic; for a String::from(<literal>) const -- an IDENTITY
+    // pointer straight into .rodata [u32 len][bytes], no owned re-alloc -- it
+    // read a garbage (huge) length from the wrong offset, and the byte-copy
+    // loop below (which correctly reads ptr+4+i) then walked past the cell into
+    // unmapped memory -> SIGSEGV in __ubeloer_load_byte. `value.len()` reads the
+    // u32 length prefix at offset 0 and is correct for BOTH owned-buffer and
+    // rodata-identity pointers (emit_char/emit_puts_str already use it). The
+    // emitted [u32 len][bytes][NUL] layout is unchanged, so const_emit.py stays
+    // byte-for-byte in lockstep (canon == stage2).
+    @slen :: usize : (call value len)
+    @buf (fcall Vec::new)
+    @len (cast slen u32)
+    {flow: stmt}
+      !kind : for
+      !pat : i
+      !iter : (range 0 4)
+      {body}
+        !do : (call buf push (cast (bitand (shr len (mul i 8)) 255) u8))
+      {/body}
+    {/flow: stmt}
+    @__ci :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt __ci slen)
+      {body}
+        !do : (call buf push (index (call value as_bytes) __ci))
+        !set __ci : (add __ci 1)
+      {/body}
+    {/flow: stmt}
+    !do : (call buf push 0)
+    ~result buf
+  {/fn: emit_string}
+  {fn: emit_unit}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: Vec<u8> :
+    @buf (fcall Vec::new)
+    {flow: stmt}
+      !kind : for
+      !pat : _
+      !iter : (range 0 8)
+      {body}
+        !do : (call buf push 0)
+      {/body}
+    {/flow: stmt}
+    ~result buf
+  {/fn: emit_unit}
+  {fn: emit_char}
+    {params}
+      @self :: refself :
+      @value :: &str :
+    {/params}
+    @ret :: Vec<u8> :
+    {flow: cp}
+      !kind : if
+      !cond : (gt (call value len) 0)
+      {then}
+        ~result (cast (call (call (call value chars) next) unwrap_or '\0') u32)
+      {/then}
+      {else}
+        ~result 0
+      {/else}
+    {/flow: cp}
+    @buf (fcall Vec::new)
+    {flow: stmt}
+      !kind : for
+      !pat : i
+      !iter : (range 0 4)
+      {body}
+        !do : (call buf push (cast (bitand (shr cp (mul i 8)) 255) u8))
+      {/body}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : for
+      !pat : _
+      !iter : (range 0 4)
+      {body}
+        !do : (call buf push 0)
+      {/body}
+    {/flow: stmt}
+    ~result buf
+  {/fn: emit_char}
+{/impl: ConstEmitter}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      242

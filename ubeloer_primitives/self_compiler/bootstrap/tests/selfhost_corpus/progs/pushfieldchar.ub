@@ -1,0 +1,10 @@
+// R218 (item J): String::push(char) on a struct-FIELD receiver must mutate the
+// field. Three char-pushes build "XYZ"; verify content via == then return len (3).
+struct S { out: String }
+fn main() -> i32 {
+    let mut s = S { out: String::from("") };
+    s.out.push('X');
+    s.out.push('Y');
+    s.out.push('Z');
+    if s.out == "XYZ" { return s.out.len() as i32; } else { return 0; }
+}

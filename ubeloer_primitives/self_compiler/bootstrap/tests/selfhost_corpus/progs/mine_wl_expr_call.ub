@@ -1,0 +1,8 @@
+// REGRESSION-TWIN: wide literal as a CALL ARGUMENT (f(55340232221128654848)).
+// Hoisted to a u128 temp passed to f. Pre-fix: silent-wrong (recovery-swallowed).
+fn f(x: u128) -> u128 { x }
+fn main() -> i32 {
+    let mut r: i32 = 0;
+    if f(55340232221128654848) == 55340232221128654848 { r = r + 9; }
+    r
+}

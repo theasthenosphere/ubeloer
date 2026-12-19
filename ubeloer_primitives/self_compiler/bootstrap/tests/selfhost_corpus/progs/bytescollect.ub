@@ -1,0 +1,6 @@
+// str.bytes().collect::<Vec<u8>>() terminal: bare byte source recognized by
+// try_desugar_collect -> for-loop pushing each u8 into an accumulator ANNOTATED Vec<u8>
+// (so the Vec is 1-byte-strided). Without the annotation the accumulator infers a word-
+// wide element and v[1..] index reads intra-word zeros (v0=97, v1=0, v2=0). Printed to
+// pin the whole vector: len 3 and v[0..2] = 97 98 99. Pins canon == stage2 == stdout.
+fn main() -> i32 { let v: Vec<u8> = "abc".bytes().collect(); println!("{} {} {} {}", v.len(), v[0] as i64, v[1] as i64, v[2] as i64); 0 }

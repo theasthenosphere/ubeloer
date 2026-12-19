@@ -1,0 +1,14 @@
+// REGRESSION: Vec and HashMap still work unchanged alongside VecDeque support.
+fn main() -> i32 {
+    let mut v: Vec<i64> = Vec::new();
+    v.push(3);
+    v.push(4);
+    v.push(8);
+    let a = v.pop().unwrap();
+    let n = v.len();
+    let mut m: HashMap<String, i64> = HashMap::new();
+    m.insert(String::from("k"), 40);
+    let key = String::from("k");
+    let g = *m.get(&key).unwrap();
+    (a + n as i64 + g) as i32
+}

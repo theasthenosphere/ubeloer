@@ -1,0 +1,6 @@
+// GATE-3 slice-typealias twin (Rust dialect): a top-level type alias `type Int = i64;`
+// USED as a struct field type, so the alias must RESOLVE (Int -> i64) to drive P's field
+// layout. Proves the Item::Type AST reaches type-resolution/codegen. x=7,y=9 -> 16.
+type Int = i64;
+struct P { x: Int, y: Int }
+fn main() -> i32 { let p = P { x: 7, y: 9 }; (p.x + p.y) as i32 }

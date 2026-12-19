@@ -1,0 +1,16 @@
+// R225 (item R2) regression: build a String through repeated `&mut out` calls in a
+// LOOP, then read it once via an IMMUTABLE `&out` fn arg. Each loop iteration homes
+// + writes back through the slot; the terminal thin `&out` must reload the final
+// value. out = "" + 'a'*5 = "aaaaa" (len 5).
+// Deterministic expected exit = 5. (canon == stage2 == 5.)
+fn addone(s: &mut String) { s.push('a'); }
+fn len_of(s: &String) -> i64 { s.len() as i64 }
+fn main() -> i32 {
+    let mut out: String = String::from("");
+    let mut i: usize = 0;
+    while i < 5 {
+        addone(&mut out);
+        i += 1;
+    }
+    len_of(&out) as i32
+}

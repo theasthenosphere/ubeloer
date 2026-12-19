@@ -1,0 +1,16 @@
+// ORACLE NOTE: success value is 7, deliberately NOT 0. Every likely miscompile
+// degrades to 0 (a ~result 0 sink, an uninitialised temp, an unlowered path), so a
+// 0-expecting negative control passes under the exact failure it exists to catch.
+// SHIFT-COUNT WIDTH: a u32 (narrow) VARIABLE shift count must match a literal
+// count. `1u64 << n` with n:u32=40 must equal `1u64 << 40` = 2^40. The bug:
+// binop_trunc_ty fell through to the RHS (count) sub-int type when the LHS value
+// was wider, so a u64<<u32 result was truncated to the count's 32 bits (0 for any
+// count >= 32). Read back by COMPARE against the literal-count result. Pre-fix
+// exits 1 (truncated to 0 != 2^40); post-fix exits 0. Hand-oracle: 0.
+fn main() -> i32 {
+    let x: u64 = 1;
+    let n: u32 = 40;
+    let a: u64 = x << n;
+    let b: u64 = x << 40;
+    if a == b { 7 } else { 1 }
+}

@@ -1,0 +1,12 @@
+// F4 (R204) regression: HashMap<String,f64> scalar-VALUE type confusion. An f64 value
+// (3.0 bits = 0x4008000000000000, a huge positive) was stored RAW by the runtime
+// magnitude gate (only 0<=val<0x10000 got boxed), so the compiler-emitted `*get().unwrap()`
+// (get is Option<&V>) derefed the raw f64 bit-pattern AS AN ADDRESS -> wild read -> SIGSEGV
+// (rc 139) on canon AND stage2. Type-directed value boxing now stores the f64 in a heap
+// box; the &V deref reads it back. 3.0 -> (as i64) 3 -> &0xff -> 3.
+fn main() -> i32 {
+    let mut m: HashMap<String, f64> = HashMap::new();
+    m.insert(String::from("x"), 3.0);
+    let v = *m.get(&String::from("x")).unwrap();
+    (v as i64 & 0xff) as i32
+}

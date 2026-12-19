@@ -1,0 +1,9 @@
+// item MM (R246) regression: a tuple String element's `.starts_with()`. On CANON
+// the tuple-field type was dropped (Trap-2) -> type_name "" -> bare "starts_with"
+// (noop/always-false stub) -> 0; stage2's infer gave "String" -> String::starts_with
+// -> 1 (canon!=stage2). The MM fix forces type_name="String" for a String tuple
+// element so ALL String-method redirects fire, not just len. "hello".starts_with("he").
+fn main() -> i32 {
+    let t = (String::from("hello"), 0);
+    if t.0.starts_with("he") { 1 } else { 0 }
+}

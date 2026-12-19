@@ -1,0 +1,7 @@
+// FEATURE TWIN: invalid float strings must return Err (is_ok()==false), NOT a silent
+// wrong Ok. "abc" (non-digit) and "" (empty) both reject. Returns 115.
+fn main() -> i32 {
+    let bad1: bool = "abc".parse::<f64>().is_ok();
+    let bad2: bool = "".parse::<f64>().is_ok();
+    if !bad1 && !bad2 { 115 } else { 0 }
+}

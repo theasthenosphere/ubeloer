@@ -1,0 +1,12 @@
+// GATE-3 slice-closure twin (sigil): main's body binds a closure via the new (closure ...)
+// operand form, BYTE-IDENTICAL to cclosure.ub's `let f = |a: i32, b: i32| a + b` -> the
+// same Expr::Closure -> identical ELF. `(closure a::i32 b::i32 : (add a b))` builds
+// Expr::Closure([a:i32, b:i32], None, Binary(Add,Path(a),Path(b)), false, false). The
+// UNTYPED let `@f <rhs>` (no `::type:`) matches `let f = ..` (ret_type None); the tail
+// `(fcall f 40 2)` calls the fn-ptr local == `f(40, 2)`. Param `::` type vs the `:`
+// params-body separator mirrors the op-line `@name :: type :` convention. -> 42.
+{fn: main}
+  @ret :: i32 :
+  @f (closure a::i32 b::i32 : (add a b))
+  ~result :: i32 : (fcall f 40 2)
+{/fn: main}

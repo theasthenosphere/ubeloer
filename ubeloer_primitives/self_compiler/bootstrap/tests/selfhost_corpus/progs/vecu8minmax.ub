@@ -1,0 +1,15 @@
+// vecu8minmax -- `v.iter().max()` over a BYTE-PACKED Vec<u8> must stride the read by 1,
+// not word-8. try_lower_iter_minmax hardcoded PlaceElem::Index stride 8, so on a
+// push_byte'd Vec<u8> the first read loaded a whole qword (bytes [30,70,20] LE) and the
+// subsequent reads fell out of the 3-byte payload -> the max came out GARBAGE (baseline
+// @ac5593d != 70). Fix: try_lower_iter_minmax consults the bytepacked_vec_locals storage
+// registry (same lookup as the proven lower_for_vec consult) and strides 1 for marked
+// locals; the default stays word-stride 8. Correct max(30,70,20) = 70. Pins
+// canon == stage2 == 70.
+fn main() -> i32 {
+    let mut v: Vec<u8> = Vec::new();
+    v.push(30u8);
+    v.push(70u8);
+    v.push(20u8);
+    match v.iter().max() { Some(m) => *m, None => 0 }
+}

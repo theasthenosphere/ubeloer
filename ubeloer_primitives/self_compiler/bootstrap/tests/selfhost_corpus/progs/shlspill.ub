@@ -1,0 +1,34 @@
+// R192 spill-patch completeness guard: SHIFTS under register pressure.
+// Sixteen live int locals plus five shift-result locals exceed the ~12 allocatable
+// GPRs, spilling shift operands/results across the shift lowering (map_shift stages
+// the shiftee in R10 and the count in RCX; both the value-in and result-out flow
+// through spill-patched MovR, and the R192 .ub Shl/Shr/Sar arm is the class backstop
+// for any allocatable shift operand). Guards the shift pipeline end-to-end plus the
+// .py _arith_kinds/_shift_unary_kinds arms exercised while building canon.
+// EXPECTED: sum(1..16)=136 + shifts(1<<2=4, 3<<4=48, 5<<1=10, 7>>1=3, 16>>2=4)=69
+//           -> 205. Pins canon==stage2==205.
+fn main() -> i32 {
+    let a: i64 = 1;
+    let b: i64 = 2;
+    let c: i64 = 3;
+    let d: i64 = 4;
+    let e: i64 = 5;
+    let f: i64 = 6;
+    let g: i64 = 7;
+    let h: i64 = 8;
+    let i: i64 = 9;
+    let j: i64 = 10;
+    let k: i64 = 11;
+    let l: i64 = 12;
+    let m: i64 = 13;
+    let n: i64 = 14;
+    let o: i64 = 15;
+    let p: i64 = 16;
+    let s1: i64 = a << b;
+    let s2: i64 = c << d;
+    let s3: i64 = e << a;
+    let s4: i64 = g >> a;
+    let s5: i64 = p >> b;
+    (a + b + c + d + e + f + g + h + i + j + k + l + m + n + o + p
+        + s1 + s2 + s3 + s4 + s5) as i32
+}

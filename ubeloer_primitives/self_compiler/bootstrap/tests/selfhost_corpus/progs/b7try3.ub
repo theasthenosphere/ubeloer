@@ -1,0 +1,8 @@
+// B7 D3: `?` across DIFFERING-LAYOUT error types (EA 4B -> EB 24B) via From::from.
+// Raw-copy would corrupt memory; From projects+converts. e.a+e.b+e.c = 100+200+9 = 309.
+struct EA { c: i32 }
+struct EB { a: i64, b: i64, c: i64 }
+impl From<EA> for EB { fn from(e: EA) -> EB { EB { a: 100, b: 200, c: e.c as i64 } } }
+fn inner(x: i32) -> Result<i32, EA> { if x > 0 { Ok(x) } else { Err(EA { c: 9 }) } }
+fn outer(x: i32) -> Result<i32, EB> { let v = inner(x)?; Ok(v + 1) }
+fn main() -> i32 { let r: i32 = match outer(-1) { Ok(v) => v, Err(e) => (e.a + e.b + e.c) as i32 }; println!("{}", r); 0 }

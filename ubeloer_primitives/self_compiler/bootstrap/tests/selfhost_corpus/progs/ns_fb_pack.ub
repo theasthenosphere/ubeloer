@@ -1,0 +1,6 @@
+fn main() -> i32 {
+    let x: u32 = 1023; let y: u32 = 767;
+    let packed: u32 = (x << 16) | y;
+    if (packed >> 16) != x || (packed & 65535) != y { return 1; }
+    0
+}

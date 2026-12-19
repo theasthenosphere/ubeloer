@@ -1,0 +1,11 @@
+fn main() -> i32 {
+    let a: String = String::from("a");
+    let b: String = String::from("ab");
+    let c: String = String::from("abc");
+    let d: String = String::from("abcd");
+    println!("{}", format!("{:?}", a));
+    println!("{}", format!("{:?}", b));
+    println!("{}", format!("{:?}", c));
+    println!("{}", format!("{:?}", d));
+    0
+}

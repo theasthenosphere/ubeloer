@@ -1,0 +1,8 @@
+// REGRESSION GUARD (R180): OUT-OF-DECLARATION-ORDER struct field init must read the
+// RIGHT fields. `P { y: 2, x: 1 }` is valid Rust; field READS resolve by DECLARATION
+// index, so the literal's values must land at their declared slots, NOT positionally
+// in source order. Pre-R180 the Aggregate ops were collected source-positionally, so
+// `P{y:2,x:1}` stored y@slot0/x@slot1 while `p.x` reads slot0 -> swapped -> returned
+// 21. The TRUE Rust value is x=1,y=2 -> x*10+y = 12. Pins canon == stage2 == 12.
+struct P { x: i64, y: i64 }
+fn main() -> i32 { let p = P { y: 2, x: 1 }; (p.x * 10 + p.y) as i32 }

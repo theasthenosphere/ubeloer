@@ -1,0 +1,24 @@
+// BTreeMap larger insert (grow) with ordered iteration: 10 shuffled keys 1..10 ->
+// keys() ascending; sum 55 + first(1) = 56.
+fn main() -> i32 {
+    let mut m: BTreeMap<i32, i32> = BTreeMap::new();
+    m.insert(7, 0);
+    m.insert(2, 0);
+    m.insert(9, 0);
+    m.insert(4, 0);
+    m.insert(1, 0);
+    m.insert(6, 0);
+    m.insert(10, 0);
+    m.insert(3, 0);
+    m.insert(8, 0);
+    m.insert(5, 0);
+    let mut s: i32 = 0;
+    let mut first: i32 = 0;
+    let mut n: i32 = 0;
+    for k in m.keys() {
+        if n == 0 { first = *k; }
+        s += *k;
+        n += 1;
+    }
+    s + first
+}

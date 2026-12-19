@@ -1,0 +1,5 @@
+// str.get(Range) reversed range (start > end) -> None. 3..1: the `start <= end`
+// guard yields None instead of slicing garbage. Hand-oracle: 8.
+fn main() -> i32 {
+    match "hello".get(3..1) { Some(_t) => 1, None => 8 }
+}

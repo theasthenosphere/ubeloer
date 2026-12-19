@@ -1,0 +1,25 @@
+// TWIN: println!/print! renders an f64 arg for {} Display by delegating to the
+// SAME bounded-precision truncating dtoa format! uses (mir/lower.ub
+// fmt_build_string / fmt_emit_float) -- build the fully-rendered String, then
+// print it via the working String path (codegen argk==2) with println!'s
+// newline. STDOUT is checked byte-exact vs progs/printfloat.out.
+//   println!("{}", 1.5f64)              -> "1.5\n"    (Lit(Float) arm)
+//   println!("val={}", 2.0f64)          -> "val=2\n"  (literal prefix + trailing
+//                                                       zeros trimmed: frac==0)
+//   let d: f64 = 0.0 - 3.25; println!("{}", d) -> "-3.25\n" (Path float-local
+//                                                       arm + sign path)
+//   print!("{}", 0.5f64); println!("!") -> "0.5!\n"   (print! emits NO newline)
+// Total stdout: "1.5\nval=2\n-3.25\n0.5!\n".
+// Baseline @67ffe5e: a float arg has no bytecode print path -- codegen
+// fmt_render refuses argk==5 and try_lower_print_int emits the sentinel
+// "<UBELOER:UNPRINTABLE-FMT-ARG>", so stdout diverges from the sidecar -> FIRES
+// (exit stays 0; the stdout-sidecar oracle catches it). Fixed: renders exact.
+fn main() -> i32 {
+    println!("{}", 1.5f64);
+    println!("val={}", 2.0f64);
+    let d: f64 = 0.0 - 3.25;
+    println!("{}", d);
+    print!("{}", 0.5f64);
+    println!("!");
+    0
+}

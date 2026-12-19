@@ -1,0 +1,12 @@
+// kv-iteration + println: k and *v must print the REAL values, not the
+// <UBELOER:UNPRINTABLE-FMT-ARG> sentinel (their type was Infer pre-fix).
+// Single entry {7:70} -> stdout "7\n70\n".
+fn main() -> i32 {
+    let mut m: HashMap<i32, i32> = HashMap::new();
+    m.insert(7, 70);
+    for (k, v) in &m {
+        println!("{}", k);
+        println!("{}", *v);
+    }
+    0
+}

@@ -1,0 +1,7 @@
+fn main() -> i32 {
+    let n: i64 = -7;
+    println!("{}", format!("{}", n));
+    println!("{}", format!("{:?}", n));
+    println!("{}", n);
+    0
+}

@@ -1,0 +1,11 @@
+// item BB (R233) CONTROL: the IMMEDIATE-deref form `*m.get(&k).unwrap()` (the F4 path that
+// fires at the *chain site via deref_hashmap_float_f4) MUST still work -- R233 touches only
+// the LET-BOUND form and never the immediate path. HashMap<String,f64> {k:33.0};
+// `let s = *m.get(&k).unwrap(); s as i32` -> 33.
+fn main() -> i32 {
+    let mut m: HashMap<String, f64> = HashMap::new();
+    m.insert(String::from("k"), 33.0);
+    let k = String::from("k");
+    let s = *m.get(&k).unwrap();
+    s as i32
+}

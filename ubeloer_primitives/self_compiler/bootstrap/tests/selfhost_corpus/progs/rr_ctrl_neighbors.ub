@@ -1,0 +1,16 @@
+// item RR CONTROL (must NOT regress under the ref-peel) -- three neighbors of the
+// fixed shape, fused: (a) R246 tuple-LOCAL String method `t.0.len()` = 5 (a bare
+// Ty::Tuple base, the R246 core the peel must leave untouched); (b) tuple i64 elem
+// `t.1` = 7 (numeric slot, type-agnostic extraction); (c) DIRECT struct-field
+// String method `s.name.len()` = 3 (a String FIELD, not a tuple element -- a
+// distinct dispatch path). All three work pre AND post item RR. Encoded so any
+// single regression shifts the exit: 5*30 + 7*3 + 3 = 174.
+struct SF { name: String }
+fn main() -> i32 {
+    let t = (String::from("hello"), 7i64);
+    let a = t.0.len() as i32;
+    let b = t.1 as i32;
+    let s = SF { name: String::from("cat") };
+    let c = s.name.len() as i32;
+    a * 30 + b * 3 + c
+}

@@ -1,0 +1,13 @@
+// NEW TWIN (shortest-round-trip f64 Display): f64::MAX and its negation. Rust's
+// Display is positional, so f64::MAX is 309 digits derived from a 17-digit
+// shortest significand -- the case that most directly proves the renderer is doing
+// exact bignum work rather than a fixed-width cast. The old renderer produced
+// garbage here (the value does not fit i64 at all).
+// Expectations derived from real rustc, never from this compiler.
+fn main() -> i32 {
+    let a: f64 = f64::from_bits(0x7FEFFFFFFFFFFFFF);   // f64::MAX
+    println!("{}", a);
+    let b: f64 = f64::from_bits(0xFFEFFFFFFFFFFFFF);   // -f64::MAX
+    println!("{}", b);
+    104
+}

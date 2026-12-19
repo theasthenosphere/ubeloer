@@ -1,0 +1,11 @@
+// VecDeque: push_front then pop_back drains oldest-inserted first (1,2,3).
+fn main() -> i32 {
+    let mut d: VecDeque<i64> = VecDeque::new();
+    d.push_front(1);
+    d.push_front(2);
+    d.push_front(3);
+    let a = d.pop_back().unwrap();
+    let b = d.pop_back().unwrap();
+    let c = d.pop_back().unwrap();
+    (a * 49 + b * 7 + c) as i32
+}

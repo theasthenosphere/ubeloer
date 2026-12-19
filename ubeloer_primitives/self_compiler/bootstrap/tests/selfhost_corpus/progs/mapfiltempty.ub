@@ -1,0 +1,11 @@
+// ORACLE NOTE: this test's natural answer IS 0 (an emptied/none/zero-count case), which is
+// also what every likely miscompile returns -- a ~result 0 sink, an uninitialised temp, an
+// unlowered path. `main` therefore offsets the probe by 7 so "correctly 0" is distinguishable
+// from "defaulted to 0". The tested logic below is UNCHANGED.
+// map-then-filter empty result: filter passes none -> collect len 0.
+fn probe() -> i32 {
+    let mut v: Vec<i32> = Vec::new(); v.push(1); v.push(2); v.push(3); v.push(4); v.push(5); v.push(6);
+    let ys: Vec<i32> = v.iter().map(|x| x * 10).filter(|y| y > 1000).collect();
+    ys.len() as i32
+}
+fn main() -> i32 { probe() + 7 }

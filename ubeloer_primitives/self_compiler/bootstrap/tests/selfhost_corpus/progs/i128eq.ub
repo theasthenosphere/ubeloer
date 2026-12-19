@@ -1,0 +1,13 @@
+// ORACLE NOTE: success value is 7, deliberately NOT 0. Every likely miscompile
+// degrades to 0 (a ~result 0 sink, an uninitialised temp, an unlowered path), so a
+// 0-expecting negative control passes under the exact failure it exists to catch.
+// i128/u128 {lo,hi} carrier Slice-1 twin: wide EQ over BOTH words. a+b and b+a
+// each equal 2^64 (lo=0, hi=1). Wide eq is (hi==hi) && (lo==lo); it must see the
+// high words agree, not just the (wrapped) low words. Hand-oracle: 0.
+fn main() -> i32 {
+    let a: u128 = 18446744073709551615;
+    let b: u128 = 1;
+    let c: u128 = a + b;
+    let d: u128 = b + a;
+    if c == d { 7 } else { 1 }
+}

@@ -1,0 +1,12 @@
+// R244 item LL regression: `.starts_with()` on a match-bound String payload.
+// Same class as .len() -- a non-String binding routes the method to the wrong
+// receiver impl and the predicate flips. "hello".starts_with("he") == true ->
+// exit 3; a mis-routed receiver takes the else -> 4. Pre-fix stage2=4, want 3.
+enum E { A(String), B }
+fn main() -> i32 {
+    let e = E::A(String::from("hello"));
+    match e {
+        E::A(s) => if s.starts_with("he") { 3 } else { 4 },
+        E::B => 0,
+    }
+}

@@ -1,0 +1,5 @@
+fn main() -> i32 {
+    let mut acc: i32 = 0;
+    let r = loop { acc = acc + 21; break acc * 2; };
+    r
+}

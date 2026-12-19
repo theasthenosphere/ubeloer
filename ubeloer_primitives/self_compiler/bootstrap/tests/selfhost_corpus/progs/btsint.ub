@@ -1,0 +1,7 @@
+// B5-phase2 twin (regression): int `.to_string()` is unaffected by the &str
+// interception. 42.to_string() -> "42"; .len() -> 2.
+fn main() -> i32 {
+    let n = 42;
+    let s = n.to_string();
+    s.len() as i32
+}

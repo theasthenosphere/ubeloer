@@ -1,0 +1,12 @@
+// format! {} of a char struct field used DIRECTLY. fmt_expr_is_char gained a
+// Field arm (field_decl_ty + mir_ty_is_char, Path receiver). char field 'Q' -> "Q".
+// STDOUT "Q\n", exit 0. Sidecar-checked (fmtfld_char.out).
+struct P {
+    c: char,
+}
+fn main() -> i32 {
+    let p = P { c: 'Q' };
+    let s: String = format!("{}", p.c);
+    println!("{}", s);
+    0
+}

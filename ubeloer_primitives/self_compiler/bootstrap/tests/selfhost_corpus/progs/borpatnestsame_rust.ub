@@ -1,0 +1,29 @@
+// Or-pattern NESTED SAME-POSITION binding control for R252.
+//
+// THIS TWIN EXISTS TO BLOCK A SPECIFIC WRONG FIX. The obvious cheap response to
+// the nested crash in borpatnestdiv_rust is "an or-pattern containing a nested
+// sub-pattern is unsupported -> refuse at compile time". That would be a
+// CAPABILITY REGRESSION: this program is nested too, it is NOT divergent, and
+// it COMPILES AND RUNS CORRECTLY TODAY (measured 16 before the fix, matching
+// rustc). A blanket nesting refusal would turn a passing program into a
+// diagnostic.
+//
+// So the detector must be SHAPE-AWARE, not nesting-aware: it must fire only
+// when the emitted binding PATHS actually differ between alternatives, not
+// merely when nesting is present. Here both alternatives bind `x` along the
+// SAME path, so the gate must report NOT-divergent, R252's prologue must stay
+// skipped, and the emitted MIR must be byte-identical to before. If this value
+// moves -- in either direction, wrong answer or refusal -- the gate leaked.
+//
+// Expected exit derived from rustc as an independent oracle, never captured
+// from current output.
+enum Inner { W(i64) }
+enum E { A(Inner, i64), B(Inner, i64) }
+fn pick(e: E) -> i64 {
+    match e {
+        E::A(Inner::W(x), _) | E::B(Inner::W(x), _) => x,
+    }
+}
+fn main() -> i32 {
+    (pick(E::A(Inner::W(7), 99)) + pick(E::B(Inner::W(9), 99))) as i32
+}

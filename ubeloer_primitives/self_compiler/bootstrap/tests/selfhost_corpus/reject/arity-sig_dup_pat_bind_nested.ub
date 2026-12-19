@@ -1,0 +1,4 @@
+// §A dup-pat-bind CLASS closure: a NESTED duplicate binding (not just the flat
+// (a,a) the base prog covers). `((a,), (a,))` binds `a` twice across nested tuples
+// -> Rust E0416. Guards that collect_pat_binds recurses, not just top-level scan.
+fn main() -> i32 { let t: ((i32,), (i32,)) = ((1,), (2,)); match t { ((a,), (a,)) => a } }

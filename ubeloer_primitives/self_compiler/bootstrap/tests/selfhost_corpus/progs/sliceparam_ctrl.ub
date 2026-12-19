@@ -1,0 +1,8 @@
+// R249 CONTROL: a `&[i64]` slice PARAMETER (R224) fed an array source MUST keep the thin
+// stride-8 descriptor (the qword-slotted array already matches an i64 stride-8 load); the
+// R249 byte-pack is gated on stride==1 (u8/i8) and MUST NOT fire here. Oracle: arr[1] = 20.
+fn f(xs: &[i64]) -> i64 { xs[1] }
+fn main() -> i32 {
+    let a = [10, 20, 30];
+    f(&a) as i32
+}

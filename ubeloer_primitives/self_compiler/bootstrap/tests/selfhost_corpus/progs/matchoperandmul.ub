@@ -1,0 +1,4 @@
+// R215 -- inline runtime `match` as the LHS operand of a MUL.
+// f(2) => (match 2 { 1=>10, _=>20 }) * 2 = 20 * 2 = 40.
+fn f(x:i64) -> i64 { let y = (match x { 1 => 10, _ => 20 }) * 2; y }
+fn main() -> i32 { f(2) as i32 }

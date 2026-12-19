@@ -1,0 +1,16 @@
+// BUG-D regression (min repro): an f64 enum payload bound in a pattern and cast
+// `V::F(x) => x as i64` must keep its Float type under self-host so lower_as emits
+// cvttsd2si (float->int), not a plain GPR Mov of the raw IEEE bits. Pre-fix:
+// canon=145 (correct) but canon-compiled stage2=0 (raw f64 low bits). The binding
+// type comes from the enum_variants HashMap (Trap-2 in native canon) -> Float dropped
+// -> the fix reads the native-safe ev_field_float scalar column instead.
+enum V { I(i64), F(f64) }
+fn ex(v: V) -> i64 {
+    match v {
+        V::I(x) => x,
+        V::F(x) => x as i64,
+    }
+}
+fn main() -> i32 {
+    ex(V::F(145.0)) as i32
+}

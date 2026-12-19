@@ -1,0 +1,14 @@
+// Stage 2 ELISION: the counted `for x in &v` loop indexes v[counter] with the
+// header `counter < len(v)` dominating -> the read is ELIDED (UNCHECKED VEC_GET,
+// 0 extra ops). Sum 10+20+30 = 60. Must work AND be fast (no per-iter check).
+fn main() -> i32 {
+    let mut v: Vec<i32> = Vec::new();
+    v.push(10);
+    v.push(20);
+    v.push(30);
+    let mut s = 0;
+    for x in &v {
+        s = s + x;
+    }
+    s
+}

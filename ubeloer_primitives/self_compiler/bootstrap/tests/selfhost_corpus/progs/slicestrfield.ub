@@ -1,0 +1,9 @@
+// R229 (item X) -- the task_sched shape: `&[Task{name:String, prio:i64}]`, read xs[i].prio
+// (the i64 at offset 8, PAST the inline-String field 0) -- must not read the String ptr.
+// Oracle: task[1].prio = 57.
+struct Task { name: String, prio: i64 }
+fn getprio(xs: &[Task], i: usize) -> i64 { xs[i].prio }
+fn main() -> i32 {
+    let a: [Task; 2] = [Task{name: String::from("lo"), prio: 10}, Task{name: String::from("hi"), prio: 57}];
+    getprio(&a, 1) as i32
+}

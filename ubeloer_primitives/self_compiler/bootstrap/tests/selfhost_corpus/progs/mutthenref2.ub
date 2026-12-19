@@ -1,0 +1,13 @@
+// R225 (item R2) regression: TWO `&mut out` calls (each reallocs + writes the new
+// buffer pointer back through the homed slot) followed by an IMMUTABLE `&out` read
+// via a fn. The final thin `&out` must reload the CURRENT slot value (the last
+// reallocated buffer). out="go"+"XY"+"XY"="goXYXY" (len 6).
+// Deterministic expected exit = 6. (canon == stage2 == 6.)
+fn app2(s: &mut String) { s.push_str("XY"); }
+fn len_of(s: &String) -> i64 { s.len() as i64 }
+fn main() -> i32 {
+    let mut out: String = String::from("go");
+    app2(&mut out);
+    app2(&mut out);
+    len_of(&out) as i32
+}

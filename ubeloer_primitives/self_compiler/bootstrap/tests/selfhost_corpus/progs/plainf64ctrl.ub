@@ -1,0 +1,5 @@
+fn main() -> i32 {
+    let a: f64 = 5.0;
+    let b: f64 = 3.0;
+    return (a + b) as i32;
+}

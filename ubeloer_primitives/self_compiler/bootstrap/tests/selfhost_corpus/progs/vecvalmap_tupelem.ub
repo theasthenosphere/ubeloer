@@ -1,0 +1,21 @@
+// item OO (R248) regression -- the dijkstra element shape: a get-bound Vec of TUPLES
+// `let got = m.get(&k).unwrap()` (HashMap<String,Vec<(String,f64)>>) then `for e in
+// got.iter()` reading `e.1`. Exercises the FULL-generic-args requirement of the Vec arm:
+// hashmap_get_value_ty must return Vec<(String,f64)> (NOT bare "Vec"), so
+// resolve_vec_elem_type -> vec_generic_arg recovers the (String,f64) element and `e.1`
+// projects the f64 field at the right offset. Pre-fix this panicked (101) exactly like the
+// scalar-element shape. sum e.1 = 2.0 + 5.0 = 7.0 -> 7.
+fn main() -> i32 {
+    let mut m: HashMap<String, Vec<(String, f64)>> = HashMap::new();
+    let mut v: Vec<(String, f64)> = Vec::new();
+    v.push((String::from("B"), 2.0));
+    v.push((String::from("C"), 5.0));
+    m.insert(String::from("k"), v);
+    let key = String::from("k");
+    let got = m.get(&key).unwrap();
+    let mut s: f64 = 0.0;
+    for e in got.iter() {
+        s += e.1;
+    }
+    (s as i64) as i32
+}

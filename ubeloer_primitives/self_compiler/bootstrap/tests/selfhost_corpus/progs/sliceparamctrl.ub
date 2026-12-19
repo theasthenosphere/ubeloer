@@ -1,0 +1,11 @@
+// R239 CONTROL: a `&[i64]` slice PARAMETER (R224) fed a `&<array>` arg must STILL work
+// unchanged after the R239 local-binding synth. Oracle: 4+5+6 = 15.
+fn sum(xs: &[i64]) -> i64 {
+    let mut s = 0;
+    for x in xs.iter() { s = s + *x; }
+    s
+}
+fn main() -> i32 {
+    let arr = [4, 5, 6];
+    sum(&arr) as i32
+}

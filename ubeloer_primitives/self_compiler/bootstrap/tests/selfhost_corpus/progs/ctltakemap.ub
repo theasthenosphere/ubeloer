@@ -1,0 +1,7 @@
+// CONTROL alongside take/skip: `.map(f).collect::<Vec<_>>()` must STILL desugar (#78,
+// unregressed by tdts). map(x*2) of {1..5}: len 5 + w[0]=2 + w[4]=10 = 17.
+fn main() -> i32 {
+    let v: Vec<i64> = vec![1, 2, 3, 4, 5];
+    let w: Vec<i64> = v.iter().map(|x| x * 2).collect::<Vec<i64>>();
+    (w.len() as i32) + (w[0] as i32) + (w[4] as i32)
+}

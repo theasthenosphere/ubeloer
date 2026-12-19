@@ -1,0 +1,16 @@
+// GATE-3 slice-6' twin (sigil) -- THE MILESTONE: a COMPLETE struct construct+read fn in
+// PURE sigil, no Rust helper. {struct: P} decl (slice-4') + {fn: main} whose body CONSTRUCTS
+// p via the new (new ...) struct-literal operand form and READS it via (field ...) (slice-5').
+// BYTE-IDENTICAL to cnew.ub -> identical ELF:
+//   @p :: P : (new P x 7 y 9)          == let p: P = P { x: 7, y: 9 }   (Expr::Struct, None base)
+//   add (field p x) (field p y)        == p.x + p.y                     (i32 => no cast)
+// x=7,y=9 -> 16.
+{struct: P}
+  @x :: i32 :
+  @y :: i32 :
+{/struct: P}
+{fn: main}
+  @ret :: i32 :
+  @p :: P : (new P x 7 y 9)
+  ~result :: i32 : add (field p x) (field p y)
+{/fn: main}

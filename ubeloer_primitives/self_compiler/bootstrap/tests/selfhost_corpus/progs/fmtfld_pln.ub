@@ -1,0 +1,13 @@
+// println! with a struct FIELD arg used DIRECTLY (`p.neg`). Baseline: the field
+// lowers to a projection place that codegen's fast print path refuses, emitting
+// the <UBELOER:UNPRINTABLE-FMT-ARG> sentinel. Fixed: an int-field print is routed
+// through fmt_build_string (signedness included). i64 neg field -5 -> "-5".
+// STDOUT "-5\n", exit 0. Sidecar-checked (fmtfld_pln.out).
+struct P {
+    neg: i64,
+}
+fn main() -> i32 {
+    let p = P { neg: -5 };
+    println!("{}", p.neg);
+    0
+}

@@ -1,0 +1,6 @@
+// CONTROL: str.parse::<i64>() integer FromStr must be UNREGRESSED by the f64 turbofish
+// desugar (the f64 path is gated on tf_is_f64; i64 keeps the __ubeloer_parse_i128 path).
+// Returns the parsed value 42 directly, so a broken int-parse changes the exit code.
+fn main() -> i32 {
+    "42".parse::<i64>().unwrap() as i32
+}

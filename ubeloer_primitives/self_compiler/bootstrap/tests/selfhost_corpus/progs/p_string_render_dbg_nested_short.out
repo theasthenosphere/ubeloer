@@ -1,0 +1,3 @@
+Root { node: Node { leaf: Leaf { s: "" }, t: "" }, u: "" }
+Root { node: Node { leaf: Leaf { s: "a" }, t: "bc" }, u: "def" }
+Root { node: Node { leaf: Leaf { s: "abcd" }, t: "efghi" }, u: "jklmno" }

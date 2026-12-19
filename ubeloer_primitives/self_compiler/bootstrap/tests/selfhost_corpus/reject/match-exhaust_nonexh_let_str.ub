@@ -1,0 +1,4 @@
+// Non-exhaustive STRING match, let-bound scrutinee. A finite set of string literals can
+// never cover the type, so this needs a `_` arm. Previously accepted: the type-based check
+// had no Str case at all.
+fn main() -> i32 { let s: &str = "zzz"; match s { "a" => 11, "b" => 22 } }

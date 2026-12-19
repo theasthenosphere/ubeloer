@@ -1,0 +1,16 @@
+// GATE-3 slice-9' twin (Rust dialect): a struct with an INHERENT impl block whose method
+// takes a `&self` receiver plus a regular param, called via method-call syntax in main.
+// The &self receiver is load-bearing on codegen: `p.addk(7)` passes &p as arg0 (a pointer)
+// and 7 as arg1, so byte-identity discriminates the receiver KIND (&self vs self vs &mut
+// self) from the call site. self.x/self.y field-reads inside the method are DEFERRED (a
+// sigil operand cannot yet name `self` -- the `self` token is Self_, not an Ident leaf, and
+// parse_sigil_operand is owned by a parallel slice), so the body computes from the regular
+// param. x=7,y=9 initialize the 16-byte struct the receiver points at; a=7 -> a+9 = 16.
+struct P { x: i64, y: i64 }
+impl P {
+    fn addk(&self, a: i64) -> i64 { a + 9 }
+}
+fn main() -> i32 {
+    let p = P { x: 7, y: 9 };
+    p.addk(7) as i32
+}

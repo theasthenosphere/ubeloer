@@ -1,0 +1,55 @@
+// What: `-> impl Trait` return type in SIGIL syntax -- `@ret :: impl Speak :`.
+// Why:  THIS PINS A CAPABILITY THAT WORKS AND WAS NEVER TESTED, which is its own
+//       hazard class: a construct nothing exercises cannot regress visibly.
+//
+// ⚠ IT ALSO CORRECTS A FALSE FINDING OF MINE. On 2026-07-26 I recorded this as the
+//   third tri-representational PARITY GAP, claiming it was "ISOLATED with a
+//   control": the unmodified ctraitimpl_sigil.ub compiled at exit 42, and adding a
+//   function whose only distinguishing feature was `@ret :: impl Speak :` made it
+//   fail. Re-measured properly, it COMPILES AND RUNS -- the earlier added function
+//   carried an unrelated syntax error (a wrong `{/impl: ...}` closer form), and I
+//   attributed its failure to the return type. The control was real; my claim that
+//   the return type was the ONLY difference was not.
+//
+//   The mechanism is straightforward once checked: parse_type already has an
+//   `impl <Path>` arm that erases to Type::Path(trait), and the sigil return
+//   production calls parse_type like any other. Nothing special was needed.
+//
+//   Lesson kept with the pin: an isolation is only as good as the claim that the
+//   two variants differ in ONE thing. Diff them, do not eyeball them.
+//
+// ORACLE: 42 -- and the impl-Trait return is genuinely EXERCISED, not merely
+//   parsed: `make` is CALLED, its result bound, and a trait method dispatched
+//   through it. An earlier version of this probe only checked that the program
+//   compiled, which would have passed even if the return type had been dropped.
+{trait: Speak}
+  {fn: sound}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: i32 :
+  {/fn: sound}
+{/trait: Speak}
+{struct: Cat}
+  @tag :: i64 :
+{/struct: Cat}
+{impl: Speak for Cat}
+  {fn: sound}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: i32 :
+    ~result :: i32 : 42
+  {/fn: sound}
+{/impl: Speak}
+{fn: make}
+  {params}
+  {/params}
+  @ret :: impl Speak :
+  ~result (new Cat tag 7)
+{/fn: make}
+{fn: main}
+  @ret :: i32 :
+  @c :: Cat : (fcall make)
+  ~result :: i32 : (call c sound)
+{/fn: main}

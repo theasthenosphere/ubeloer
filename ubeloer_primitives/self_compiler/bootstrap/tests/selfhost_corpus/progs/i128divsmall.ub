@@ -1,0 +1,8 @@
+// i128/u128 {lo,hi} DIV: small/small (both <= 64 bits, no companion) falls through
+// to the correct single-word divide. 100/7 == 14. Guards the companion-gate
+// fall-through. Hand-oracle: 14 (via narrow cast).
+fn main() -> i32 {
+    let a: u128 = 100;
+    let b: u128 = 7;
+    (a / b) as i32
+}

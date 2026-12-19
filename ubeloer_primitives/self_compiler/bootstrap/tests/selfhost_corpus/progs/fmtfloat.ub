@@ -1,0 +1,32 @@
+// TWIN: format! renders an f64 arg for {} Display via a bounded-precision
+// truncating dtoa (S1+S2). Scale by 1e6 (one float multiply + one truncating
+// cast to i64), then integer arithmetic: sign, integer part via i64::to_string,
+// up to 6 fractional digits with trailing zeros trimmed.
+//   format!("{}", 1.5f64)          -> "1.5"    (bytes 49 46 53, len 3)
+//   format!("{}", 2.0f64)          -> "2"      (byte 50, len 1; trailing zeros trimmed)
+//   format!("{}", 0.0f64)          -> "0"      (byte 48, len 1)
+//   let d: f64 = 0.0 - 3.25; format!("{}", d) -> "-3.25" (bytes 45 51 46 50 53, len 5)
+// The first three exercise the Lit(Float) classifier arm; the negative exercises
+// the Path(float-local) arm and the sign path. Truncation, not round-half-even;
+// integer part beyond i64 overflows (documented).
+// Baseline @690dec9: a float arg is neither int/str/bool/char -> fmt_build_string
+// bails -> safe empty String -> every len check fails -> exit 1. Fixed: renders -> 77.
+fn main() -> i32 {
+    let sa = format!("{}", 1.5f64);
+    let ba = sa.as_bytes();
+    let sb = format!("{}", 2.0f64);
+    let bb = sb.as_bytes();
+    let sc = format!("{}", 0.0f64);
+    let bc = sc.as_bytes();
+    let d: f64 = 0.0 - 3.25;
+    let sd = format!("{}", d);
+    let bd = sd.as_bytes();
+    if sa.len() == 3 && ba[0] == 49 && ba[1] == 46 && ba[2] == 53
+        && sb.len() == 1 && bb[0] == 50
+        && sc.len() == 1 && bc[0] == 48
+        && sd.len() == 5 && bd[0] == 45 && bd[1] == 51 && bd[2] == 46 && bd[3] == 50 && bd[4] == 53 {
+        77
+    } else {
+        1
+    }
+}

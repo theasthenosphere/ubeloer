@@ -1,0 +1,9 @@
+// R221 EXTEND CONTROL -- struct copy `let q = p` (already green pre-R221). Confirms the
+// generalized Path-copy is IDEMPOTENT for a struct source (records the same struct type) ->
+// q.a + q.b = 3 + 4 = 7 on BOTH producers, unregressed.
+struct P { a: i32, b: i32 }
+fn main() -> i32 {
+    let p = P { a: 3, b: 4 };
+    let q = p;
+    q.a + q.b
+}

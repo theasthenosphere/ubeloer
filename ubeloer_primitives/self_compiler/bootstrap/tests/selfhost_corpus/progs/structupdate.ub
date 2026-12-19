@@ -1,0 +1,15 @@
+// REGRESSION TWIN: struct-update `..base` field copy. Before the fix, lower.ub dropped the
+// `_base` in lower_struct_expr (silent-wrong: unlisted fields defaulted to 0 -> P{x:5,..a}.y==0).
+// Now struct_decl_order_ops copies unlisted fields from the base place via PlaceElem::Field.
+// w = P{b:9,..z}: a=1(base), b=9(override), c=3(base). full = P{..z}: 1,2,3. Returns 42 iff all correct.
+struct P { a: i32, b: i32, c: i32 }
+fn main() -> i32 {
+    let z = P { a: 1, b: 2, c: 3 };
+    let w = P { b: 9, ..z };
+    let full = P { ..z };
+    if w.a == 1 { if w.b == 9 { if w.c == 3 {
+        if full.a == 1 { if full.b == 2 { if full.c == 3 {
+            return 42;
+        } } } } } }
+    1
+}

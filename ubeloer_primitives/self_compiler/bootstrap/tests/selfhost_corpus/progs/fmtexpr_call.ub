@@ -1,0 +1,11 @@
+// FMT-INT Face 1 -- println!("{}", f(x)) for a CALL RESULT. incr(x)=x+1 is o5-inlined to
+// `{ let __inlN_x: i64 = x; __inlN_x + 1 }`, whose Add-tail result temp infer left
+// non-integer -> UNFIXED <UBELOER:UNPRINTABLE-FMT-ARG> sentinel. The fix resolves the
+// inlined block tail's integer type so the int print path emits the value. incr(41)=42.
+// STDOUT "42\n", exit 0. Sidecar-checked.
+fn incr(x: i64) -> i64 { x + 1 }
+fn main() -> i32 {
+    let x: i64 = 41;
+    println!("{}", incr(x));
+    0
+}

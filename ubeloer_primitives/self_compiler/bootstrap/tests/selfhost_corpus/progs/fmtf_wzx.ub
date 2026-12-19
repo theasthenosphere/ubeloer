@@ -1,0 +1,8 @@
+// format! {:0Nx} zero-pad hex of ZERO boundary. 0 in width 4 -> "0000".
+// STDOUT "0000\n", exit 0. Sidecar-checked (fmtf_wzx.out).
+fn main() -> i32 {
+    let z: i64 = 0;
+    let s: String = format!("{:04x}", z);
+    println!("{}", s);
+    0
+}

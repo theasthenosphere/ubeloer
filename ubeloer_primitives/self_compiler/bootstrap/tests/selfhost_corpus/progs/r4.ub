@@ -1,0 +1,6 @@
+struct Foo { x: i64, y: i64, }
+fn get(f: &Foo) -> i64 { f.y }
+fn main() -> i32 {
+    let f = Foo { x: 11, y: 99 };
+    get(&f) as i32
+}

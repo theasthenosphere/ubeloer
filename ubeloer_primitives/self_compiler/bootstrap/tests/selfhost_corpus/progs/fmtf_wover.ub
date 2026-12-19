@@ -1,0 +1,8 @@
+// format! {:N} where the number is already WIDER than N: no truncation, pass-through.
+// 12345 in width 3 -> "12345". STDOUT "12345\n", exit 0. Sidecar (fmtf_wover.out).
+fn main() -> i32 {
+    let b: i64 = 12345;
+    let s: String = format!("{:3}", b);
+    println!("{}", s);
+    0
+}

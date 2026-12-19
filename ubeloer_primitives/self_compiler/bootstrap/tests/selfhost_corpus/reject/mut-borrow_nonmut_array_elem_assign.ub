@@ -1,0 +1,6 @@
+// INVALID: element assignment through a non-mut array binding `a`.
+fn main() -> i32 {
+    let a: [i32; 3] = [1, 2, 3];
+    a[0] = 42;
+    a[0]
+}

@@ -1,0 +1,8 @@
+// FAILING-assert twin for the Rust-dialect `assert!(..)` form WITH a format-string
+// message and args -- the shape emit/elf/writer.ub:384 uses
+// (`assert!(a == b, "Expected {} sections, got {}", x, y)`). Covers the second of the two
+// parse paths that converge on the assert desugar (parse_macro_call, vs parse_sigil_mac in
+// cassertfail.ub) AND the arg-carrying message form, which routes through the existing
+// eprintln!/fmt_render machinery rather than a second formatter.
+// 2 != 3, so the assert MUST abort -> exit_group(101); the tail `7` must never be reached.
+fn main() -> i32 { let _u: () = assert!(2 == 3, "expected {} got {}", 3, 2); 7 }

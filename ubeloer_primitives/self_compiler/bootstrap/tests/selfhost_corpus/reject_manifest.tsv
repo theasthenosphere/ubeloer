@@ -1,0 +1,112 @@
+unclosed_brace	reject	parse	unterminated fn body must fail to parse
+bad_token	reject	parse	stray '@' token must fail to parse
+bad_sig	reject	parse	malformed fn signature must fail to parse
+undef_fn	reject	name-res	call to undefined function must be rejected
+undef_var	reject	name-res	read of an undefined variable now rejected (lower_path_expr unresolved-name fall-through → exit_group 72, after conforming the last resolver gap)
+undef_type	reject	name-res	unknown single-segment type annotation now rejected (undef-type validation, exit_group 69)
+undef_field	reject	name-res	nonexistent field on a known struct now rejected (undef-field validation, exit_group 71)
+type_mismatch_let	reject	type	let x:i32 = "str" now rejected (type-mismatch validation, exit_group 67)
+ret_type_str	reject	type	str/ref returned where scalar declared now rejected (ret-type validation, exit_group 70)
+arity_over	reject	arity	too many call args now rejected (arity validation, exit_group 66)
+arity_under	reject	arity	too few call args now rejected (arity validation, exit_group 66)
+dup_fn	reject	dup	duplicate fn definition now rejected (dup-fn validation, exit_group 68)
+struct-enum_ctor_undef_variant	reject	struct-enum	constructing an enum variant that does not exist (E::C on enum E{A,B}) must be rejected
+struct-enum_match_undef_variant	reject	struct-enum	match arm naming a non-existent variant (E::Q) must be rejected
+struct-enum_lit_missing_field	reject	struct-enum	struct literal omitting a declared field must be rejected (§A E0063, exit 71; §D7 unblocked)
+struct-enum_lit_extra_field	reject	struct-enum	struct literal naming an undeclared field must be rejected (§A E0560, exit_group 71)
+struct-enum_lit_undef_struct	reject	struct-enum	struct literal of a completely undeclared type must be rejected (§A, exit 69)
+struct-enum_svariant_missing_field	reject	struct-enum	enum struct-variant literal omitting a declared field must be rejected (§A E0063, exit 71; lookup_variant_field_names, direction-safe: registry under-reg → false-neg only)
+struct-enum_payload_over	reject	struct-enum	tuple-variant constructed with more args than declared now rejected (infer_call over-arity, after register_enum dedup fixed arity)
+struct-enum_payload_under	reject	struct-enum	SOUNDNESS GAP: tuple-variant constructed with too few payload args is accepted; missing payload reads as zero
+struct-enum_unit_variant_payload	reject	struct-enum	tuple-variant construction with more args than the variant declares now rejected (infer_call variant over-arity → exit_group 66)
+struct-enum_pat_payload_arity	reject	struct-enum	tuple-variant pattern binding MORE payload sub-patterns than the variant declares now rejected (lower_match pre-pass, exit_group 66; over-binding = OOB payload read, the memory-unsafe direction; under-binding stays permissive — benign, and the compiler's own Ty::Path(name) shorthands rely on it)
+struct-enum_pat_unknown_field	reject	struct-enum	struct pattern naming a non-existent field must be rejected (§A E0026, exit 71; plain-struct pattern, mirrors extra-field construction check)
+struct-enum_field_on_int	reject	struct-enum	field access on a non-struct scalar must be REJECTED (was accepted → SIGSEGV, integer-as-pointer controlled read; CLOSED 2026-07-22 via resolve_field_index concrete-scalar exit_group 71)
+mut-borrow_assign_nonmut_let	reject	mut-borrow	assignment to a non-mut let binding now rejected (@ sigil bindings flipped is_mut=true; let-only nonmut tracking via in_let; Assign-arm check; exit_group 73)
+mut-borrow_compound_assign_nonmut	reject	mut-borrow	compound assignment (+=) to a non-mut let binding now rejected (desugars to Expr::Assign, same check, exit_group 73)
+mut-borrow_nonmut_param_assign	reject	mut-borrow	assignment to a non-mut function parameter now rejected (infer_fn param loop tracks non-self params as nonmut; Assign-arm check exit_group 73)
+mut-borrow_nonmut_vec_push	reject	mut-borrow	calling &mut-self builtin Vec::push on a non-mut binding must be rejected
+mut-borrow_nonmut_method_recv	reject	mut-borrow	calling a user-defined &mut self method on a non-mut receiver must be rejected
+mut-borrow_nonmut_struct_field_assign	reject	mut-borrow	reassigning a field of an immutable struct binding must be rejected
+mut-borrow_nonmut_array_elem_assign	reject	mut-borrow	writing an element of a non-mut fixed array must be rejected
+mut-borrow_nonmut_vec_index_assign	reject	mut-borrow	writing an element of a non-mut Vec must be rejected
+mut-borrow_mutref_of_nonmut	reject	mut-borrow	taking &mut of a non-mut binding must be rejected
+mut-borrow_mutref_arg_from_nonmut	reject	mut-borrow	passing &mut of a non-mut binding as a call argument must be rejected
+mut-borrow_write_thru_shared_ref	reject	mut-borrow	deref-assign through a shared reference now rejected (infer_assign through-ref check + ti_is_shared_ref_binding, exit_group 73; E0594; `*r` parses as Unary(Deref))
+mut-borrow_field_thru_shared_ref	reject	mut-borrow	field assignment through a shared reference now rejected (infer_assign through-ref check + ti_is_shared_ref_binding, exit_group 73; E0594)
+name-res_undef_method	reject	name-res	method call on a struct that has an impl block but no such method must be rejected
+name-res_undef_field_write	reject	name-res	WRITE to a nonexistent field on a known struct must be rejected (existing undef_field covers only READ)
+name-res_undef_fn_argpos	reject	name-res	call to an undefined function in ARGUMENT position (nested expr, not statement head) must be rejected
+name-res_undef_fn_nested	reject	name-res	call to an undefined function from a NON-main function must be rejected
+name-res_undef_enum_variant	reject	name-res	path to an enum variant the enum does not declare must be rejected
+name-res_undef_method_primitive	reject	name-res	call to a method that exists on no type in the language must be rejected
+name-res_cross_type_method	reject	name-res	method defined in impl A invoked on a value of struct B must be rejected (impl blocks are keyed by type)
+name-res_scope_escape_block	reject	name-res	binding used after its enclosing block ended now rejected (enforce_names + per-fn seen_binds + single-segment guard, exit_group 72; self-host-safe: qualified-path segments excluded)
+name-res_scope_escape_loop	reject	name-res	for-loop binding used after the loop now rejected (name-res enforce_names gate, exit_group 72)
+name-res_undef_struct_lit	reject	name-res	struct literal naming an undeclared struct must be rejected (§A, exit 69)
+name-res_undef_type_param	reject	name-res	fn parameter annotated with an undeclared single-segment type now rejected (check_undef_annot_ty on param types in infer_fn, exit_group 69; E0412; SCOPED to free non-generic fns — ctx.self_type_name empty AND no fn type_params — because impl-generics are erased so an impl<T>/fn<T> `T` param can't be told from an undeclared type)
+name-res_use_before_decl	reject	name-res	name used before its declaration now rejected (lower_path_expr unresolved-name fall-through → exit_group 72)
+arity-sig_method_no_receiver	reject	arity-sig	&self method invoked path-style with too few args now rejected (path-form qualified-call arity: args.len vs full param count incl self, exit_group 66; closes a wild-pointer/SIGSEGV primitive — self=garbage register)
+arity-sig_method_arity_under	reject	arity-sig	method declaring two value params called with one arg now rejected (method-call arity check, exit_group 66; args.len vs self-excluded param count)
+arity-sig_method_arity_over	reject	arity-sig	method declaring one value param called with two args now rejected (method-call arity check, exit_group 66)
+arity-sig_assoc_as_method	reject	arity-sig	associated fn (no self) invoked via method syntax now rejected (E0599; method-syntax qualified lookup with 0 params = unambiguously assoc-as-method, exit_group 66)
+arity-sig_dup_struct_field	reject	arity-sig	struct declaring the same field name twice must be REJECTED (Rust E0124; CLOSED 2026-07-22 via pre_register_item dup-field scan → exit_group 68)
+arity-sig_dup_struct_lit_field	reject	arity-sig	struct literal naming the same field twice must be REJECTED (Rust E0062; CLOSED 2026-07-22 via infer_struct_expr dup-field scan → exit_group 68)
+arity-sig_struct_lit_missing_field	reject	arity-sig	struct literal omits a declared field must be rejected (§A E0063, exit 71; §D7 unblocked)
+arity-sig_dup_struct_def	reject	arity-sig	the same struct name defined twice at top level must be REJECTED (Rust E0428; CLOSED 2026-07-22 via pre_register_item dup check → exit_group 68)
+arity-sig_dup_param	reject	arity-sig	fn signature binding the same parameter name twice must be REJECTED (Rust E0415; CLOSED 2026-07-22 via pre_register_item dup-param scan → exit_group 68)
+arity-sig_ret_no_value	reject	arity-sig	fn with a non-unit return type and a literally-empty body `{}` now rejected (Rust E0308; token-level parse_fn check: LBrace immediately followed by RBrace + non-unit ret_type, excludes `-> ()`; parser-level because inspecting the body's Vec<Stmt> refuses to self-compile — exit 91; self-host-safe since the compiler source is Sigil)
+arity-sig_dup_pat_bind	reject	arity-sig	the same identifier bound twice within one match pattern must be REJECTED (Rust E0416; CLOSED 2026-07-22 via recursive collect_pat_binds + dup-scan in infer_pattern → exit_group 68)
+arity-sig_tuple_pat_arity	reject	arity-sig	tuple pattern with a different element count than the tuple type must be rejected (§A E0308, exit 66; rest-aware; arity from resolved Ty::Tuple, not a registry)
+parse_trailing_garbage	reject	parse	stray illegal token sequence at item position after a valid item
+parse_second_fn_bad_sig	reject	parse	malformed fn signature (unclosed param list) on the SECOND item
+parse_second_fn_unclosed_brace	reject	parse	unterminated fn body on the SECOND item
+parse_second_item_kw_typo	reject	parse	misspelled item keyword ('fnc') at item position after a valid item
+parse_struct_missing_colon	reject	parse	struct field declaration missing the ':' separator
+parse_bad_hex_digits	reject	parse	invalid hex literal: non-hex trailing char that is not a valid integer suffix must be rejected (§A A6, lexer)
+parse_double_comma_args	reject	parse	empty argument slot in a call argument list
+parse_unterminated_string	reject	parse	string literal with no closing quote
+parse_missing_semicolon	reject	parse	missing ';' separator between two let statements
+parse_keyword_as_var	reject	parse	reserved keyword 'fn' used as a binding name
+parse_unbalanced_paren	reject	parse	unbalanced parenthesis in an expression
+parse_missing_ret_type	reject	parse	return-type arrow '->' with no type following it
+type_str_arg_for_int	reject	type	&str literal passed where i64 param declared
+type_str_var_to_int_let	reject	type	&str-typed variable assigned to i64-typed let (variable form of the one check that works)
+type_int_arg_for_str	reject	type	integer literal passed where &str param declared now rejected (arg-binding let, ti_scalar_class class mismatch → exit_group 67)
+type_ret_int_for_string	reject	type	integer literal returned from a fn declared -> String now rejected (return-tail class mismatch → exit_group 70)
+type_ret_struct_for_int	reject	type	struct literal returned from a fn declared -> a concrete scalar now rejected (return-tail struct-vs-scalar check → exit_group 70)
+type_structlit_field_str	reject	type	struct literal field value with a class mismatched against the declared field type now rejected (structlit field class check → exit_group 67)
+type_structlit_field_int	reject	type	struct literal field value with a class mismatched against the declared field type now rejected (structlit field class check → exit_group 67)
+type_index_int	reject	type	index expression applied to a non-indexable scalar must be REJECTED (was accepted → SIGSEGV/controlled-read; CLOSED 2026-07-22 via infer_index concrete-scalar exit_group 71)
+type_add_str_int	reject	type	addition of an i32 and a &str literal
+type_add_bool_int	reject	type	addition of a bool and an integer
+type_cmp_str_int	reject	type	relational comparison between an i32 and a &str literal
+type_let_string_from_int	reject	type	let binding whose annotation and initializer have different concrete scalar classes now rejected (ti_scalar_class NUM/BOOL/STR mismatch → exit_group 67)
+arity-sig_dup_pat_bind_nested	reject	arity-sig	NESTED duplicate pattern binding ((a,),(a,)) must be REJECTED (Rust E0416; class-closure twin for collect_pat_binds recursion)
+struct-enum_svariant_pat_unknown_field	reject	struct-enum	enum struct-variant pattern naming a non-existent field must be rejected (§A E0026, exit 71; is_variant None arm; twin of struct-enum_pat_unknown_field for the enum-variant path)
+match-exhaust_nonexh_enum	reject	match-exhaust	non-exhaustive enum match (omits a variant, no catch-all) now rejected (lower_match pre-pass: classify arms, covered<total variants via enum_variants_get → exit_group 75; Rust E0004; conservative — un-analyzable arms skip; nonexh_int deferred)
+match-exhaust_nonexh_int	reject	match-exhaust	non-exhaustive integer/char match (no catch-all, finite literals can't cover the type) now rejected (lower_match pre-pass, Ty::Int/UInt/Char + no-catch-all → exit_group 75; Rust E0004; bool excluded; range/or arms skip)
+overflow_lit_u8	reject	overflow	integer literal exceeding the annotated integer type range (u8 = 300) now rejected (Stmt::Let range check, exit_group 74; Rust E0080; scoped to ≤32-bit types — u64+ literals wrap in the stored i128 so are skipped)
+init_use_uninit	reject	init	ENFORCED 2026-07-24: use of a declared-but-uninitialized binding (let x: i32; x) is rejected via may-init tracking (exit_group 76) — reads uninitialized memory (Rust E0381)
+div_by_zero_lit	reject	div-zero	ADVERSARIAL+ENFORCED 2026-07-24: division by a literal zero (1/0) is a guaranteed SIGFPE — rustc rejects via unconditional_panic (E0080-class); rejected in infer_binary via exit_group 77
+mod_by_zero_lit	reject	div-zero	ADVERSARIAL+ENFORCED 2026-07-24: remainder by a literal zero (1%0) is a guaranteed SIGFPE — rustc rejects via unconditional_panic (E0080-class); rejected in infer_binary via exit_group 77
+oob_index_const	reject	oob-index	ADVERSARIAL+ENFORCED 2026-07-24: indexing a fixed array [T;N] with a literal index >= N ([1,2,3][5]) is an OOB read — rustc rejects via unconditional_panic (E0080-class); rejected in infer_index via exit_group 78
+oob_index_arr	reject	oob-index	ADVERSARIAL+ENFORCED 2026-07-24: indexing a fixed array with a literal index == N ([0;3][3]) is an OOB read — rustc rejects via unconditional_panic (E0080-class); rejected in infer_index via exit_group 78
+arith_ovf_lit	reject	overflow	ADVERSARIAL+ENFORCED 2026-07-24: const-fold arithmetic overflow (let x:u8=200+100 folds to 300>255) — rustc arithmetic_overflow (E0080-class); rejected via shallow const-fold in lower.ub exit_group 79 (≤32-bit)
+shift_ovf_lit	reject	overflow	ADVERSARIAL+ENFORCED 2026-07-24: left-shift by a literal >= the type bit width (let x:i32=1<<40) — rustc arithmetic_overflow (E0080-class); rejected via shift-amount check in lower.ub exit_group 79 (≤32-bit)
+neg_unsigned_lit	reject	overflow	ADVERSARIAL+ENFORCED 2026-07-24: negative literal assigned to an unsigned type (let x:u32=-1) — rustc E0600 (cannot negate unsigned); rejected via Unary(Neg) const-fold + range-check in lower.ub exit_group 79
+arith_neg_ovf	reject	overflow	ADVERSARIAL+ENFORCED 2026-07-24: const-fold arithmetic underflow with a negative literal operand (let x:i8=-100-100 folds to -200<-128) — rustc arithmetic_overflow (E0080-class); rejected via Unary(Neg) const-fold in lower.ub exit_group 79
+shift_neg_amount	reject	overflow	ADVERSARIAL+ENFORCED 2026-07-24: left-shift by a NEGATIVE literal amount (let x:i32=1<<-1) — rustc arithmetic_overflow (E0080-class); rejected via shift-amount<0 check in lower.ub exit_group 79
+str_index	reject	index	ADVERSARIAL+ENFORCED 2026-07-24: integer-indexing a str/String ("abc"[0]) — rustc E0277 (str cannot be indexed by an integer, only Range-sliced or accessed via as_bytes/chars); rejected in infer_index via exit_group 80 (Range-slicing s[1..4] still allowed)
+tuple_index_oob	reject	index	ADVERSARIAL+ENFORCED 2026-07-24: tuple field index >= tuple arity ((1,2).5) — rustc E0609 (no such field on the tuple); rejected in infer_field via exit_group 81 (in-bounds .0/.1 and struct fields unaffected)
+borrow-alias_two_mutref	reject	borrow-alias	ADVERSARIAL+ENFORCED 2026-07-24: two simultaneous &mut of the same variable (let r=&mut x; let s=&mut x; *r+*s) — aliasing mutable references (Rust E0499); rejected via consume-on-first-use NLL-lite in lower.ub exit_group 82
+var_type_mismatch	reject	type	ADVERSARIAL+ENFORCED 2026-07-24: cross-class type mismatch via a VARIABLE init (let x:bool=true; let y:i32=x) — rustc E0308; the exit-67 check now classifies a single-seg Path init from ctx.lookup (not the hint-coerced init_ty) in lower.ub exit_group 67
+match-exhaust_nonexh_param_int	reject	match-exhaust	non-exhaustive match bypassing the pre-existing E0004 check (parameter-bound and/or string scrutinee); returned uninitialised values
+match-exhaust_nonexh_let_str	reject	match-exhaust	non-exhaustive match bypassing the pre-existing E0004 check (parameter-bound and/or string scrutinee); returned uninitialised values
+match-exhaust_nonexh_param_str	reject	match-exhaust	non-exhaustive match bypassing the pre-existing E0004 check (parameter-bound and/or string scrutinee); returned uninitialised values
+match-exhaust_nonexh_bool	reject	match-exhaust	non-exhaustive BOOL match (only `true`, no catch-all) — THIRD bypass of the same E0004 refusal; bool was correctly excluded from the 'finite literals can never cover this' rule and then never given a rule of its own, so it compiled and returned the unmatched arm's value
+match-exhaust_nonexh_option	reject	match-exhaust	non-exhaustive Option match (Some arm only, no catch-all) — 4th bypass; builtin Option is never register_enum'd so the variant-count lookup silently skipped; fix gates on the ARMS (a `Some` pattern names its own enum), needing no inference
+match-exhaust_nonexh_result	reject	match-exhaust	non-exhaustive Result match (Ok arm only, no catch-all) — 5th bypass, twin of nonexh_option; pinned separately because sibling asymmetry is a confirmed defect class here and the two are tracked by independent flag pairs
+match-exhaust_over_bind_builtin	reject	match-exhaust	E0023 over-binding on a BUILTIN variant (`Some(a, b)`) — the MEMORY-UNSAFE direction, reading past the payload; two bypasses closed (Option/Result absent from the enum registry, and the >=2-segment path gate)
+field_no_such_on_builtin	reject	field-resolve	E0609 on a BUILTIN type — the refusal was gated on the base being FOUND in the struct registry, so every builtin skipped it and yielded 0; `Self` is excluded by MEASUREMENT (3191/3191 observe-phase arrivals were Self)
+associated_item_mismatch	xfail-permissive	type	Associated Item declared i32 while get returns i64. RC2 accepts the inconsistent implementation.

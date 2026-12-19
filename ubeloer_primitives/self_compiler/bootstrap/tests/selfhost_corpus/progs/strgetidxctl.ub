@@ -1,0 +1,7 @@
+// CONTROL (unregressed): the &s[a..b] str index-slice path is separate from
+// .get(range) and must stay working. &"hello"[1..3] -> "el", len 2. Hand-oracle: 2.
+fn main() -> i32 {
+    let s = "hello";
+    let t = &s[1..3];
+    t.len() as i32
+}

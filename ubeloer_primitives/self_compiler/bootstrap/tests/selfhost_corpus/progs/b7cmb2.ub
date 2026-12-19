@@ -1,0 +1,3 @@
+// B7 D2: Option::and_then with a NAMED fn returning Option.
+fn chk(x: i32) -> Option<i32> { if x > 3 { Some(x * 10) } else { None } }
+fn main() -> i32 { let o: Option<i32> = Some(5); match o.and_then(chk) { Some(v) => v, None => 0 } }

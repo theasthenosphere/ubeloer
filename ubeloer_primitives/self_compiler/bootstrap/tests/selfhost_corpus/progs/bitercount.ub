@@ -1,0 +1,6 @@
+// b-cnt -- iterator terminal `.count()` on Vec::iter / range / str::chars (was 0 on ALL;
+// for-loop iteration worked, terminals didn't). 4 + 4 + 3 = 11. Pins canon == stage2 == 11.
+fn main() -> i32 {
+    let v = vec![1, 2, 3, 4];
+    (v.iter().count() + (1..5).count() + "abc".chars().count()) as i32
+}

@@ -1,0 +1,13 @@
+// CONTROL (safety, DEREF twin of fmtfall): the unsupported-spec fallback must be a VALID
+// String, not a NULL-pointer String. This twin DEREFS the buffer (push_str writes through the
+// data ptr, as_bytes reads it), so a NULL String CRASHES (139) but a valid String survives.
+// UPDATED for the LOUD None arm: the fallback is now the <UBELOER:UNPRINTABLE-FMT-ARG>
+// sentinel (29 bytes) instead of an empty String, so push_str "z" -> 30 bytes. Asserting the
+// full concatenated BYTES rather than just the length keeps the deref coverage AND proves the
+// sentinel survives a real mutation intact. Expect 40.
+fn main() -> i32 {
+    let b = format!("{:e}", 5);
+    let mut b2 = b;
+    b2.push_str("z");
+    if b2 == "<UBELOER:UNPRINTABLE-FMT-ARG>z" { 40 } else { 1 }
+}

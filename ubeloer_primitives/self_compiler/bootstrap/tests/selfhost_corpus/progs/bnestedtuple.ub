@@ -1,0 +1,15 @@
+// b10 regression: chained numeric field access `t.0.0` on a tuple-of-tuples. The
+// lexer merged `.0.0` into a float literal; a Dot-prev guard keeps each `.N` a
+// distinct tuple index so the parser sees `(t.0).0`. Covers depth 2 and depth 3.
+fn main() -> i32 {
+    let t = ((1, 2), (3, 4));
+    let a = t.0.0;
+    let b = t.0.1;
+    let c = t.1.0;
+    let d = t.1.1;
+    let u = (((10, 20), 30), 40);
+    let e = u.0.0.0;
+    let f = u.0.0.1;
+    let g = u.0.1;
+    (a + b + c + d + e + f + g) as i32
+}

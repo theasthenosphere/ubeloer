@@ -1,0 +1,11 @@
+// R238 CONTROL -- the R236 FUSED `.get().unwrap()` let-bind must stay correct after the
+// FACET A/B extension. `let sv = m.get(&k).unwrap(); *sv` on a LOCAL HashMap<String,i64>.
+// R236's inner get-chain arm already types sv: &i64; FACET A (bare-get) / FACET B (Path
+// unwrap) are DISJOINT init shapes and must NOT disturb this. {k:44} -> 44.
+fn main() -> i32 {
+    let mut m: HashMap<String, i64> = HashMap::new();
+    m.insert(String::from("k"), 44);
+    let k = String::from("k");
+    let sv = m.get(&k).unwrap();
+    (*sv & 0xff) as i32
+}

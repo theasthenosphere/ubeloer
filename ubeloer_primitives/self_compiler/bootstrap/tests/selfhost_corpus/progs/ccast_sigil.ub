@@ -1,0 +1,10 @@
+// GATE-3 slice-7' twin (sigil) -- a COMPLETE fn in PURE sigil exercising the new (cast ...)
+// operand form. BYTE-IDENTICAL to ccast.ub -> identical ELF:
+//   @x :: i64 : 300        == let x: i64 = 300        (Stmt::Let, Lit::Int(300))
+//   ~result :: i32 : (cast x i32)  == x as i32        (Expr::As(Path(x), Type i32); tail type discarded)
+// 300 as i32 = 300; exit = 300 & 0xff = 44.
+{fn: main}
+  @ret :: i32 :
+  @x :: i64 : 300
+  ~result :: i32 : (cast x i32)
+{/fn: main}

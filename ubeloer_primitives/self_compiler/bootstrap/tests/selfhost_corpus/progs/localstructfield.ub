@@ -1,0 +1,30 @@
+// POSITIVE CONTROL: field access on a FUNCTION-LOCAL struct must compile.
+//
+// ⚠ THIS PINS THE CATEGORY THAT BROKE THE FIRST E0609 BUILTIN REFUSAL, and the reason it
+// broke is the point. That refusal was written as "the base type is absent from the struct
+// registry, therefore it is a builtin with no such field". Absence from that registry
+// actually covers THREE distinct categories:
+//   1. genuine builtins (Vec/String/Option/...)  — a real defect, worth refusing
+//   2. `Self`, unresolved at that point in inference — benign, 3191 sites in the compiler
+//   3. FUNCTION-LOCAL structs — legitimately declared, and the registry simply does not
+//      see them at that stage. THIS ONE.
+// Conflating all three broke 7 corpus programs. The predicate is now an explicit whitelist
+// of known-fieldless builtins rather than a registry-absence proxy.
+//
+// ⚠ AND THE OBSERVE-PHASE ENUMERATION DID NOT CATCH IT. It ran over the compiler's own
+// 112,211-line bundle, which contains no fn-local struct field access, so it reported a
+// clean single cause and licensed a promotion that was wrong. A self-compile is not a
+// representative sample of the language's usable surface — that is what this corpus is for.
+//
+// ORACLE: 7 + 25 = 32.
+fn main() -> i32 {
+    struct W { v: f64 }
+    let w = W { v: 7 as f64 };
+    let a = w.v as i32;
+
+    struct Pair { lo: i32, hi: i32 }
+    let p = Pair { lo: 5, hi: 20 };
+    let b = p.lo + p.hi;
+
+    a + b
+}

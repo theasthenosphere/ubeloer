@@ -1,0 +1,1 @@
+fn main() -> i32 { if is_ident_start('_') && is_ident_start('k') && is_ident_continue('3') && is_ident_continue('_') && !is_ident_start('3') { 1 } else { 0 } }

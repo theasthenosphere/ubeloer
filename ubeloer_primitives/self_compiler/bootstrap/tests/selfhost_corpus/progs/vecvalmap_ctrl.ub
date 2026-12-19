@@ -1,0 +1,20 @@
+// VEC value CONTROL (R248) -- the struct arm UNIFIED the Vec + struct rebuild into one
+// condition (`name=="Vec" || struct_field_count>0`); this proves the Vec path is UNCHANGED.
+// A Vec-VALUED get-bind `let got = m.get(&k).unwrap()` (HashMap<String,Vec<i64>>) then
+// `for e in got.iter()` -- the R248 shape that panicked pre-R248 and must still take the
+// __ubeloer_vec_len for-vec fast path after the unified condition. sum 3+4+8 = 15.
+fn main() -> i32 {
+    let mut m: HashMap<String, Vec<i64>> = HashMap::new();
+    let mut v: Vec<i64> = Vec::new();
+    v.push(3);
+    v.push(4);
+    v.push(8);
+    m.insert(String::from("k"), v);
+    let key = String::from("k");
+    let got = m.get(&key).unwrap();
+    let mut s: i64 = 0;
+    for e in got.iter() {
+        s += *e;
+    }
+    s as i32
+}

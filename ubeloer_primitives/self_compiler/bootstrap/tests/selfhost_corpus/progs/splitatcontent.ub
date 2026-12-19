@@ -1,0 +1,14 @@
+// str.split_at CONTENT check (not just length): the tuple payloads are the real
+// sliced bytes, not wild pointers. split_at(2) of "hello" -> ("he","llo").
+// a.len()==2 (+1), b.len()==3 (+1), a[0]='h'=104 (+1), a[1]='e'=101 (+1),
+// b[0]='l'=108 (+1). Hand-oracle: 5.
+fn main() -> i32 {
+    let (a, b) = "hello".split_at(2);
+    let mut ok: i32 = 0;
+    if a.len() == 2 { ok = ok + 1; }
+    if b.len() == 3 { ok = ok + 1; }
+    if a.as_bytes()[0] == 104 { ok = ok + 1; }
+    if a.as_bytes()[1] == 101 { ok = ok + 1; }
+    if b.as_bytes()[0] == 108 { ok = ok + 1; }
+    ok
+}

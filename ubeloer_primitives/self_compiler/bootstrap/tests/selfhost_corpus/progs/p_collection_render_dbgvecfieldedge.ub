@@ -1,0 +1,12 @@
+// HAZARD: container-field {:?} at the LENGTH EDGES (empty, then single element)
+// printed straight to stdout with markers -- separator logic at the corners.
+struct S { k: i64, xs: Vec<i64> }
+fn main() -> i32 {
+    println!("A");
+    let e = S { k: 0, xs: Vec::new() };
+    println!("{:?}", e);
+    let o = S { k: 9, xs: vec![5] };
+    println!("{:?}", o);
+    println!("B");
+    0
+}

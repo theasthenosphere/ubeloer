@@ -1,0 +1,4 @@
+// str.bytes() FOR-LOOP over a String var (detect_str_bytes_source -> lower_for_str_bytes,
+// element typed u8). Pins the base byte iteration the terminals fuse over. "AB" bytes
+// 65+66 = 131. Pins canon == stage2 == 131.
+fn main() -> i32 { let s = String::from("AB"); let mut acc: i32 = 0; for b in s.bytes() { acc = acc + (b as i32); } acc }

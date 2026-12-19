@@ -1,0 +1,10 @@
+// M4 twin (sigil DECL): the {struct: S} block with POSITIONAL `@( TYPE )` fields must
+// build an Item::Struct{kind: Tuple} BYTE-IDENTICAL to mtuplestruct.ub's Rust
+// `struct S(i64, i64);` -> identical ELF. main stays Rust-dialect (tuple-ctor S(7,9) +
+// .0/.1 field-reads exercise the DECL through real codegen), matching the cstruct_sigil
+// precedent. s.0=7, s.1=9 -> 16.
+{struct: S}
+  @( i64 )
+  @( i64 )
+{/struct: S}
+fn main() -> i32 { let s = S(7, 9); (s.0 + s.1) as i32 }

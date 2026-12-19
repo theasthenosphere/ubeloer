@@ -1,0 +1,2 @@
+// Arc::new mirrors Rc::new (same value-inline lowering + shared read).
+fn main() -> i32 { let a = Arc::new(8); let b = a.clone(); *a + *b - 8 }

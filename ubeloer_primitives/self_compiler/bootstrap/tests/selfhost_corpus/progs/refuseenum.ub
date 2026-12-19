@@ -1,0 +1,22 @@
+// TWIN (REFUSE control): an enum with a NON-scalar-payload variant must NOT be
+// rendered. enum Wrap { Plain(i32), Boxed(Vec<i32>) } has a non-scalar payload
+// (Boxed's Vec<i32>) -> fmt_ty_is_scalar_enum walks EVERY variant's fields, sees
+// Vec<i32> fail fmt_ty_is_scalar -> returns false -> fmt_expr_is_enum false ->
+// fmt_build_string's all_ok rejects -> None -> safe empty String (len 0). Asserts
+// the SAFE fallthrough survives (no crash, empty result) BOTH at baseline @968b1e7
+// AND after the enum-{:?} feature lands: a single non-scalar variant disqualifies
+// the whole enum, guarding against over-reach into container/nested payloads.
+// Stable exit 46 in both.
+// UPDATED (LOUD None arm): the refuse fallback is no longer an EMPTY String -- it is
+// now the <UBELOER:UNPRINTABLE-FMT-ARG> sentinel. The REFUSE assertion this twin exists
+// to make (a single non-scalar variant disqualifies the whole enum) is UNCHANGED;
+// only the spelling of "refused" changed, and asserting the exact sentinel bytes is a
+// stronger oracle than the old length-0 check. Exit code deliberately unchanged.
+enum Wrap { Plain(i32), Boxed(Vec<i32>) }
+fn main() -> i32 {
+    let mut xs: Vec<i32> = Vec::new();
+    xs.push(1);
+    let w: Wrap = Wrap::Boxed(xs);
+    let out = format!("{:?}", w);
+    if out == "<UBELOER:UNPRINTABLE-FMT-ARG>" { 46 } else { 1 }
+}

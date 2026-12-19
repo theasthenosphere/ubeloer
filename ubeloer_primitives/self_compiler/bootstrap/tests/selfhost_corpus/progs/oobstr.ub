@@ -1,0 +1,4 @@
+// Stage 3 bounds-check guard (str-byte READ): OOB held-local as_bytes index must PANIC.
+// `let b = s.as_bytes(); b[10]` with len 3 -> idx 10 >= 3 -> __panic_oob -> exit 101
+// (was a silent OOB byte read leaking adjacent memory).
+fn main() -> i32 { let s = "abc"; let b = s.as_bytes(); (b[10]) as i32 }

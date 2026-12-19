@@ -1,0 +1,4 @@
+// CLOSURE CAPTURE twin (batch 29, Phase 1): single Copy-scalar capture called TWICE from
+// two distinct call sites `f(5) + f(0)` -- proves the capture record survives per-call
+// env-field unpacking and the closure var resolves at every use. -> 15 + 10 = 25.
+fn main() -> i32 { let n = 10; let f = |x: i32| x + n; f(5) + f(0) }

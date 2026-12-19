@@ -1,0 +1,4 @@
+// GATE-3 slice-operand-extras twin (Rust dialect): prefix UNARY ops.
+// x is i32=100; `!x` is Expr::Unary(Not, Path(x)) = -101 (bitwise complement of 100);
+// `-n` is Expr::Unary(Neg, Path(n)) = 101. main returns i32; exit = 101 & 0xff = 101.
+fn main() -> i32 { let x: i32 = 100; let n: i32 = !x; -n }

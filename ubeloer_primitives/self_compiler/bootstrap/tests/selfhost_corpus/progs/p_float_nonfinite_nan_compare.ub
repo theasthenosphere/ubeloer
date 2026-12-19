@@ -1,0 +1,14 @@
+// HAZARD: NaN comparison. IEEE: every comparison with NaN except != is FALSE.
+// x86 ucomisd sets PF on unordered; a naive branch that ignores PF gets these wrong.
+// Rust oracle: "ne\nnlt\nngt\nnle\nnge\n".
+fn main() -> i32 {
+    let z: f64 = 0.0;
+    let n: f64 = z / z;
+    let one: f64 = 1.0;
+    if n == n { println!("eq"); } else { println!("ne"); }
+    if n < one { println!("lt"); } else { println!("nlt"); }
+    if n > one { println!("gt"); } else { println!("ngt"); }
+    if n <= one { println!("le"); } else { println!("nle"); }
+    if n >= one { println!("ge"); } else { println!("nge"); }
+    0
+}

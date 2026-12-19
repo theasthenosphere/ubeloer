@@ -1,0 +1,2 @@
+struct S { a: i32 }
+fn main() -> i32 { let s = S { a: "oops" }; s.a }

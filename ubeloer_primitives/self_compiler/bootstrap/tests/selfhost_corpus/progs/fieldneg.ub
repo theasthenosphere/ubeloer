@@ -1,0 +1,18 @@
+// R194 BUG C -- f64 unary negate of FIELD / INDEX / LOCAL operands.
+// lower_unary flagged float-ness only for a single-seg Path-local operand; a struct
+// FIELD (`-w.g`) or Vec INDEX (`-v[0]`) fell to the unreliable infer path -> op_is_float
+// false -> integer Neg(0x17) on the raw f64 BITS (garbage). Fix mirrors lower_binary's
+// expr_resolves_float (native-safe Field/Index float detection) -> routes to the
+// __ubeloer_fneg sign-bit-flip Call. Pins all three negate operand kinds == 100.
+struct W { g: f64 }
+fn main() -> i32 {
+    let a: f64 = 2.0;
+    let la: f64 = -a;                    // LOCAL negate  -> -2.0 (already worked)
+    let w = W { g: 3.0 };
+    let nf: f64 = -w.g;                  // FIELD negate  -> -3.0 (BUG C)
+    let mut v: Vec<f64> = Vec::new();
+    v.push(5.0);
+    let ni: f64 = -v[0];                 // INDEX negate  -> -5.0 (BUG C)
+    let s: f64 = (la + nf + ni) * (-10.0);   // (-10.0) * (-10.0) = 100.0
+    (s as i64) as i32                    // exit 100
+}

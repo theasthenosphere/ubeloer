@@ -1,0 +1,7 @@
+// INVALID: field assignment through a non-mut struct binding `p`.
+struct P { a: i32 }
+fn main() -> i32 {
+    let p = P { a: 1 };
+    p.a = 42;
+    p.a
+}

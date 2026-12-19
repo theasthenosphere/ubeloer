@@ -1,0 +1,11 @@
+// R120 regression: tuple-variant payload field index >=2. The per-variant linker
+// stub (taken when the MIR enum-aggregate gate returns None under self-host)
+// used `mov rdx,rdi` to free rdi for the tag-cell pointer, CLOBBERING p2 (which
+// arrives in rdx per SysV), and alloc_variant_2 stored only tag/p0/p1 -> E::N(7,8,23)
+// field2 read 0 on stage2. Fix: route the tag-cell pointer through r11 (scratch,
+// not a SysV arg reg) and tail-jmp to arity-blind __ubeloer_alloc_variant_general,
+// which preserves all six payload regs and stores them. Corpus had no >=3-payload
+// tuple variant before this.
+enum E { N(i64,i64,i64), L }
+fn getc(e:&E)->i64{ match e { E::N(a,b,c)=>c, E::L=>0 } }
+fn main()->i32{ let x=E::N(7,8,23); getc(&x) as i32 }

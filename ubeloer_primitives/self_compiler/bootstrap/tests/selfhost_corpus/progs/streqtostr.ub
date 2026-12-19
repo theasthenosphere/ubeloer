@@ -1,0 +1,4 @@
+// EXTERMINATE(string-method ==) -- `.to_string()` yields a String for ANY receiver
+// (here an i32). == against String::from must CONTENT-compare regardless of receiver
+// type (to_string is recognized unconditionally). 42.to_string() == "42" -> 1.
+fn main() -> i32 { let n = 42; if n.to_string() == String::from("42") { 1 } else { 0 } }

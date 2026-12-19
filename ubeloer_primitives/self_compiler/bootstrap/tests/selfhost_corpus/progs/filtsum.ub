@@ -1,0 +1,6 @@
+// iterator .filter(pred).sum(): v=[1..6], even sum 2+4+6 = 12. Pins canon == stage2 == 12.
+fn main() -> i32 {
+    let mut v: Vec<i32> = Vec::new();
+    v.push(1); v.push(2); v.push(3); v.push(4); v.push(5); v.push(6);
+    v.iter().filter(|x| x % 2 == 0).sum()
+}

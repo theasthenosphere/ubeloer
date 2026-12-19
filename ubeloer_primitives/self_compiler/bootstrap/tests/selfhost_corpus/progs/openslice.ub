@@ -1,0 +1,10 @@
+// R146 regression: open-ended string slice `s[lo..]`. The hi bound defaulted to a 0
+// sentinel, so __ubeloer_str_slice computed len = 0 - lo (usize underflow) -> SIGSEGV.
+// Fix: hi = String::len(base) when the upper bound is absent.
+fn main() -> i32 {
+    let s = String::from("hello world");
+    let a = s[6..].len() as i32;
+    let b = s[0..].len() as i32;
+    let c = s[1..4].len() as i32;
+    a * 30 + b + c
+}

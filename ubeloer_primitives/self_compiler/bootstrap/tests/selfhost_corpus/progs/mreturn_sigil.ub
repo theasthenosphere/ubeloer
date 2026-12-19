@@ -1,0 +1,14 @@
+// M8 twin (sigil): the `!return : 9` body arm builds Stmt::Semi(Expr::Return(Some(9)))
+// BYTE-IDENTICAL to mreturn.ub's Rust `return 9;` -> identical ELF. x=7 > 3 -> return 9.
+{fn: main}
+  @ret :: i32 :
+  @x :: i32 : 7
+  {flow: stmt}
+    !kind : if
+    !cond : gt x 3
+    {then}
+      !return : 9
+    {/then}
+  {/flow: stmt}
+  ~result :: i32 : 0
+{/fn: main}

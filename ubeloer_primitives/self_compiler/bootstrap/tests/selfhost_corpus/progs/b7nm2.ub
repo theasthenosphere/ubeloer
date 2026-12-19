@@ -1,0 +1,8 @@
+// B7 D1 control: the FIRST-arm value stays correct after the nested-match fix.
+// v=Outer::X(Inner::A) selects arm 1 => 1.
+enum Inner { A, B }
+enum Outer { X(Inner), Y }
+fn main() -> i32 {
+    let v = Outer::X(Inner::A);
+    match v { Outer::X(Inner::A) => 1, Outer::X(Inner::B) => 2, Outer::Y => 3 }
+}

@@ -1,0 +1,4 @@
+// R224 P1 CONTROL: a `&Vec` fed to a `&[T]` param already carries {data_ptr,len,cap};
+// it must PASS THROUGH unwrapped and xs.len() still reads 3. Oracle: 3.
+fn f(xs: &[i64]) -> i64 { xs.len() as i64 }
+fn main() -> i32 { let v = vec![5, 7, 9]; f(&v) as i32 }

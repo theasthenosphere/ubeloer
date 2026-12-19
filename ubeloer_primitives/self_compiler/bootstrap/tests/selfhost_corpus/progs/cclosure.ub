@@ -1,0 +1,6 @@
+// GATE-3 slice-closure twin (Rust dialect): a NON-CAPTURING closure literal `|a: i32,
+// b: i32| a + b` bound to a local `f`, then CALLED `f(40, 2)`. Isolates the (closure ...)
+// sigil operand form -- the DEFINITION is an Expr::Closure([a:i32,b:i32], None,
+// Binary(Add,Path(a),Path(b)), false, false); the CALL reuses the proven (fcall ...) head
+// (Expr::Call through the fn-ptr local). Companion to clarg.ub (i64) at i32 width. -> 42.
+fn main() -> i32 { let f = |a: i32, b: i32| a + b; f(40, 2) }

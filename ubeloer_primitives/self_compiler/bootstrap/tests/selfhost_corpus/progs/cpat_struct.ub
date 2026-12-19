@@ -1,0 +1,7 @@
+// GATE-3 pattern-slice twin (Rust dialect): a match with a STRUCT pattern arm `P { x, y }`
+// (field-shorthand bindings). -> Pattern::Struct(P, [FieldPattern{x, Ident(x)}, FieldPattern
+// {y, Ident(y)}], has_rest:false). Proves parse_sigil_pattern's `S{ x y }` builds the
+// IDENTICAL Pattern::Struct -> identical ELF as cpat_struct_sigil. p={x:3,y:4} -> (x+y) as
+// i32 = 7. (Explicit `: P` matches the sigil's typed let.) Exit = 7.
+struct P { x: i64, y: i64 }
+fn main() -> i32 { let p: P = P { x: 3, y: 4 }; match p { P { x, y } => (x + y) as i32 } }

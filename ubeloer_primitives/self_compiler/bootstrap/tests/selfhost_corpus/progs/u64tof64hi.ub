@@ -1,0 +1,9 @@
+// EDGE-CASE regression: `u64 as f64` for a value with bit63 SET must convert as a
+// POSITIVE double (true unsigned semantics), not a negative one. Pre-fix the dispatch
+// emitted a SIGNED CVTSI2SD, so 1<<63 read as i64::MIN -> a negative double (returned
+// 13). lower_as now routes u64/usize->f64 to __ubeloer_u64_to_f64. Exit 7 == positive.
+fn main() -> i32 {
+    let one: u64 = 1;
+    let x: u64 = one << 63;
+    if (x as f64) > 0.0 { 7 } else { 13 }
+}

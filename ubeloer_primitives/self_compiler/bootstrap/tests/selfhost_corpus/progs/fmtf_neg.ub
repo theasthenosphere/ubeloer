@@ -1,0 +1,10 @@
+// format! {} Display of a NEGATIVE integer renders the SIGNED value. Baseline: the
+// no-width {} path called unsigned-only i64::to_string, so -42 printed as the u64
+// 18446744073709551574. Fixed: sign-aware lowering emits '-' + magnitude. -42 -> "-42".
+// STDOUT "-42\n", exit 0. Sidecar-checked (fmtf_neg.out).
+fn main() -> i32 {
+    let n: i64 = -42;
+    let s: String = format!("{}", n);
+    println!("{}", s);
+    0
+}

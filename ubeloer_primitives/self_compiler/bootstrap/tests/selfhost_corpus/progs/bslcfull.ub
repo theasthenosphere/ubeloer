@@ -1,0 +1,6 @@
+// Full-range slice local `&v[..]`. Pre-fix gave garbage len. Oracle: v.len() = 5.
+fn main() -> i32 {
+    let v = vec![10, 20, 30, 40, 50];
+    let s = &v[..];
+    s.len() as i32
+}

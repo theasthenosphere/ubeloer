@@ -1,0 +1,8 @@
+// R144 regression: fixed-array [T;N] index + write. Stored inline (Aggregate), so
+// PlaceElem::Index -> VEC_GET/VEC_SET derefs element 0 as a data_ptr -> SIGSEGV on
+// canon AND stage2. Fix: addr = base + i*8 + terminal Deref.
+fn main() -> i32 {
+    let mut a: [i32; 3] = [10, 20, 30];
+    a[1] = 5;
+    a[0] + a[1] + a[2]
+}

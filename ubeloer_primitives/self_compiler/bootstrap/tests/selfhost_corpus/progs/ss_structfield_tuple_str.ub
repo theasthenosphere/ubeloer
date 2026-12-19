@@ -1,0 +1,15 @@
+// item SS (parity) THE bug capture -- a String-element tuple accessed through a
+// struct FIELD base: `s.t.0.len()` where s.t: (String, i64). base is
+// ast::Expr::Field (fbase=`s`, fname=`t`), which R246's Path core and R252's Ref
+// peel both MISS -> tuple_field_recv_name returned "" -> the receiver type fell to
+// native infer, which DROPS the element type on py-built CANON (-> bare "len" ->
+// __ubeloer_vec_len reads [str_ptr+8] = content[4] = 111 for "hello") while
+// stage2's infer resolves "String" (5): canon(111) != stage2(5) firewall trip.
+// item SS resolves the field's declared type via the NATIVE-SAFE
+// sf_struct/sf_field/sf_field_ty flat shadow -> Ty::Tuple -> element 0 -> "String",
+// forcing String::len on both producers. "hello".len() == 5.
+struct S { t: (String, i64) }
+fn main() -> i32 {
+    let s = S { t: (String::from("hello"), 7) };
+    s.t.0.len() as i32
+}

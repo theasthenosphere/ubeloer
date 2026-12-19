@@ -1,0 +1,3 @@
+// W: `for c in s.chars()` binding `c` as Ty::Char so a char-literal compare `c == 'a'`
+// type-checks (char == char). Counts 'a' in "banana" -> 3. Pins canon == stage2 == 3.
+fn main() -> i32 { let s = String::from("banana"); let mut n = 0; for c in s.chars() { if c == 'a' { n = n + 1; } } n }

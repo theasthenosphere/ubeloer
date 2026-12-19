@@ -1,0 +1,13 @@
+// R205 regression: an ENUM-variant element inside a tuple `(S::A, n)` + guard. Element
+// 0's discriminant is tested (== S::A tag); on match the guard applies. s=A,i=5:
+// (S::A,n) tag matches, guard n>3 (5>3) TRUE -> 10. (arm-skipped bug -> 0/merge.)
+enum S { A, B }
+fn main() -> i32 {
+    let s = S::A;
+    let i = 5;
+    match (s, i) {
+        (S::A, n) if n > 3 => 10,
+        (S::A, _) => 20,
+        (S::B, _) => 30,
+    }
+}

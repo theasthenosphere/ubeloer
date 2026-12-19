@@ -1,0 +1,10 @@
+// #354 -- FULL-LENGTH content compare, not first-word. a and b are equal 20-char
+// Strings (== -> true). c differs from a only in the LAST byte (== -> must be false; a
+// first-word/[u32 len][first 4 bytes] compare would wrongly call it equal). Returns 42
+// iff (a == b) AND (a != c); a first-word compare returns 2, a pointer compare returns 0.
+fn main() -> i32 {
+    let a = String::from("aaaaaaaaaaaaaaaaaaaa");
+    let b = String::from("aaaaaaaaaaaaaaaaaaaa");
+    let c = String::from("aaaaaaaaaaaaaaaaaaab");
+    if a == b { if a == c { 2 } else { 42 } } else { 0 }
+}

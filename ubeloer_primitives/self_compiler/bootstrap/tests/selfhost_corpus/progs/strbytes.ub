@@ -1,0 +1,7 @@
+// @loud-sink: `for b in s.bytes()` -- counted loop 0..len reading each byte via the
+// PROVEN lower_str_byte_index pointer idiom (str+4+i, __ubeloer_load_byte), typed u8.
+// `.bytes()` had no native iterator stub -> Iterator::next noop -> NULL deref. The str
+// receiver is copied into a fresh usize temp (the from_str_radix idiom) before the
+// byte read; using the lowered place .local directly read the pointer as garbage.
+// "ABC" bytes 65+66+67 = 198. Pins canon == stage2 == 198.
+fn main() -> i32 { let mut acc = 0; for b in "ABC".bytes() { acc = acc + (b as i32); } acc }

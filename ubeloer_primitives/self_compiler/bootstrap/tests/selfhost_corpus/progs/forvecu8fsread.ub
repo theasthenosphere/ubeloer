@@ -1,0 +1,19 @@
+// R-vecu8fix: for-loop over the Vec<u8> returned by std::fs::read. The read result is
+// match-bound (not push-grown) so it is NOT in the bytepacked registry -> pre-fix
+// word-stride-8 read + OOB past the 3-byte alloc (trusted=true elided the check). The
+// read bytes flow through an explicit &Vec<u8> param so element-type resolution is
+// unambiguous. Fix keys iter_stride on the ELEMENT TYPE (u8 -> stride 1) + trusted=false.
+// write "ABC" then read back: bytes 65+66+67 = 198 (<=255). == KNOWN-CORRECT real bytes.
+// Hermetic /tmp round-trip (sequential corpus runner).
+fn sumbytes(v: &Vec<u8>) -> i64 {
+    let mut s: i64 = 0;
+    for b in v { s = s + (*b as i64); }
+    s
+}
+fn main() -> i32 {
+    let _ = std::fs::write("/tmp/ub_vecu8fix_fsread_5k9m2.bin", "ABC");
+    match std::fs::read("/tmp/ub_vecu8fix_fsread_5k9m2.bin") {
+        Ok(v) => (sumbytes(&v) & 0xff) as i32,
+        Err(_) => 0,
+    }
+}

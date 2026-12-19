@@ -1,0 +1,32 @@
+// R192 spill-patch completeness guard: DIV / MOD under register pressure.
+// Twelve live int locals plus six quotient/remainder locals exceed the ~12
+// allocatable GPRs, spilling divisor sources across the div/mod lowering. map_div/
+// map_mod route the divisor through R10 in .ub (never spills the DivR operand), but
+// _map_div in .py leaves a non-RAX/RDX divisor in place where it CAN spill -- the
+// R192 .py _divmod_kinds arm (and the mirrored .ub Div/Mod/UDiv/UMod arm) is the
+// backstop. Guards the div/mod pipeline plus the divisor-spill arm while building
+// canon.
+// EXPECTED: quots/rems(20/3=6, 20%3=2, 30/4=7, 30%4=2, 25/6=4, 14%5=4)=25 +
+//           base(20+3+30+4+25+6+14+5+9+2+7+1)=126 -> 151. Pins canon==stage2==151.
+fn main() -> i32 {
+    let a: i64 = 20;
+    let b: i64 = 3;
+    let c: i64 = 30;
+    let d: i64 = 4;
+    let e: i64 = 25;
+    let f: i64 = 6;
+    let g: i64 = 14;
+    let h: i64 = 5;
+    let m: i64 = 9;
+    let n: i64 = 2;
+    let o: i64 = 7;
+    let p: i64 = 1;
+    let q1: i64 = a / b;
+    let r1: i64 = a % b;
+    let q2: i64 = c / d;
+    let r2: i64 = c % d;
+    let q3: i64 = e / f;
+    let r3: i64 = g % h;
+    (q1 + r1 + q2 + r2 + q3 + r3
+        + a + b + c + d + e + f + g + h + m + n + o + p) as i32
+}

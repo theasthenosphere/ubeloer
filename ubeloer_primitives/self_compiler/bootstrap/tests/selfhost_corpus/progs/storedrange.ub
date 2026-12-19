@@ -1,0 +1,28 @@
+// REGRESSION TWIN: stored range value `let r = a..b;` consumed by `for i in r {}` —
+// was a SILENT MISCOMPILE (lower_range lowered lo/hi for side-effects then DISCARDED
+// them, building an empty-field `Range` aggregate; the local was a valueless struct).
+// Fix: Range is registered as a builtin 2-field struct {start:i64, end:i64}; lower_range
+// now stores the real bounds (inclusive a..=b normalized to exclusive end=b+1 so a stored
+// Range is canonically half-open); lower_for detects a Range-typed local and desugars
+// `for i in r` to a range loop over r.start..r.end via lower_for_range.
+// Self-host-safe: the compiler source never stores a Range (0 uses); the new lowering is
+// dead during self-compilation.
+// r=2..5 -> 2+3+4=9; r2=1..=4 -> 1+2+3+4=10 (inclusive); r3=lo..hi(3..7) -> 3+4+5+6=18.
+// 9 + 10 + 18 = 37.
+fn main() -> i32 {
+    let r = 2..5;                 // stored exclusive range
+    let mut s = 0;
+    for i in r { s = s + i; }     // 2+3+4 = 9
+
+    let r2 = 1..=4;               // stored inclusive range
+    let mut t = 0;
+    for i in r2 { t = t + i; }    // 1+2+3+4 = 10
+
+    let lo = 3;
+    let hi = 7;
+    let r3 = lo..hi;              // stored range, variable bounds
+    let mut u = 0;
+    for i in r3 { u = u + i; }    // 3+4+5+6 = 18
+
+    s + t + u                     // 9 + 10 + 18 = 37
+}

@@ -1,0 +1,160 @@
+// E4 real-programs MILESTONE (FULLY-sigil-block): a REAL TCP network client, written ENTIRELY
+// in {fn}/{params}/op-line sigil form -- NO Rust, NO extern decl, ZERO compiler change. This is
+// the "UBELoER does real networking" proof: a pure-sigil program that opens a TCP socket,
+// connects to a live server on 127.0.0.1, sends a request, and reads the reply -- all through
+// raw syscalls routed to the embedded __ubeloer_syscallN bodies.
+//
+// NON-CORPUS: this program talks to a companion server over the loopback network, so it is
+// NON-DETERMINISTIC (depends on an external listener) and is NOT registered in the selfhost
+// corpus / manifest. It is agent-run end-to-end against a Python echo/banner server. It lives
+// in docs/examples/ alongside std_io.ub (user-source, never bundled into any compiler ELF --
+// build_full_native.py globs only the compiler dirs, so this file cannot change canon).
+//
+// FLOW: mmap a scratch page -> make_sockaddr_in(buf, 8071, 127,0,0,1) builds a 16-byte
+// struct sockaddr_in [sin_family=2 (u16 LE), sin_port=8071 BIG-ENDIAN, sin_addr=127.0.0.1
+// BIG-ENDIAN, 8 zero pad] -> socket(AF_INET=2, SOCK_STREAM=1, 0) -> connect(fd, addr, 16) ->
+// send "PING\n" (5 bytes) -> recv the reply into buf+128 -> WRITE the reply bytes to stdout
+// (fd 1) so the exchange is visible -> close -> exit = bytes received.
+//
+//   sin_port big-endian: port 8071 -> hi=port>>8=0x1F, lo=port&255=0x87  (network byte order)
+//   sin_addr big-endian: 127.0.0.1 -> bytes 127,0,0,1 in ascending address order.
+//   send == sendto(fd,buf,len,0,0,0) [syscall 44];  recv == recvfrom(fd,buf,len,0,0,0) [45].
+// The sigil op-lines now carry the bitwise heads shl/shr/bitand/bitor/bitxor, so the
+// big-endian port split uses the real bitwise ops (shr port 8)/(bitand port 255) --
+// value-identical to the old (div port 256)/(rem port 256) for a non-negative usize port.
+
+{fn: store_byte}
+  {params}
+    @addr :: usize :
+    @val :: u8 :
+  {/params}
+  @ret :: usize :
+  @ptr :: &mut u8 : (cast addr &mut u8)
+  !set (deref ptr) : val
+  ~result :: usize : (add addr 1)
+{/fn: store_byte}
+
+{fn: load_byte}
+  {params}
+    @addr :: usize :
+  {/params}
+  @ret :: u8 :
+  @ptr :: &u8 : (cast addr &u8)
+  ~result :: u8 : (deref ptr)
+{/fn: load_byte}
+
+{fn: sys_mmap}
+  @ret :: usize :
+  ~result :: usize : (cast (fcall __ubeloer_syscall6 9 0 4096 3 34 (sub 0 1) 0) usize)
+{/fn: sys_mmap}
+
+{fn: sys_socket}
+  {params}
+    @domain :: usize :
+    @ty :: usize :
+    @proto :: usize :
+  {/params}
+  @ret :: i32 :
+  ~result :: i32 : (cast (fcall __ubeloer_syscall3 41 domain ty proto) i32)
+{/fn: sys_socket}
+
+{fn: sys_connect}
+  {params}
+    @fd :: i32 :
+    @addr :: usize :
+    @addrlen :: usize :
+  {/params}
+  @ret :: i32 :
+  ~result :: i32 : (cast (fcall __ubeloer_syscall3 42 (cast fd usize) addr addrlen) i32)
+{/fn: sys_connect}
+
+{fn: sys_send}
+  {params}
+    @fd :: i32 :
+    @buf :: usize :
+    @n :: usize :
+    @flags :: usize :
+  {/params}
+  @ret :: isize :
+  ~result :: isize : (fcall __ubeloer_syscall6 44 (cast fd usize) buf n flags 0 0)
+{/fn: sys_send}
+
+{fn: sys_recv}
+  {params}
+    @fd :: i32 :
+    @buf :: usize :
+    @n :: usize :
+    @flags :: usize :
+  {/params}
+  @ret :: isize :
+  ~result :: isize : (fcall __ubeloer_syscall6 45 (cast fd usize) buf n flags 0 0)
+{/fn: sys_recv}
+
+{fn: sys_write}
+  {params}
+    @fd :: i32 :
+    @buf :: usize :
+    @n :: usize :
+  {/params}
+  @ret :: isize :
+  ~result :: isize : (fcall __ubeloer_syscall3 1 (cast fd usize) buf n)
+{/fn: sys_write}
+
+{fn: sys_close}
+  {params}
+    @fd :: i32 :
+  {/params}
+  @ret :: i32 :
+  ~result :: i32 : (cast (fcall __ubeloer_syscall1 3 (cast fd usize)) i32)
+{/fn: sys_close}
+
+// make_sockaddr_in: assemble a 16-byte struct sockaddr_in at `buf` for AF_INET.
+//   sin_family = 2 (u16, host/LE order) ; sin_port = big-endian ; sin_addr = a.b.c.d big-endian
+{fn: make_sockaddr_in}
+  {params}
+    @buf :: usize :
+    @port :: usize :
+    @a :: u8 :
+    @b :: u8 :
+    @c :: u8 :
+    @d :: u8 :
+  {/params}
+  @ret :: usize :
+  @p :: usize : buf
+  !set p : (fcall store_byte p 2)
+  !set p : (fcall store_byte p 0)
+  !set p : (fcall store_byte p (cast (shr port 8) u8))
+  !set p : (fcall store_byte p (cast (bitand port 255) u8))
+  !set p : (fcall store_byte p a)
+  !set p : (fcall store_byte p b)
+  !set p : (fcall store_byte p c)
+  !set p : (fcall store_byte p d)
+  !set p : (fcall store_byte p 0)
+  !set p : (fcall store_byte p 0)
+  !set p : (fcall store_byte p 0)
+  !set p : (fcall store_byte p 0)
+  !set p : (fcall store_byte p 0)
+  !set p : (fcall store_byte p 0)
+  !set p : (fcall store_byte p 0)
+  !set p : (fcall store_byte p 0)
+  ~result :: usize : p
+{/fn: make_sockaddr_in}
+
+{fn: main}
+  @ret :: i32 :
+  @buf :: usize : (fcall sys_mmap)
+  @af :: usize : (fcall make_sockaddr_in buf 8071 127 0 0 1)
+  @fd :: i32 : (fcall sys_socket 2 1 0)
+  @cc :: i32 : (fcall sys_connect fd buf 16)
+  @q :: usize : (add buf 64)
+  !set q : (fcall store_byte q 80)
+  !set q : (fcall store_byte q 73)
+  !set q : (fcall store_byte q 78)
+  !set q : (fcall store_byte q 71)
+  !set q : (fcall store_byte q 10)
+  @sent :: isize : (fcall sys_send fd (add buf 64) 5 0)
+  @r :: isize : (fcall sys_recv fd (add buf 128) 256 0)
+  @wr :: isize : (fcall sys_write 1 (add buf 128) (cast r usize))
+  @cl :: i32 : (fcall sys_close fd)
+  ~result :: i32 : (cast r i32)
+{/fn: main}

@@ -1,0 +1,8 @@
+// BugE regression: HashMap::insert's Option<V> previous-value return must be a real
+// matchable Option. `match m.insert(existing_key, v)` was yielding 0 (NEITHER arm)
+// because smart_insert returns a raw scalar, not a tagged Option cell.
+fn main() -> i32 {
+    let mut m: HashMap<i32, i32> = HashMap::new();
+    m.insert(1, 9);
+    match m.insert(1, 5) { Some(old) => old, None => 77 }
+}

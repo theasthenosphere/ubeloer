@@ -1,0 +1,23 @@
+// NEW TWIN (shortest-round-trip f64 Display): the non-finite and signed-zero cases,
+// reached through the NEW renderer. The 671333b guard behaviour must be PRESERVED
+// after the rewire -- it now lives inside the blob rather than in MIR guards:
+// NaN of EITHER sign prints "NaN" (Rust never emits a sign for NaN), +/-inf print
+// "inf"/"-inf", and -0.0 prints "-0" (the sign must come off the BITS, since
+// -0.0 == 0.0 compares equal). from_bits pins each pattern exactly, including the
+// NEGATIVE NaN that a sign-first renderer would get wrong.
+// Expectations derived from real rustc, never from this compiler.
+fn main() -> i32 {
+    let a: f64 = f64::from_bits(0x7FF8000000000000);   // NaN
+    println!("{}", a);
+    let b: f64 = f64::from_bits(0xFFF8000000000000);   // -NaN -> still "NaN"
+    println!("{}", b);
+    let c: f64 = f64::from_bits(0x7FF0000000000000);   // +inf
+    println!("{}", c);
+    let d: f64 = f64::from_bits(0xFFF0000000000000);   // -inf
+    println!("{}", d);
+    let e: f64 = f64::from_bits(0x8000000000000000);   // -0.0
+    println!("{}", e);
+    let f: f64 = f64::from_bits(0x0000000000000000);   // +0.0
+    println!("{}", f);
+    107
+}

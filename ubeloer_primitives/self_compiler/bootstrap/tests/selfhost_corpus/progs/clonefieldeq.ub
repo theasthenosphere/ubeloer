@@ -1,0 +1,13 @@
+// R228 regression: an unannotated `let w = obj.f.clone()` (struct-FIELD String
+// receiver) must record w: String via clone_return_ty's sf_ flat-shadow field
+// channel. Before the fix the field receiver resolved to Infer (Trap-2) ->
+// clone-returns-Self SKIPPED -> w non-String -> `w == t` took the native
+// first-word compare instead of __ubeloer_str_eq. Expected exit = 1.
+struct Holder { f: String }
+fn main() -> i32 {
+    let obj: Holder = Holder { f: String::from("hello") };
+    let t: String = String::from("hello");
+    let w = obj.f.clone();
+    if w == t { return 1; }
+    return 0;
+}

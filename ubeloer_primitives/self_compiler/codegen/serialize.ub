@@ -1,0 +1,1054 @@
+// serialize.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: MAGIC, FORMAT_VERSION, ByteWriter, write_ubc_bytes, write_header, write_module, write_const, write_fn, opcode_to_u16, write_instruction, ByteReader, load_ubc_bytes, … (+8 more)
+// Depends on: stdlib, codegen::bytecode
+
+{use: crate::stdlib::{String, Vec, HashMap, Option, Result, Box}}
+{use: crate::self_compiler::codegen::bytecode::{Opcode, Instruction, ConstEntry, ConstKind, BytecodeFn, BytecodeModule, BytecodeCrate, Import, Export}}
+{const: MAGIC}
+  @ :: &[u8; 4] : b"UBC\0"
+{/const: MAGIC}
+{const: FORMAT_VERSION}
+  @ :: u32 : 1
+{/const: FORMAT_VERSION}
+pub {struct: ByteWriter}
+  @buf :: Vec<u8> :
+{/struct: ByteWriter}
+{impl: ByteWriter}
+  pub {fn: new}
+    @ret :: ByteWriter :
+    ~result (new ByteWriter buf (fcall Vec::new))
+  {/fn: new}
+  pub {fn: into_bytes}
+    {params}
+      @self :: selfval :
+    {/params}
+    @ret :: Vec<u8> :
+    ~result (field self buf)
+  {/fn: into_bytes}
+  {fn: write_u8}
+    {params}
+      @self :: refmutself :
+      @val :: u8 :
+    {/params}
+    !do : (call (field self buf) push val)
+  {/fn: write_u8}
+  {fn: write_u16}
+    {params}
+      @self :: refmutself :
+      @val :: u16 :
+    {/params}
+    !do : (call (field self buf) push (cast (bitand val 255) u8))
+    !do : (call (field self buf) push (cast (bitand (shr val 8) 255) u8))
+  {/fn: write_u16}
+  {fn: write_u32}
+    {params}
+      @self :: refmutself :
+      @val :: u32 :
+    {/params}
+    !do : (call (field self buf) push (cast (bitand val 255) u8))
+    !do : (call (field self buf) push (cast (bitand (shr val 8) 255) u8))
+    !do : (call (field self buf) push (cast (bitand (shr val 16) 255) u8))
+    !do : (call (field self buf) push (cast (bitand (shr val 24) 255) u8))
+  {/fn: write_u32}
+  {fn: write_i32}
+    {params}
+      @self :: refmutself :
+      @val :: i32 :
+    {/params}
+    !do : (call self write_u32 (cast val u32))
+  {/fn: write_i32}
+  {fn: write_i64}
+    {params}
+      @self :: refmutself :
+      @val :: i64 :
+    {/params}
+    @u (cast val u64)
+    {flow: result}
+      !kind : for
+      !pat : i
+      !iter : (range 0 8)
+      {body}
+        !do : (call (field self buf) push (cast (bitand (shr u (mul i 8)) 255) u8))
+      {/body}
+    {/flow: result}
+  {/fn: write_i64}
+  {fn: write_f64}
+    {params}
+      @self :: refmutself :
+      @val :: f64 :
+    {/params}
+    @bits (call val to_bits)
+    {flow: result}
+      !kind : for
+      !pat : i
+      !iter : (range 0 8)
+      {body}
+        !do : (call (field self buf) push (cast (bitand (shr bits (mul i 8)) 255) u8))
+      {/body}
+    {/flow: result}
+  {/fn: write_f64}
+  {fn: write_string}
+    {params}
+      @self :: refmutself :
+      @s :: &str :
+    {/params}
+    @slen :: usize : (call (call s as_bytes) len)
+    !do : (call self write_u32 (cast slen u32))
+    @i :: usize : 0
+    {flow: result}
+      !kind : while
+      !cond : (lt i slen)
+      {body}
+        !do : (call (field self buf) push (index (call s as_bytes) i))
+        !set i : (add i 1)
+      {/body}
+    {/flow: result}
+  {/fn: write_string}
+{/impl: ByteWriter}
+pub {fn: write_ubc_bytes}
+  {params}
+    @crate_data :: &BytecodeCrate :
+  {/params}
+  @ret :: Vec<u8> :
+  @w (fcall ByteWriter::new)
+  !do : (fcall write_header (refmut w) crate_data)
+  !do : (call w write_u32 (cast (call (field crate_data modules) len) u32))
+  {flow: stmt}
+    !kind : for
+    !pat : module
+    !iter : (ref (field crate_data modules))
+    {body}
+      !do : (fcall write_module (refmut w) module)
+    {/body}
+  {/flow: stmt}
+  ~result (call w into_bytes)
+{/fn: write_ubc_bytes}
+{fn: write_header}
+  {params}
+    @w :: &mut ByteWriter :
+    @crate_data :: &BytecodeCrate :
+  {/params}
+  {flow: stmt}
+    !kind : for
+    !pat : ref b
+    !iter : MAGIC
+    {body}
+      !do : (call w write_u8 b)
+    {/body}
+  {/flow: stmt}
+  !do : (call w write_u32 FORMAT_VERSION)
+  !do : (call w write_string (ref (field crate_data name)))
+  !do : (call w write_string (ref (field crate_data version)))
+  !do : (call w write_string (ref (field crate_data target_triple)))
+{/fn: write_header}
+{fn: write_module}
+  {params}
+    @w :: &mut ByteWriter :
+    @module :: &BytecodeModule :
+  {/params}
+  !do : (call w write_string (ref (field module name)))
+  !do : (call w write_u32 (cast (call (field module consts) len) u32))
+  {flow: stmt}
+    !kind : for
+    !pat : c
+    !iter : (ref (field module consts))
+    {body}
+      !do : (fcall write_const w c)
+    {/body}
+  {/flow: stmt}
+  !do : (call w write_u32 (cast (call (field module functions) len) u32))
+  {flow: stmt}
+    !kind : for
+    !pat : f
+    !iter : (ref (field module functions))
+    {body}
+      !do : (fcall write_fn w f)
+    {/body}
+  {/flow: stmt}
+  !do : (call w write_u32 (cast (call (field module imports) len) u32))
+  {flow: stmt}
+    !kind : for
+    !pat : imp
+    !iter : (ref (field module imports))
+    {body}
+      !do : (call w write_string (ref (field imp module_name)))
+      !do : (call w write_string (ref (field imp item_name)))
+      !do : (call w write_string (ref (field imp kind)))
+    {/body}
+  {/flow: stmt}
+  !do : (call w write_u32 (cast (call (field module exports) len) u32))
+  {flow: result}
+    !kind : for
+    !pat : exp
+    !iter : (ref (field module exports))
+    {body}
+      !do : (call w write_string (ref (field exp item_name)))
+      !do : (call w write_string (ref (field exp kind)))
+      {flow: fn_id_val}
+        !kind : match
+        !scrut : (field exp fn_id)
+        {arm}
+          !pat : Some(id)
+          ~body : (cast id i32)
+        {/arm}
+        {arm}
+          !pat : None
+          ~body : (neg 1)
+        {/arm}
+      {/flow: fn_id_val}
+      !do : (call w write_i32 fn_id_val)
+    {/body}
+  {/flow: result}
+{/fn: write_module}
+{fn: write_const}
+  {params}
+    @w :: &mut ByteWriter :
+    @c :: &ConstEntry :
+  {/params}
+  @kind_byte :: u8 : (match (field c kind) (arm ConstKind::Int 0) (arm ConstKind::Float 1) (arm ConstKind::Bool 2) (arm ConstKind::String 3) (arm ConstKind::Char 4) (arm ConstKind::Unit 5))
+  !do : (call w write_u8 kind_byte)
+  !do : (call w write_string (ref (field c type_tag)))
+  {flow: result}
+    !kind : match
+    !scrut : (field c kind)
+    {arm}
+      !pat : ConstKind::Int
+      {body}
+        !do : (call w write_i64 (field c value))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ConstKind::Float
+      {body}
+        !do : (call w write_f64 (cast (field c value) f64))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ConstKind::Bool
+      {body}
+        !do : (call w write_u8 (if (ne (field c value) 0) 1 0))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ConstKind::String
+      {body}
+        !do : (call w write_string (ref (field c type_tag)))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ConstKind::Char
+      {body}
+        !do : (call w write_string (ref (field c type_tag)))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ConstKind::Unit
+      {body}
+      {/body}
+    {/arm}
+  {/flow: result}
+{/fn: write_const}
+{fn: write_fn}
+  {params}
+    @w :: &mut ByteWriter :
+    @f :: &BytecodeFn :
+  {/params}
+  !do : (call w write_string (ref (field f name)))
+  !do : (call w write_u32 (field f locals_count))
+  !do : (call w write_u32 (field f regs_count))
+  !do : (call w write_u8 (if (field f is_generic) 1 0))
+  !do : (call w write_u32 (cast (call (field f instructions) len) u32))
+  {flow: result}
+    !kind : for
+    !pat : instr
+    !iter : (ref (field f instructions))
+    {body}
+      !do : (fcall write_instruction w instr)
+    {/body}
+  {/flow: result}
+{/fn: write_fn}
+{fn: opcode_to_u16}
+  {params}
+    @op :: &Opcode :
+  {/params}
+  @ret :: u16 :
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : Opcode::Nop
+      ~body : 0
+    {/arm}
+    {arm}
+      !pat : Opcode::Load
+      ~body : 1
+    {/arm}
+    {arm}
+      !pat : Opcode::Store
+      ~body : 2
+    {/arm}
+    {arm}
+      !pat : Opcode::LoadMem
+      ~body : 3
+    {/arm}
+    {arm}
+      !pat : Opcode::LoadConstRef
+      ~body : 4
+    {/arm}
+    {arm}
+      !pat : Opcode::Add
+      ~body : 16
+    {/arm}
+    {arm}
+      !pat : Opcode::Sub
+      ~body : 17
+    {/arm}
+    {arm}
+      !pat : Opcode::Mul
+      ~body : 18
+    {/arm}
+    {arm}
+      !pat : Opcode::Div
+      ~body : 19
+    {/arm}
+    {arm}
+      !pat : Opcode::Mod
+      ~body : 20
+    {/arm}
+    {arm}
+      !pat : Opcode::Inc
+      ~body : 21
+    {/arm}
+    {arm}
+      !pat : Opcode::Dec
+      ~body : 22
+    {/arm}
+    {arm}
+      !pat : Opcode::Neg
+      ~body : 23
+    {/arm}
+    {arm}
+      !pat : Opcode::AddImm
+      ~body : 26
+    {/arm}
+    {arm}
+      !pat : Opcode::SubImm
+      ~body : 27
+    {/arm}
+    {arm}
+      !pat : Opcode::Jmp
+      ~body : 48
+    {/arm}
+    {arm}
+      !pat : Opcode::Jz
+      ~body : 49
+    {/arm}
+    {arm}
+      !pat : Opcode::Jnz
+      ~body : 50
+    {/arm}
+    {arm}
+      !pat : Opcode::Jg
+      ~body : 51
+    {/arm}
+    {arm}
+      !pat : Opcode::Jl
+      ~body : 52
+    {/arm}
+    {arm}
+      !pat : Opcode::Jge
+      ~body : 53
+    {/arm}
+    {arm}
+      !pat : Opcode::Jle
+      ~body : 54
+    {/arm}
+    {arm}
+      !pat : Opcode::Call
+      ~body : 64
+    {/arm}
+    {arm}
+      !pat : Opcode::Return
+      ~body : 65
+    {/arm}
+    {arm}
+      !pat : Opcode::Def
+      ~body : 66
+    {/arm}
+    {arm}
+      !pat : Opcode::Tail
+      ~body : 67
+    {/arm}
+    {arm}
+      !pat : Opcode::ClosureCreate
+      ~body : 68
+    {/arm}
+    {arm}
+      !pat : Opcode::ClosureInvoke
+      ~body : 69
+    {/arm}
+    {arm}
+      !pat : Opcode::ClosureEnvLoad
+      ~body : 70
+    {/arm}
+    {arm}
+      !pat : Opcode::CallIndirect
+      ~body : 71
+    {/arm}
+    {arm}
+      !pat : Opcode::Push
+      ~body : 80
+    {/arm}
+    {arm}
+      !pat : Opcode::Pop
+      ~body : 81
+    {/arm}
+    {arm}
+      !pat : Opcode::Cmp
+      ~body : 96
+    {/arm}
+    {arm}
+      !pat : Opcode::Mov
+      ~body : 97
+    {/arm}
+    {arm}
+      !pat : Opcode::Test
+      ~body : 98
+    {/arm}
+    {arm}
+      !pat : Opcode::Eq
+      ~body : 99
+    {/arm}
+    {arm}
+      !pat : Opcode::Ne
+      ~body : 100
+    {/arm}
+    {arm}
+      !pat : Opcode::Gt
+      ~body : 101
+    {/arm}
+    {arm}
+      !pat : Opcode::Lt
+      ~body : 102
+    {/arm}
+    {arm}
+      !pat : Opcode::Ge
+      ~body : 103
+    {/arm}
+    {arm}
+      !pat : Opcode::Le
+      ~body : 104
+    {/arm}
+    {arm}
+      !pat : Opcode::Syscall
+      ~body : 111
+    {/arm}
+    {arm}
+      !pat : Opcode::Fload
+      ~body : 112
+    {/arm}
+    {arm}
+      !pat : Opcode::Fstore
+      ~body : 113
+    {/arm}
+    {arm}
+      !pat : Opcode::Fadd
+      ~body : 114
+    {/arm}
+    {arm}
+      !pat : Opcode::Fsub
+      ~body : 115
+    {/arm}
+    {arm}
+      !pat : Opcode::Fmul
+      ~body : 116
+    {/arm}
+    {arm}
+      !pat : Opcode::Fdiv
+      ~body : 117
+    {/arm}
+    {arm}
+      !pat : Opcode::Fneg
+      ~body : 118
+    {/arm}
+    {arm}
+      !pat : Opcode::Flt
+      ~body : 119
+    {/arm}
+    {arm}
+      !pat : Opcode::Fgt
+      ~body : 120
+    {/arm}
+    {arm}
+      !pat : Opcode::Fle
+      ~body : 121
+    {/arm}
+    {arm}
+      !pat : Opcode::Fge
+      ~body : 122
+    {/arm}
+    {arm}
+      !pat : Opcode::Feq
+      ~body : 123
+    {/arm}
+    {arm}
+      !pat : Opcode::Fne
+      ~body : 124
+    {/arm}
+    {arm}
+      !pat : Opcode::Alloc
+      ~body : 131
+    {/arm}
+    {arm}
+      !pat : Opcode::Free
+      ~body : 132
+    {/arm}
+    {arm}
+      !pat : Opcode::AllocHeap
+      ~body : 133
+    {/arm}
+    {arm}
+      !pat : Opcode::FreeHeap
+      ~body : 134
+    {/arm}
+    {arm}
+      !pat : Opcode::ReallocHeap
+      ~body : 135
+    {/arm}
+    {arm}
+      !pat : Opcode::StoreByteMem
+      ~body : 136
+    {/arm}
+    {arm}
+      !pat : Opcode::LeaField
+      ~body : 137
+    {/arm}
+    {arm}
+      !pat : Opcode::LeaLocal
+      ~body : 138
+    {/arm}
+    {arm}
+      !pat : Opcode::LoadByteMem
+      ~body : 139
+    {/arm}
+    {arm}
+      !pat : Opcode::And
+      ~body : 144
+    {/arm}
+    {arm}
+      !pat : Opcode::Or
+      ~body : 145
+    {/arm}
+    {arm}
+      !pat : Opcode::Xor
+      ~body : 146
+    {/arm}
+    {arm}
+      !pat : Opcode::Not
+      ~body : 147
+    {/arm}
+    {arm}
+      !pat : Opcode::Shl
+      ~body : 148
+    {/arm}
+    {arm}
+      !pat : Opcode::Shr
+      ~body : 149
+    {/arm}
+    {arm}
+      !pat : Opcode::Sar
+      ~body : 150
+    {/arm}
+    {arm}
+      !pat : Opcode::ShlImm
+      ~body : 152
+    {/arm}
+    {arm}
+      !pat : Opcode::SarImm
+      ~body : 153
+    {/arm}
+    {arm}
+      !pat : Opcode::AndImm
+      ~body : 154
+    {/arm}
+    {arm}
+      !pat : Opcode::OrImm
+      ~body : 155
+    {/arm}
+    {arm}
+      !pat : Opcode::XorImm
+      ~body : 156
+    {/arm}
+    {arm}
+      !pat : Opcode::Print
+      ~body : 187
+    {/arm}
+    {arm}
+      !pat : Opcode::Puts
+      ~body : 188
+    {/arm}
+    {arm}
+      !pat : Opcode::Eprint
+      ~body : 189
+    {/arm}
+    {arm}
+      !pat : Opcode::Eputs
+      ~body : 190
+    {/arm}
+    {arm}
+      !pat : Opcode::Exit
+      ~body : 192
+    {/arm}
+    {arm}
+      !pat : Opcode::ModLoad
+      ~body : 208
+    {/arm}
+    {arm}
+      !pat : Opcode::ModResolve
+      ~body : 209
+    {/arm}
+    {arm}
+      !pat : Opcode::Panic
+      ~body : 217
+    {/arm}
+    {arm}
+      !pat : Opcode::AllocString
+      ~body : 256
+    {/arm}
+    {arm}
+      !pat : Opcode::FreeString
+      ~body : 257
+    {/arm}
+    {arm}
+      !pat : Opcode::StringLen
+      ~body : 258
+    {/arm}
+    {arm}
+      !pat : Opcode::StringConcat
+      ~body : 259
+    {/arm}
+    {arm}
+      !pat : Opcode::StringPushStr
+      ~body : 260
+    {/arm}
+    {arm}
+      !pat : Opcode::VecNew
+      ~body : 272
+    {/arm}
+    {arm}
+      !pat : Opcode::VecPush
+      ~body : 273
+    {/arm}
+    {arm}
+      !pat : Opcode::VecGet
+      ~body : 274
+    {/arm}
+    {arm}
+      !pat : Opcode::VecSet
+      ~body : 275
+    {/arm}
+    {arm}
+      !pat : Opcode::VecLen
+      ~body : 276
+    {/arm}
+    {arm}
+      !pat : Opcode::VecFree
+      ~body : 277
+    {/arm}
+    {arm}
+      !pat : Opcode::VecGetByte
+      ~body : 278
+    {/arm}
+    {arm}
+      !pat : Opcode::VecSetByte
+      ~body : 280
+    {/arm}
+    {arm}
+      !pat : Opcode::StrSlice
+      ~body : 279
+    {/arm}
+    {arm}
+      !pat : Opcode::AggregateNew
+      ~body : 288
+    {/arm}
+    {arm}
+      !pat : Opcode::FieldGet
+      ~body : 289
+    {/arm}
+    {arm}
+      !pat : Opcode::FieldSet
+      ~body : 290
+    {/arm}
+    {arm}
+      !pat : Opcode::EnumNew
+      ~body : 291
+    {/arm}
+    {arm}
+      !pat : Opcode::TagGet
+      ~body : 292
+    {/arm}
+    {arm}
+      !pat : Opcode::EnumFieldGet
+      ~body : 293
+    {/arm}
+    {arm}
+      !pat : Opcode::EnumFieldSet
+      ~body : 294
+    {/arm}
+    {arm}
+      !pat : Opcode::Ref
+      ~body : 304
+    {/arm}
+    {arm}
+      !pat : Opcode::Deref
+      ~body : 305
+    {/arm}
+  {/flow: result}
+{/fn: opcode_to_u16}
+{fn: write_instruction}
+  {params}
+    @w :: &mut ByteWriter :
+    @instr :: &Instruction :
+  {/params}
+  !do : (call w write_u16 (fcall opcode_to_u16 (ref (field instr opcode))))
+  !do : (call w write_u8 (cast (call (field instr operands) len) u8))
+  {flow: result}
+    !kind : for
+    !pat : ref op
+    !iter : (ref (field instr operands))
+    {body}
+      !do : (call w write_u8 1)
+      !do : (call w write_i64 op)
+    {/body}
+  {/flow: result}
+{/fn: write_instruction}
+pub {struct: ByteReader}
+  @data :: Vec<u8> :
+  @pos :: usize :
+{/struct: ByteReader}
+{impl: ByteReader}
+  pub {fn: new}
+    {params}
+      @data :: Vec<u8> :
+    {/params}
+    @ret :: ByteReader :
+    ~result (new ByteReader data data pos 0)
+  {/fn: new}
+  {fn: read_u8}
+    {params}
+      @self :: refmutself :
+    {/params}
+    @ret :: u8 :
+    @val (index (field self data) (field self pos))
+    !set (field self pos) : (add (field self pos) 1)
+    ~result val
+  {/fn: read_u8}
+  {fn: read_u16}
+    {params}
+      @self :: refmutself :
+    {/params}
+    @ret :: u16 :
+    @lo (cast (index (field self data) (field self pos)) u16)
+    @hi (cast (index (field self data) (add (field self pos) 1)) u16)
+    !set (field self pos) : (add (field self pos) 2)
+    ~result (bitor lo (shl hi 8))
+  {/fn: read_u16}
+  {fn: read_u32}
+    {params}
+      @self :: refmutself :
+    {/params}
+    @ret :: u32 :
+    @val :: u32 : 0
+    {flow: stmt}
+      !kind : for
+      !pat : i
+      !iter : (range 0 4)
+      {body}
+        !set val : (bitor val (shl (cast (index (field self data) (add (field self pos) i)) u32) (mul i 8)))
+      {/body}
+    {/flow: stmt}
+    !set (field self pos) : (add (field self pos) 4)
+    ~result val
+  {/fn: read_u32}
+  {fn: read_i32}
+    {params}
+      @self :: refmutself :
+    {/params}
+    @ret :: i32 :
+    ~result (cast (call self read_u32) i32)
+  {/fn: read_i32}
+  {fn: read_i64}
+    {params}
+      @self :: refmutself :
+    {/params}
+    @ret :: i64 :
+    @val :: u64 : 0
+    {flow: stmt}
+      !kind : for
+      !pat : i
+      !iter : (range 0 8)
+      {body}
+        !set val : (bitor val (shl (cast (index (field self data) (add (field self pos) i)) u64) (mul i 8)))
+      {/body}
+    {/flow: stmt}
+    !set (field self pos) : (add (field self pos) 8)
+    ~result (cast val i64)
+  {/fn: read_i64}
+  {fn: read_f64}
+    {params}
+      @self :: refmutself :
+    {/params}
+    @ret :: f64 :
+    @bits :: u64 : 0
+    {flow: stmt}
+      !kind : for
+      !pat : i
+      !iter : (range 0 8)
+      {body}
+        !set bits : (bitor bits (shl (cast (index (field self data) (add (field self pos) i)) u64) (mul i 8)))
+      {/body}
+    {/flow: stmt}
+    !set (field self pos) : (add (field self pos) 8)
+    ~result (fcall f64::from_bits bits)
+  {/fn: read_f64}
+  {fn: read_string}
+    {params}
+      @self :: refmutself :
+    {/params}
+    @ret :: String :
+    @len (cast (call self read_u32) usize)
+    @bytes (ref (index (field self data) (range (field self pos) (add (field self pos) len))))
+    !set (field self pos) : (add (field self pos) len)
+    ~result (call (fcall String::from_utf8 (call bytes to_vec)) unwrap_or_default)
+  {/fn: read_string}
+{/impl: ByteReader}
+pub {fn: load_ubc_bytes}
+  {params}
+    @data :: Vec<u8> :
+  {/params}
+  @ret :: Result<BytecodeCrate, String> :
+  @r (fcall ByteReader::new data)
+  ~result (fcall read_crate (refmut r))
+{/fn: load_ubc_bytes}
+{fn: read_crate}
+  {params}
+    @r :: &mut ByteReader :
+  {/params}
+  @ret :: Result<BytecodeCrate, String> :
+  @m0 (call r read_u8)
+  @m1 (call r read_u8)
+  @m2 (call r read_u8)
+  @m3 (call r read_u8)
+  {flow: stmt}
+    !kind : if
+    !cond : (or (or (or (ne m0 b'U') (ne m1 b'B')) (ne m2 b'C')) (ne m3 0))
+    {then}
+      !return : (fcall Err (fcall String::from "Invalid .ubc magic"))
+    {/then}
+  {/flow: stmt}
+  @version (call r read_u32)
+  {flow: stmt}
+    !kind : if
+    !cond : (ne version FORMAT_VERSION)
+    {then}
+      !return : (fcall Err (fcall String::from "Unsupported .ubc version"))
+    {/then}
+  {/flow: stmt}
+  @name (call r read_string)
+  @crate_version (call r read_string)
+  @target (call r read_string)
+  @module_count (call r read_u32)
+  @modules :: Vec<BytecodeModule> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : for
+    !pat : _
+    !iter : (range 0 module_count)
+    {body}
+      !do : (call modules push (fcall read_module r))
+    {/body}
+  {/flow: stmt}
+  // §D7: enum_variants is not part of the .ubc serialized format (never written/read here), so a
+  // deserialized crate genuinely has none -> explicit empty Vec (was an implicit missing-field default).
+  // Making it explicit unblocks the §A missing-field soundness reject without changing behavior.
+  ~result (fcall Ok (new BytecodeCrate name name modules modules version crate_version target_triple target enum_variants (fcall Vec::new)))
+{/fn: read_crate}
+{fn: read_module}
+  {params}
+    @r :: &mut ByteReader :
+  {/params}
+  @ret :: BytecodeModule :
+  @name (call r read_string)
+  @const_count (call r read_u32)
+  @consts :: Vec<ConstEntry> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : for
+    !pat : _
+    !iter : (range 0 const_count)
+    {body}
+      !do : (call consts push (fcall read_const r))
+    {/body}
+  {/flow: stmt}
+  @fn_count (call r read_u32)
+  @functions :: Vec<BytecodeFn> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : for
+    !pat : _
+    !iter : (range 0 fn_count)
+    {body}
+      !do : (call functions push (fcall read_fn r))
+    {/body}
+  {/flow: stmt}
+  @import_count (call r read_u32)
+  @imports :: Vec<Import> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : for
+    !pat : _
+    !iter : (range 0 import_count)
+    {body}
+      @mod_name (call r read_string)
+      @item_name (call r read_string)
+      @kind (call r read_string)
+      !do : (call imports push (new Import module_name mod_name item_name item_name kind kind))
+    {/body}
+  {/flow: stmt}
+  @export_count (call r read_u32)
+  @exports :: Vec<Export> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : for
+    !pat : _
+    !iter : (range 0 export_count)
+    {body}
+      @item_name (call r read_string)
+      @kind (call r read_string)
+      @fn_id_raw (call r read_i32)
+      {flow: fn_id}
+        !kind : if
+        !cond : (ge fn_id_raw 0)
+        {then}
+          ~result (fcall Some (cast fn_id_raw u32))
+        {/then}
+        {else}
+          ~result None
+        {/else}
+      {/flow: fn_id}
+      !do : (call exports push (new Export item_name item_name kind kind fn_id fn_id))
+    {/body}
+  {/flow: stmt}
+  ~result (new BytecodeModule name name functions functions consts consts imports imports exports exports)
+{/fn: read_module}
+{fn: read_const}
+  {params}
+    @r :: &mut ByteReader :
+  {/params}
+  @ret :: ConstEntry :
+  @kind_val (call r read_u8)
+  @type_tag (call r read_string)
+  @value :: i64 : (match kind_val (arm 0 (call r read_i64)) (arm 1 {body} @_ (call r read_f64) ~result 0 {/body}) (arm 2 (cast (call r read_u8) i64)) (arm 3 {body} @_ (call r read_string) ~result 0 {/body}) (arm 4 {body} @_ (call r read_string) ~result 0 {/body}) (arm _ 0))
+  ~result (new ConstEntry kind ConstKind::Int value value type_tag type_tag)
+{/fn: read_const}
+{fn: read_fn}
+  {params}
+    @r :: &mut ByteReader :
+  {/params}
+  @ret :: BytecodeFn :
+  @name (call r read_string)
+  @locals_count (call r read_u32)
+  @regs_count (call r read_u32)
+  @is_generic (ne (call r read_u8) 0)
+  @instr_count (call r read_u32)
+  @instructions :: Vec<Instruction> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : for
+    !pat : _
+    !iter : (range 0 instr_count)
+    {body}
+      !do : (call instructions push (fcall read_instruction r))
+    {/body}
+  {/flow: stmt}
+  // What: param_count_known is FALSE here, deliberately.
+  // Why:  param_count is not on the .ubc wire format -- write_fn above does not
+  //       emit it, so a deserialized function genuinely does NOT know its arity
+  //       and must fall back to inference. That was ALREADY the behaviour (the
+  //       old code hardcoded param_count 0, which the adapter read as "unset");
+  //       the flag just makes it HONEST instead of accidental. If the wire format
+  //       ever carries arity, set this from the stream rather than to false.
+  ~result (new BytecodeFn name name locals_count locals_count regs_count regs_count param_count 0 param_count_known false instructions instructions is_generic is_generic)
+{/fn: read_fn}
+{fn: read_instruction}
+  {params}
+    @r :: &mut ByteReader :
+  {/params}
+  @ret :: Instruction :
+  @opcode_val (call r read_u16)
+  @operand_count (call r read_u8)
+  @operands :: Vec<i64> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : for
+    !pat : _
+    !iter : (range 0 operand_count)
+    {body}
+      @marker (call r read_u8)
+      {flow: result}
+        !kind : match
+        !scrut : marker
+        {arm}
+          !pat : 1
+          {body}
+            !do : (call operands push (call r read_i64))
+          {/body}
+        {/arm}
+        {arm}
+          !pat : 2
+          {body}
+            @_ (call r read_f64)
+            !do : (call operands push 0)
+          {/body}
+        {/arm}
+        {arm}
+          !pat : 3
+          {body}
+            @_ (call r read_string)
+            !do : (call operands push 0)
+          {/body}
+        {/arm}
+        {arm}
+          !pat : 255
+          {body}
+            @count (call r read_u32)
+            {flow: result}
+              !kind : for
+              !pat : _
+              !iter : (range 0 count)
+              {body}
+                !do : (call operands push (call r read_i64))
+              {/body}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : _
+          {body}
+            !do : (call operands push 0)
+          {/body}
+        {/arm}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  ~result (new Instruction opcode Opcode::Nop operands operands)
+{/fn: read_instruction}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      1028

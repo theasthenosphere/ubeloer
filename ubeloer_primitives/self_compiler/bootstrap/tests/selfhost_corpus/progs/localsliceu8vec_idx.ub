@@ -1,0 +1,12 @@
+// R239 P1: index a LOCAL `&[u8]` slice bound to a BYTE-PACKED `Vec<u8>`. Before R239 the
+// stride came from the canon-fragile local_path_is_slice_u8 .ty-read -> a canon!=stage2
+// DIVERGENCE. The native-safe slice_u8_locals shadow forces stride 1 on both. Oracle:
+// v[1] = 20.
+fn main() -> i32 {
+    let mut v: Vec<u8> = Vec::new();
+    v.push(10);
+    v.push(20);
+    v.push(30);
+    let xs: &[u8] = &v;
+    xs[1] as i32
+}

@@ -1,0 +1,61 @@
+// E4 real-programs (Rust dialect): a DETERMINISTIC socket send/recv round-trip via a
+// UNIX-domain socketpair -- ZERO compiler change, ZERO extern decl. Proves the socket
+// send(write)/recv(read) path in the crucible WITHOUT any network dependency: a socketpair
+// is an in-kernel connected byte-stream pair, so the exchange is fully hermetic + repeatable
+// under the SEQUENTIAL corpus runner.
+//
+// FLOW: mmap a scratch page -> socketpair(AF_UNIX=1, SOCK_STREAM=1, 0, &fds) [syscall 53,
+// fds = an int[2] at buf+0] -> the two connected fds land at buf+0 (fd0) and buf+4 (fd1);
+// a socketpair fd is always small (3,4 here) so its low byte IS the fd -> write {7,11,24}
+// to fd0 -> read 3 bytes back from fd1 -> exit = byte-sum 7+11+24 = 42.
+// BUFFERS carved from one mmap'd page: fds int[2] (buf+0), write-data (buf+64), read-back
+// (buf+128). A raw usize address IS the syscall pointer arg (store_byte casts to &mut u8 and
+// derefs; load_byte casts to &u8 and derefs). Branchless -> deterministic success.
+//
+// TWIN: byte-identical to e4_socketpair_sigil.ub (FULLY-sigil-block, same AST) -> identical ELF.
+
+fn store_byte(addr: usize, val: u8) -> usize {
+    let mut ptr: &mut u8 = addr as &mut u8;
+    *ptr = val;
+    addr + 1
+}
+
+fn load_byte(addr: usize) -> u8 {
+    let ptr: &u8 = addr as &u8;
+    *ptr
+}
+
+fn sys_mmap() -> usize {
+    __ubeloer_syscall6(9, 0, 4096, 3, 34, 0 - 1, 0) as usize
+}
+
+fn sys_socketpair(domain: usize, ty: usize, proto: usize, fds: usize) -> i32 {
+    __ubeloer_syscall4(53, domain, ty, proto, fds) as i32
+}
+
+fn sys_write(fd: i32, buf: usize, n: usize) -> isize {
+    __ubeloer_syscall3(1, fd as usize, buf, n)
+}
+
+fn sys_read(fd: i32, buf: usize, n: usize) -> isize {
+    __ubeloer_syscall3(0, fd as usize, buf, n)
+}
+
+fn main() -> i32 {
+    let buf: usize = sys_mmap();
+    let mut fds: usize = buf;
+    let sp: i32 = sys_socketpair(1, 1, 0, fds);
+    let fd0: i32 = load_byte(fds) as i32;
+    let fd1: i32 = load_byte(fds + 4) as i32;
+    let mut d: usize = buf + 64;
+    d = store_byte(d, 7);
+    d = store_byte(d, 11);
+    d = store_byte(d, 24);
+    let w: isize = sys_write(fd0, buf + 64, 3);
+    let r: isize = sys_read(fd1, buf + 128, 3);
+    let s0: i64 = load_byte(buf + 128) as i64;
+    let s1: i64 = load_byte(buf + 129) as i64;
+    let s2: i64 = load_byte(buf + 130) as i64;
+    let sum: i64 = s0 + s1 + s2;
+    sum as i32
+}

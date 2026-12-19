@@ -1,0 +1,1 @@
+fn main() -> i32 { let x:u8=240u8; x.reverse_bits() as i32 }

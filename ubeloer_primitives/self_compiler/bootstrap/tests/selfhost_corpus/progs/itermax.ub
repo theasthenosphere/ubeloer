@@ -1,0 +1,5 @@
+// Vec iterator reducer: v.iter().max() -> Option<&T>, the None|Some(extreme) fold
+// (try_lower_iter_minmax). Was BROKEN (fell to the loud-sink noop -> SIGSEGV); now
+// desugars inline to a found/best for-loop accumulate yielding Some(max) on the
+// value-typed scalar payload (`*m` elides like veclast). Oracle: max[3,7,2] = 7.
+fn main() -> i32 { let v: Vec<i32> = vec![3, 7, 2]; match v.iter().max() { Some(m) => *m, None => 0 } }

@@ -1,0 +1,9 @@
+// Vec-target control: `let v: Vec<i64> = (1..=3).collect()` must STAY a Vec
+// (the annotation-String path must not hijack Vec-annotated collect).
+// v.len()=3, sum=6 -> 9. Hand-oracle: 9.
+fn main() -> i32 {
+    let v: Vec<i64> = (1..=3).collect();
+    let mut s: i64 = 0;
+    for x in &v { s = s + x; }
+    (v.len() as i64 + s) as i32
+}

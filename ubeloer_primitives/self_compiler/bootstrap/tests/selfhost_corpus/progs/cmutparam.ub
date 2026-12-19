@@ -1,0 +1,12 @@
+// VALID: a `mut` by-value parameter may be reassigned (E0384 does NOT apply to
+// a parameter declared `mut`). Positive regression guard for the row-27
+// completeness fix — the infer_fn param loop must respect the parameter's own
+// `mut` and NOT track every non-self param as non-mut, or it wrongly rejects
+// this program (exit_group 73). Expected exit: 42.
+fn addone(mut a: i32) -> i32 {
+    a = a + 1;
+    a
+}
+fn main() -> i32 {
+    addone(41)
+}

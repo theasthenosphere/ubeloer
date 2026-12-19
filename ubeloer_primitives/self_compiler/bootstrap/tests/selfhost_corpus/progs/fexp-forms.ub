@@ -1,0 +1,15 @@
+// f64-literal adversarial: scientific-notation literal forms the self-compiler's
+// own lexer rarely exercises on itself. `1e2`, `100.0`, `7e23`, `70e22`, `1e10`
+// stress the exponent-accumulation + __ubeloer_pow10_f64 path. 1e2 must equal
+// 100.0 (exponent-built vs dot-built same value); 7e23 must equal 70e22 (the
+// mantissa/exponent normalization must agree on a single nearest-double); and
+// 1e10 + 1.0 - 1e10 must recover exactly 1.0 (1.0 is above the ulp of 1e10, so
+// no cancellation -- a sign/precision-loss codegen bug would yield 0). A shared
+// pow10 rounding defect flips the equalities in BOTH producers identically and
+// dodges parity; the oracle 111 is the firewall.
+fn main() -> i32 {
+    let p: i32 = if 1e2 == 100.0 { 1 } else { 0 };
+    let q: i32 = if 7e23 == 70e22 { 1 } else { 0 };
+    let r: f64 = 1e10 + 1.0 - 1e10;
+    p * 100 + q * 10 + (r as i32)
+}

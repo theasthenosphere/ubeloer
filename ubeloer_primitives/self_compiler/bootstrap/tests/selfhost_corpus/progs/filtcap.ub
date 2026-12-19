@@ -1,0 +1,2 @@
+// captured-var predicate: k=3, (1..7).filter(|x| *x > k).count() -> {4,5,6} = 3.
+fn main() -> i32 { let k = 3; (1..7).filter(|x| *x > k).count() as i32 }

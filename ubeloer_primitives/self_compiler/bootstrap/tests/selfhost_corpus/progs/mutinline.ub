@@ -1,0 +1,10 @@
+// R225 (item R2) CONTROL: `&mut out` then an INLINE read `out.len()` (NOT via a 2nd
+// fn arg). The inline read of a homed String reloads the slot value (unchanged by
+// R225 -- this was already correct, contrast R2b). out="abc"+'x'="abcx" (len 4).
+// Deterministic expected exit = 4. (canon == stage2 == 4.)
+fn appendx(s: &mut String) { s.push('x'); }
+fn main() -> i32 {
+    let mut out: String = String::from("abc");
+    appendx(&mut out);
+    out.len() as i32
+}

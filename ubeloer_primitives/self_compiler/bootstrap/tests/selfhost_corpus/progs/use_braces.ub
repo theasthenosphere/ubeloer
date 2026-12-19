@@ -1,0 +1,161 @@
+fn uf0(x: i32) -> i32 { x + 0 }
+fn uf1(x: i32) -> i32 { x + 1 }
+fn uf2(x: i32) -> i32 { x + 2 }
+use crate::modx0::suby::{Item0};
+fn uf3(x: i32) -> i32 { x + 3 }
+fn uf4(x: i32) -> i32 { x + 4 }
+fn uf5(x: i32) -> i32 { x + 5 }
+use crate::modx1::suby::{Item1};
+fn uf6(x: i32) -> i32 { x + 6 }
+fn uf7(x: i32) -> i32 { x + 7 }
+fn uf8(x: i32) -> i32 { x + 8 }
+use crate::modx2::suby::{Item2};
+fn uf9(x: i32) -> i32 { x + 0 }
+fn uf10(x: i32) -> i32 { x + 1 }
+fn uf11(x: i32) -> i32 { x + 2 }
+use crate::modx3::suby::{Item3};
+fn uf12(x: i32) -> i32 { x + 3 }
+fn uf13(x: i32) -> i32 { x + 4 }
+fn uf14(x: i32) -> i32 { x + 5 }
+use crate::modx4::suby::{Item4};
+fn uf15(x: i32) -> i32 { x + 6 }
+fn uf16(x: i32) -> i32 { x + 7 }
+fn uf17(x: i32) -> i32 { x + 8 }
+use crate::modx5::suby::{Item5};
+fn uf18(x: i32) -> i32 { x + 0 }
+fn uf19(x: i32) -> i32 { x + 1 }
+fn uf20(x: i32) -> i32 { x + 2 }
+use crate::modx6::suby::{Item6};
+fn uf21(x: i32) -> i32 { x + 3 }
+fn uf22(x: i32) -> i32 { x + 4 }
+fn uf23(x: i32) -> i32 { x + 5 }
+use crate::modx7::suby::{Item7};
+fn uf24(x: i32) -> i32 { x + 6 }
+fn uf25(x: i32) -> i32 { x + 7 }
+fn uf26(x: i32) -> i32 { x + 8 }
+use crate::modx8::suby::{Item8};
+fn uf27(x: i32) -> i32 { x + 0 }
+fn uf28(x: i32) -> i32 { x + 1 }
+fn uf29(x: i32) -> i32 { x + 2 }
+use crate::modx9::suby::{Item9};
+fn uf30(x: i32) -> i32 { x + 3 }
+fn uf31(x: i32) -> i32 { x + 4 }
+fn uf32(x: i32) -> i32 { x + 5 }
+use crate::modx10::suby::{Item10};
+fn uf33(x: i32) -> i32 { x + 6 }
+fn uf34(x: i32) -> i32 { x + 7 }
+fn uf35(x: i32) -> i32 { x + 8 }
+use crate::modx11::suby::{Item11};
+fn uf36(x: i32) -> i32 { x + 0 }
+fn uf37(x: i32) -> i32 { x + 1 }
+fn uf38(x: i32) -> i32 { x + 2 }
+use crate::modx12::suby::{Item12};
+fn uf39(x: i32) -> i32 { x + 3 }
+fn uf40(x: i32) -> i32 { x + 4 }
+fn uf41(x: i32) -> i32 { x + 5 }
+use crate::modx13::suby::{Item13};
+fn uf42(x: i32) -> i32 { x + 6 }
+fn uf43(x: i32) -> i32 { x + 7 }
+fn uf44(x: i32) -> i32 { x + 8 }
+use crate::modx14::suby::{Item14};
+fn uf45(x: i32) -> i32 { x + 0 }
+fn uf46(x: i32) -> i32 { x + 1 }
+fn uf47(x: i32) -> i32 { x + 2 }
+use crate::modx15::suby::{Item15};
+fn uf48(x: i32) -> i32 { x + 3 }
+fn uf49(x: i32) -> i32 { x + 4 }
+fn uf50(x: i32) -> i32 { x + 5 }
+use crate::modx16::suby::{Item16};
+fn uf51(x: i32) -> i32 { x + 6 }
+fn uf52(x: i32) -> i32 { x + 7 }
+fn uf53(x: i32) -> i32 { x + 8 }
+use crate::modx17::suby::{Item17};
+fn uf54(x: i32) -> i32 { x + 0 }
+fn uf55(x: i32) -> i32 { x + 1 }
+fn uf56(x: i32) -> i32 { x + 2 }
+use crate::modx18::suby::{Item18};
+fn uf57(x: i32) -> i32 { x + 3 }
+fn uf58(x: i32) -> i32 { x + 4 }
+fn uf59(x: i32) -> i32 { x + 5 }
+use crate::modx19::suby::{Item19};
+fn uf60(x: i32) -> i32 { x + 6 }
+fn uf61(x: i32) -> i32 { x + 7 }
+fn uf62(x: i32) -> i32 { x + 8 }
+use crate::modx20::suby::{Item20};
+fn uf63(x: i32) -> i32 { x + 0 }
+fn uf64(x: i32) -> i32 { x + 1 }
+fn uf65(x: i32) -> i32 { x + 2 }
+use crate::modx21::suby::{Item21};
+fn uf66(x: i32) -> i32 { x + 3 }
+fn uf67(x: i32) -> i32 { x + 4 }
+fn uf68(x: i32) -> i32 { x + 5 }
+use crate::modx22::suby::{Item22};
+fn uf69(x: i32) -> i32 { x + 6 }
+fn uf70(x: i32) -> i32 { x + 7 }
+fn uf71(x: i32) -> i32 { x + 8 }
+use crate::modx23::suby::{Item23};
+fn uf72(x: i32) -> i32 { x + 0 }
+fn uf73(x: i32) -> i32 { x + 1 }
+fn uf74(x: i32) -> i32 { x + 2 }
+use crate::modx24::suby::{Item24};
+fn uf75(x: i32) -> i32 { x + 3 }
+fn uf76(x: i32) -> i32 { x + 4 }
+fn uf77(x: i32) -> i32 { x + 5 }
+use crate::modx25::suby::{Item25};
+fn uf78(x: i32) -> i32 { x + 6 }
+fn uf79(x: i32) -> i32 { x + 7 }
+fn uf80(x: i32) -> i32 { x + 8 }
+use crate::modx26::suby::{Item26};
+fn uf81(x: i32) -> i32 { x + 0 }
+fn uf82(x: i32) -> i32 { x + 1 }
+fn uf83(x: i32) -> i32 { x + 2 }
+use crate::modx27::suby::{Item27};
+fn uf84(x: i32) -> i32 { x + 3 }
+fn uf85(x: i32) -> i32 { x + 4 }
+fn uf86(x: i32) -> i32 { x + 5 }
+use crate::modx28::suby::{Item28};
+fn uf87(x: i32) -> i32 { x + 6 }
+fn uf88(x: i32) -> i32 { x + 7 }
+fn uf89(x: i32) -> i32 { x + 8 }
+use crate::modx29::suby::{Item29};
+fn uf90(x: i32) -> i32 { x + 0 }
+fn uf91(x: i32) -> i32 { x + 1 }
+fn uf92(x: i32) -> i32 { x + 2 }
+use crate::modx30::suby::{Item30};
+fn uf93(x: i32) -> i32 { x + 3 }
+fn uf94(x: i32) -> i32 { x + 4 }
+fn uf95(x: i32) -> i32 { x + 5 }
+use crate::modx31::suby::{Item31};
+fn uf96(x: i32) -> i32 { x + 6 }
+fn uf97(x: i32) -> i32 { x + 7 }
+fn uf98(x: i32) -> i32 { x + 8 }
+use crate::modx32::suby::{Item32};
+fn uf99(x: i32) -> i32 { x + 0 }
+fn uf100(x: i32) -> i32 { x + 1 }
+fn uf101(x: i32) -> i32 { x + 2 }
+use crate::modx33::suby::{Item33};
+fn uf102(x: i32) -> i32 { x + 3 }
+fn uf103(x: i32) -> i32 { x + 4 }
+fn uf104(x: i32) -> i32 { x + 5 }
+use crate::modx34::suby::{Item34};
+fn uf105(x: i32) -> i32 { x + 6 }
+fn uf106(x: i32) -> i32 { x + 7 }
+fn uf107(x: i32) -> i32 { x + 8 }
+use crate::modx35::suby::{Item35};
+fn uf108(x: i32) -> i32 { x + 0 }
+fn uf109(x: i32) -> i32 { x + 1 }
+fn uf110(x: i32) -> i32 { x + 2 }
+use crate::modx36::suby::{Item36};
+fn uf111(x: i32) -> i32 { x + 3 }
+fn uf112(x: i32) -> i32 { x + 4 }
+fn uf113(x: i32) -> i32 { x + 5 }
+use crate::modx37::suby::{Item37};
+fn uf114(x: i32) -> i32 { x + 6 }
+fn uf115(x: i32) -> i32 { x + 7 }
+fn uf116(x: i32) -> i32 { x + 8 }
+use crate::modx38::suby::{Item38};
+fn uf117(x: i32) -> i32 { x + 0 }
+fn uf118(x: i32) -> i32 { x + 1 }
+fn uf119(x: i32) -> i32 { x + 2 }
+use crate::modx39::suby::{Item39};
+fn main() -> i32 { 42 }

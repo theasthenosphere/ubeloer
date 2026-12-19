@@ -1,0 +1,12 @@
+// INVALID: `bump` takes &mut self but receiver `a` is a non-mut binding.
+struct Acc { sum: i32 }
+impl Acc {
+    fn new() -> Acc { Acc { sum: 0 } }
+    fn bump(&mut self, x: i32) { self.sum += x; }
+    fn get(&self) -> i32 { self.sum }
+}
+fn main() -> i32 {
+    let a = Acc::new();
+    a.bump(42);
+    a.get()
+}

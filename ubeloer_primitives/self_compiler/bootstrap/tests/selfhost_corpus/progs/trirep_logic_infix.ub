@@ -1,0 +1,4 @@
+{fn: main}
+  @ret :: bool :
+  ~result :: bool : 1 < 2 && 3 < 4
+{/fn: main}

@@ -1,0 +1,6 @@
+fn at(pb: &[u8], i: usize) -> i64 { return pb[i] as i64; }
+fn main() -> i32 {
+    let w = String::from("a*c");
+    let b = w.as_bytes();
+    return at(b, 1) as i32;
+}

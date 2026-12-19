@@ -1,0 +1,1 @@
+fn main() -> i32 { let x: u16 = 65535u16; if x.wrapping_add(1u16) == 0u16 {1} else {0} }

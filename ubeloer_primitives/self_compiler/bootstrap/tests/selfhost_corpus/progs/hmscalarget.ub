@@ -1,0 +1,10 @@
+// item K (R219) NON-regression guard: HashMap<String,i64> -- a SCALAR value is BOXED on insert
+// (F4/R204), so its get() payload = box ptr = a genuine &i64 and the terminal `*` must STILL
+// DEREF to UNBOX. deref_hashmap_ptrval returns FALSE for a scalar V (ty_is_pointer_value_k),
+// so this boxed path is UNCHANGED by item K. 55 & 0xff = 55.
+fn main() -> i32 {
+    let mut m: HashMap<String, i64> = HashMap::new();
+    m.insert(String::from("q"), 55);
+    let v = *m.get(&String::from("q")).unwrap();
+    (v & 0xff) as i32
+}

@@ -1,0 +1,2 @@
+fn helper() -> i32 { ghost() }
+fn main() -> i32 { helper() }

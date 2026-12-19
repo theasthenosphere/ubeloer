@@ -1,0 +1,8 @@
+// {:0W} DECIMAL zero-pad of u128 = 2^64. 20-digit value zero-padded to width 22
+// = 2 leading zeros. STDOUT "0018446744073709551616\n".
+fn main() -> i32 {
+    let x: u128 = 18446744073709551616;
+    let s: String = format!("{:022}", x);
+    println!("{}", s);
+    0
+}

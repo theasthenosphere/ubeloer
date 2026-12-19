@@ -1,0 +1,6 @@
+// Open-ended-LO range-slice local `&v[..3]` (lo defaults to 0). Oracle: 3.
+fn main() -> i32 {
+    let v = vec![10, 20, 30, 40, 50];
+    let s = &v[..3];
+    s.len() as i32
+}

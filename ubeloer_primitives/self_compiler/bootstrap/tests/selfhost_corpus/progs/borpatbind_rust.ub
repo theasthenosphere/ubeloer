@@ -1,0 +1,21 @@
+// Or-pattern BINDING: `E::A(x) | E::B(x)` must bind `x` for WHICHEVER
+// alternative matched at runtime, not merely parse.
+//
+// Regression twin for the lower_pattern_binding mirror gap: canon
+// mir/lower.py had an "Or" arm, mir/lower.ub did not, so the binding fell
+// into the `_` catch-all and `x` lowered to an UNINITIALISED placeholder.
+//
+// The two alternatives carry DIFFERENT payload VALUES on purpose (20 vs 7),
+// and the SECOND alternative is exercised first, so a binding that is
+// registered but reads the wrong cell cannot pass by luck. Expected exit is
+// derived from rustc (1.98.0-nightly), which gives 27 -- never captured from
+// current output.
+enum E { A(i64), B(i64) }
+fn get(e: E) -> i64 {
+    match e {
+        E::A(x) | E::B(x) => x,
+    }
+}
+fn main() -> i32 {
+    (get(E::B(20)) + get(E::A(7))) as i32
+}

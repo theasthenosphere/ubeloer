@@ -1,0 +1,1 @@
+fn main() -> i32 { if 'a'.is_lowercase() && !'A'.is_lowercase() { 1 } else { 0 } }

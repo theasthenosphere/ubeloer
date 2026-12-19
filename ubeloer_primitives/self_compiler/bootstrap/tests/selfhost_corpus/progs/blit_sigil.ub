@@ -1,0 +1,64 @@
+// P3.0 literal-leaf class regression (FULLY-sigil twin of blit_rust.ub): float/char/bool/byte
+// literals as sigil OPERAND leaves (@f :: f64 : 2.5, b'/', true, (cast f i32)) and as match-arm
+// PATTERN literals ('a'/'z', b'/', true/false) — the exact holes the parse_sigil_leaf +
+// parse_sigil_pattern literal-leaf fix closed. Byte-identical AST to blit_rust.ub -> identical
+// ELF. Hand-oracle: exit == 19.
+{fn: cls}
+  {params}
+    @c :: char :
+  {/params}
+  @ret :: i32 :
+  {flow: result}
+    !kind : match
+    !scrut : c
+    {arm}
+      !pat : 'a'
+      ~body : 1
+    {/arm}
+    {arm}
+      !pat : 'z'
+      ~body : 2
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : 0
+    {/arm}
+  {/flow: result}
+{/fn: cls}
+{fn: bcls}
+  {params}
+    @b :: u8 :
+  {/params}
+  @ret :: i32 :
+  {flow: result}
+    !kind : match
+    !scrut : b
+    {arm}
+      !pat : b'/'
+      ~body : 5
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : 0
+    {/arm}
+  {/flow: result}
+{/fn: bcls}
+{fn: main}
+  @ret :: i32 :
+  @f :: f64 : 2.5
+  @flag :: bool : true
+  @byte :: u8 : b'/'
+  {flow: g}
+    !kind : match
+    !scrut : flag
+    {arm}
+      !pat : true
+      ~body : 10
+    {/arm}
+    {arm}
+      !pat : false
+      ~body : 20
+    {/arm}
+  {/flow: g}
+  ~result (add (add (add (fcall cls 'z') (fcall bcls byte)) g) (cast f i32))
+{/fn: main}

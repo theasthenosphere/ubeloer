@@ -1,0 +1,8 @@
+// R215 -- TWO inline runtime match-operands feeding one binop. Both results
+// must stay live to the outer `+`. f(1,2) => (match 1 {1=>10,_=>20})
+// + (match 2 {2=>3,_=>7}) = 10 + 3 = 13.
+fn f(x:i64, y:i64) -> i64 {
+    let r = (match x { 1 => 10, _ => 20 }) + (match y { 2 => 3, _ => 7 });
+    r
+}
+fn main() -> i32 { f(1, 2) as i32 }

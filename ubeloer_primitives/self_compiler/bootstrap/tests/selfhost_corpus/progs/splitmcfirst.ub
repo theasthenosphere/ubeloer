@@ -1,0 +1,4 @@
+// batch24: MULTICHAR split CONTENT oracle. First piece of "a:b::c:d".split("::")
+// is "a:b" (len 3) -- proves the substring (not char-set) split boundary. The old
+// bug yielded "a" first (len 1). Pins canon == stage2 == 3.
+fn main() -> i32 { let s = String::from("a:b::c:d"); let mut first = -1; for p in s.split("::") { if first < 0 { first = p.len() as i32; } } first }

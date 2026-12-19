@@ -1,0 +1,10 @@
+// R141 regression: `==`/`!=` in an `if` condition. The eqne ref-ness probe read
+// body.locals[idx].ty directly (Trap-6), so the SELF-HOSTED compiler SIGSEGV'd while
+// COMPILING any `==`/`!=`. `<` was unaffected. Corpus had no ==-in-real-code prog.
+fn main() -> i32 {
+    let i: i32 = 107;
+    let a = if i == 107 { 1 } else { 0 };
+    let b = if i != 50 { 1 } else { 0 };
+    let c = if i == 9 { 1 } else { 0 };
+    a * 100 + b * 10 + c
+}

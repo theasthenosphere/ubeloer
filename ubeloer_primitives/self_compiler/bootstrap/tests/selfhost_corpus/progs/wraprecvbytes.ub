@@ -1,0 +1,1 @@
+fn main() -> i32 { let s = "hello"; (&s[1..3]).as_bytes()[0] as i32 }

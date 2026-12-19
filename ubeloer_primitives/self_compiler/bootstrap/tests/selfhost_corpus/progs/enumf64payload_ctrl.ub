@@ -1,0 +1,14 @@
+// R244 item LL CONTROL: the BUG-D f64 enum payload must STILL work -- the String
+// override is a parallel scalar column (ev_field_string) that must not perturb the
+// f64 override (ev_field_float). ev_field_string is 0 for the f64 field, so only the
+// Float override fires and `x as i64` lowers via cvttsd2si. ex(V::F(42.0)) == 42.
+enum V { I(i64), F(f64) }
+fn ex(v: V) -> i64 {
+    match v {
+        V::I(x) => x,
+        V::F(x) => x as i64,
+    }
+}
+fn main() -> i32 {
+    ex(V::F(42.0)) as i32
+}

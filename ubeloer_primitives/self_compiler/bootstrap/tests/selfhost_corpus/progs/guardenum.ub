@@ -1,0 +1,19 @@
+// F2 regression: match-arm guards on an ENUM-variant arm (base_convert's real case).
+// Two same-tag arms where the FIRST is guarded: `Class::Small(k) if k<10 => k` then
+// `Class::Small(k) => k+100`. Both must be reachable -- guard-false on the first
+// flows to the second (a guarded arm must NOT own its tag's sole SwitchInt target).
+//   classify(Small(17)) -> 17>=10 -> guard false -> 17+100 = 117
+//   classify(Small(3))  -> 3<10   -> guard true  -> 3
+// main returns 117 iff BOTH are correct.
+enum Class { Small(i32), Big(i32) }
+fn classify(c: &Class) -> i32 {
+    match c {
+        Class::Small(k) if k < 10 => k,
+        Class::Small(k) => k + 100,
+    }
+}
+fn main() -> i32 {
+    let a = classify(&Class::Small(17));
+    let b = classify(&Class::Small(3));
+    if b == 3 { a } else { 250 }
+}

@@ -1,0 +1,16 @@
+// R226 CONTROL -- the REAL str::starts_with() method must STILL work after anchoring.
+// A String/str receiver's starts_with is qualified to "String::starts_with" (the
+// dedicated 19-byte anchored router, untouched by R226); if it ever arrives bare
+// (n==11) r226_seg_anchored still accepts it (clause a). "hello".starts_with("hel")
+// -> true (+7); !"hello".starts_with("xy") -> true (+3). canon == stage2 == 10.
+fn main() -> i32 {
+    let s = "hello";
+    let mut acc: i32 = 0;
+    if s.starts_with("hel") {
+        acc += 7;
+    }
+    if !s.starts_with("xy") {
+        acc += 3;
+    }
+    acc
+}

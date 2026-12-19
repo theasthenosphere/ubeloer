@@ -1,0 +1,4 @@
+// B9-phase1 regression: String `+ &String` concat is UNAFFECTED (String is excluded
+// from the struct-overload gate; the existing str_add path handles it as before).
+// "ab" + "cd" = "abcd", len 4.
+fn main() -> i32 { let s = String::from("ab"); let t = String::from("cd"); let u = s + &t; u.len() as i32 }

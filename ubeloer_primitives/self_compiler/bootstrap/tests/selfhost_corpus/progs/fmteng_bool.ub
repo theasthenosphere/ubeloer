@@ -1,0 +1,8 @@
+// Format engine -- bool Display in {} via runtime true/false branch. Two args.
+// STDOUT "true false\n", exit 0. Sidecar-checked (fmteng_bool.out).
+fn main() -> i32 {
+    let t: bool = true;
+    let f: bool = false;
+    println!("{} {}", t, f);
+    0
+}

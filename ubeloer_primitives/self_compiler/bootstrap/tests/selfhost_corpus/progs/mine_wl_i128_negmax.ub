@@ -1,0 +1,16 @@
+// ORACLE NOTE: success value is 7, deliberately NOT 0. Every likely miscompile
+// degrades to 0 (a ~result 0 sink, an uninitialised temp, an unlowered path), so a
+// 0-expecting negative control passes under the exact failure it exists to catch.
+// NEGATIVE i128 wide literal -(2^127-1). The magnitude's low word is >= 2^63, so
+// this exercises the same sign-extension bug under the `0 - <mag>` negate wrapper.
+// exit 0 iff -(2^127-1) equals the arithmetic 0 - (2^127-1).
+fn main() -> i32 {
+    let lit: i128 = -170141183460469231731687303715884105727;
+    let one: i128 = 1;
+    let sh: u32 = 126;
+    let p126: i128 = one << sh;
+    let mag: i128 = (p126 - one) + p126;     // 2^127-1
+    let zero: i128 = 0;
+    let built: i128 = zero - mag;            // -(2^127-1)
+    if lit == built { 7 } else { 1 }
+}

@@ -1,0 +1,2 @@
+// B3 float method: round half-away-from-zero on negatives. round(-2.5) = -3; +5 = 2.
+fn main() -> i32 { let x: f64 = -2.5; (x.round() + 5.0) as i32 }

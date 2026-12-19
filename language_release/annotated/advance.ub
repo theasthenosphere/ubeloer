@@ -1,0 +1,6 @@
+// @requires i >= 0 && n >= 0 && i < n
+// @ensures result == i + 1
+// @ensures result <= n
+fn advance(i: i64, n: i64) -> i64 {
+    return i + 1;
+}

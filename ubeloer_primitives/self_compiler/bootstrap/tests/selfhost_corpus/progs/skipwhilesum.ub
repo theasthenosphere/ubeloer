@@ -1,0 +1,3 @@
+// iterator `.skip_while(pred).sum()` over Vec::iter -- stateful latch, sum terminal.
+// skip_while(**x<3) of {1,2,3,4,1} = {3,4,1} (yields all after the latch flips) -> 3+4+1 = 8.
+fn main() -> i32 { let v: Vec<i64> = vec![1, 2, 3, 4, 1]; v.iter().skip_while(|x| **x < 3).sum::<i64>() as i32 }

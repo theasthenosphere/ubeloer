@@ -1,0 +1,42 @@
+// Sigil-syntax twin of matchstrguard.ub -- a GUARDED match with string arms.
+//
+// The twin exists because the two surface syntaxes take SEPARATE parser paths, so a fix
+// proven on the Rust path is not evidence for the sigil path. Here it IS the same fix
+// (the defect and the repair are both MIR-level, below the parser split) -- and that is
+// exactly the claim this program pins, rather than assuming it.
+//
+// Existing sigil guard coverage (cguard_sigil) uses an INTEGER scrutinee with a binding
+// pattern, so guarded STRING arms were untested in this syntax until now.
+// Same oracle as the Rust twin: 1 + 2*4 + 3*16 + 4*64 = 313, and 313 & 255 = 57.
+{fn: pick}
+  {params}
+    @s :: &str :
+    @g :: bool :
+  {/params}
+  @ret :: i32 :
+  {flow: result}
+    !kind : match
+    !scrut : s
+    {arm}
+      !pat : "a"
+      !guard : g
+      ~body : 1
+    {/arm}
+    {arm}
+      !pat : "a"
+      ~body : 2
+    {/arm}
+    {arm}
+      !pat : "b"
+      ~body : 3
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : 4
+    {/arm}
+  {/flow: result}
+{/fn: pick}
+{fn: main}
+  @ret :: i32 :
+  ~result (add (add (fcall pick "a" true) (mul (fcall pick "a" false) 4)) (add (mul (fcall pick "b" true) 16) (mul (fcall pick "z" true) 64)))
+{/fn: main}

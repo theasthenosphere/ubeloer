@@ -1,0 +1,27 @@
+// REFERENCE-PATTERN BINDING: `&q` against a `&i64` scrutinee must bind `q` to
+// the POINTEE, not to the reference.
+//
+// Regression twin for the lower_pattern_binding Ref gap: NEITHER producer had
+// a `Pattern::Ref` arm (canon mir/lower.py, native mir/lower.ub), so the
+// pattern fell into the catch-all, `q` was never registered, and the name
+// reached lower_path_expr as an uninitialised placeholder -- exit 0 with the
+// loud-sink "unresolved path `q`" warning where rustc gives 11.
+//
+// PARITY IS BLIND to this class: both producers were wrong IDENTICALLY, so
+// canon-vs-stage2 stayed green throughout. Only the ORACLE catches it, which
+// is why the expected exit below is derived from rustc (11) and never captured
+// from current output.
+//
+// THE TRAP THIS TWIN GUARDS: the obvious fix -- recursing on the inner pattern
+// with the SAME source local -- REGISTERS the name and SILENCES the warning
+// while still binding the REFERENCE. Commit 00e7a36 declined that fix for
+// exactly this reason. A peeling regression makes the warning vanish and the
+// gate go green while this program returns a truncated ADDRESS (ASLR-varying,
+// measured at 152/232/24 across runs) instead of 11. So the assertion here is
+// the VALUE, not the absence of a diagnostic.
+fn main() -> i32 {
+    let x: i64 = 11;
+    let r: &i64 = &x;
+    let t: i64 = match r { &q => q };
+    t as i32
+}

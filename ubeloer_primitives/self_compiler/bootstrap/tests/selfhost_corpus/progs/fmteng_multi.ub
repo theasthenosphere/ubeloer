@@ -1,0 +1,8 @@
+// Format engine -- multi-hole format walk with interleaved literal runs.
+// STDOUT "x1y2z\n", exit 0. Sidecar-checked (fmteng_multi.out).
+fn main() -> i32 {
+    let a: i64 = 1;
+    let b: i64 = 2;
+    println!("x{}y{}z", a, b);
+    0
+}

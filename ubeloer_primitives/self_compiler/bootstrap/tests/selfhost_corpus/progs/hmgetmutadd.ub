@@ -1,0 +1,12 @@
+// B4 batch 21: HashMap::get_mut read-modify-write through the interior pointer.
+// `*v += 10` reads the bucket value AND stores back through the SAME get_mut
+// pointer (the compound-assign lvalue path). key2 20 -> *v+=10 -> read-back 30.
+fn main() -> i32 {
+    let mut m: HashMap<i32, i32> = HashMap::new();
+    m.insert(1, 10);
+    m.insert(2, 20);
+    if let Some(v) = m.get_mut(&2) {
+        *v += 10;
+    }
+    match m.get(&2) { Some(x) => *x, None => 0 }
+}

@@ -1,0 +1,3160 @@
+alloccopyrealloc	5
+
+allocmixedheavy	24
+
+allocreallocgrow	6
+
+altrange	8
+
+anyfalse	0
+
+aosfld	2
+
+aosfld2	3
+
+aoswrite	91
+
+apply14	14
+
+apply2add	7
+
+arr1dreg	20
+
+arr2didx	3
+
+arr2didx2	2
+
+arr2drepeat	42
+
+arr2dsplit	3
+
+arr2dwrite	9
+
+arraycommareg	20
+
+arrayf64_let	40
+
+arrayiterdot	100
+
+arrayrepeat0	0
+
+arrayrepeat7	28
+
+arrayrepeatidx	2
+
+arrayrepeatiter	27
+
+arrayrepeatvar	15
+
+arrborrow	64
+
+arrdirectctrl	9
+
+arrf64_arith_ctrl	20
+
+arrf64_directcast	8
+
+arridxlen	6
+
+arrindex	45
+
+arrlen	5
+
+arrtovec	8
+
+asbytesidxctrl	137
+
+asbytesinlinectrl	155
+
+asbytesletbare	5
+
+asbytesletfreq	3
+
+asbytesletiter	198
+
+attention	42
+
+attentionmt	42
+
+b2_absn	5
+
+b2_absp	5
+
+b2_bits32	32
+
+b2_max32	42
+
+b2_maxi	12
+
+b2_maxu	250
+
+b2_min32	43
+
+b2_mini	7
+
+b2_mini64	55
+
+b2_minneg	92
+
+b2_umax8	255
+
+b2_wadd	44
+
+b2_wmul	144
+
+b2_wneg	255
+
+b2_wshl	16
+
+b2_wsub	246
+
+b2wm_add16	1
+
+b2wm_add64	1
+
+b2wm_add8	1
+
+b2wm_add8c	44
+
+b2wm_addi32	12
+
+b2wm_fnv64	1
+
+b2wm_shl8	1
+
+b2wm_sub8	1
+
+b7cmb1	10
+
+b7cmb2	50
+
+b7cmb3	99
+
+b7cmb4	95
+
+b7cmb5	55
+
+b7cmb6	20
+
+b7nm1	2
+
+b7nm2	1
+
+b7nm3	3
+
+b7try1	93
+
+b7try2	0
+
+b7try3	0
+
+b8dedup	3
+
+b8drain	0
+
+b8i32sort	123
+
+b8inspan	101
+
+b8retain	2
+
+b8u8idx	98
+
+b8u8rem	67
+
+b8u8rev	32
+
+b8u8sort	123
+
+bareget_field_recv	137
+
+bareget_iflet	99
+
+bareget_match_f64	137
+
+bareget_match_i64	130
+
+barrayfield	156
+
+bassignop_rust	30
+
+bassignop_sigil	30
+
+bblockstmt_rust	3
+
+bblockstmt_sigil	3
+
+bblockval_rust	16
+
+bblockval_sigil	16
+
+bcharsnext	104
+
+bcloneveciter_rust	20
+
+bclosurewild_rust	7
+
+bclosurewild_sigil	7
+
+bcontinueop_rust	12
+
+bcontinueop_sigil	12
+
+bcz0u8	8
+
+bcz7u32	29
+
+bdo_rust	33
+
+bdo_sigil	33
+
+benumcast	70
+
+benumcast_sigil	70
+
+benumveciter_rust	156
+
+beprfmt	0
+
+beprln	0
+
+beprlnout	0
+
+beprnt	0
+
+bextern_rust	1
+
+bextern_sigil	1
+
+bfindl	2
+
+bformat	88
+
+bharda_rust	125
+
+bharda_sigil	125
+
+bigconst64k	42
+
+bimplconst_rust	70
+
+bimplconst_sigil	70
+
+bimpltrait	36
+
+binarycastctrl	6
+
+binsearch	2
+
+binsearchctrl	175
+
+binsearchends	5
+
+binsearchins	3
+
+binsearchmiss	102
+
+binsearchsingle	111
+
+bitandi	8
+
+bitercount	11
+
+bitori	14
+
+bitxori	6
+
+bletdestr_rust	44
+
+bletdestr_sigil	44
+
+blit19	89
+
+blit_rust	19
+
+blit_sigil	19
+
+blockchain	42
+
+blockexpr_operand	6
+
+blockstmtstar	22
+
+blz0u32	32
+
+blz1u16	15
+
+blz1u32	31
+
+blz1u64	63
+
+blz1u8	7
+
+bmatchescount	5
+
+bnegprint	0
+
+bnestedtuple	70
+
+bnoinit_rust	44
+
+bnoinit_sigil	44
+
+boobtrap	101
+
+boolexh	121
+
+borpatbind_rust	27
+
+borpatbind_sigil	27
+
+borpatdiv_rust	106
+
+borpatnestdiv_rust	103
+
+borpatnestsame_rust	16
+
+borpatsame_rust	10
+
+boxmeth	42
+
+bpop0	0
+
+bpop255	8
+
+bpop7	3
+
+bpophiu64	1
+
+bpopmaxu32	32
+
+bpopmaxu8	8
+
+bpopprint	0
+
+brefbind_rust	42
+
+brefbind_sigil	42
+
+brefbindopt_rust	9
+
+brefbindopt_sigil	9
+
+breturnop_rust	110
+
+breturnop_sigil	110
+
+brev1u32	0
+
+brev1u8	128
+
+brev240u8	15
+
+brfindl	3
+
+brfindz	99
+
+brotl0u32	0
+
+brotl128u8	1
+
+brotl12u8	33
+
+brotl32u32	0
+
+brotl8u32	0
+
+brotr1u8	128
+
+bslcarridx	50
+
+bslcarropen	3
+
+bslcback	101
+
+bslcempty	0
+
+bslcfn	90
+
+bslcfull	5
+
+bslcidx	50
+
+bslciter	90
+
+bslciteri	90
+
+bslclen	3
+
+bslcmut	99
+
+bslcofslc	90
+
+bslcopen	3
+
+bslcopenlo	3
+
+bslcprint	0
+
+bslcprintarr	0
+
+bslcprintlet	0
+
+bslcu32	90
+
+bslice	90
+
+bstaticmutinit_rust	62
+
+bstaticmutinit_sigil	62
+
+bstaticmutptr_rust	8
+
+bstaticmutptr_sigil	8
+
+bstrconcat	6
+
+bstrfind	2
+
+bstrreplace	8
+
+bstrtrim	5
+
+bstructvariant	75
+
+bstructvariant_sigil	75
+
+bswap18u8	18
+
+bswap1u32	0
+
+bswapu16	0
+
+bswapu32	0
+
+bswapu64	0
+
+btcontains	5
+
+btdup	92
+
+btempty	5
+
+btgetopt	45
+
+btgrow	56
+
+bthmreg	66
+
+btindex	42
+
+btkeys	125
+
+btlargeval	11
+
+btlen	103
+
+btneg	97
+
+btorder	123
+
+btostr5	5
+
+btostrf	5
+
+btostring	3
+
+btostrp	0
+
+btsint	2
+
+btstrget	10
+
+btstriter	123
+
+btstriter2	123
+
+btuple_rust	23
+
+btuple_sigil	23
+
+btvalorder	234
+
+btvals	234
+
+btz0u32	32
+
+btz0u8	8
+
+btz1u32	0
+
+btz8u32	3
+
+btzp40u64	40
+
+bunsafeblock_rust	126
+
+bveccontains	10
+
+bvecresize	47
+
+bytelitbytesidx	128
+
+bytelitguard	11
+
+bytelitne	13
+
+bytelitor	23
+
+bytelitor_sigil	23
+
+bytelitpat	118
+
+bytelitpat_sigil	118
+
+bytesabctrl	131
+
+byteschctrl	131
+
+bytescollect	0
+
+bytescount	5
+
+bytesempty	0
+
+bytesloop	131
+
+bytessum	0
+
+c42	42
+
+c99	99
+
+cadd	7
+
+cadd_sigil	7
+
+carith	234
+
+carith_sigil	234
+
+carr	20
+
+carr_sigil	20
+
+cassert	7
+
+cassert_sigil	7
+
+cassertfail	101
+
+cassertfailmsg	101
+
+castu8	232
+
+cbdyn_multi	23
+
+cbdyn_ref	23
+
+cbdyn_single	7
+
+cbitwise	14
+
+cbitwise_sigil	14
+
+ccall	3
+
+ccast	44
+
+ccast_sigil	44
+
+cclosure	42
+
+cclosure_sigil	42
+
+ccpred_alnum	1
+
+ccpred_alpha	1
+
+ccpred_case	1
+
+ccpred_digit	1
+
+ccpred_digit_neg	0
+
+ccpred_hex	1
+
+ccpred_ident	1
+
+ccpred_ws	1
+
+ccpred_ws_neg	0
+
+cdyn_multi	30
+
+cdyn_single	3
+
+cenum	7
+
+cenum_sigil	7
+
+cfcall	7
+
+cfcall_sigil	7
+
+cfield	16
+
+cfield_sigil	16
+
+cfor	3
+
+cfor_sigil	3
+
+cgen_datacarry	36
+
+cgen_default	41
+
+cgen_default_sigil	41
+
+cgen_id	42
+
+cgen_id_sigil	42
+
+cgen_multi	30
+
+cgen_multi_sigil	30
+
+cgen_structmethod	7
+
+cgen_structmethod_sigil	7
+
+cgen_trait	5
+
+cgen_trait_sigil	5
+
+cgenfn	88
+
+cgenfn_sigil	88
+
+cguard	1
+
+cguard_sigil	1
+
+chalnum	1
+
+chalpha	1
+
+charfromu32	66
+
+charfromu32n	66
+
+charif	77
+
+charsfield	198
+
+charsiter	38
+
+charsmatch	3
+
+charsnext	68
+
+chkadd1	101
+
+chkadd2	102
+
+chkadd3	103
+
+chkadd4	104
+
+chkadd5	105
+
+chkadd6	106
+
+chkadd7	107
+
+chkadd8	108
+
+chkmul1	114
+
+chkmul2	115
+
+chkmul3	116
+
+chkmul4	117
+
+chkmul5	118
+
+chkmul6	119
+
+chkmul7	120
+
+chkmul8	121
+
+chkmul9	122
+
+chkreg	123
+
+chksub1	109
+
+chksub2	110
+
+chksub3	111
+
+chksub4	112
+
+chksub5	113
+
+chloopcount	4
+
+chlower	1
+
+chnumeric	1
+
+chupper	1
+
+chws	1
+
+cif	1
+
+cif_sigil	1
+
+ciflet	7
+
+ciflet_sigil	7
+
+cimpl	16
+
+cimpl_sigil	16
+
+cindex	20
+
+cindex_sigil	20
+
+clarg	7
+
+clbind	6
+
+clcap1	15
+
+clcap2	25
+
+clcap3	42
+
+clcap4	13
+
+clcap5	20
+
+clcap6	101
+
+clcap7	6
+
+clet	7
+
+clet_sigil	7
+
+clonefieldeq	1
+
+cloneidxeq	2
+
+cloneidxlen	9
+
+clonelocaleq	1
+
+cloop	42
+
+cloop_sigil	42
+
+closlitok	6
+
+closlittrap	101
+
+closurecap	42
+
+clpass	14
+
+cmatch	7
+
+cmatch_sigil	7
+
+cmatchlit	20
+
+cmatchlit_sigil	20
+
+cmethod	99
+
+cmethod_sigil	99
+
+cmodargs	42
+
+cmodcollide	127
+
+cmodfn	9
+
+cmodfree	42
+
+cmodmulti	5
+
+cmodnest	12
+
+cmodsame	30
+
+cmodstd	9
+
+cmodxcall	5
+
+cmp_regpressure	3
+
+cmp_regpressure_sigil	3
+
+cmpif	110
+
+cmpif_sigil	110
+
+cmutparam	42
+
+cnew	16
+
+cnew_sigil	16
+
+collectchars	5
+
+collectcloned	26
+
+collectfilter	6
+
+collectmap	12
+
+collectrange	10
+
+collstr	4
+
+collstrempty	0
+
+collstreq	4
+
+collstrhello	3
+
+collstrtf	3
+
+collstrvecc	9
+
+combchain	42
+
+conststrfrom	5
+
+cor	1
+
+cor_sigil	1
+
+cpanicfail	101
+
+cpanicfailmsg	101
+
+cpanicvalpos_sigil	7
+
+cpat_range	1
+
+cpat_range_sigil	1
+
+cpat_struct	7
+
+cpat_struct_sigil	7
+
+cpat_tuple	7
+
+cpat_tuple_sigil	7
+
+crange	9
+
+crange_sigil	9
+
+crangeinc	9
+
+crangeinc_sigil	9
+
+cref	55
+
+cref_sigil	55
+
+cresult	93
+
+cresult_sigil	93
+
+cret	7
+
+cstaticread	29
+
+cstruct	16
+
+cstruct_sigil	16
+
+ctltakefilt	3
+
+ctltakemap	17
+
+ctltwfilt	2
+
+ctltwtake	3
+
+ctraitimpl	42
+
+ctraitimpl_sigil	42
+
+ctypealias	16
+
+ctypealias_sigil	16
+
+cunary	101
+
+cunary_sigil	101
+
+cvecmac	42
+
+cvecmac_sigil	42
+
+cwhile	10
+
+cwhile_sigil	10
+
+cwhilelet	6
+
+cwhilelet_sigil	6
+
+ddynin	98
+
+ddynstr	101
+
+directidxeq	2
+
+divspill	151
+
+dlitin	99
+
+dlitstr	101
+
+drainbounded	153
+
+dsp_i128_max	0
+
+dsp_i128_min	0
+
+dsp_u128_10p20	0
+
+dsp_u128_2p64	0
+
+dsp_u128_fmt	0
+
+dsp_u128_hilo	0
+
+dsp_u128_max	0
+
+dsp_u128_small	0
+
+dsp_wexpr_add	0
+
+dsp_wexpr_ineg	0
+
+dsp_wexpr_mul	0
+
+dspw_i128_neg_w24	0
+
+dspw_i128_neg_z24	0
+
+dspw_u128_println_w24	0
+
+dspw_u128_small_z10	0
+
+dspw_u128_w24	0
+
+dspw_u128_z22	0
+
+dspw_u64_ctrl_w24	0
+
+dynmat	42
+
+e1_fileio	42
+
+e1_fileio_sigil	42
+
+e4_socketpair	42
+
+e4_socketpair_sigil	42
+
+e_http_parse	224
+
+edgeread	9
+
+edgestr	99
+
+enum3	23
+
+enumcopy	2
+
+enumdisc_cast	9
+
+enumdisc_counter	3
+
+enumdisc_countergap	6
+
+enumdisc_dataenum	7
+
+enumdisc_match	20
+
+enumdisc_plainmatch	30
+
+enumdisc_varcast	9
+
+enumdisc_varcastb	5
+
+enumeqdiscr	15
+
+enumf64_byval_ctrl	20
+
+enumf64_letctrl	8
+
+enumf64_letctrl_sigil	8
+
+enumf64_mul_ctrl	60
+
+enumf64cast	145
+
+enumf64deref_iflet	20
+
+enumf64deref_option	20
+
+enumf64derefcast	20
+
+enumf64payload_ctrl	42
+
+enumf64plain	100
+
+enumf64single	200
+
+enumf64unannot	145
+
+enumi64payload	77
+
+enumstrpayload_byref	5
+
+enumstrpayload_iflet	5
+
+enumstrpayload_len	5
+
+enumstrpayload_starts	3
+
+enumstructpayload	42
+
+enumtuplebyval	9
+
+enumtupleopt	7
+
+enumtupleoptnone	0
+
+enumtuplepayload	7
+
+enumtupleref	7
+
+enumtupleresult	7
+
+enumvecfor	42
+
+enumvecfor_match	42
+
+enumvecpayload_len_ctrl	3
+
+enumvm_stack	210
+
+enumvm_stack_sigil	210
+
+evalexpr	42
+
+expapprox	42
+
+extenditer	6
+
+extendrange	127
+
+f32arith	15
+
+f32cast	15
+
+f32literal	55
+
+f64nest	9
+
+f64tou64huge	12
+
+farith	42
+
+fbits	3
+
+fcallstrlen	6
+
+fcancel-ulp	11
+
+fcast	85
+
+fcmpgt	7
+
+fcmpneg	1
+
+fcvtspill	136
+
+fdec-assoc	111
+
+fdeepnest	36
+
+fexp-forms	111
+
+fexpnorm	0
+
+ffieldadd	40
+
+ffold-boundary	250
+
+ffrac-trunc	49
+
+fidxadd	40
+
+fieldcastctrl	9
+
+fieldcastctrl_sigil	9
+
+fieldgetbind	88
+
+fieldgetbindloop	40
+
+fieldgetbindstr	5
+
+fieldneg	100
+
+fieldrefbindctrl	99
+
+fieldveci64idxctrl	102
+
+fieldvecstructidxctrl	23
+
+fieldvecu8idx	14
+
+fieldvecu8loop	6
+
+fieldvecu8write	219
+
+filecreate	42
+
+fileopen	42
+
+filtall	1
+
+filtany	1
+
+filtcap	3
+
+filtcollect	15
+
+filtcount	3
+
+filtempty	0
+
+filtfold	12
+
+filtfoldrng	12
+
+filtmapcollect	120
+
+filtmapcount	3
+
+filtmaprng	3
+
+filtmapsum	120
+
+filtnone	7
+
+filtnoneall	1
+
+filtnonefold	7
+
+filtrngcollect	15
+
+filtrngcount	3
+
+filtrngsum	12
+
+filtsum	12
+
+flit	2
+
+floatif_sigil	10
+
+fmabs	7
+
+fmantissa	1
+
+fmapallsome	60
+
+fmapcollect	123
+
+fmapcount	3
+
+fmapmixed	31
+
+fmapnone	7
+
+fmaprngsum	120
+
+fmapsum	120
+
+fmceil	4
+
+fmfloor	3
+
+fmintabsguard	9
+
+fmround	3
+
+fmroundneg	2
+
+fmt3arg	37
+
+fmtbareu8	42
+
+fmtbool	63
+
+fmtboolcmp	41
+
+fmtboolctrl	49
+
+fmtboolembed	45
+
+fmtboollogic	43
+
+fmtboolmethod	47
+
+fmtchar	64
+
+fmtcharcast	65
+
+fmtcharcastb	97
+
+fmtcharlit	65
+
+fmtdbgenum	77
+
+fmtdbgint	61
+
+fmtdbgnegenum	83
+
+fmtdbgnegfield	80
+
+fmtdbgnegvec	81
+
+fmtdbgnest	55
+
+fmtdbgshort	25
+
+fmtdbgstr	62
+
+fmtdbgstruct	65
+
+fmtdbgunsigned	82
+
+fmtdbgvec	71
+
+fmtdbgvecedge	72
+
+fmtdbgvecorder	74
+
+fmtdbgvecstr	73
+
+fmteng_bin	0
+
+fmteng_bool	0
+
+fmteng_char	0
+
+fmteng_hex	0
+
+fmteng_len	0
+
+fmteng_multi	0
+
+fmteng_oct	0
+
+fmteng_str	0
+
+fmtesc	38
+
+fmtexpr_add	0
+
+fmtexpr_call	0
+
+fmtexpr_genret	0
+
+fmtexpr_index	0
+
+fmtexpr_nested	0
+
+fmtf_bin	0
+
+fmtf_cfmul	0
+
+fmtf_cfneg	0
+
+fmtf_cfplain	0
+
+fmtf_cfplus	0
+
+fmtf_cfprec	0
+
+fmtf_cfprecp	0
+
+fmtf_cliff_bytes	99
+
+fmtf_cnegemb	0
+
+fmtf_cnegwid	0
+
+fmtf_hex	0
+
+fmtf_hexu	0
+
+fmtf_imin	0
+
+fmtf_lneg	0
+
+fmtf_mix	0
+
+fmtf_mixsign	0
+
+fmtf_neg	0
+
+fmtf_negexpr	0
+
+fmtf_nonfinite_bytes	88
+
+fmtf_oct	0
+
+fmtf_precf0	0
+
+fmtf_precf2	0
+
+fmtf_precf200	0
+
+fmtf_precneg	0
+
+fmtf_precpad	0
+
+fmtf_precs0	0
+
+fmtf_precslong	0
+
+fmtf_precstr	0
+
+fmtf_precwid	0
+
+fmtf_precwz	0
+
+fmtf_precwzneg	0
+
+fmtf_subexpr	0
+
+fmtf_uembed	0
+
+fmtf_umax	0
+
+fmtf_utop	0
+
+fmtf_uwidth	0
+
+fmtf_whex	0
+
+fmtf_wmix	0
+
+fmtf_wover	0
+
+fmtf_wsp	0
+
+fmtf_wsx	0
+
+fmtf_wzero	0
+
+fmtf_wzneg	0
+
+fmtf_wzx	0
+
+fmtf_zero	0
+
+fmtfall	40
+
+fmtfall2	40
+
+fmtfld_bool	0
+
+fmtfld_char	0
+
+fmtfld_neg	0
+
+fmtfld_pln	0
+
+fmtfld_pos	0
+
+fmtfld_str	0
+
+fmtfld_strpln	0
+
+fmtfld_utop	0
+
+fmtfld_wid	0
+
+fmtfloat	77
+
+fmtidxarr	0
+
+fmtidxint	0
+
+fmtidxmix	0
+
+fmtidxstr	0
+
+fmtlead	36
+
+fmtlit	35
+
+fmtmulti	34
+
+fmtprintln	0
+
+fmtprln2	0
+
+fmtregr	39
+
+fmtrunc	3
+
+fmtsentctl	31
+
+fmtsentloud	51
+
+fmtstr	60
+
+fmtstrmix	44
+
+fmttext	33
+
+fneg	3
+
+fneg-deepnest	1
+
+fnval	6
+
+fnval2	20
+
+forarr	125
+
+forloopsum	60
+
+forstmtstore	4
+
+forveci32enum	60
+
+forveci32param	60
+
+forvecu8enum	60
+
+forvecu8field	60
+
+forvecu8fsread	198
+
+forvecu8param	60
+
+forvecu8rev	60
+
+fparsebasic	111
+
+fparseint	113
+
+fparseintctrl	42
+
+fparseinvalid	115
+
+fparseneg	112
+
+fparsezero	114
+
+frem	15
+
+fscap	42
+
+fslongpath	44
+
+fsmiss	17
+
+fsmix	55
+
+fsover	46
+
+fsqrt	40
+
+fsrdcap	43
+
+fsrdover	47
+
+fsread1	42
+
+fsreadempty	33
+
+fsreadmiss	18
+
+fsrw	42
+
+fusedunwrapctrl	44
+
+gen2type_result	43
+
+genericeq	7
+
+genericeqcontent	42
+
+genericeqmap	7
+
+genericeqnested	7
+
+genericeqopt	3
+
+genexprarg	42
+
+genstack	42
+
+genunaryarg	42
+
+genvarbxstruct	42
+
+genvaridlit	5
+
+genvaridmulti	12
+
+genvarinner	33
+
+genvarpick	7
+
+genvartwice	11
+
+genvarwraplet	44
+
+gridtuple	3
+
+guardenum	117
+
+guardenumtuple	10
+
+guardfirstmatch	33
+
+guardint	222
+
+guardlittuple	30
+
+guardlittuplefalse	10
+
+guardlittuplenoguard	55
+
+guardnesttuple	6
+
+guardrange	123
+
+guardstruct	4
+
+guardstructlit	70
+
+guardtrue	111
+
+guardtuple	4
+
+guardtupleadd	10
+
+guardtuplefalse	7
+
+hashmap_vecval_len	5
+
+hashmap_vecval_len_sigil	5
+
+hashmapderef_ctrl	33
+
+hashset	1
+
+hmcollectkeys	3
+
+hmcollectvals	60
+
+hmentry	5
+
+hmentryexist	15
+
+hmentryfreq	3
+
+hmentrywith	42
+
+hmfld2	7
+
+hmfldvec	3
+
+hmget	42
+
+hmgetbindf64ctrl	44
+
+hmgetempty	10
+
+hmgeti64inlinectrl	88
+
+hmgetimmedf64	33
+
+hmgetinlinef64arith	42
+
+hmgetinlinef64cast	33
+
+hmgetinlinef64sum	35
+
+hmgetinlinelen	4
+
+hmgetlen	5
+
+hmgetlenkey_i64	9
+
+hmgetletbool	7
+
+hmgetleteq	1
+
+hmgetletf64	42
+
+hmgetletf64arith	10
+
+hmgetleti64	77
+
+hmgetletlen	4
+
+hmgetletstarts	10
+
+hmgetletstr_ctrl	5
+
+hmgetletvec	3
+
+hmgetmut	99
+
+hmgetmutabsent	20
+
+hmgetmutadd	30
+
+hmgetmutsome	8
+
+hmgetstarts	10
+
+hmgetvec	3
+
+hmi64strget	45
+
+hmindex	42
+
+hmins	9
+
+hmitermt	7
+
+hmkeys	6
+
+hmkv1	51
+
+hmkviter	66
+
+hmkvprn	0
+
+hmscalarget	55
+
+hmstrget	23
+
+hmstrgetne	7
+
+hmvals	60
+
+hmvalstr	12
+
+hmvecget	53
+
+i128addcarry	7
+
+i128casti64minneg	0
+
+i128casti64u128	7
+
+i128castu32widen	7
+
+i128castu64i128	7
+
+i128castu64u128	7
+
+i128divlarger	0
+
+i128divneg	7
+
+i128divsmall	14
+
+i128divwide	0
+
+i128eq	7
+
+i128mulcarry	7
+
+i128mulcross	7
+
+i128mulneg	7
+
+i128mulsmall	42
+
+i128remneg	7
+
+i128remsmall	2
+
+i128remwide	0
+
+i128shl64	7
+
+i128shlcross	7
+
+i128shr0	7
+
+i128shrarithneg	7
+
+i128shrcross	0
+
+i128sltneg	7
+
+i128subborrow	7
+
+i32mul	5
+
+i32shlcount	7
+
+i64max	57
+
+implret_sigil	42
+
+inbarrw	7
+
+inbedge	88
+
+inbstr	98
+
+inbvecr	42
+
+inbvecw	42
+
+inferiter	14
+
+inferlet	63
+
+inferrefbothderef	7
+
+inferrefcopy	1
+
+inferrefeq	1
+
+inferrefidx	1
+
+inferrefmut	42
+
+inferrefne	5
+
+inlinefieldgetctrl	66
+
+inlinegetctrl	33
+
+io_file_rust	42
+
+io_file_sigil	42
+
+iterall0	7
+
+iterall1	1
+
+iterany	1
+
+iterfilterctl	2
+
+iterfold	10
+
+iterfoldk	118
+
+itermapsum	12
+
+itermapsummul	30
+
+itermapsumsubl	7
+
+itermax	7
+
+itermaxempty	99
+
+itermin	2
+
+iterminneg	12
+
+iterproduct	24
+
+itersum	15
+
+j99	99
+
+labeledbreak	7
+
+letfloatadd	13
+
+letfloatcopy	6
+
+letfloatfield	9
+
+letfloatmul	42
+
+letsqrt	5
+
+lexdotexp	200
+
+lextraildot	7
+
+lextupleguard	11
+
+littuplematch	1
+
+littuplemiss	35
+
+loadcmp_sigil	20
+
+localgetbindctrl	55
+
+localpushstr	5
+
+localslicearr_idx	20
+
+localslicearr_iter	60
+
+localslicearr_len	3
+
+localslicestruct_fld	44
+
+localsliceu8_ctrl	20
+
+localsliceu8_idx	20
+
+localsliceu8vec_idx	20
+
+localstructfield	32
+
+localvecu8idxctrl	14
+
+loopaccum	10
+
+looparr	10
+
+loopbrk	42
+
+loopcount	5
+
+looplabel_sigil	31
+
+loopstmtstore	5
+
+lowerexit	121
+
+lowerout	0
+
+mapall	1
+
+mapany	1
+
+mapanyrng	1
+
+mapf64	3
+
+mapf64math	10
+
+mapf64overwrite	7
+
+mapf64remove	59
+
+mapfiltcollect	180
+
+mapfiltcount	4
+
+mapfiltempty	7
+
+mapfiltrng	180
+
+mapfiltsum	180
+
+mapfold	210
+
+mapi64big	160
+
+matchoperand	15
+
+matchoperand_sigil	15
+
+matchoperandmul	40
+
+matchoperandnested	13
+
+matchoperandparam	15
+
+matchoperandrhs	15
+
+matchoperandwlocal	15
+
+matchstmtthenstore	18
+
+matchstrarms	168
+
+matchstrarms_sigil	168
+
+matchstrguard	57
+
+matchstrguard_sigil	57
+
+matchstrnested	132
+
+matmul	42
+
+mconstexpr	43
+
+mconstexpr_sigil	43
+
+mcontinue	50
+
+mcontinue_sigil	50
+
+merkle	42
+
+methodcollide	37
+
+methodcollide2	134
+
+methodret_vec_for	42
+
+min_bugd	33
+
+min_formula	55
+
+min_glob	1
+
+min_tsv	21
+
+mine_wexpr_mixed	42
+
+mine_wl_ctrl_u64max	7
+
+mine_wl_expr_arith	7
+
+mine_wl_expr_call	9
+
+mine_wl_expr_cmp	16
+
+mine_wl_expr_neg	5
+
+mine_wl_expr_umax	1
+
+mine_wl_i128_max	7
+
+mine_wl_i128_neg	7
+
+mine_wl_i128_negmax	7
+
+mine_wl_i128_pos	7
+
+mine_wl_u128_2p64	7
+
+mine_wl_u128_max	0
+
+mine_wl_u128_maxwrap	7
+
+mine_wl_u128_mid	7
+
+minrpntyped	30
+
+mlogic	15
+
+mlogic_sigil	15
+
+mlp	42
+
+mm_plainstr_ctrl	5
+
+mm_structstr_ctrl	5
+
+mm_tuplei64_ctrl	42
+
+mm_tuplevec_ctrl	2
+
+mreturn	9
+
+mreturn_sigil	9
+
+mscalar	109
+
+mtuplestruct	16
+
+mtuplestruct_sigil	16
+
+mutinline	4
+
+mutparam_sigil	110
+
+mutscalarparam	6
+
+mutstrbuild	6
+
+mutstrparam	2
+
+mutstrpush	3
+
+mutstrreassign	3
+
+mutthenref	4
+
+mutthenref2	6
+
+mutthenrefeq	1
+
+mutthenrefloop	5
+
+mutvecparam	2
+
+namedstructpat	85
+
+nancmp	1
+
+nancmpeq	0
+
+narrownot	31
+
+narrowwrap	31
+
+nesttup2	57
+
+nesttupdeep	142
+
+nesttupfirst	57
+
+nesttupflat	120
+
+nesttuplenoguard	6
+
+nesttupmixed	142
+
+net_socketpair_rust	3
+
+net_socketpair_sigil	3
+
+nnfwd	12
+
+okorelse	5
+
+oobread	101
+
+oobstr	101
+
+oobwrite	101
+
+opadd	10
+
+opaddm	10
+
+opchain	14
+
+opchain2	20
+
+opchain3	15
+
+openslice	164
+
+openslice_sigil	164
+
+opint	12
+
+opmul	12
+
+opstr	4
+
+opsub	12
+
+optandthen	10
+
+optandthennone	7
+
+optcloned	5
+
+optfilter	5
+
+optfilternone	7
+
+optionor	42
+
+optmapctl	60
+
+optref_sigil	16
+
+optresexh	242
+
+opttup	37
+
+overbind_ok	143
+
+p_c1	42
+
+p_collection_render_arrayloop	9
+
+p_collection_render_dbgvecfieldedge	0
+
+p_collection_render_enumpayload	0
+
+p_collection_render_pushthenrender	0
+
+p_collection_render_structfieldvecloop	0
+
+p_collection_render_structvecfield	0
+
+p_collection_render_vecloop	0
+
+p_collection_render_vecstructloop	0
+
+p_debug_vs_display_charcast_disp_vs_dbg	0
+
+p_debug_vs_display_dbg_i64_extremes	0
+
+p_debug_vs_display_dbg_shortstring_len	0
+
+p_debug_vs_display_dbg_struct_scalarfields	0
+
+p_debug_vs_display_fmt_debug_matrix	0
+
+p_debug_vs_display_fmt_display_matrix	0
+
+p_debug_vs_display_mixed_holes_fmt	0
+
+p_debug_vs_display_println_bool_expr	0
+
+p_debug_vs_display_println_display_matrix	0
+
+p_debug_vs_display_signed_disp_vs_dbg	0
+
+p_f64_shortest_common	105
+
+p_f64_shortest_e19_e20	103
+
+p_f64_shortest_max	104
+
+p_f64_shortest_neg	106
+
+p_f64_shortest_nonfinite	107
+
+p_f64_shortest_pow2	102
+
+p_f64_shortest_subnormal	101
+
+p_f64_to_bits	77
+
+p_f64_to_bits_assoc	79
+
+p_f64_to_bits_roundtrip	78
+
+p_float_display_band_e9	0
+
+p_float_display_cliff_e12	0
+
+p_float_display_controls	0
+
+p_float_display_nonfinite	0
+
+p_float_magnitude_decimal_frac	0
+
+p_float_magnitude_e10_e11	0
+
+p_float_magnitude_e12_boundary	0
+
+p_float_magnitude_e8_e9_safe	0
+
+p_float_magnitude_exact_binary	0
+
+p_float_magnitude_negzero	0
+
+p_float_magnitude_tiny	0
+
+p_float_nonfinite_inf_arith	0
+
+p_float_nonfinite_nan_compare	0
+
+p_float_nonfinite_negzero_semantics	0
+
+p_int_width_signed_128_bounds	0
+
+p_int_width_signed_casts	0
+
+p_int_width_signed_divrem_widths	0
+
+p_int_width_signed_i32_i64_bounds	0
+
+p_int_width_signed_i8_i16_bounds	0
+
+p_int_width_signed_shift_widths	0
+
+p_int_width_signed_unsigned_bounds	0
+
+p_string_render_dbg_nested_short	0
+
+p_string_render_dbg_short_field	0
+
+p_string_render_lensweep_from	0
+
+p_string_render_lensweep_literal	0
+
+p_string_render_lensweep_pushchar	8
+
+p_string_render_lensweep_pushstr	8
+
+p_string_render_recursive_guard	53
+
+paramarru8_idx	20
+
+paramarru8_iter	60
+
+paramarru8_local	20
+
+paramvecu8_ctrl	20
+
+parseempty	233
+
+plainf64castctrl	7
+
+plainf64ctrl	8
+
+plainfld	7
+
+plainref_f64cast	20
+
+plainstr_len_ctrl	5
+
+pow	42
+
+pow1	1
+
+pow2	7
+
+pow3	125
+
+pow4	34
+
+pow5	81
+
+pow6	35
+
+pow7	36
+
+printdbgenum	0
+
+printdbgnest	0
+
+printdbgshort	0
+
+printdbgstruct	0
+
+printfloat	0
+
+println_hello	0
+
+println_int	0
+
+pushfield	5
+
+pushfieldchar	3
+
+pushfieldeq	1
+
+pushfieldloop	5
+
+pushidx	1
+
+qchainchain	42
+
+qchainmethod	42
+
+qchainnest	42
+
+qchainopt	42
+
+qsort	42
+
+qtrymethod	42
+
+qtryoption	42
+
+r4	99
+
+r5	99
+
+r6	99
+
+r7	11
+
+radixdec	100
+
+radixhex	255
+
+rangeall0	7
+
+rangeall1	1
+
+rangeallempty	1
+
+rangeany0	7
+
+rangeany1	1
+
+rangeanyempty	7
+
+rangefold	15
+
+rangefoldempty	7
+
+rangefoldk	115
+
+rangefoldmul	24
+
+rangemapcollect	7
+
+rangemapcollecttf	12
+
+rangematch	254
+
+rangeminempty	42
+
+rangeminmax	42
+
+rangeorder	7
+
+rangesumprod	44
+
+rcarc	8
+
+rcassoc	21
+
+rcboxreg	42
+
+rcderef	7
+
+rcexpr	24
+
+rcmany	20
+
+rcmeth	42
+
+rcnest	9
+
+rcshare	42
+
+rcstruct	42
+
+rdx128_bin_2p64	0
+
+rdx128_hex_2p64	0
+
+rdx128_hex_max	0
+
+rdx128_hex_small	0
+
+rdx128_hexu_max	0
+
+rdx128_i128neg1_hex	0
+
+rdx128_i128neg1_oct	0
+
+rdx128_oct_2p64	0
+
+rdx128_oct_lohi	0
+
+rdx128_pad_hex	0
+
+rdx128_wexpr_bin	0
+
+rdx128_wexpr_hex	0
+
+rdx128_wexpr_oct	0
+
+realasbytes	65
+
+realstartswith	10
+
+realunwrap	42
+
+reassign	99
+
+refarrayiter	39
+
+refarraystruct	21
+
+reffield	7
+
+refnomut	5
+
+refpataggr_rust	7
+
+refpatbind_rust	11
+
+refpatderef_rust	11
+
+refuseenum	46
+
+refusenest	47
+
+refusesplitany	127
+
+refusestruct	46
+
+repro	198
+
+repro2	198
+
+repro3	99
+
+rescombclosure	222
+
+resultok	42
+
+rr_ctrl_neighbors	174
+
+rr_getbind_strlen	5
+
+rr_refparam_strlen	5
+
+rsplitnlimit	15
+
+rsplitreverse	7
+
+satadd1	21
+
+satadd2	11
+
+satadd3	23
+
+satadd4	24
+
+satadd5	25
+
+satadd6	26
+
+satadd7	27
+
+satarithreg	234
+
+satsub1	14
+
+satsub2	28
+
+satsub3	29
+
+satsub4	30
+
+satsub5	31
+
+satsub6	32
+
+satwrapreg	37
+
+scalarcopy	42
+
+scalarvalmap_ctrl	42
+
+scalarvalmap_ctrl2	37
+
+selffield_ok	37
+
+sha256abc	42
+
+sha256empty	42
+
+sha256gen	42
+
+shape	77
+
+shlspill	205
+
+shri_s	252
+
+shri_u	60
+
+skipcount	3
+
+skipover	7
+
+skiprange	9
+
+skipsum	12
+
+skipwhile	3
+
+skipwhileall	7
+
+skipwhilecollect	34
+
+skipwhilenone	11
+
+skipwhilerange	12
+
+skipwhilesum	8
+
+slicef64_2slices	24
+
+slicef64_add	10
+
+slicef64_bindfirst_ctrl	18
+
+slicef64_mul	21
+
+slicefield	7
+
+slicefieldcol	9
+
+slicefieldidx	9
+
+slicefieldwrite	7
+
+slicei64_ctrl	33
+
+slicei64param	30
+
+sliceiter_bare	21
+
+sliceiter_struct	6
+
+sliceiter_sum	21
+
+sliceiter_sumv	21
+
+sliceparam_ctrl	20
+
+sliceparamctrl	15
+
+sliceparr_idx	9
+
+sliceparr_len	3
+
+sliceparr_lenl	3
+
+slicestrfield	57
+
+sliceu8param	53
+
+sliceu8paramwrite	99
+
+sliceu8scan	5
+
+slicevec_len	3
+
+softmax	42
+
+splitat	23
+
+splitat0	5
+
+splitatcontent	5
+
+splitatctl	10
+
+splitatend	50
+
+splitchar	4
+
+splitcollect	7
+
+splitcount	3
+
+splitfiltcount	1
+
+splitfilterctl	2
+
+splitmapcollect	9
+
+splitmapcollecttf	3
+
+splitmaplensum	6
+
+splitmapsum	6
+
+splitmc	3
+
+splitmcdis	2
+
+splitmcfirst	3
+
+splitn1w	5
+
+splitn2	2
+
+splitn2last	3
+
+splitncount	2
+
+splitspace	4
+
+splitunwrap_i64	111
+
+splituse	6
+
+splitwhitespace	3
+
+sprintln_sigil	0
+
+sqrtbindctrl	5
+
+sqrtcastdirect	4
+
+sqrtcasti64	7
+
+ss_structfield_ctrl	163
+
+ss_structfield_tuple_str	5
+
+ss_vecidx_ctrl	207
+
+ss_vecidx_tuple_str	6
+
+storedrange	37
+
+strasbytesbare	198
+
+strasbytesidx	198
+
+strasbytesidxctrl	67
+
+strasbytesiter	198
+
+strbytes	198
+
+strbytesctrl	198
+
+strclone	5
+
+strconst74	228
+
+strcontains	1
+
+strcopyeq	1
+
+strcopylen	5
+
+strcopypush	3
+
+streqbothderef	7
+
+streqderef	7
+
+streqderefidx	3
+
+streqderefne	5
+
+streqempty	1
+
+streqfalse	7
+
+streqlit	7
+
+streqlong	42
+
+streqreplace	1
+
+streqreplacene	0
+
+streqtostr	1
+
+streqtostrne	7
+
+streqtrim	1
+
+streqtrimne	7
+
+streqtrue	1
+
+strfieldasbytes	198
+
+strfieldeq	1
+
+strgetcont	3
+
+strgetempty	5
+
+strgetfull	5
+
+strgetidxctl	2
+
+strgetoob	7
+
+strgetrange	2
+
+strgetrev	8
+
+strgetvecctl	2
+
+stridxasbytes	198
+
+strmatches	2
+
+strnestedeq	9
+
+strnetrue	7
+
+strparam	6
+
+strrepeat	6
+
+strsliceexplicit	3
+
+strsliceidxarr	20
+
+strsliceimmed	5
+
+strsliceinfer	3
+
+strsliceinferfrom	5
+
+strsliceinferprint	0
+
+strsliceinferto	4
+
+strsplit	6
+
+struct3ooo	51
+
+structacc	42
+
+structcollide	30
+
+structcollide_sigil	30
+
+structcollideread	33
+
+structcollidewrite	99
+
+structcopy	7
+
+structf	7
+
+structf64_directcast	8
+
+structf64_letctrl	8
+
+structf_sigil	7
+
+structfieldvecf64	6
+
+structlitnoguard	9
+
+structmap_localmethod	7
+
+structooo	12
+
+structupdate	42
+
+structvalmap_baregetmethod	40
+
+structvalmap_field	16
+
+structvalmap_method	42
+
+strvalmap_ctrl	5
+
+strvalmap_ctrl2	6
+
+strvecidxeq	1
+
+sufi64	7
+
+sufplain	12
+
+sufu16lz	15
+
+sufu64lz	63
+
+sufu8bind	200
+
+sufu8co	8
+
+sufu8lz	7
+
+sufvecidx	56
+
+sufvecsort	21
+
+tailblock	7
+
+tailmatch	100
+
+take0	7
+
+takecollect	230
+
+takecount	2
+
+takeover	20
+
+takerange	6
+
+takesum	3
+
+takewhile	2
+
+takewhileall	11
+
+takewhilecollect	23
+
+takewhilenone	7
+
+takewhilerange	3
+
+takewhilesum	3
+
+talias	42
+
+tfcallassoc	9
+
+tfcallenumctor	55
+
+tfcallgen	5
+
+tfcallinfer	5
+
+tfcallmulti	7
+
+tfcallnongen	5
+
+tfcallqual	6
+
+tfcallzero	7
+
+tfcollstr	4
+
+tfcollstrempty	7
+
+tfcollstreq	4
+
+tfcollvec	9
+
+tostrbool	45
+
+tostrchar	65
+
+tostrcloctrl	33
+
+tostrfloat	35
+
+tostrneg	42
+
+tostrposctrl	24
+
+trirep_arith_infix	14
+
+trirep_arith_named	14
+
+trirep_arith_opc	14
+
+trirep_arith_sym	14
+
+trirep_bit_infix	2
+
+trirep_bit_named	2
+
+trirep_bit_opc	2
+
+trirep_bit_sym	2
+
+trirep_cmp_infix	1
+
+trirep_cmp_named	1
+
+trirep_cmp_sym	1
+
+trirep_div_infix	5
+
+trirep_div_named	5
+
+trirep_div_opc	5
+
+trirep_div_sym	5
+
+trirep_group_infix	20
+
+trirep_group_named	20
+
+trirep_group_opc	20
+
+trirep_group_sym	20
+
+trirep_logic_infix	1
+
+trirep_logic_named	1
+
+trirep_logic_sym	1
+
+trirep_neg_named	5
+
+trirep_neg_opc	5
+
+trirep_neg_sym	5
+
+trirep_not_named	1
+
+trirep_not_opc	1
+
+trirep_not_sym	1
+
+trirep_rem_infix	2
+
+trirep_rem_named	2
+
+trirep_rem_opc	2
+
+trirep_rem_sym	2
+
+trivial	7
+
+tupctor	42
+
+tupctor2	9
+
+tuplef64_directcast	8
+
+tuplef64_letadd	8
+
+tuplef64_mul	15
+
+tuplei64_fieldctrl	10
+
+tuplestr_2nd	2
+
+tuplestr_contains	1
+
+tuplestr_len	5
+
+tuplestr_starts	1
+
+tuplevalmap_elem	21
+
+tupmatch	10
+
+tupstructpat	85
+
+typed_stack_vm	187
+
+u128lotiebreak	7
+
+u16shlcount	7
+
+u32shlcount	7
+
+u32shlsmall	7
+
+u32shlwide	7
+
+u64litmod100	120
+
+u64max	115
+
+u64tof64hi	7
+
+unwrapor	13
+
+upperexit	65
+
+upperout	0
+
+use_braces	42
+
+use_variety	33
+
+usealiasenumctor	42
+
+usealiasenumctor_sigil	42
+
+usefn	42
+
+usefn2arg	42
+
+usefncollide	42
+
+usefnmulti	42
+
+usefnnest	7
+
+usefnqual	42
+
+usefnshadow	42
+
+useralloc	42
+
+usestructmod	42
+
+varsuffixmethods	15
+
+varsuffixparse	15
+
+vecclear	7
+
+veccopylen	3
+
+vecdeq_fifo	51
+
+vecdeq_grow	156
+
+vecdeq_lenempty	123
+
+vecdeq_lifo	66
+
+vecdeq_mixed	34
+
+vecdeq_popempty	77
+
+vecdeq_regress	50
+
+vecdirectctrl	22
+
+vecextend	4
+
+vecf64_letctrl	8
+
+vecf64paramadd	7
+
+vecf64parammul	6
+
+vecfieldctrl	33
+
+vecfirst	3
+
+vecget	18
+
+vecidxempty	17
+
+vecidxlen	10
+
+vecidxlet_print	0
+
+vecidxmethod	38
+
+vecidxstarts	14
+
+vecinsert	2
+
+veciterctrl	60
+
+veclast	8
+
+vecmapcollecttf	12
+
+vecmut	240
+
+vecnodecollide	7
+
+vecu8fold	30
+
+vecu8for	6
+
+vecu8localidx	33
+
+vecu8macroiter	6
+
+vecu8macrosum	6
+
+vecu8minmax	70
+
+vecu8sum	60
+
+vecvalmap_bareget	10
+
+vecvalmap_ctrl	15
+
+vecvalmap_index_ctrl	7
+
+vecvalmap_iter	16
+
+vecvalmap_len_ctrl	2
+
+vecvalmap_tupelem	7
+
+wcregalloc	33
+
+whilestmtstore	9
+
+whole_rust	110
+
+whole_sigil	110
+
+wraprecvbarectl	5
+
+wraprecvblock	3
+
+wraprecvbound	2
+
+wraprecvbytes	101
+
+wraprecvownstr	4
+
+wraprecvparen	5
+
+wraprecvref	5
+
+wraprecvslice	2
+
+wraprecvstarts	1
+
+wraprecvtostr	3
+
+wraprecvvecctl	3
+
+streqreplace_multi	0
+
+env_args_ok	34
+
+threadjoin	42
+
+udploop	42
+
+blake2b	42
+
+ns_q8_signed	0
+
+ns_causal_mask	0
+
+ns_head_layout	0
+
+ns_chacha_qr	0
+
+ns_tag_compare	0
+
+ns_merkle_width	0
+
+ns_target_cmp	0
+
+ns_io_range	0
+
+ns_fb_pack	0
+
+ns_nonce_guard	0
+
+ns_rsa_limb	0
+
+ns_model_shape	0
+simdpd_corpus	42
+simdint_corpus	42
+volatile_corpus	42
+atomic_contention_corpus	42
+where_bound_corpus	8
+
+logiceffect	63
+
+logiceffect_sigil	63
+
+lexcomments	42
+
+lexcomments_sigil	42
+
+associated_projection	42

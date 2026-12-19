@@ -1,0 +1,12 @@
+// f64-literal adversarial: deeply nested unary negation directly on float
+// LITERALS, mixing even/odd negation depth so the sign-bit flips must compose
+// exactly. -(-(2.5)) is +2.5 (two flips cancel); -(-(-(1.5))) is -1.5 (three
+// flips -> one net flip). Each `-` is Unary(Neg, Paren(..)) over a non-Path
+// float-literal leaf, so lower_unary must strip every Paren and route to
+// __ubeloer_fneg (XOR sign bit) rather than the broken integer two's-complement
+// Neg on the IEEE bit-pattern. If the float-ness check fails at literal leaves,
+// integer negation of the bits gives garbage. Sum = 2.5 + (-1.5) = 1.0 -> 1.
+fn main() -> i32 {
+    let x: f64 = -(-(2.5)) + -(-(-(1.5)));
+    x as i32
+}

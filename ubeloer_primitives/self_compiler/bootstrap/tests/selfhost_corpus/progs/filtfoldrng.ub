@@ -1,0 +1,7 @@
+// CHAINED TERMINAL over a bounded RANGE: (a..b).filter(pred).fold(init, |a,x| BODY).
+// (1..7) even {2,4,6}; fold sum 0+2+4+6 = 12. Range source rides the for-range lowering.
+// Pins canon==stage2==12.
+fn main() -> i32 {
+    let s: i32 = (1..7).filter(|x| x % 2 == 0).fold(0, |a, x| a + x);
+    s
+}

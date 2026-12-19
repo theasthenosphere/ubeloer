@@ -1,0 +1,14 @@
+{fn: main}
+  @ret :: i32 :
+  @s :: i32 : 0
+  @i :: i32 : 0
+  {flow: stmt}
+    !kind : while
+    !cond : lt i 5
+    {body}
+      !set s : add s i
+      !set i : add i 1
+    {/body}
+  {/flow: stmt}
+  ~result :: i32 : s
+{/fn: main}

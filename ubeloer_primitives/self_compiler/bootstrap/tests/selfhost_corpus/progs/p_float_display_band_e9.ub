@@ -1,0 +1,24 @@
+// TWIN (B10a): {} Display in the |x| >= 2^53/1e6 (~9.007e9) band, where the
+// 1e6-SCALED product exceeds 2^53 so EXACTNESS dies BEFORE the truncation and
+// exactly-representable values grow FABRICATED fractional digits. This band does
+// not overflow i64 -- it is the quieter sibling of the ~9.223e12 cliff, and the
+// reason the split threshold is 2^53/1e6 rather than i64::MAX/1e6.
+// 9007199254 is floor(2^53/1e6) itself: the first magnitude routed to the SPLIT
+// path. 10000000000.5 and 99999999999.25 prove the split path still carries a
+// real fractional part (0.5 and 0.25 are exact at these magnitudes), so the fix
+// does not simply drop fractions for large values.
+// Rust oracle (rustc 1.98.0-nightly):
+//   "9007199254\n9007199255\n10000000000.5\n99999999999.25\n1000000000000\n".
+fn main() -> i32 {
+    let a: f64 = 9007199254.0;
+    println!("{}", a);
+    let b: f64 = 9007199255.0;
+    println!("{}", b);
+    let c: f64 = 10000000000.5;
+    println!("{}", c);
+    let d: f64 = 99999999999.25;
+    println!("{}", d);
+    let e: f64 = 1000000000000.0;
+    println!("{}", e);
+    0
+}

@@ -1,0 +1,12 @@
+{fn: main}
+  @ret :: i32 :
+  @acc :: i32 : 0
+  {flow: r}
+    !kind : loop
+    {body}
+      !set acc : add acc 21
+      !break : mul acc 2
+    {/body}
+  {/flow: r}
+  ~result :: i32 : r
+{/fn: main}

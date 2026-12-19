@@ -1,0 +1,13 @@
+// F4 (R204): two boxed f64 values read back through the &V deref, then f64 arithmetic.
+// insert a=2.5, b=4.0; a*b = 10.0 -> (as i64) 10. Exercises multiple boxed f64 values and
+// f64 multiply on values recovered from the map (the deref must yield the real bits, not a
+// wild pointer). 10 & 0xff = 10.
+fn main() -> i32 {
+    let mut m: HashMap<String, f64> = HashMap::new();
+    m.insert(String::from("a"), 2.5);
+    m.insert(String::from("b"), 4.0);
+    let a: f64 = *m.get(&String::from("a")).unwrap();
+    let b: f64 = *m.get(&String::from("b")).unwrap();
+    let r: f64 = a * b;
+    (r as i64 & 0xff) as i32
+}

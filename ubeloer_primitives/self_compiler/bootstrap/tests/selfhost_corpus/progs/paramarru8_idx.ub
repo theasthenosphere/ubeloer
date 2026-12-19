@@ -1,0 +1,10 @@
+// R249 (item paramarru8): index a `&[u8]` slice PARAMETER fed an ARRAY-literal/array-source
+// arg. A [u8;N] array is QWORD-slotted (each u8 in an 8-byte slot); a &[u8] param indexes
+// stride-1 (byte-packed convention), so the thin {qword_ptr,len} descriptor made xs[1] read
+// byte 1 of slot0 = 0. The R249 fix byte-PACKS the array into a real Vec<u8> at the call site
+// and passes &vec, so stride-1 lands on consecutive bytes. Oracle: arr[1] = 20.
+fn f(xs: &[u8]) -> i64 { xs[1] as i64 }
+fn main() -> i32 {
+    let a: [u8; 3] = [10, 20, 30];
+    f(&a) as i32
+}

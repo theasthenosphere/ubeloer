@@ -1,0 +1,1 @@
+fn main() -> i32 { let x: i32 = -2147483648; match x.checked_mul(-1i32) { Some(v) => 1, None => 118 } }

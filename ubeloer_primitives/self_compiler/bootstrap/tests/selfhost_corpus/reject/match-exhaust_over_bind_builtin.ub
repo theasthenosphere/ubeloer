@@ -1,0 +1,15 @@
+// E0023 over-binding on a BUILTIN variant: `Some(a, b)` where Some declares ONE field.
+//
+// This is the MEMORY-UNSAFE direction — an extra binding reads PAST the variant's payload
+// into adjacent memory — and it is the direction the E0023 check was specifically built to
+// catch. It had TWO bypasses, both closed together:
+//   (a) Option/Result are never register_enum'd, so the variant-tag lookup could not resolve
+//       them even from a 2-segment `Option::Some(a, b)` path. Same registry boundary that let
+//       five E0004 bypasses through.
+//   (b) the check required >= 2 path segments, so a BARE `Some(a, b)` skipped it on shape.
+// Measured before the fix: this compiled and ran, returning 1.
+//
+// The UNDER direction stays deliberately permissive — the compiler's own source relies on
+// under-binding shorthands like `Ty::Path(name)` that ignore a trailing field — so only the
+// unsafe direction is refused. That asymmetry is intentional, not an oversight.
+fn main() -> i32 { let o: Option<i32> = Some(1); match o { Some(a, b) => a, None => 0 } }

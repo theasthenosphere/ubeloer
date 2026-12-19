@@ -1,0 +1,71 @@
+// Sigil-syntax twin of matchstrarms.ub -- `match` on a str scrutinee dispatches per-arm.
+// The twin exists because the two surface syntaxes take SEPARATE parser paths with
+// duplicated desugars, so a fix proven on the Rust-syntax path is not evidence for the
+// sigil path. Same oracle, same three cases: first arm, middle arm, real fallthrough.
+{fn: pick}
+  {params}
+    @s :: &str :
+  {/params}
+  @ret :: i64 :
+  @out :: i64 : 0
+  {flow: stmt}
+    !kind : match
+    !scrut : s
+    {arm}
+      !pat : "alpha"
+      ~body : (assign out 1)
+    {/arm}
+    {arm}
+      !pat : "beta"
+      ~body : (assign out 2)
+    {/arm}
+    {arm}
+      !pat : "gamma"
+      ~body : (assign out 4)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (assign out 8)
+    {/arm}
+  {/flow: stmt}
+  ~result out
+{/fn: pick}
+// Or-pattern arms in sigil surface syntax -- every alternative selects the SAME body,
+// and a non-listed string still reaches the catch-all.
+{fn: kind}
+  {params}
+    @s :: &str :
+  {/params}
+  @ret :: i64 :
+  @out :: i64 : 0
+  {flow: stmt}
+    !kind : match
+    !scrut : s
+    {arm}
+      !pat : "pop" | "pop_back" | "pop_front"
+      ~body : (assign out 1)
+    {/arm}
+    {arm}
+      !pat : "len" | "is_empty"
+      ~body : (assign out 2)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (assign out 4)
+    {/arm}
+  {/flow: stmt}
+  ~result out
+{/fn: kind}
+{fn: main}
+  @ret :: i32 :
+  @n :: i64 : 0
+  !set n : (add n (mul (fcall pick "alpha") 1))
+  !set n : (add n (mul (fcall pick "beta") 2))
+  !set n : (add n (mul (fcall pick "gamma") 4))
+  !set n : (add n (mul (fcall pick "delta") 8))
+  !set n : (add n (mul (fcall kind "pop") 1))
+  !set n : (add n (mul (fcall kind "pop_front") 2))
+  !set n : (add n (mul (fcall kind "is_empty") 8))
+  !set n : (add n (mul (fcall kind "zzz") 16))
+  ~result (cast n i32)
+{/fn: main}

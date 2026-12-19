@@ -1,0 +1,4 @@
+// R224 P2 CONTROL: same slice-iter loop fed a &Vec source (already a descriptor).
+// Oracle: 21.
+fn sum(xs: &[i64]) -> i64 { let mut s = 0; for x in xs.iter() { s = s + *x; } s }
+fn main() -> i32 { let v = vec![5, 7, 9]; sum(&v) as i32 }

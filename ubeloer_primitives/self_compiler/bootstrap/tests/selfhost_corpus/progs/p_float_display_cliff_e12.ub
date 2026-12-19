@@ -1,0 +1,26 @@
+// TWIN (B10a): {} Display either side of the |x| >= i64::MAX/1e6 (~9.223e12)
+// cliff, where the 1e6-SCALED product overflows i64.
+// Pre-fix, 9223372036855.0 scaled to > i64::MAX so CVTTSD2SI returned the
+// indefinite i64::MIN -- un-negatable -- and the signed Div/Rem fed NEGATIVE
+// digit values into the '0'+d char math, emitting '(' ')' '+' (which are '0'
+// minus 8, 7 and 5) where digits belong. 9223372036854.0 sat just under the
+// overflow but past 2^53 in the scaled product, so it grew a FABRICATED fraction
+// and rendered "9223372036853.999616" -- wrong in the integer part too.
+// Fixed: |x| >= 9007199254 takes the SPLIT path, casting trunc(|x|) DIRECTLY
+// (unscaled, so nothing overflows below 2^63) and scaling only the sub-1.0
+// remainder, which is always exact.
+// Rust oracle (rustc 1.98.0-nightly):
+//   "9223372036853\n9223372036854\n9223372036855\n9223372036854.5\n-9223372036854\n".
+fn main() -> i32 {
+    let a: f64 = 9223372036853.0;
+    println!("{}", a);
+    let b: f64 = 9223372036854.0;
+    println!("{}", b);
+    let c: f64 = 9223372036855.0;
+    println!("{}", c);
+    let d: f64 = 9223372036854.5;
+    println!("{}", d);
+    let e: f64 = 0.0 - b;
+    println!("{}", e);
+    0
+}

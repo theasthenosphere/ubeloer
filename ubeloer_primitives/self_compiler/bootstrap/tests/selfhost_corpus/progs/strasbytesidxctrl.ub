@@ -1,0 +1,8 @@
+// R229 CONTROL: the DIRECT `<str>.as_bytes()[i]` form (NOT a slice param) must be
+// UNCHANGED by the R229 fix -- it returns early in lower_index via
+// lower_str_byte_index (load_byte(str+4+i)), never reaching the slice-param stride
+// decision. 'C' at index 2 = 67.
+fn main() -> i32 {
+    let s = "ABCDE";
+    s.as_bytes()[2] as i32
+}

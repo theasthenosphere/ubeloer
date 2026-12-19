@@ -1,0 +1,2 @@
+// B6-phase1: chained 2D array index a[0][1] -> 2 (second element of first row).
+fn main() -> i32 { let a: [[i32; 2]; 2] = [[1, 2], [3, 4]]; a[0][1] }

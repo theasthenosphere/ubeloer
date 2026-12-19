@@ -1,0 +1,14 @@
+// format! {} of an UNSIGNED struct field with the top bit set (u64::MAX). The
+// field's declared u64 Ty must drive signedness so it renders unsigned, NOT "-1"
+// (guards against re-introducing the raw-bit sign bug for field args).
+// u64 field 18446744073709551615 -> "18446744073709551615".
+// STDOUT "18446744073709551615\n", exit 0. Sidecar-checked (fmtfld_utop.out).
+struct P {
+    u: u64,
+}
+fn main() -> i32 {
+    let p = P { u: 18446744073709551615 };
+    let s: String = format!("{}", p.u);
+    println!("{}", s);
+    0
+}

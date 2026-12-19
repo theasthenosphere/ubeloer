@@ -1,0 +1,11 @@
+// i128/u128 {lo,hi} DIV: wide unsigned long division. (2^70)/(2^10) == 2^60.
+// The dividend exceeds 64 bits (companion), so this exercises the 128-iteration
+// shift-subtract loop (no hardware 128-bit divide). Hand-oracle: 0.
+fn main() -> i32 {
+    let one: u128 = 1;
+    let big: u128 = one << 70;
+    let d: u128 = 1024;
+    let q: u128 = big / d;
+    let e: u128 = 1152921504606846976;
+    if q == e { 0 } else { 1 }
+}

@@ -1,0 +1,46 @@
+// M6 twin (sigil): the `and` / `or` op-line heads build Expr::Binary(And/Or) BYTE-IDENTICAL
+// to mlogic.ub's Rust `&&` / `||` -> identical ELF (and the SAME lower_short_circuit
+// lowering, so the trapping RHS `(gt (div 10 z) 0)` is skipped). acc = 1+2+4+8 = 15; a
+// SIGFPE (136) or wrong acc means a broken gap.
+{fn: main}
+  @ret :: i32 :
+  @z :: i32 : 0
+  @one :: i32 : 1
+  @two :: i32 : 2
+  @acc :: i32 : 0
+  {flow: stmt}
+    !kind : if
+    !cond : and (gt one two) (gt (div 10 z) 0)
+    {then}
+      !set acc : add acc 100
+    {/then}
+    {else}
+      !set acc : add acc 1
+    {/else}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : or (gt two one) (gt (div 10 z) 0)
+    {then}
+      !set acc : add acc 2
+    {/then}
+    {else}
+      !set acc : add acc 200
+    {/else}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : and (gt two one) (gt two one)
+    {then}
+      !set acc : add acc 4
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : or (gt one two) (gt two one)
+    {then}
+      !set acc : add acc 8
+    {/then}
+  {/flow: stmt}
+  ~result :: i32 : acc
+{/fn: main}

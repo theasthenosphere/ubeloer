@@ -1,0 +1,10 @@
+// EXPANSION-c1 twin (sigil): `main` re-spelled in the sigil {fn:} block with `(fcall id N)`
+// free-call operands (parse_sigil_fcall -> Expr::Call(Path(id),[Lit N]), BYTE-IDENTICAL to
+// the Rust `id(N)`), so `(add (fcall id 40) (fcall id 2))` == `id(40) + id(2)`. The generic
+// `fn id<T>` decl stays Rust (no sigil generic-fn form yet -- deferred). Same AST as
+// cgen_id.ub -> same dispatch-monomorphization (id -> id__i32) -> identical ELF. Exit 42.
+fn id<T>(x: T) -> T { x }
+{fn: main}
+  @ret :: i32 :
+  ~result :: i32 : (add (fcall id 40) (fcall id 2))
+{/fn: main}

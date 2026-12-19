@@ -1,0 +1,7 @@
+// GATE-3 slice-macro twin (Rust dialect): the assert! macro (a passing assertion).
+// `assert!(1+1==2)` parses (via parse_macro_call) to Expr::Call(Path(assert),
+// [Binary(Eq, Add(1,1), 2)]), which parse_macro_call now DESUGARS to
+// `if !cond { eprintln!(..); __panic_assert(); }`. A PASSING assert takes the false branch,
+// stays silent and does not change the exit code; the tail `7` is the exit. Bound to `let _u: ()` so the macro sits in statement position (assert!
+// returns ()). Isolates the (mac ...) form's 1-arg case with a nested op-expr arg. -> 7.
+fn main() -> i32 { let _u: () = assert!(1 + 1 == 2); 7 }

@@ -1,0 +1,8 @@
+// {} Display of a NEGATIVE i128 wide literal = i128::MIN = -2^127. The renderer
+// detects the sign from the high word and emits '-' + magnitude (two's-complement
+// wrap handles MIN). STDOUT "-170141183460469231731687303715884105728\n".
+fn main() -> i32 {
+    let x: i128 = -170141183460469231731687303715884105728;
+    println!("{}", x);
+    0
+}

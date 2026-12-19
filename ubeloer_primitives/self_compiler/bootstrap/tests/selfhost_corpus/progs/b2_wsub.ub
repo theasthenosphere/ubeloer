@@ -1,0 +1,1 @@
+fn main() -> i32 { let a: u8 = 10; a.wrapping_sub(20u8) as i32 }

@@ -1,0 +1,10 @@
+// item CC (R234) CONTROL: the R233/BB let-bound form `let x = *m.get(&k).unwrap(); x as i32`
+// must STILL work (item CC only adds the INLINE arm; the provenance path is untouched).
+// HashMap<String,f64> {k:44.0} -> 44.
+fn main() -> i32 {
+    let mut m: HashMap<String, f64> = HashMap::new();
+    m.insert(String::from("k"), 44.0);
+    let key = String::from("k");
+    let x = *m.get(&key).unwrap();
+    x as i32
+}

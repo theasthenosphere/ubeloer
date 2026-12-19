@@ -1,0 +1,7 @@
+fn main() -> i32 {
+    let v: i64 = 42;
+    let r = match v {
+        ref y => *y,
+    };
+    r as i32
+}

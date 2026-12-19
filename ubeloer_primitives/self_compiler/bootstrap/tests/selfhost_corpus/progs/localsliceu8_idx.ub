@@ -1,0 +1,8 @@
+// R239 P1: index a LOCAL `&[u8]` slice bound to a `[u8;3]` ARRAY. The array is qword-slotted
+// (each u8 in an 8-byte slot), so this ARRAY-source slice local indexes stride 8 (the
+// zero-extended qword value), via slice_qword_locals. Oracle: arr[1] = 20.
+fn main() -> i32 {
+    let arr: [u8; 3] = [10, 20, 30];
+    let xs: &[u8] = &arr;
+    xs[1] as i32
+}

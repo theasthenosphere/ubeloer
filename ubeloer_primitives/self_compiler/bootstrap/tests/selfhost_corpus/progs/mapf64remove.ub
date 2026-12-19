@@ -1,0 +1,16 @@
+// F4 (R204): remove on a scalar-VALUE HashMap. remove returns Option<V> BY VALUE (no
+// deref, unlike get's Option<&V>), but the stored value is now a BOX pointer -- so the
+// codegen remove path must DEREF the box, else it hands back the box pointer. insert a=5.0,
+// b=9.0; remove a -> 5.0 (ra_i=5); a is now GONE (contains_key false -> gone=1); b survives
+// -> 9.0 (b_i=9). Result: (5*10 + 9) * 1 = 59.
+fn main() -> i32 {
+    let mut m: HashMap<String, f64> = HashMap::new();
+    m.insert(String::from("a"), 5.0);
+    m.insert(String::from("b"), 9.0);
+    let ra: f64 = m.remove(&String::from("a")).unwrap();
+    let ra_i: i64 = ra as i64;
+    let b: f64 = *m.get(&String::from("b")).unwrap();
+    let b_i: i64 = b as i64;
+    let gone: i64 = if m.contains_key(&String::from("a")) { 0 } else { 1 };
+    ((ra_i * 10 + b_i) * gone) as i32
+}

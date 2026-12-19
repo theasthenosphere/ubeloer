@@ -1,0 +1,15 @@
+fn main() -> i32 {
+    let i: i64 = 5;
+    let u: u8 = 65;
+    let bo: bool = true;
+    let c: char = 'A';
+    let s: &str = "hi";
+    let st: String = String::from("hi");
+    println!("{}", format!("{}", i));
+    println!("{}", format!("{}", u));
+    println!("{}", format!("{}", bo));
+    println!("{}", format!("{}", c));
+    println!("{}", format!("{}", s));
+    println!("{}", format!("{}", st));
+    0
+}

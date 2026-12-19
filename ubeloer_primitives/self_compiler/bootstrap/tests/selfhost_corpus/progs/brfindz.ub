@@ -1,0 +1,7 @@
+// B5-phase2 twin: rfind not-found -> None. "hello".rfind("z") -> None -> 99.
+fn main() -> i32 {
+    match "hello".rfind("z") {
+        Some(i) => i as i32,
+        None => 99,
+    }
+}

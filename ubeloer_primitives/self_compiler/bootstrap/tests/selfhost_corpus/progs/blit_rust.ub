@@ -1,0 +1,28 @@
+// P3.0 literal-leaf class regression (Rust twin): float/char/bool/byte literals in OPERAND
+// position (@f :: f64 : 2.5, (cast f i32)) AND in PATTERN position (match arms 'a'/'z', b'/',
+// true/false). Before the parse_sigil_leaf + parse_sigil_pattern literal-leaf fix, none of these
+// had a sigil form (they hit `_ => Err`). cls('z')=2 + bcls(b'/')=5 + (flag=true -> 10) +
+// (2.5 as i32 = 2) = 19. Twin: blit_sigil.ub (emitter-generated, byte-identical). Pins the class.
+fn cls(c: char) -> i32 {
+    match c {
+        'a' => 1,
+        'z' => 2,
+        _ => 0,
+    }
+}
+fn bcls(b: u8) -> i32 {
+    match b {
+        b'/' => 5,
+        _ => 0,
+    }
+}
+fn main() -> i32 {
+    let f: f64 = 2.5;
+    let flag: bool = true;
+    let byte: u8 = b'/';
+    let g: i32 = match flag {
+        true => 10,
+        false => 20,
+    };
+    cls('z') + bcls(byte) + g + (f as i32)
+}

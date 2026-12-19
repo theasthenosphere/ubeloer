@@ -1,0 +1,5 @@
+// B6-phase1: array-of-structs non-first-field WRITE a[0].y=9 must hit y not x.
+// Same ty_slice_elem_name Array-arm fix drives lower_field_place's field_idx via
+// indexed_field_idx. Result 9*10+1 = 91 confirms y was written and x untouched.
+struct P { x: i32, y: i32 }
+fn main() -> i32 { let mut a: [P; 2] = [P { x: 1, y: 2 }, P { x: 3, y: 4 }]; a[0].y = 9; a[0].y * 10 + a[0].x }

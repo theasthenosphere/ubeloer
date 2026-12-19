@@ -1,0 +1,12 @@
+// b09 regression: a fixed array [i64; N] as a struct FIELD -- read, write, and .len().
+// Also a scalar field AFTER the array (offset past the N-slot block). Unfixed: s.a[i]
+// SIGSEGVs (the array field typed non-array -> VEC_GET double-deref) and s.a.len()
+// reads element[1] via __ubeloer_vec_len.
+struct Buf { a: [i64; 4], tag: i64 }
+fn main() -> i32 {
+    let mut b = Buf { a: [10, 20, 30, 40], tag: 3 };
+    b.a[2] = 99;                        // write
+    let n = b.a.len() as i64;           // len -> 4 (compile-time N, not [ptr+8])
+    let s = b.a[0] + b.a[2] + b.a[3];   // read -> 10 + 99 + 40 = 149
+    (s + n + b.tag) as i32              // 149 + 4 + 3 = 156
+}

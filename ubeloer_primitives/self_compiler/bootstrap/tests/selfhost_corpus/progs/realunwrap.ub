@@ -1,0 +1,9 @@
+// R226 CONTROL -- the REAL Option::unwrap() method (bare "unwrap" symbol) must
+// STILL bind to the unwrap intrinsic after anchoring. Bare "unwrap" is n==6, so
+// r226_seg_anchored accepts it (clause a: bare-exact). Vec::pop() -> Option; unwrap
+// extracts the payload. canon == stage2 == 42.
+fn main() -> i32 {
+    let mut v: Vec<i64> = Vec::new();
+    v.push(42);
+    v.pop().unwrap() as i32
+}

@@ -1,0 +1,18 @@
+// R220 regression: `.is_empty()` on a SCALAR Vec-INDEX String receiver.
+// Same class as vecidxlen: bare "is_empty" -> __ubeloer_is_empty (Vec layout,
+// len @+8) misreads a native String. The scalar-Index element-type recovery
+// makes the ->String::is_empty redirect fire. v[0]="" is empty (+10);
+// v[1]="x" is NOT empty (!is_empty -> +7) -> 17.
+fn main() -> i32 {
+    let mut v: Vec<String> = Vec::new();
+    v.push(String::from(""));
+    v.push(String::from("x"));
+    let mut acc: i32 = 0;
+    if v[0].is_empty() {
+        acc += 10;
+    }
+    if !v[1].is_empty() {
+        acc += 7;
+    }
+    acc
+}

@@ -1,0 +1,16 @@
+// ORACLE NOTE: success value is 7, deliberately NOT 0. Every likely miscompile
+// degrades to 0 (a ~result 0 sink, an uninitialised temp, an unlowered path), so a
+// 0-expecting negative control passes under the exact failure it exists to catch.
+// i128/u128 {lo,hi} carrier — wide SHL crossing the 64-bit word boundary.
+// 1u128 << 70 = 2^70 (lo=0, hi=2^6). The result lives entirely in the HIGH word,
+// which a single-word shift (count masked to &63 -> <<6 -> 64) cannot produce.
+// Read back by COMPARE: 2^70 > 2^64. Baseline single-word gives 1<<6=64 -> not
+// > 2^64 -> exit 1; the carrier crosses into hi -> exit 0. Hand-oracle: 0.
+fn main() -> i32 {
+    let one: u128 = 1;
+    let sh: u32 = 70;
+    let x: u128 = one << sh;
+    let m: u64 = 18446744073709551615;
+    let two64: u128 = (m as u128) + 1;
+    if x > two64 { 7 } else { 1 }
+}

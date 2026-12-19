@@ -1,0 +1,5 @@
+// enum-explicit-discriminant regression: a DATA-carrying enum still matches by
+// ordinal tag (no explicit disc; evt_disc == ordinal for data variants, so payload
+// downcast layout is unchanged). v = O::X(7); match -> 7.
+enum O { X(i32), Y }
+fn main() -> i32 { let v = O::X(7); match v { O::X(n) => n, O::Y => 0 } }

@@ -1,0 +1,8 @@
+// format! {:o} octal builds a String. 255 -> "377".
+// STDOUT "377\n", exit 0. Sidecar-checked (fmtf_oct.out).
+fn main() -> i32 {
+    let n: i64 = 255;
+    let s: String = format!("{:o}", n);
+    println!("{}", s);
+    0
+}

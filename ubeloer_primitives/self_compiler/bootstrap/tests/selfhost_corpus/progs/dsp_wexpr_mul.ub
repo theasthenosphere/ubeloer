@@ -1,0 +1,10 @@
+// COMPUTED-WIDE-ARG-TWIN: a u128 MULTIPLY used DIRECTLY as a {} format arg
+// (b*3, b=2^64 -> 55340232221128654848). Pre-fix the routing (fmt_expr_is_wide_int)
+// did not recognise the computed expr, so it stayed on the single-word fast path
+// and dropped the high word (printed "0"). Now fmt_wide_kind_of_expr resolves it
+// wide and the {lo,hi} companion (materialized by try_emit_wide) renders full.
+fn main() -> i32 {
+    let b: u128 = 18446744073709551616;
+    println!("{}", b * 3);
+    0
+}

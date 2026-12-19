@@ -1,0 +1,1431 @@
+// zzz_multidyn_c4.ub — C4 pass — multi-dyn desugar: turns &dyn Trait values with N>1 impls into tagged enums.
+//
+// md_scan_* discovers dyn usages (crate_has_multidyn_target md_scan_dyn_used md_walk_*),
+// md_build_enum synthesizes an enum of concrete impls per dyn trait, md_transform_
+// {fn,stmt,expr} rewrites call sites to match on the tag. Runs before MIR lowering.
+
+// Naming: the `zzz_` prefix is DELIBERATE — tools/bundle_sources.py globs
+//       emit/runtime/*.ub sorted, and these passes must parse after the
+//       modules they reference. Not migration scaffold: they are live passes,
+//       called from mir/lower.ub (see queue postmortem 2026-09-29: moving them
+//       out breaks the bundle with unresolved mono/inline symbols).
+//
+// Owns: MdInfo, MdLocals, md_locals_new, crate_has_multidyn_target, md_info_collect, md_impl_trait_name, md_type_head_name, md_pair_present, md_trait_impl_count, md_vec_has, md_scan_dyn_used, md_walk_lets, … (+24 more)
+// Depends on: stdlib, parser::ast
+
+{use: crate::stdlib::{String, Vec, Option, Box}}
+{use: crate::self_compiler::parser::ast}
+{struct: MdInfo}
+  @active_traits :: Vec<String> :
+  @it_trait :: Vec<String> :
+  @it_type :: Vec<String> :
+  @type_names :: Vec<String> :
+{/struct: MdInfo}
+{struct: MdLocals}
+  @dl_name :: Vec<String> :
+  @dl_trait :: Vec<String> :
+  @cn_name :: Vec<String> :
+  @cn_type :: Vec<String> :
+{/struct: MdLocals}
+{fn: md_locals_new}
+  @ret :: MdLocals :
+  ~result (new MdLocals dl_name (fcall Vec::new) dl_trait (fcall Vec::new) cn_name (fcall Vec::new) cn_type (fcall Vec::new))
+{/fn: md_locals_new}
+{fn: crate_has_multidyn_target}
+  {params}
+    @items :: &Vec<ast::Item> :
+  {/params}
+  @ret :: bool :
+  @info :: MdInfo : (fcall md_info_collect items)
+  ~result (gt (call (field info active_traits) len) 0)
+{/fn: crate_has_multidyn_target}
+{fn: md_info_collect}
+  {params}
+    @items :: &Vec<ast::Item> :
+  {/params}
+  @ret :: MdInfo :
+  @info :: MdInfo : (new MdInfo active_traits (fcall Vec::new) it_trait (fcall Vec::new) it_type (fcall Vec::new) type_names (fcall Vec::new))
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call items len))
+    {body}
+      {flow: stmt}
+        !kind : match
+        !scrut : (ref (index items i))
+        {arm}
+          !pat : ast::Item::Impl(im)
+          {body}
+            @tn :: String : (fcall md_impl_trait_name im)
+            {flow: result}
+              !kind : if
+              !cond : (not (call tn is_empty))
+              {then}
+                @sty :: String : (fcall md_type_head_name (ref (deref (deref (field im self_type)))))
+                {flow: result}
+                  !kind : if
+                  !cond : (not (call sty is_empty))
+                  {then}
+                    {flow: result}
+                      !kind : if
+                      !cond : (not (fcall md_pair_present (ref (field info it_trait)) (ref (field info it_type)) (call tn as_str) (call sty as_str)))
+                      {then}
+                        !do : (call (field info it_trait) push tn)
+                        !do : (call (field info it_type) push sty)
+                      {/then}
+                    {/flow: result}
+                  {/then}
+                {/flow: result}
+              {/then}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : ast::Item::Struct(s)
+          {body}
+            !do : (call (field info type_names) push (call (field s name) clone))
+          {/body}
+        {/arm}
+        {arm}
+          !pat : ast::Item::Enum(e)
+          {body}
+            !do : (call (field info type_names) push (call (field e name) clone))
+          {/body}
+        {/arm}
+        {arm}
+          !pat : _
+          {body}
+          {/body}
+        {/arm}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  @dyn_used :: Vec<String> : (fcall Vec::new)
+  !do : (fcall md_scan_dyn_used items (refmut dyn_used))
+  @a :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt a (call dyn_used len))
+    {body}
+      @t :: String : (call (index dyn_used a) clone)
+      {flow: stmt}
+        !kind : if
+        !cond : (and (ge (fcall md_trait_impl_count (ref info) (call t as_str)) 2) (not (fcall md_vec_has (ref (field info active_traits)) (call t as_str))))
+        {then}
+          !do : (call (field info active_traits) push t)
+        {/then}
+      {/flow: stmt}
+      !set a : (add a 1)
+    {/body}
+  {/flow: stmt}
+  ~result info
+{/fn: md_info_collect}
+{fn: md_impl_trait_name}
+  {params}
+    @im :: &ast::ItemImpl :
+  {/params}
+  @ret :: String :
+  {flow: result}
+    !kind : match
+    !scrut : (ref (field im trait_path))
+    {arm}
+      !pat : Some(tp)
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (ge (call (field tp segments) len) 1)
+          {then}
+            ~result (call (field (index (field tp segments) 0) ident) clone)
+          {/then}
+          {else}
+            ~result (fcall String::new)
+          {/else}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : None
+      ~body : (fcall String::new)
+    {/arm}
+  {/flow: result}
+{/fn: md_impl_trait_name}
+{fn: md_type_head_name}
+  {params}
+    @t :: &ast::Type :
+  {/params}
+  @ret :: String :
+  {flow: result}
+    !kind : match
+    !scrut : t
+    {arm}
+      !pat : ast::Type::Path(p)
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (ge (call (field p segments) len) 1)
+          {then}
+            ~result (call (field (index (field p segments) (sub (call (field p segments) len) 1)) ident) clone)
+          {/then}
+          {else}
+            ~result (fcall String::new)
+          {/else}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (fcall String::new)
+    {/arm}
+  {/flow: result}
+{/fn: md_type_head_name}
+{fn: md_pair_present}
+  {params}
+    @a :: &Vec<String> :
+    @b :: &Vec<String> :
+    @x :: &str :
+    @y :: &str :
+  {/params}
+  @ret :: bool :
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call a len))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (and (fcall str_eq_ub (call (index a i) as_str) x) (fcall str_eq_ub (call (index b i) as_str) y))
+        {then}
+          !return : true
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result false
+{/fn: md_pair_present}
+{fn: md_trait_impl_count}
+  {params}
+    @info :: &MdInfo :
+    @t :: &str :
+  {/params}
+  @ret :: usize :
+  @n :: usize : 0
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call (field info it_trait) len))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall str_eq_ub (call (index (field info it_trait) i) as_str) t)
+        {then}
+          !set n : (add n 1)
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result n
+{/fn: md_trait_impl_count}
+{fn: md_vec_has}
+  {params}
+    @v :: &Vec<String> :
+    @x :: &str :
+  {/params}
+  @ret :: bool :
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call v len))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall str_eq_ub (call (index v i) as_str) x)
+        {then}
+          !return : true
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result false
+{/fn: md_vec_has}
+{fn: md_scan_dyn_used}
+  {params}
+    @items :: &Vec<ast::Item> :
+    @out :: &mut Vec<String> :
+  {/params}
+  @i :: usize : 0
+  {flow: result}
+    !kind : while
+    !cond : (lt i (call items len))
+    {body}
+      {flow: stmt}
+        !kind : match
+        !scrut : (ref (index items i))
+        {arm}
+          !pat : ast::Item::Fn(f)
+          {body}
+            {flow: result}
+              !kind : match
+              !scrut : (call (field f body) as_deref)
+              {arm}
+                !pat : Some(b)
+                ~body : (fcall md_walk_lets b out)
+              {/arm}
+              {arm}
+                !pat : None
+                {body}
+                {/body}
+              {/arm}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : ast::Item::Impl(im)
+          {body}
+            @k :: usize : 0
+            {flow: result}
+              !kind : while
+              !cond : (lt k (call (field im items) len))
+              {body}
+                {flow: stmt}
+                  !kind : iflet
+                  !pat : ast::Item::Fn(mf)
+                  !scrut : (ref (index (field im items) k))
+                  {then}
+                    {flow: result}
+                      !kind : match
+                      !scrut : (call (field mf body) as_deref)
+                      {arm}
+                        !pat : Some(b)
+                        ~body : (fcall md_walk_lets b out)
+                      {/arm}
+                      {arm}
+                        !pat : None
+                        {body}
+                        {/body}
+                      {/arm}
+                    {/flow: result}
+                  {/then}
+                {/flow: stmt}
+                !set k : (add k 1)
+              {/body}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : _
+          {body}
+          {/body}
+        {/arm}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: result}
+{/fn: md_scan_dyn_used}
+{fn: md_walk_lets}
+  {params}
+    @e :: &ast::Expr :
+    @out :: &mut Vec<String> :
+  {/params}
+  {flow: result}
+    !kind : match
+    !scrut : e
+    {arm}
+      !pat : ast::Expr::Block(stmts, tail)
+      {body}
+        @si :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt si (call stmts len))
+          {body}
+            !do : (fcall md_walk_lets_stmt (ref (index stmts si)) out)
+            !set si : (add si 1)
+          {/body}
+        {/flow: stmt}
+        {flow: result}
+          !kind : match
+          !scrut : (call tail as_deref)
+          {arm}
+            !pat : Some(t)
+            ~body : (fcall md_walk_lets t out)
+          {/arm}
+          {arm}
+            !pat : None
+            {body}
+            {/body}
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::If(cnd, thn, els)
+      {body}
+        !do : (fcall md_walk_lets cnd out)
+        !do : (fcall md_walk_lets thn out)
+        {flow: result}
+          !kind : match
+          !scrut : (call els as_deref)
+          {arm}
+            !pat : Some(e2)
+            ~body : (fcall md_walk_lets e2 out)
+          {/arm}
+          {arm}
+            !pat : None
+            {body}
+            {/body}
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::While(cnd, bdy, _l)
+      {body}
+        !do : (fcall md_walk_lets cnd out)
+        !do : (fcall md_walk_lets bdy out)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Loop(bdy, _l)
+      ~body : (fcall md_walk_lets bdy out)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::For(_p, it, bdy, _l)
+      {body}
+        !do : (fcall md_walk_lets it out)
+        !do : (fcall md_walk_lets bdy out)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Match(scrut, arms)
+      {body}
+        !do : (fcall md_walk_lets scrut out)
+        @ai :: usize : 0
+        {flow: result}
+          !kind : while
+          !cond : (lt ai (call arms len))
+          {body}
+            !do : (fcall md_walk_lets (ref (deref (field (index arms ai) body))) out)
+            !set ai : (add ai 1)
+          {/body}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Binary(_op, l, r)
+      {body}
+        !do : (fcall md_walk_lets l out)
+        !do : (fcall md_walk_lets r out)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Unary(_op, x)
+      ~body : (fcall md_walk_lets x out)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Paren(x)
+      ~body : (fcall md_walk_lets x out)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Return(x)
+      {body}
+        {flow: result}
+          !kind : match
+          !scrut : (call x as_deref)
+          {arm}
+            !pat : Some(inner)
+            ~body : (fcall md_walk_lets inner out)
+          {/arm}
+          {arm}
+            !pat : None
+            {body}
+            {/body}
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      {body}
+      {/body}
+    {/arm}
+  {/flow: result}
+{/fn: md_walk_lets}
+{fn: md_walk_lets_stmt}
+  {params}
+    @s :: &ast::Stmt :
+    @out :: &mut Vec<String> :
+  {/params}
+  {flow: result}
+    !kind : match
+    !scrut : s
+    {arm}
+      !pat : ast::Stmt::Let(_pat, ty, init)
+      {body}
+        {flow: stmt}
+          !kind : match
+          !scrut : (call ty as_deref)
+          {arm}
+            !pat : Some(t)
+            {body}
+              @tn :: String : (fcall md_dyn_trait_of_type t)
+              {flow: result}
+                !kind : if
+                !cond : (not (call tn is_empty))
+                {then}
+                  !do : (call out push tn)
+                {/then}
+              {/flow: result}
+            {/body}
+          {/arm}
+          {arm}
+            !pat : None
+            {body}
+            {/body}
+          {/arm}
+        {/flow: stmt}
+        {flow: result}
+          !kind : match
+          !scrut : (call init as_deref)
+          {arm}
+            !pat : Some(e)
+            ~body : (fcall md_walk_lets e out)
+          {/arm}
+          {arm}
+            !pat : None
+            {body}
+            {/body}
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Stmt::Expr(e)
+      ~body : (fcall md_walk_lets e out)
+    {/arm}
+    {arm}
+      !pat : ast::Stmt::Semi(e)
+      ~body : (fcall md_walk_lets e out)
+    {/arm}
+    {arm}
+      !pat : _
+      {body}
+      {/body}
+    {/arm}
+  {/flow: result}
+{/fn: md_walk_lets_stmt}
+{fn: md_dyn_trait_of_type}
+  {params}
+    @t :: &ast::Type :
+  {/params}
+  @ret :: String :
+  {flow: result}
+    !kind : match
+    !scrut : t
+    {arm}
+      !pat : ast::Type::Ref(inner, _m, _lt)
+      ~body : (fcall md_dyn_trait_of_type inner)
+    {/arm}
+    {arm}
+      !pat : ast::Type::TraitObj(p)
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (ge (call (field p segments) len) 1)
+          {then}
+            ~result (call (field (index (field p segments) (sub (call (field p segments) len) 1)) ident) clone)
+          {/then}
+          {else}
+            ~result (fcall String::new)
+          {/else}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Type::Path(p)
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (ge (call (field p segments) len) 1)
+          {then}
+            @li :: usize : (sub (call (field p segments) len) 1)
+            {flow: result}
+              !kind : if
+              !cond : (and (fcall str_eq_ub (call (field (index (field p segments) li) ident) as_str) "Box") (ge (call (field (index (field p segments) li) generic_args) len) 1))
+              {then}
+                ~result (fcall md_dyn_trait_of_type (ref (index (field (index (field p segments) li) generic_args) 0)))
+              {/then}
+              {else}
+                ~result (fcall String::new)
+              {/else}
+            {/flow: result}
+          {/then}
+          {else}
+            ~result (fcall String::new)
+          {/else}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (fcall String::new)
+    {/arm}
+  {/flow: result}
+{/fn: md_dyn_trait_of_type}
+{fn: multidyn_items}
+  {params}
+    @items :: &Vec<ast::Item> :
+  {/params}
+  @ret :: Vec<ast::Item> :
+  @info :: MdInfo : (fcall md_info_collect items)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq (call (field info active_traits) len) 0)
+    {then}
+      !return : (fcall md_clone_items items)
+    {/then}
+  {/flow: stmt}
+  @out :: Vec<ast::Item> : (fcall Vec::new)
+  @a :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt a (call (field info active_traits) len))
+    {body}
+      @tn :: String : (call (index (field info active_traits) a) clone)
+      !do : (call out push (fcall md_build_enum (ref info) (call tn as_str)))
+      !set a : (add a 1)
+    {/body}
+  {/flow: stmt}
+  @j :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt j (call items len))
+    {body}
+      {flow: stmt}
+        !kind : iflet
+        !pat : ast::Item::Fn(f)
+        !scrut : (ref (index items j))
+        {then}
+          !do : (call out push (fcall ast::Item::Fn (fcall md_transform_fn f (ref info))))
+        {/then}
+        {else}
+          !do : (call out push (call (index items j) clone))
+        {/else}
+      {/flow: stmt}
+      !set j : (add j 1)
+    {/body}
+  {/flow: stmt}
+  ~result out
+{/fn: multidyn_items}
+{fn: md_clone_items}
+  {params}
+    @items :: &Vec<ast::Item> :
+  {/params}
+  @ret :: Vec<ast::Item> :
+  @out :: Vec<ast::Item> : (fcall Vec::new)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call items len))
+    {body}
+      !do : (call out push (call (index items i) clone))
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result out
+{/fn: md_clone_items}
+{fn: md_enum_name}
+  {params}
+    @trait_name :: &str :
+  {/params}
+  @ret :: String :
+  @s :: String : (fcall String::from "__dyn_")
+  !do : (call s push_str trait_name)
+  ~result s
+{/fn: md_enum_name}
+{fn: md_build_enum}
+  {params}
+    @info :: &MdInfo :
+    @t :: &str :
+  {/params}
+  @ret :: ast::Item :
+  @variants :: Vec<ast::Variant> : (fcall Vec::new)
+  @seen :: Vec<String> : (fcall Vec::new)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call (field info it_trait) len))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (and (fcall str_eq_ub (call (index (field info it_trait) i) as_str) t) (not (fcall md_vec_has (ref seen) (call (index (field info it_type) i) as_str))))
+        {then}
+          @conc :: String : (call (index (field info it_type) i) clone)
+          !do : (call seen push (call conc clone))
+          @fields :: Vec<ast::Field> : (fcall Vec::new)
+          !do : (call fields push (new ast::Field name None ty (fcall Box::new (fcall md_path_type (call conc as_str))) vis (new ast::Visibility is_pub false span None) span None))
+          !do : (call variants push (new ast::Variant name conc fields fields discriminant None kind ast::VariantKind::Tuple span None))
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result (fcall ast::Item::Enum (new ast::ItemEnum name (fcall md_enum_name t) generics (fcall mono_empty_generic) variants variants vis (new ast::Visibility is_pub false span None) span None))
+{/fn: md_build_enum}
+{fn: md_path_type}
+  {params}
+    @name :: &str :
+  {/params}
+  @ret :: ast::Type :
+  ~result (fcall ast::Type::Path (new ast::Path segments (fcall md_one_seg name) is_global false span None))
+{/fn: md_path_type}
+{fn: md_one_seg}
+  {params}
+    @name :: &str :
+  {/params}
+  @ret :: Vec<ast::PathSegment> :
+  @v :: Vec<ast::PathSegment> : (fcall Vec::new)
+  !do : (call v push (new ast::PathSegment ident (fcall String::from name) generic_args (fcall Vec::new) span None))
+  ~result v
+{/fn: md_one_seg}
+{fn: md_two_seg}
+  {params}
+    @a :: &str :
+    @b :: &str :
+  {/params}
+  @ret :: Vec<ast::PathSegment> :
+  @v :: Vec<ast::PathSegment> : (fcall Vec::new)
+  !do : (call v push (new ast::PathSegment ident (fcall String::from a) generic_args (fcall Vec::new) span None))
+  !do : (call v push (new ast::PathSegment ident (fcall String::from b) generic_args (fcall Vec::new) span None))
+  ~result v
+{/fn: md_two_seg}
+{fn: md_transform_fn}
+  {params}
+    @f :: &ast::ItemFn :
+    @info :: &MdInfo :
+  {/params}
+  @ret :: ast::ItemFn :
+  @loc :: MdLocals : (fcall md_locals_new)
+  @pi :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt pi (call (field f params) len))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (not (field (index (field f params) pi) is_self))
+        {then}
+          @pn :: String : (call (field (index (field f params) pi) name) clone)
+          {flow: result}
+            !kind : if
+            !cond : (not (call pn is_empty))
+            {then}
+              {flow: result}
+                !kind : match
+                !scrut : (call (field (index (field f params) pi) ty) as_deref)
+                {arm}
+                  !pat : Some(t)
+                  {body}
+                    @tn :: String : (fcall md_concrete_type_of t info)
+                    {flow: result}
+                      !kind : if
+                      !cond : (not (call tn is_empty))
+                      {then}
+                        !do : (call (field loc cn_name) push pn)
+                        !do : (call (field loc cn_type) push tn)
+                      {/then}
+                    {/flow: result}
+                  {/body}
+                {/arm}
+                {arm}
+                  !pat : None
+                  {body}
+                  {/body}
+                {/arm}
+              {/flow: result}
+            {/then}
+          {/flow: result}
+        {/then}
+      {/flow: stmt}
+      !set pi : (add pi 1)
+    {/body}
+  {/flow: stmt}
+  @new_params :: Vec<ast::Param> : (fcall Vec::new)
+  @qi :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt qi (call (field f params) len))
+    {body}
+      !do : (call new_params push (call (index (field f params) qi) clone))
+      !set qi : (add qi 1)
+    {/body}
+  {/flow: stmt}
+  @new_ret :: Option<Box<ast::Type>> : (match (call (field f ret_type) as_deref) (arm Some(t) (fcall Some (fcall Box::new (call t clone)))) (arm None None))
+  @new_body :: Option<Box<ast::Expr>> : (match (call (field f body) as_deref) (arm Some(b) (fcall Some (fcall Box::new (fcall md_transform_expr b info (refmut loc))))) (arm None None))
+  ~result (new ast::ItemFn name (call (field f name) clone) generics (call (field f generics) clone) params new_params ret_type new_ret body new_body vis (new ast::Visibility is_pub (field (field f vis) is_pub) span None) is_async (field f is_async) span (call (field f span) clone))
+{/fn: md_transform_fn}
+{fn: md_concrete_type_of}
+  {params}
+    @t :: &ast::Type :
+    @info :: &MdInfo :
+  {/params}
+  @ret :: String :
+  {flow: result}
+    !kind : match
+    !scrut : t
+    {arm}
+      !pat : ast::Type::Ref(inner, _m, _lt)
+      ~body : (fcall md_concrete_type_of inner info)
+    {/arm}
+    {arm}
+      !pat : ast::Type::Path(p)
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (ge (call (field p segments) len) 1)
+          {then}
+            @nm :: String : (call (field (index (field p segments) (sub (call (field p segments) len) 1)) ident) clone)
+            {flow: result}
+              !kind : if
+              !cond : (fcall md_vec_has (ref (field info type_names)) (call nm as_str))
+              {then}
+                ~result nm
+              {/then}
+              {else}
+                ~result (fcall String::new)
+              {/else}
+            {/flow: result}
+          {/then}
+          {else}
+            ~result (fcall String::new)
+          {/else}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (fcall String::new)
+    {/arm}
+  {/flow: result}
+{/fn: md_concrete_type_of}
+{fn: md_transform_stmt}
+  {params}
+    @s :: &ast::Stmt :
+    @info :: &MdInfo :
+    @loc :: &mut MdLocals :
+  {/params}
+  @ret :: ast::Stmt :
+  {flow: result}
+    !kind : match
+    !scrut : s
+    {arm}
+      !pat : ast::Stmt::Let(pat, ty, init)
+      {body}
+        @dtrait :: String : (match (call ty as_deref) (arm Some(t) (fcall md_dyn_trait_of_type t)) (arm None (fcall String::new)))
+        {flow: stmt}
+          !kind : if
+          !cond : (and (not (call dtrait is_empty)) (fcall md_vec_has (ref (field info active_traits)) (call dtrait as_str)))
+          {then}
+            {flow: result}
+              !kind : iflet
+              !pat : Some(ie)
+              !scrut : (call init as_deref)
+              {then}
+                @conc :: String : (fcall md_expr_concrete ie info loc)
+                {flow: result}
+                  !kind : if
+                  !cond : (and (not (call conc is_empty)) (fcall md_trait_has_impl info (call dtrait as_str) (call conc as_str)))
+                  {then}
+                    @inner_clone :: ast::Expr : (fcall md_ref_inner_clone ie)
+                    @payload :: ast::Expr : (fcall md_transform_expr (ref inner_clone) info loc)
+                    @ctor :: ast::Expr : (fcall md_build_ctor (call dtrait as_str) (call conc as_str) payload)
+                    @bind :: String : (fcall md_pattern_ident_name pat)
+                    {flow: stmt}
+                      !kind : if
+                      !cond : (not (call bind is_empty))
+                      {then}
+                        !do : (call (field loc dl_name) push bind)
+                        !do : (call (field loc dl_trait) push (call dtrait clone))
+                      {/then}
+                    {/flow: stmt}
+                    @new_ty :: ast::Type : (fcall md_path_type (call (fcall md_enum_name (call dtrait as_str)) as_str))
+                    !return : (fcall ast::Stmt::Let (call pat clone) (fcall Some (fcall Box::new new_ty)) (fcall Some (fcall Box::new ctor)))
+                  {/then}
+                {/flow: result}
+              {/then}
+            {/flow: result}
+          {/then}
+        {/flow: stmt}
+        @new_init :: Option<Box<ast::Expr>> : (match (call init as_deref) (arm Some(e) (fcall Some (fcall Box::new (fcall md_transform_expr e info loc)))) (arm None None))
+        @bind :: String : (fcall md_pattern_ident_name pat)
+        {flow: stmt}
+          !kind : if
+          !cond : (not (call bind is_empty))
+          {then}
+            {flow: result}
+              !kind : match
+              !scrut : (call init as_deref)
+              {arm}
+                !pat : Some(e)
+                {body}
+                  @c :: String : (fcall md_expr_concrete e info loc)
+                  {flow: result}
+                    !kind : if
+                    !cond : (not (call c is_empty))
+                    {then}
+                      !do : (call (field loc cn_name) push bind)
+                      !do : (call (field loc cn_type) push c)
+                    {/then}
+                  {/flow: result}
+                {/body}
+              {/arm}
+              {arm}
+                !pat : None
+                {body}
+                {/body}
+              {/arm}
+            {/flow: result}
+          {/then}
+        {/flow: stmt}
+        @new_ty :: Option<Box<ast::Type>> : (match (call ty as_deref) (arm Some(t) (fcall Some (fcall Box::new (call t clone)))) (arm None None))
+        ~result (fcall ast::Stmt::Let (call pat clone) new_ty new_init)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Stmt::Expr(e)
+      ~body : (fcall ast::Stmt::Expr (fcall Box::new (fcall md_transform_expr e info loc)))
+    {/arm}
+    {arm}
+      !pat : ast::Stmt::Semi(e)
+      ~body : (fcall ast::Stmt::Semi (fcall Box::new (fcall md_transform_expr e info loc)))
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (call s clone)
+    {/arm}
+  {/flow: result}
+{/fn: md_transform_stmt}
+{fn: md_expr_concrete}
+  {params}
+    @e :: &ast::Expr :
+    @info :: &MdInfo :
+    @loc :: &MdLocals :
+  {/params}
+  @ret :: String :
+  {flow: result}
+    !kind : match
+    !scrut : e
+    {arm}
+      !pat : ast::Expr::Ref(inner, _m)
+      ~body : (fcall md_expr_concrete inner info loc)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Paren(inner)
+      ~body : (fcall md_expr_concrete inner info loc)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Path(p)
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (eq (call (field p segments) len) 1)
+          {then}
+            @nm :: String : (call (field (index (field p segments) 0) ident) clone)
+            @c :: String : (fcall md_lookup_conc loc (call nm as_str))
+            {flow: result}
+              !kind : if
+              !cond : (not (call c is_empty))
+              {then}
+                ~result c
+              {/then}
+              {else}
+                {flow: result}
+                  !kind : if
+                  !cond : (fcall md_vec_has (ref (field info type_names)) (call nm as_str))
+                  {then}
+                    ~result nm
+                  {/then}
+                  {else}
+                    ~result (fcall String::new)
+                  {/else}
+                {/flow: result}
+              {/else}
+            {/flow: result}
+          {/then}
+          {else}
+            ~result (fcall String::new)
+          {/else}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Struct(p, _f, _b)
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (ge (call (field p segments) len) 1)
+          {then}
+            ~result (call (field (index (field p segments) (sub (call (field p segments) len) 1)) ident) clone)
+          {/then}
+          {else}
+            ~result (fcall String::new)
+          {/else}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Call(func, args)
+      {body}
+        @isbn :: bool : false
+        {flow: stmt}
+          !kind : iflet
+          !pat : ast::Expr::Path(pth)
+          !scrut : (ref (deref (deref func)))
+          {then}
+            {flow: stmt}
+              !kind : if
+              !cond : (ge (call (field pth segments) len) 2)
+              {then}
+                @sl :: usize : (call (field pth segments) len)
+                {flow: stmt}
+                  !kind : if
+                  !cond : (and (fcall str_eq_ub (call (field (index (field pth segments) (sub sl 2)) ident) as_str) "Box") (fcall str_eq_ub (call (field (index (field pth segments) (sub sl 1)) ident) as_str) "new"))
+                  {then}
+                    !set isbn : true
+                  {/then}
+                {/flow: stmt}
+              {/then}
+            {/flow: stmt}
+          {/then}
+        {/flow: stmt}
+        {flow: result}
+          !kind : if
+          !cond : (and isbn (ge (call args len) 1))
+          {then}
+            ~result (fcall md_expr_concrete (ref (index args 0)) info loc)
+          {/then}
+          {else}
+            ~result (fcall String::new)
+          {/else}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (fcall String::new)
+    {/arm}
+  {/flow: result}
+{/fn: md_expr_concrete}
+{fn: md_lookup_conc}
+  {params}
+    @loc :: &MdLocals :
+    @name :: &str :
+  {/params}
+  @ret :: String :
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call (field loc cn_name) len))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall str_eq_ub (call (index (field loc cn_name) i) as_str) name)
+        {then}
+          !return : (call (index (field loc cn_type) i) clone)
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result (fcall String::new)
+{/fn: md_lookup_conc}
+{fn: md_trait_has_impl}
+  {params}
+    @info :: &MdInfo :
+    @t :: &str :
+    @c :: &str :
+  {/params}
+  @ret :: bool :
+  ~result (fcall md_pair_present (ref (field info it_trait)) (ref (field info it_type)) t c)
+{/fn: md_trait_has_impl}
+{fn: md_ref_inner_clone}
+  {params}
+    @e :: &ast::Expr :
+  {/params}
+  @ret :: ast::Expr :
+  {flow: result}
+    !kind : match
+    !scrut : e
+    {arm}
+      !pat : ast::Expr::Ref(inner, _m)
+      ~body : (fcall md_ref_inner_clone inner)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Paren(inner)
+      ~body : (fcall md_ref_inner_clone inner)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Call(func, args)
+      {body}
+        @isbn :: bool : false
+        {flow: stmt}
+          !kind : iflet
+          !pat : ast::Expr::Path(pth)
+          !scrut : (ref (deref (deref func)))
+          {then}
+            {flow: stmt}
+              !kind : if
+              !cond : (ge (call (field pth segments) len) 2)
+              {then}
+                @sl :: usize : (call (field pth segments) len)
+                {flow: stmt}
+                  !kind : if
+                  !cond : (and (fcall str_eq_ub (call (field (index (field pth segments) (sub sl 2)) ident) as_str) "Box") (fcall str_eq_ub (call (field (index (field pth segments) (sub sl 1)) ident) as_str) "new"))
+                  {then}
+                    !set isbn : true
+                  {/then}
+                {/flow: stmt}
+              {/then}
+            {/flow: stmt}
+          {/then}
+        {/flow: stmt}
+        {flow: result}
+          !kind : if
+          !cond : (and isbn (ge (call args len) 1))
+          {then}
+            ~result (fcall md_ref_inner_clone (ref (index args 0)))
+          {/then}
+          {else}
+            ~result (call e clone)
+          {/else}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (call e clone)
+    {/arm}
+  {/flow: result}
+{/fn: md_ref_inner_clone}
+{fn: md_build_ctor}
+  {params}
+    @trait_name :: &str :
+    @conc :: &str :
+    @payload :: ast::Expr :
+  {/params}
+  @ret :: ast::Expr :
+  @enum_nm :: String : (fcall md_enum_name trait_name)
+  @callee :: ast::Expr : (fcall ast::Expr::Path (new ast::Path segments (fcall md_two_seg (call enum_nm as_str) conc) is_global false span None))
+  @args :: Vec<ast::Expr> : (fcall Vec::new)
+  !do : (call args push payload)
+  ~result (fcall ast::Expr::Call (fcall Box::new callee) args)
+{/fn: md_build_ctor}
+{fn: md_pattern_ident_name}
+  {params}
+    @pat :: &ast::Pattern :
+  {/params}
+  @ret :: String :
+  {flow: result}
+    !kind : match
+    !scrut : pat
+    {arm}
+      !pat : ast::Pattern::Ident(name, _mut, _rf, _sub)
+      ~body : (call name clone)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (fcall String::new)
+    {/arm}
+  {/flow: result}
+{/fn: md_pattern_ident_name}
+{fn: md_transform_expr}
+  {params}
+    @e :: &ast::Expr :
+    @info :: &MdInfo :
+    @loc :: &mut MdLocals :
+  {/params}
+  @ret :: ast::Expr :
+  {flow: result}
+    !kind : match
+    !scrut : e
+    {arm}
+      !pat : ast::Expr::MethodCall(recv, name, args)
+      {body}
+        @dtrait :: String : (fcall md_recv_dyn_trait (ref (deref (deref recv))) loc)
+        {flow: stmt}
+          !kind : if
+          !cond : (not (call dtrait is_empty))
+          {then}
+            @new_args :: Vec<ast::Expr> : (fcall md_transform_args args info loc)
+            @scrut :: Box<ast::Expr> : (call recv clone)
+            !return : (fcall md_build_dispatch_match info (call dtrait as_str) (call name as_str) scrut (ref new_args))
+          {/then}
+        {/flow: stmt}
+        @nr :: ast::Expr : (fcall md_transform_expr recv info loc)
+        @na :: Vec<ast::Expr> : (fcall md_transform_args args info loc)
+        ~result (fcall ast::Expr::MethodCall (fcall Box::new nr) (call name clone) na)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Block(stmts, tail)
+      {body}
+        @ns :: Vec<ast::Stmt> : (fcall Vec::new)
+        @si :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt si (call stmts len))
+          {body}
+            !do : (call ns push (fcall md_transform_stmt (ref (index stmts si)) info loc))
+            !set si : (add si 1)
+          {/body}
+        {/flow: stmt}
+        @nt :: Option<Box<ast::Expr>> : (match (call tail as_deref) (arm Some(t) (fcall Some (fcall Box::new (fcall md_transform_expr t info loc)))) (arm None None))
+        ~result (fcall ast::Expr::Block ns nt)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Binary(op, l, r)
+      ~body : (fcall ast::Expr::Binary (call op clone) (fcall Box::new (fcall md_transform_expr l info loc)) (fcall Box::new (fcall md_transform_expr r info loc)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Unary(op, x)
+      ~body : (fcall ast::Expr::Unary (call op clone) (fcall Box::new (fcall md_transform_expr x info loc)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Call(func, args)
+      {body}
+        @nf :: ast::Expr : (fcall md_transform_expr func info loc)
+        @na :: Vec<ast::Expr> : (fcall md_transform_args args info loc)
+        ~result (fcall ast::Expr::Call (fcall Box::new nf) na)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Field(x, n)
+      ~body : (fcall ast::Expr::Field (fcall Box::new (fcall md_transform_expr x info loc)) (call n clone))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Index(b, i)
+      ~body : (fcall ast::Expr::Index (fcall Box::new (fcall md_transform_expr b info loc)) (fcall Box::new (fcall md_transform_expr i info loc)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Ref(x, m)
+      ~body : (fcall ast::Expr::Ref (fcall Box::new (fcall md_transform_expr x info loc)) (deref m))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Deref(x)
+      ~body : (fcall ast::Expr::Deref (fcall Box::new (fcall md_transform_expr x info loc)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Paren(x)
+      ~body : (fcall ast::Expr::Paren (fcall Box::new (fcall md_transform_expr x info loc)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::As(x, ty)
+      ~body : (fcall ast::Expr::As (fcall Box::new (fcall md_transform_expr x info loc)) (call ty clone))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Tuple(xs)
+      ~body : (fcall ast::Expr::Tuple (fcall md_transform_args xs info loc))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Array(xs)
+      ~body : (fcall ast::Expr::Array (fcall md_transform_args xs info loc))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Assign(l, r)
+      ~body : (fcall ast::Expr::Assign (fcall Box::new (fcall md_transform_expr l info loc)) (fcall Box::new (fcall md_transform_expr r info loc)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::AssignOp(op, l, r)
+      ~body : (fcall ast::Expr::AssignOp (call op clone) (fcall Box::new (fcall md_transform_expr l info loc)) (fcall Box::new (fcall md_transform_expr r info loc)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Return(x)
+      {body}
+        @nx :: Option<Box<ast::Expr>> : (match (call x as_deref) (arm Some(inner) (fcall Some (fcall Box::new (fcall md_transform_expr inner info loc)))) (arm None None))
+        ~result (fcall ast::Expr::Return nx)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::If(cnd, thn, els)
+      {body}
+        @ne :: Option<Box<ast::Expr>> : (match (call els as_deref) (arm Some(e2) (fcall Some (fcall Box::new (fcall md_transform_expr e2 info loc)))) (arm None None))
+        ~result (fcall ast::Expr::If (fcall Box::new (fcall md_transform_expr cnd info loc)) (fcall Box::new (fcall md_transform_expr thn info loc)) ne)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::While(cnd, bdy, lbl)
+      ~body : (fcall ast::Expr::While (fcall Box::new (fcall md_transform_expr cnd info loc)) (fcall Box::new (fcall md_transform_expr bdy info loc)) (call lbl clone))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Loop(bdy, lbl)
+      ~body : (fcall ast::Expr::Loop (fcall Box::new (fcall md_transform_expr bdy info loc)) (call lbl clone))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Match(scrut, arms)
+      {body}
+        @ns :: ast::Expr : (fcall md_transform_expr scrut info loc)
+        @na :: Vec<ast::Arm> : (fcall Vec::new)
+        @ai :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt ai (call arms len))
+          {body}
+            @nb :: ast::Expr : (fcall md_transform_expr (ref (deref (field (index arms ai) body))) info loc)
+            !do : (call na push (new ast::Arm pattern (call (field (index arms ai) pattern) clone) guard (fcall md_clone_opt_expr (ref (field (index arms ai) guard))) body (fcall Box::new nb) span (call (field (index arms ai) span) clone)))
+            !set ai : (add ai 1)
+          {/body}
+        {/flow: stmt}
+        ~result (fcall ast::Expr::Match (fcall Box::new ns) na)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (call e clone)
+    {/arm}
+  {/flow: result}
+{/fn: md_transform_expr}
+{fn: md_transform_args}
+  {params}
+    @xs :: &Vec<ast::Expr> :
+    @info :: &MdInfo :
+    @loc :: &mut MdLocals :
+  {/params}
+  @ret :: Vec<ast::Expr> :
+  @out :: Vec<ast::Expr> : (fcall Vec::new)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call xs len))
+    {body}
+      !do : (call out push (fcall md_transform_expr (ref (index xs i)) info loc))
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result out
+{/fn: md_transform_args}
+{fn: md_clone_opt_expr}
+  {params}
+    @o :: &Option<Box<ast::Expr>> :
+  {/params}
+  @ret :: Option<Box<ast::Expr>> :
+  {flow: result}
+    !kind : match
+    !scrut : (call o as_deref)
+    {arm}
+      !pat : Some(e)
+      ~body : (fcall Some (fcall Box::new (call e clone)))
+    {/arm}
+    {arm}
+      !pat : None
+      ~body : None
+    {/arm}
+  {/flow: result}
+{/fn: md_clone_opt_expr}
+{fn: md_recv_dyn_trait}
+  {params}
+    @recv :: &ast::Expr :
+    @loc :: &MdLocals :
+  {/params}
+  @ret :: String :
+  {flow: stmt}
+    !kind : iflet
+    !pat : ast::Expr::Path(p)
+    !scrut : recv
+    {then}
+      {flow: result}
+        !kind : if
+        !cond : (eq (call (field p segments) len) 1)
+        {then}
+          @nm :: String : (call (field (index (field p segments) 0) ident) clone)
+          @i :: usize : 0
+          {flow: result}
+            !kind : while
+            !cond : (lt i (call (field loc dl_name) len))
+            {body}
+              {flow: stmt}
+                !kind : if
+                !cond : (fcall str_eq_ub (call (index (field loc dl_name) i) as_str) (call nm as_str))
+                {then}
+                  !return : (call (index (field loc dl_trait) i) clone)
+                {/then}
+              {/flow: stmt}
+              !set i : (add i 1)
+            {/body}
+          {/flow: result}
+        {/then}
+      {/flow: result}
+    {/then}
+  {/flow: stmt}
+  ~result (fcall String::new)
+{/fn: md_recv_dyn_trait}
+{fn: md_build_dispatch_match}
+  {params}
+    @info :: &MdInfo :
+    @t :: &str :
+    @method :: &str :
+    @scrut :: Box<ast::Expr> :
+    @args :: &Vec<ast::Expr> :
+  {/params}
+  @ret :: ast::Expr :
+  @enum_nm :: String : (fcall md_enum_name t)
+  @arms :: Vec<ast::Arm> : (fcall Vec::new)
+  @seen :: Vec<String> : (fcall Vec::new)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call (field info it_trait) len))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (and (fcall str_eq_ub (call (index (field info it_trait) i) as_str) t) (not (fcall md_vec_has (ref seen) (call (index (field info it_type) i) as_str))))
+        {then}
+          @conc :: String : (call (index (field info it_type) i) clone)
+          !do : (call seen push (call conc clone))
+          @pat_path :: ast::Path : (new ast::Path segments (fcall md_two_seg (call enum_nm as_str) (call conc as_str)) is_global false span None)
+          @subpats :: Vec<ast::Pattern> : (fcall Vec::new)
+          !do : (call subpats push (fcall ast::Pattern::Ident (fcall String::from "__dv") false false None))
+          @pat :: ast::Pattern : (fcall ast::Pattern::TupleStruct pat_path subpats)
+          @recv :: ast::Expr : (fcall ast::Expr::Path (new ast::Path segments (fcall md_one_seg "__dv") is_global false span None))
+          @body :: ast::Expr : (fcall ast::Expr::MethodCall (fcall Box::new recv) (fcall String::from method) (fcall md_clone_exprs args))
+          !do : (call arms push (new ast::Arm pattern (fcall Box::new pat) guard None body (fcall Box::new body) span None))
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  @m :: ast::Expr : (fcall ast::Expr::Match scrut arms)
+  ~result (fcall ast::Expr::Paren (fcall Box::new m))
+{/fn: md_build_dispatch_match}
+{fn: md_clone_exprs}
+  {params}
+    @xs :: &Vec<ast::Expr> :
+  {/params}
+  @ret :: Vec<ast::Expr> :
+  @out :: Vec<ast::Expr> : (fcall Vec::new)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call xs len))
+    {body}
+      !do : (call out push (call (index xs i) clone))
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result out
+{/fn: md_clone_exprs}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      1404

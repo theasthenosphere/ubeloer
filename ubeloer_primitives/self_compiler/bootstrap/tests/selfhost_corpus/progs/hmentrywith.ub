@@ -1,0 +1,10 @@
+// B4 batch 22 twin: entry().or_insert_with(FN) — the fn-path form the compiler's
+// OWN emit/elf/writer.ub uses (rela_by_section.entry(k).or_insert_with(Vec::new)).
+// or_insert_with(f) lowers the default as f() INSIDE the conditional insert, so it
+// is only built when the key is absent (lazy). new key 9: seed()=40, +2 -> 42.
+fn seed() -> i32 { 40 }
+fn main() -> i32 {
+    let mut m: HashMap<i32, i32> = HashMap::new();
+    *m.entry(9).or_insert_with(seed) += 2;
+    match m.get(&9) { Some(x) => *x, None => 0 }
+}

@@ -1,0 +1,59 @@
+// Deterministic local transfer state machine. The caller must bind the
+// supplied authentication key to the sender in a trusted account registry.
+// This is not a public-key signature or a consensus protocol.
+pub fn transfer_payload(sender: usize, recipient: usize, chain_id: u64, nonce: u64, amount: u64) -> Vec<u8> {
+    let mut out: Vec<u8> = Vec::new();
+    // ASCII "UBEL-XFER-v1" and a zero domain separator.
+    out.push(85); out.push(66); out.push(69); out.push(76); out.push(45);
+    out.push(88); out.push(70); out.push(69); out.push(82); out.push(45);
+    out.push(118); out.push(49); out.push(0);
+    let mut field: usize = 0;
+    while field < 5 {
+        let mut value: u64 = amount;
+        if field == 0 { value = chain_id; }
+        if field == 1 { value = sender as u64; }
+        if field == 2 { value = recipient as u64; }
+        if field == 3 { value = nonce; }
+        let mut i: usize = 0;
+        while i < 8 { out.push(((value >> ((7 - i) * 8)) & 255) as u8); i = i + 1; }
+        field = field + 1;
+    }
+    out
+}
+
+pub fn transfer_apply(balances: &mut Vec<u64>, nonces: &mut Vec<u64>,
+                      sender: usize, recipient: usize, chain_id: u64, nonce: u64, amount: u64,
+                      sender_key: &Vec<u8>, tag: &[u32; 8]) -> bool {
+    if sender_key.len() < 32 { return false; }
+    if balances.len() != nonces.len() || sender >= balances.len() ||
+       recipient >= balances.len() || sender == recipient || amount == 0 { return false; }
+    if nonces[sender] != nonce || nonce == 18446744073709551615u64 ||
+       balances[sender] < amount || balances[recipient] > 18446744073709551615u64 - amount {
+        return false;
+    }
+    let payload = transfer_payload(sender, recipient, chain_id, nonce, amount);
+    if !native_crypto::hmac_sha256_verify(sender_key, &payload, tag) { return false; }
+    balances[sender] = balances[sender] - amount;
+    balances[recipient] = balances[recipient] + amount;
+    nonces[sender] = nonce + 1;
+    true
+}
+
+// Publicly verifiable variant. The caller must authenticate the sender's
+// RSA-2048 modulus and enforce exponent 65537 in its account registry.
+pub fn transfer_apply_rsa(balances: &mut Vec<u64>, nonces: &mut Vec<u64>,
+                          sender: usize, recipient: usize, chain_id: u64, nonce: u64,
+                          amount: u64, modulus: &Vec<u8>, signature: &Vec<u8>) -> bool {
+    if balances.len() != nonces.len() || sender >= balances.len() ||
+       recipient >= balances.len() || sender == recipient || amount == 0 { return false; }
+    if nonces[sender] != nonce || nonce == 18446744073709551615u64 ||
+       balances[sender] < amount || balances[recipient] > 18446744073709551615u64 - amount {
+        return false;
+    }
+    let payload = transfer_payload(sender, recipient, chain_id, nonce, amount);
+    if !native_crypto::rsa2048_verify_sha256(modulus, signature, &payload) { return false; }
+    balances[sender] = balances[sender] - amount;
+    balances[recipient] = balances[recipient] + amount;
+    nonces[sender] = nonce + 1;
+    true
+}

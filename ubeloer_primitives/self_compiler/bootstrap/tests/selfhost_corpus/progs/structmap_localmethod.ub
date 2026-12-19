@@ -1,0 +1,12 @@
+// STRUCT value-shape arm (R248/OO sibling) -- PLAIN-struct-local CONTROL. A plain struct
+// local `let v = SvmL { .. }` (NOT from a map get-bind) whose method `v.sum()` dispatches via
+// the NORMAL channel (v's type is recorded from the struct literal, never Infer). Proves the
+// struct arm is NARROW to get-binds and does NOT touch ordinary struct method dispatch. 3+4 = 7.
+struct SvmL { a: i64, b: i64 }
+impl SvmL {
+    fn sum(&self) -> i64 { self.a + self.b }
+}
+fn main() -> i32 {
+    let v = SvmL { a: 3, b: 4 };
+    v.sum() as i32
+}

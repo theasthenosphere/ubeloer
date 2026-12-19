@@ -1,0 +1,4 @@
+// GATE-3 cf-extra twin (Rust dialect): a match arm with a GUARD `n if n > 3`. Proves
+// parse_match_expr's `if self.eat(If) { Some(parse_expr()) }` guard build (the reference
+// the sigil twin must match). x=5, binds n=5, guard 5>3 true -> 1. Exit = 1.
+fn main() -> i32 { let x: i32 = 5; match x { n if n > 3 => 1, _ => 0 } }

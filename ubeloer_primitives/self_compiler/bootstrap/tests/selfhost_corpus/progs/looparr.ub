@@ -1,0 +1,13 @@
+// R144 regression: indexed array iteration via a while-loop (the supported form;
+// for-over-fixed-array is deferred). Exercises the lower_index inline-addr read path
+// inside a loop -- works on BOTH canon and stage2.
+fn main() -> i32 {
+    let a: [i32; 4] = [1, 2, 3, 4];
+    let mut s: i32 = 0;
+    let mut i: usize = 0;
+    while i < 4 {
+        s = s + a[i];
+        i = i + 1;
+    }
+    s
+}

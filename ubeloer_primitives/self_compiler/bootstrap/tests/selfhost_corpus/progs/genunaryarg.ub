@@ -1,0 +1,11 @@
+// REGRESSION TWIN: generic fn called with a UNARY-expression argument. Sibling of genexprarg
+// (Binary). mono_arg_type_name gained a Unary arm (recurse on inner -> operand type: !bool->bool,
+// !int->int, neg->int). Before, id(!false) resolved to "" -> generic callee never specialized ->
+// refuse (91). Returns 42 iff id(!false)==true and id(!true)==false specialize correctly.
+fn id<T>(x: T) -> T { x }
+fn main() -> i32 {
+    let a = id(!false);
+    let b = id(!true);
+    if a { if !b { return 42; } }
+    1
+}

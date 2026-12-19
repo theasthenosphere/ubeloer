@@ -1,0 +1,8 @@
+fn main() -> i32 {
+    let max: u64 = 18446744073709551615;
+    let amount: u64 = 12; let balance: u64 = max - 11;
+    if balance <= max - amount { return 1; }
+    let nonce: u64 = max;
+    if nonce != max { return 2; }
+    0
+}

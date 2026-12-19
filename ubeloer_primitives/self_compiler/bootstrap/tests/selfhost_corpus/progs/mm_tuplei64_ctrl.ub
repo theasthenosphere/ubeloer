@@ -1,0 +1,8 @@
+// item MM (R246) CONTROL: an i64 tuple element read arithmetically. `t.1` on a
+// `(i64, i64)` tuple resolves to "i64" (not String), so the String override does
+// NOT fire -- t.1 stays a plain i64 read. (t.1 & 0xff) with t.1=42 == 42. Pins
+// that a non-String tuple element is untouched.
+fn main() -> i32 {
+    let t = (0, 42);
+    (t.1 & 0xff) as i32
+}

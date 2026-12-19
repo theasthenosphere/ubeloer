@@ -1,0 +1,17 @@
+// item K (R219) regression: HashMap<i64,String> -- confirms the String VALUE deref-elision is
+// independent of the KEY type (i64 key here). The value is still a raw-stored &String, so
+// `*get().unwrap() == literal` (str_eq) is correct after the elision: +40. The got value's
+// length via a fn(&String) param (reads THROUGH the &String): +5 -> 45.
+fn slen(s: &String) -> i64 {
+    s.len() as i64
+}
+fn main() -> i32 {
+    let mut m: HashMap<i64, String> = HashMap::new();
+    m.insert(5, String::from("hello"));
+    let mut acc: i64 = 0;
+    if *m.get(&5).unwrap() == String::from("hello") {
+        acc += 40;
+    }
+    acc += slen(m.get(&5).unwrap());
+    acc as i32
+}

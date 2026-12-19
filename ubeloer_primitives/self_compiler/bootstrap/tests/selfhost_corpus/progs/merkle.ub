@@ -1,0 +1,110 @@
+// GENERAL SHA-256: hashes an arbitrary &Vec<u8> (multi-block, dynamic padding). Real usable hashing.
+// Tests: Vec<u8> param + push loops, Vec indexing, u64 length + shifts, %64 padding, byte<->u32
+// big-endian packing, multi-block loop. Verified against 3 NIST vectors (abc / empty / 56-byte 2-block).
+fn rotr(x: u32, n: u32) -> u32 { (x >> n) | (x << (32 - n)) }
+
+fn sha256(msg: &Vec<u8>) -> [u32; 8] {
+    let k: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+        0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+    ];
+    let mut h: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+    ];
+    let ml = msg.len();
+    let bitlen: u64 = (ml as u64) * 8;
+    let mut data: Vec<u8> = Vec::new();
+    let mut i: usize = 0;
+    while i < ml { data.push(msg[i]); i += 1; }
+    data.push(0x80u8);
+    while data.len() % 64 != 56 { data.push(0u8); }
+    let mut b: usize = 0;
+    while b < 8 {
+        let shift: u64 = ((7 - b) as u64) * 8;
+        data.push(((bitlen >> shift) & 0xff) as u8);
+        b += 1;
+    }
+    let nblocks = data.len() / 64;
+    let mut blk: usize = 0;
+    while blk < nblocks {
+        let mut w: [u32; 64] = [0; 64];
+        let mut t: usize = 0;
+        while t < 16 {
+            let base = blk * 64 + t * 4;
+            w[t] = ((data[base] as u32) << 24) | ((data[base + 1] as u32) << 16)
+                 | ((data[base + 2] as u32) << 8) | (data[base + 3] as u32);
+            t += 1;
+        }
+        let mut ii: usize = 16;
+        while ii < 64 {
+            let a15 = w[ii - 15];
+            let a2 = w[ii - 2];
+            let s0 = rotr(a15, 7) ^ rotr(a15, 18) ^ (a15 >> 3);
+            let s1 = rotr(a2, 17) ^ rotr(a2, 19) ^ (a2 >> 10);
+            w[ii] = w[ii - 16].wrapping_add(s0).wrapping_add(w[ii - 7]).wrapping_add(s1);
+            ii += 1;
+        }
+        let mut aa = h[0]; let mut bb = h[1]; let mut cc = h[2]; let mut dd = h[3];
+        let mut ee = h[4]; let mut ff = h[5]; let mut gg = h[6]; let mut hx = h[7];
+        let mut j: usize = 0;
+        while j < 64 {
+            let bs1 = rotr(ee, 6) ^ rotr(ee, 11) ^ rotr(ee, 25);
+            let ch = (ee & ff) ^ ((!ee) & gg);
+            let t1 = hx.wrapping_add(bs1).wrapping_add(ch).wrapping_add(k[j]).wrapping_add(w[j]);
+            let bs0 = rotr(aa, 2) ^ rotr(aa, 13) ^ rotr(aa, 22);
+            let maj = (aa & bb) ^ (aa & cc) ^ (bb & cc);
+            let t2 = bs0.wrapping_add(maj);
+            hx = gg; gg = ff; ff = ee; ee = dd.wrapping_add(t1); dd = cc; cc = bb; bb = aa; aa = t1.wrapping_add(t2);
+            j += 1;
+        }
+        h[0] = h[0].wrapping_add(aa); h[1] = h[1].wrapping_add(bb); h[2] = h[2].wrapping_add(cc); h[3] = h[3].wrapping_add(dd);
+        h[4] = h[4].wrapping_add(ee); h[5] = h[5].wrapping_add(ff); h[6] = h[6].wrapping_add(gg); h[7] = h[7].wrapping_add(hx);
+        blk += 1;
+    }
+    h
+}
+
+
+// Merkle root (blockchain primitive) over leaves "a","b","c","d". Feeds 32-byte digests back
+// as hash input (digest_to_bytes + concat). Oracle from Python hashlib: root=0x14ede5e8 e97ad937 ... 205213e7.
+fn digest_to_bytes(h: &[u32; 8]) -> Vec<u8> {
+    let mut out: Vec<u8> = Vec::new();
+    let mut i: usize = 0;
+    while i < 8 {
+        let w = h[i];
+        out.push(((w >> 24) & 0xff) as u8);
+        out.push(((w >> 16) & 0xff) as u8);
+        out.push(((w >> 8) & 0xff) as u8);
+        out.push((w & 0xff) as u8);
+        i += 1;
+    }
+    out
+}
+fn concat(a: &Vec<u8>, b: &Vec<u8>) -> Vec<u8> {
+    let mut out: Vec<u8> = Vec::new();
+    let mut i: usize = 0;
+    while i < a.len() { out.push(a[i]); i += 1; }
+    let mut j: usize = 0;
+    while j < b.len() { out.push(b[j]); j += 1; }
+    out
+}
+fn main() -> i32 {
+    let la: Vec<u8> = vec![0x61u8];
+    let lb: Vec<u8> = vec![0x62u8];
+    let lc: Vec<u8> = vec![0x63u8];
+    let ld: Vec<u8> = vec![0x64u8];
+    let h0 = digest_to_bytes(&sha256(&la));
+    let h1 = digest_to_bytes(&sha256(&lb));
+    let h2 = digest_to_bytes(&sha256(&lc));
+    let h3 = digest_to_bytes(&sha256(&ld));
+    let n0 = digest_to_bytes(&sha256(&concat(&h0, &h1)));
+    let n1 = digest_to_bytes(&sha256(&concat(&h2, &h3)));
+    let root = sha256(&concat(&n0, &n1));
+    if root[0] == 0x14ede5e8 && root[1] == 0xe97ad937 && root[7] == 0x205213e7 { 42 } else { 1 }
+}

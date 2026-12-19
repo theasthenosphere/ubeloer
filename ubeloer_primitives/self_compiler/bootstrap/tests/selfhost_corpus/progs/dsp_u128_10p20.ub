@@ -1,0 +1,7 @@
+// {} Display of 10^20 — exercises a zero mid-chunk boundary (low chunk = 0,
+// padded to 19 zeros). STDOUT "100000000000000000000\n".
+fn main() -> i32 {
+    let x: u128 = 100000000000000000000;
+    println!("{}", x);
+    0
+}

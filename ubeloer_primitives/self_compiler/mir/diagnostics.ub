@@ -1,0 +1,418 @@
+// diagnostics.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: Severity, Diagnostic, MirError, TypeError, LowerError, BorrowError, ConstEvalError, format_diagnostic, format_error, (+16 methods), … (+5 more)
+// Depends on: stdlib, lexer::token::Span
+
+{use: crate::stdlib::{String, Vec, Option, Result}}
+{use: crate::self_compiler::lexer::token::Span}
+pub {enum: Severity}
+  @Error :
+  @Warning :
+  @Note :
+{/enum: Severity}
+{impl: Severity}
+  pub {fn: as_str}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: &str :
+    {flow: result}
+      !kind : match
+      !scrut : self
+      {arm}
+        !pat : Severity::Error
+        ~body : "error"
+      {/arm}
+      {arm}
+        !pat : Severity::Warning
+        ~body : "warning"
+      {/arm}
+      {arm}
+        !pat : Severity::Note
+        ~body : "note"
+      {/arm}
+    {/flow: result}
+  {/fn: as_str}
+{/impl: Severity}
+pub {struct: Diagnostic}
+  @span :: Option<Span> :
+  @reason :: String :
+  @notes :: Vec<(Option<Span>, String)> :
+  @hint :: Option<String> :
+  @severity :: Severity :
+{/struct: Diagnostic}
+{impl: Diagnostic}
+  pub {fn: new}
+    {params}
+      @severity :: Severity :
+      @reason :: String :
+    {/params}
+    @ret :: Diagnostic :
+    ~result (new Diagnostic span None reason reason notes (fcall Vec::new) hint None severity severity)
+  {/fn: new}
+  pub {fn: error}
+    {params}
+      @reason :: String :
+    {/params}
+    @ret :: Diagnostic :
+    ~result (fcall Diagnostic::new Severity::Error reason)
+  {/fn: error}
+  pub {fn: with_span}
+    {params}
+      @self :: mutself :
+      @span :: Span :
+    {/params}
+    @ret :: Diagnostic :
+    !set (field self span) : (fcall Some span)
+    ~result self
+  {/fn: with_span}
+  pub {fn: add_note}
+    {params}
+      @self :: mutself :
+      @note :: String :
+      @span :: Option<Span> :
+    {/params}
+    @ret :: Diagnostic :
+    !do : (call (field self notes) push (tuple span note))
+    ~result self
+  {/fn: add_note}
+  pub {fn: with_hint}
+    {params}
+      @self :: mutself :
+      @hint :: String :
+    {/params}
+    @ret :: Diagnostic :
+    !set (field self hint) : (fcall Some hint)
+    ~result self
+  {/fn: with_hint}
+{/impl: Diagnostic}
+pub {struct: MirError}
+  @message :: String :
+  @diagnostic :: Diagnostic :
+{/struct: MirError}
+{impl: MirError}
+  pub {fn: new}
+    {params}
+      @message :: String :
+      @diagnostic :: Diagnostic :
+    {/params}
+    @ret :: MirError :
+    ~result (new MirError message message diagnostic diagnostic)
+  {/fn: new}
+  pub {fn: from_message}
+    {params}
+      @message :: String :
+    {/params}
+    @ret :: MirError :
+    @diag (fcall Diagnostic::error (call message clone))
+    ~result (new MirError message message diagnostic diag)
+  {/fn: from_message}
+{/impl: MirError}
+pub {struct: TypeError}
+  @message :: String :
+  @span :: Option<Span> :
+  @hint :: Option<String> :
+  @diagnostic :: Diagnostic :
+{/struct: TypeError}
+{impl: TypeError}
+  pub {fn: new}
+    {params}
+      @message :: String :
+      @span :: Option<Span> :
+      @hint :: Option<String> :
+    {/params}
+    @ret :: TypeError :
+    @diag (fcall Diagnostic::error (call message clone))
+    {flow: stmt}
+      !kind : iflet
+      !pat : Some(s)
+      !scrut : (ref span)
+      {then}
+        !set (field diag span) : (fcall Some (call s clone))
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : iflet
+      !pat : Some(h)
+      !scrut : (ref hint)
+      {then}
+        !set (field diag hint) : (fcall Some (call h clone))
+      {/then}
+    {/flow: stmt}
+    ~result (new TypeError message message span span hint hint diagnostic diag)
+  {/fn: new}
+  pub {fn: from_message}
+    {params}
+      @message :: String :
+    {/params}
+    @ret :: TypeError :
+    ~result (fcall TypeError::new message None None)
+  {/fn: from_message}
+{/impl: TypeError}
+pub {struct: LowerError}
+  @message :: String :
+  @span :: Option<Span> :
+  @hint :: Option<String> :
+  @diagnostic :: Diagnostic :
+{/struct: LowerError}
+{impl: LowerError}
+  pub {fn: new}
+    {params}
+      @message :: String :
+      @span :: Option<Span> :
+      @hint :: Option<String> :
+    {/params}
+    @ret :: LowerError :
+    @diag (fcall Diagnostic::error (call message clone))
+    {flow: stmt}
+      !kind : iflet
+      !pat : Some(s)
+      !scrut : (ref span)
+      {then}
+        !set (field diag span) : (fcall Some (call s clone))
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : iflet
+      !pat : Some(h)
+      !scrut : (ref hint)
+      {then}
+        !set (field diag hint) : (fcall Some (call h clone))
+      {/then}
+    {/flow: stmt}
+    ~result (new LowerError message message span span hint hint diagnostic diag)
+  {/fn: new}
+  pub {fn: from_message}
+    {params}
+      @message :: String :
+    {/params}
+    @ret :: LowerError :
+    ~result (fcall LowerError::new message None None)
+  {/fn: from_message}
+{/impl: LowerError}
+pub {struct: BorrowError}
+  @message :: String :
+  @span :: Option<Span> :
+  @hint :: Option<String> :
+  @diagnostic :: Diagnostic :
+{/struct: BorrowError}
+{impl: BorrowError}
+  pub {fn: new}
+    {params}
+      @message :: String :
+      @span :: Option<Span> :
+      @hint :: Option<String> :
+    {/params}
+    @ret :: BorrowError :
+    @diag (fcall Diagnostic::error (call message clone))
+    {flow: stmt}
+      !kind : iflet
+      !pat : Some(s)
+      !scrut : (ref span)
+      {then}
+        !set (field diag span) : (fcall Some (call s clone))
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : iflet
+      !pat : Some(h)
+      !scrut : (ref hint)
+      {then}
+        !set (field diag hint) : (fcall Some (call h clone))
+      {/then}
+    {/flow: stmt}
+    ~result (new BorrowError message message span span hint hint diagnostic diag)
+  {/fn: new}
+  pub {fn: from_message}
+    {params}
+      @message :: String :
+    {/params}
+    @ret :: BorrowError :
+    ~result (fcall BorrowError::new message None None)
+  {/fn: from_message}
+{/impl: BorrowError}
+pub {struct: ConstEvalError}
+  @message :: String :
+  @span :: Option<Span> :
+  @hint :: Option<String> :
+  @diagnostic :: Diagnostic :
+{/struct: ConstEvalError}
+{impl: ConstEvalError}
+  pub {fn: new}
+    {params}
+      @message :: String :
+      @span :: Option<Span> :
+      @hint :: Option<String> :
+    {/params}
+    @ret :: ConstEvalError :
+    @diag (fcall Diagnostic::error (call message clone))
+    {flow: stmt}
+      !kind : iflet
+      !pat : Some(s)
+      !scrut : (ref span)
+      {then}
+        !set (field diag span) : (fcall Some (call s clone))
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : iflet
+      !pat : Some(h)
+      !scrut : (ref hint)
+      {then}
+        !set (field diag hint) : (fcall Some (call h clone))
+      {/then}
+    {/flow: stmt}
+    ~result (new ConstEvalError message message span span hint hint diagnostic diag)
+  {/fn: new}
+  pub {fn: from_message}
+    {params}
+      @message :: String :
+    {/params}
+    @ret :: ConstEvalError :
+    ~result (fcall ConstEvalError::new message None None)
+  {/fn: from_message}
+{/impl: ConstEvalError}
+pub {fn: format_diagnostic}
+  {params}
+    @diag :: &Diagnostic :
+    @source :: &str :
+  {/params}
+  @ret :: String :
+  @parts :: Vec<String> : (fcall Vec::new)
+  @header (fcall String::from (call (field diag severity) as_str))
+  {flow: stmt}
+    !kind : iflet
+    !pat : Some(refbind span)
+    !scrut : (field diag span)
+    {then}
+      !do : (call header push_str " --> ")
+      @hd_line :: usize : (fcall diag_span_line (ref span))
+      @hd_col :: usize : (fcall diag_span_col (ref span))
+      !do : (call header push_str (ref (mac format "{}:{}" hd_line hd_col)))
+    {/then}
+  {/flow: stmt}
+  !do : (call header push_str ": ")
+  !do : (call header push_str (ref (field diag reason)))
+  !do : (call parts push header)
+  {flow: stmt}
+    !kind : iflet
+    !pat : Some(refbind span)
+    !scrut : (field diag span)
+    {then}
+      {flow: result}
+        !kind : if
+        !cond : (not (call source is_empty))
+        {then}
+          @lines :: Vec<&str> : (call (call source split '\n') collect)
+          @line_idx (sub (cast (field span line) usize) 1)
+          {flow: result}
+            !kind : if
+            !cond : (lt line_idx (call lines len))
+            {then}
+              @source_line (index lines line_idx)
+              @line_num_str (mac format "{}" (field span line))
+              @padding (call " " repeat (call line_num_str len))
+              !do : (call parts push (mac format " {} |" padding))
+              !do : (call parts push (mac format " {} | {}" line_num_str source_line))
+              {flow: col}
+                !kind : if
+                !cond : (gt (field span col) 0)
+                {then}
+                  ~result (sub (cast (field span col) usize) 1)
+                {/then}
+                {else}
+                  ~result 0
+                {/else}
+              {/flow: col}
+              @caret_len (call span length)
+              {flow: caret_len}
+                !kind : if
+                !cond : (gt caret_len 0)
+                {then}
+                  ~result caret_len
+                {/then}
+                {else}
+                  ~result 1
+                {/else}
+              {/flow: caret_len}
+              @caret (mac format "{}{}" (call " " repeat col) (call "^" repeat caret_len))
+              !do : (call parts push (mac format " {} | {}" padding caret))
+            {/then}
+          {/flow: result}
+        {/then}
+      {/flow: result}
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : for
+    !pat : (note_span note_text)
+    !iter : (ref (field diag notes))
+    {body}
+      @note_line (fcall String::from " = note")
+      {flow: stmt}
+        !kind : iflet
+        !pat : Some(refbind ns)
+        !scrut : note_span
+        {then}
+          @ns_line :: usize : (fcall diag_span_line (ref ns))
+      @ns_col :: usize : (fcall diag_span_col (ref ns))
+      !do : (call note_line push_str (ref (mac format " --> {}:{}" ns_line ns_col)))
+        {/then}
+      {/flow: stmt}
+      !do : (call note_line push_str ": ")
+      !do : (call note_line push_str note_text)
+      !do : (call parts push note_line)
+    {/body}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : iflet
+    !pat : Some(refbind hint)
+    !scrut : (field diag hint)
+    {then}
+      !do : (call parts push (mac format " = hint: {}" hint))
+    {/then}
+  {/flow: stmt}
+  ~result (call parts join "\n")
+{/fn: format_diagnostic}
+pub {fn: format_error}
+  {params}
+    @error :: &MirError :
+    @source :: &str :
+  {/params}
+  @ret :: String :
+  ~result (fcall format_diagnostic (ref (field error diagnostic)) source)
+{/fn: format_error}
+
+// Read a Span's line/col through a by-ref parameter binding ONLY — pattern-arm
+// bindings (`Some(refbind x)` over `(field d span)`) lose their payload ty to
+// Infer in the .ub pipeline (WARN-AMBFIELD), breaking resolve_field_index.
+// A typed parameter keeps the type through every hop.
+{fn: diag_span_line}
+  {params}
+    @s :: &Span :
+  {/params}
+  @ret :: usize :
+  ~result (field s line)
+{/fn: diag_span_line}
+{fn: diag_span_col}
+  {params}
+    @s :: &Span :
+  {/params}
+  @ret :: usize :
+  ~result (field s col)
+{/fn: diag_span_col}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      376

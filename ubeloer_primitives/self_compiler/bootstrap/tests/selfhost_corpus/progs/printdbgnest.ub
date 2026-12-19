@@ -1,0 +1,15 @@
+// TWIN: println! {:?} on a 2-level NESTED struct. Delegates through the same
+// fmt_build_string path (re-issued as println!("{}", <rendered String>)), so stdout
+// is `Outer { x: 1, inner: Inner { a: 2, b: true }, s: "hi" }` + newline (56 bytes;
+// sidecar-checked byte-exact in printdbgnest.out). Baseline @7c1454f: Outer is
+// rejected by the classifier (non-scalar `inner` field) -> pf_has_struct false -> the
+// delegate branch does not fire -> generic print emits the UNPRINTABLE sentinel, NOT
+// the recursive struct rendering -> stdout sidecar mismatches (twin fires). Fixed:
+// exact recursive render + newline, exit 0.
+struct Inner { a: i32, b: bool }
+struct Outer { x: i32, inner: Inner, s: &str }
+fn main() -> i32 {
+    let o = Outer { x: 1, inner: Inner { a: 2, b: true }, s: "hi" };
+    println!("{:?}", o);
+    0
+}

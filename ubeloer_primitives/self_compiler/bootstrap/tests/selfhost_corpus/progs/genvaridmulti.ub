@@ -1,0 +1,1 @@
+fn id<T>(x:T)->T{x} fn main()->i32{ let a=id(5); let b=id(7); a+b }

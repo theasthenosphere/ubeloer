@@ -1,0 +1,4 @@
+// GATE-3 slice-4' twin (Rust dialect): a named struct declared + constructed + field-read.
+// Proves the DECL AST reaches codegen (field offsets drive p.x/p.y). x=7,y=9 -> 16.
+struct P { x: i64, y: i64 }
+fn main() -> i32 { let p = P { x: 7, y: 9 }; (p.x + p.y) as i32 }

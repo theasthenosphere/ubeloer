@@ -1,0 +1,6 @@
+// GATE-3 cf-extra twin (Rust dialect): an IF-LET `if let E::A(x) = e { .. } else { .. }`.
+// parse_if_expr DESUGARS if-let to `match e { E::A(x) => { x as i32 }, _ => { 0 } }` (the
+// native AST has no Let-cond variant). This is the reference the sigil twin must match.
+// e=E::A(7) -> x=7 -> `x as i32` = 7. Exit = 7.
+enum E { A(i64), B }
+fn main() -> i32 { let e: E = E::A(7); if let E::A(x) = e { x as i32 } else { 0 } }

@@ -1,0 +1,14 @@
+{fn: main}
+  @ret :: i32 :
+  @i :: i32 : 107
+  {flow: result}
+    !kind : if
+    !cond : eq i 107
+    {then}
+      ~result :: i32 : 1
+    {/then}
+    {else}
+      ~result :: i32 : 0
+    {/else}
+  {/flow: result}
+{/fn: main}

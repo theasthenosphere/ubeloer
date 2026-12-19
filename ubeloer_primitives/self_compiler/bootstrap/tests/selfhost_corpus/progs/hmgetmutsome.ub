@@ -1,0 +1,12 @@
+// B4 batch 21: HashMap::get_mut Some/None discrimination WITHOUT a deref -- the
+// case that most exposed the crash (the noop-stub garbage was matched as an
+// Option cell with no payload deref, yet still SIGSEGV'd reading the tag).
+// present key1 -> Some -> 1; absent key9 -> None -> 7; 1+7 = 8.
+fn main() -> i32 {
+    let mut m: HashMap<i32, i32> = HashMap::new();
+    m.insert(1, 10);
+    m.insert(2, 20);
+    let a = match m.get_mut(&1) { Some(_) => 1, None => 0 };
+    let b = match m.get_mut(&9) { Some(_) => 0, None => 7 };
+    a + b
+}

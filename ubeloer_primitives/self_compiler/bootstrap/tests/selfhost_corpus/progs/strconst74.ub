@@ -1,0 +1,16 @@
+// FIXPOINT BLOCKER #2 regression: a string CONSTANT with >60 content bytes must
+// be emitted INTACT. Pre-fix, a String clone routed to __ubeloer_clone(size=0)
+// which did a fixed 64-byte copy = [u32_len][60 content], TRUNCATING every string
+// constant past content index 60 AND overreading the compiler's adjacent heap (a
+// live pointer) into .rodata -> nondeterministic builds. This 74-char literal
+// sums ALL 74 bytes (so bytes 60..73, the truncated region, are load-bearing);
+// the fixed point is `sum % 256`. Hand-oracle: sum of the 74 ASCII codes = 6372;
+// 6372 % 256 = 228. Correct on canon AND stage2 proves the truncation is gone.
+fn main() -> i32 {
+    let s = String::from("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789PQRSTUVWXYZ2");
+    let bytes = s.as_bytes();
+    let mut c: i64 = 0;
+    let mut i: usize = 0;
+    while i < 74 { c = c + (bytes[i] as i64); i = i + 1; }
+    (c % 256) as i32
+}

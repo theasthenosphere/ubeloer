@@ -1,0 +1,8 @@
+// REGRESSION -- bare single-hole format!("{}", n) MUST still lower via the pre-existing
+// i64::to_string path (literal 42 AND variable n). Content + length checked. Expect 39.
+fn main() -> i32 {
+    let a = format!("{}", 42);
+    let n: i64 = 123;
+    let b = format!("{}", n);
+    if a == String::from("42") && a.len() == 2 && b == String::from("123") && b.len() == 3 { 39 } else { 1 }
+}

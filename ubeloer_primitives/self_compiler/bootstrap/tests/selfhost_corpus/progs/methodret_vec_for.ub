@@ -1,0 +1,29 @@
+// FIXPOINT BLOCKER #5 repro: a `let` bound from `self.method()` where the method
+// returns Vec<T> with NO type annotation on the caller's let, then iterated with
+// `for e in &x`. Under buggy stage2 the method-return Vec<T> type was DROPPED from
+// the result local (the qualified fn_registry.get misses natively -> falls to the
+// parallel-Vec method-return shadow, which mis-resolved), so `data` typed with no
+// "Vec" name -> detect_vec_iter_source MISSED the for-loop -> it fell to the
+// __panic_oob loud stub -> stage3 crashed on FrameEmitter::wrap_function's
+// `for mop in &prologue` (the LIVE #5 wall). This is the discriminator prog: the
+// method-return-inferred local must type as Vec exactly like an ANNOTATED
+// `let data: Vec<i64>` does. 10+20+12 = 42.
+struct Maker;
+impl Maker {
+    fn make(&self) -> Vec<i64> {
+        let mut v: Vec<i64> = Vec::new();
+        v.push(10);
+        v.push(20);
+        v.push(12);
+        v
+    }
+}
+fn main() -> i32 {
+    let m = Maker;
+    let data = m.make();
+    let mut s: i64 = 0;
+    for e in &data {
+        s = s + *e;
+    }
+    s as i32
+}

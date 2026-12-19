@@ -1,0 +1,10 @@
+// REGRESSION-TWIN: u128::MAX (340282366920938463463374607431768211455) as an
+// expression-position comparison operand, bit-exact. == MAX true (+1); == MAX-1
+// false (no +100). Guards full-width hoist with all bits set.
+fn main() -> i32 {
+    let m: u128 = 340282366920938463463374607431768211455;
+    let mut r: i32 = 0;
+    if m == 340282366920938463463374607431768211455 { r = r + 1; }
+    if m == 340282366920938463463374607431768211454 { r = r + 100; }
+    r
+}

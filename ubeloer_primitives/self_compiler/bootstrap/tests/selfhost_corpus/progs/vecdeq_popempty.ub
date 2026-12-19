@@ -1,0 +1,12 @@
+// VecDeque: popping past empty yields None on both ends.
+fn main() -> i32 {
+    let mut d: VecDeque<i64> = VecDeque::new();
+    d.push_back(7);
+    let a = d.pop_front().unwrap();
+    let x = d.pop_front();
+    let y = d.pop_back();
+    let mut r: i32 = a as i32;
+    match x { None => r += 40, Some(_v) => r += 200 }
+    match y { None => r += 30, Some(_v) => r += 200 }
+    r
+}

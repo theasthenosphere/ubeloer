@@ -1,0 +1,4 @@
+// user mod: a fn in module `n` calls a fn in module `m` via a qualified path. -> 5
+mod m { pub fn f() -> i32 { 4 } }
+mod n { pub fn g() -> i32 { m::f() + 1 } }
+fn main() -> i32 { n::g() }

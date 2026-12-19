@@ -1,0 +1,6 @@
+// @loud-sink: `for p in s.split(d)` -- delimiter byte scan yielding
+// __ubeloer_str_slice(str, lo, hi) per piece (mid pieces + the trailing piece), each a
+// fresh inline String so p.len() works. Uses the proven str-pointer idiom (load_byte at
+// str+4+i) for the delimiter compare. "a,bb,ccc" split ',' -> "a"(1)+"bb"(2)+"ccc"(3) = 6.
+// Pins canon == stage2 == 6.
+fn main() -> i32 { let mut n = 0; for p in "a,bb,ccc".split(',') { n = n + (p.len() as i32); } n }

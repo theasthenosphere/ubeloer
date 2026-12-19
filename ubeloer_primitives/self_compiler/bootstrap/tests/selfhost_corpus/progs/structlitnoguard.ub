@@ -1,0 +1,11 @@
+// R206 regression: guard-free literal FIELD pattern in a struct `P { a: 0, b }`. Field
+// a tested == 0. p={a:0,b:9}: matches -> b = 9. (Jump table skipped it -> P{a,b} -> a+b.)
+struct P { a: i64, b: i64 }
+fn main() -> i32 {
+    let p = P { a: 0, b: 9 };
+    let r = match p {
+        P { a: 0, b } => b,
+        P { a, b } => a + b,
+    };
+    r as i32
+}

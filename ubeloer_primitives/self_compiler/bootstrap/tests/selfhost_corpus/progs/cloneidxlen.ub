@@ -1,0 +1,11 @@
+// R228 regression: an unannotated `let w = v[i].clone()` (Vec-INDEX receiver)
+// followed by `w.len()` -- clone-of-index method dispatch. w must record String
+// so `.len()` dispatches String::len. Before the fix w's lost type mis-dispatched
+// the method. "worldwide" has length 9. Expected exit = 9.
+fn main() -> i32 {
+    let mut v: Vec<String> = Vec::new();
+    v.push(String::from("hello"));
+    v.push(String::from("worldwide"));
+    let w = v[1].clone();
+    return w.len() as i32;
+}

@@ -1,0 +1,43 @@
+// P3 read-bound corpus twin (Rust dialect): read_to_string of a file OVER the cap -> LOUD Err.
+// Adversarial boundary: a file of 1048577 bytes (cap + 1) must be handled loudly, NOT overflow
+// the read buffer. The pre-P3 loop read 65536-byte chunks into a fixed 1 MiB mmap with no cap
+// check, so cap+1 wrote 1 byte past the mmap (SIGSEGV / adjacent-heap clobber). The P3 loop
+// guard-pads the mmap by one chunk and gates on total > 1048576, so cap+1 lands in the guard
+// (in-bounds) and returns Err(7) -- a bounded, LOUD failure. Creates the file via raw syscalls,
+// then read_to_string via std [cc] fs [cc] read_to_string and asserts the Err(7) arm -> exit 46.
+// An (impossible) Ok, a wrong Err code, or a SIGSEGV/clobber (the unfixed overflow) all yield
+// something != 46. ==-internal oracle, exit <= 255. Marker only in the actual call.
+fn mk_store(addr: usize, val: u8) -> usize { let p: &mut u8 = addr as &mut u8; *p = val; addr + 1 }
+fn mk_load(addr: usize) -> u8 { let p: &u8 = addr as &u8; *p }
+fn mk_lu32(addr: usize) -> usize { (mk_load(addr) as usize) + ((mk_load(addr + 1) as usize) << 8) + ((mk_load(addr + 2) as usize) << 16) + ((mk_load(addr + 3) as usize) << 24) }
+fn mk_cstr(str_addr: usize, cbuf: usize) -> usize { let n: usize = mk_lu32(str_addr); let mut i: usize = 0; loop { if i >= n { break; } mk_store(cbuf + i, mk_load(str_addr + 4 + i)); i = i + 1; } mk_store(cbuf + n, 0); cbuf }
+fn mk_mmap(size: usize) -> usize { __ubeloer_syscall6(9, 0, size, 3, 34, 0 - 1, 0) as usize }
+fn mk_file(cpath: usize, total: usize) -> i32 {
+    let b: usize = mk_mmap(65536);
+    let mut i: usize = 0;
+    loop { if i >= 65536 { break; } mk_store(b + i, 65); i = i + 1; }
+    let fd: i32 = __ubeloer_syscall3(2, cpath, 577, 420) as i32;
+    if fd < 0 { return fd; }
+    let mut off: usize = 0;
+    loop {
+        if off >= total { break; }
+        let want: usize = total - off;
+        let chunk: usize = if want < 65536 { want } else { 65536 };
+        let w: isize = __ubeloer_syscall3(1, fd as usize, b, chunk);
+        if w <= 0 { __ubeloer_syscall1(3, fd as usize); return 0 - 1; }
+        off = off + (w as usize);
+    }
+    __ubeloer_syscall1(3, fd as usize);
+    0
+}
+fn main() -> i32 {
+    let pg: usize = mk_mmap(4096);
+    let plit: &str = "/tmp/ubp3ovr.dat";
+    let cpath: usize = mk_cstr(plit as usize, pg);
+    let mk: i32 = mk_file(cpath, 1048577);
+    if mk != 0 { return 0; }
+    match std::fs::read_to_string("/tmp/ubp3ovr.dat") {
+        Ok(_) => 0,
+        Err(e) => if e == 7 { 46 } else { 0 },
+    }
+}

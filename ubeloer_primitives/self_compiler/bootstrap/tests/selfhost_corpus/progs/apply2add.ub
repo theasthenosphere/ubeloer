@@ -1,0 +1,7 @@
+// Closure Stage 1 -- INDIRECT call through a 2-arg fn-ptr PARAMETER. `g` is a parameter
+// of type fn(i64,i64)->i64; `g(a,b)` must emit an INDIRECT call (map_call_indirect
+// marshals both args into RDI/RSI + consumes g's vreg as target). Companion to apply14
+// at arity 2, guarding the same param-callee routing fix. Pins canon == stage2 == 7.
+fn ap2(g: fn(i64, i64) -> i64, a: i64, b: i64) -> i64 { g(a, b) }
+fn add(x: i64, y: i64) -> i64 { x + y }
+fn main() -> i32 { ap2(add, 3, 4) as i32 }

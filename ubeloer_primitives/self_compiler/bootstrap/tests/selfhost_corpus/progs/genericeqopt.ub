@@ -1,0 +1,1 @@
+fn main() -> i32 { let a: Option<i64>=Some(3); return match a { Some(x)=>x, None=>0 } as i32; }

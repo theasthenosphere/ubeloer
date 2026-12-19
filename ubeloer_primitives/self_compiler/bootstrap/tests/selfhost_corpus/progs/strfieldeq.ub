@@ -1,0 +1,2 @@
+struct S { word: String }
+fn main() -> i32 { let s: S = S { word: String::from("the") }; let b: bool = s.word == String::from("the"); return b as i32; }

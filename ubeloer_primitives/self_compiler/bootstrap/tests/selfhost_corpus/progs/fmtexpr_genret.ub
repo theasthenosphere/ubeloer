@@ -1,0 +1,12 @@
+// FMT-INT Face 2 (PARITY) -- println! of a monomorphized-generic-return LOCAL. An
+// unannotated `let y = id(41)` (id<T>(x:T)->T specialized to id__i64, o5-inlined to
+// `{ let __inlN_x: i64 = 41; __inlN_x }`) lost y's integer type on the producer whose infer
+// missed the generic return -> the <UBELOER:UNPRINTABLE-FMT-ARG> sentinel. The let-corrector
+// recovers y: i64 from the inlined block's result place on BOTH producers, closing the
+// canon!=stage2 divergence. STDOUT "41\n", exit 0. Sidecar-checked (fmtexpr_genret.out).
+fn id<T>(x: T) -> T { x }
+fn main() -> i32 {
+    let y = id(41);
+    println!("{}", y);
+    0
+}

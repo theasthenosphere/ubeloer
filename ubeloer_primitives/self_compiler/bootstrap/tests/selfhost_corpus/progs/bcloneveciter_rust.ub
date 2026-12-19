@@ -1,0 +1,20 @@
+// Regression: `.clone()` of a byte-packed Vec<u8> DROPPED the byte-packed flag,
+// so the clone RESULT local was iterated at the DEFAULT 8-byte stride and only
+// byte0 of each word survived ([85,0,0,...]) -- a SHARED silent-wrong
+// (canon==stage2, both wrong vs rustc, NOT a divergence). `collect()` builds a
+// byte-packed Vec that IS registered, but the clone result was a fresh local
+// never registered byte-packed, so vec_iter_stride fell to the 8-byte default.
+// Fixed by registering the clone-result local in bytepacked_vec_locals:
+//   .ub  -> try_lower_vec_clone_deep, dst_local under is_byte_elem
+//   .py  -> the Vec::clone_bytes routing, the call `result` local
+// The let-init propagate then carries the flag onto the bound name `w`.
+// rustc-derived oracle: "UBELoER".bytes() = [85,66,69,76,111,69,82], collect,
+// clone, fold s = s*131 + x, masked & 0xff = 20. A stride-8 regression sees only
+// byte0 (85) per word and changes this value.
+fn main() -> i32 {
+    let v: Vec<u8> = "UBELoER".bytes().collect();
+    let w: Vec<u8> = v.clone();
+    let mut s: i64 = 0;
+    for b in w.iter() { s = s * 131 + *b as i64; }
+    (s & 0xff) as i32
+}

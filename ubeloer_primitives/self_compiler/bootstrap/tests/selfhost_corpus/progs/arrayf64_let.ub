@@ -1,0 +1,7 @@
+fn main() -> i32 {
+    let arr: [f64; 3] = [10.0, 20.0, 30.0];
+    let x = arr[0];
+    let y = arr[2];
+    let s = x + y;
+    return s as i32;
+}

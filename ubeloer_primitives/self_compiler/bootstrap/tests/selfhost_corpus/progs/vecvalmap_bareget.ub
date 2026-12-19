@@ -1,0 +1,25 @@
+// item OO (R248) regression -- the R238 FACET A NEST for a Vec value. A BARE let-bound get
+// `let opt = m.get(&k)` (NOT fused with .unwrap) on HashMap<String,Vec<i64>>, then
+// `match opt { Some(got) => for e in got.iter() {..} }`. Pre-fix opt kept Option<Infer> so
+// resolve_some_ok_payload_ty typed `got` NON-ref -> got.iter() panicked (101) like the fused
+// shape. The R248 Vec arm of R238 FACET A rebuilds opt: Option<&Vec<i64>>, so the Some-arm
+// binding types got: &Vec<i64> and the for-vec fast path fires. sum 4+6 = 10.
+fn main() -> i32 {
+    let mut m: HashMap<String, Vec<i64>> = HashMap::new();
+    let mut v: Vec<i64> = Vec::new();
+    v.push(4);
+    v.push(6);
+    m.insert(String::from("k"), v);
+    let key = String::from("k");
+    let opt = m.get(&key);
+    let mut s: i64 = 0;
+    match opt {
+        Some(got) => {
+            for e in got.iter() {
+                s += *e;
+            }
+        }
+        None => {}
+    }
+    s as i32
+}

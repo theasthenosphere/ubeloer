@@ -1,0 +1,14 @@
+fn tick(n: i32) -> bool {
+    println!("{}", n);
+    n != 6
+}
+fn main() -> i32 {
+    let mut acc: i32 = 0;
+    if false && tick(1) { } else { acc = acc + 1; }
+    if true || tick(2) { acc = acc + 2; }
+    if true && tick(3) { acc = acc + 4; }
+    if false || tick(4) { acc = acc + 8; }
+    if tick(5) && (tick(6) || tick(7)) { acc = acc + 16; }
+    if (tick(8) && false) || (false && tick(9)) { } else { acc = acc + 32; }
+    acc
+}

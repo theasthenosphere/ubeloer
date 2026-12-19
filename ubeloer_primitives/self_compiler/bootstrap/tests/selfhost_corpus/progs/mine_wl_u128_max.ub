@@ -1,0 +1,8 @@
+fn main() -> i32 {
+    let x: u128 = 340282366920938463463374607431768211455;
+    let m: u64 = 18446744073709551615;
+    let sh: u32 = 64;
+    let hi: u128 = (m as u128) << sh;
+    let full: u128 = hi + (m as u128);
+    if x == full { 0 } else { 1 }
+}

@@ -1,0 +1,15 @@
+// R221 EXTEND -- the COPY form `let r2 = r`: an unannotated `let` whose init is a plain
+// Path to a ref-typed local (NOT a `&`-expr). r=&s; r2=r; r3=r2 -- each must copy the
+// inferred &String type through (canon dropped the Ty::Ref on the Path-copy pre-extend
+// -> `*r2 == t` = 0). Gated AND of a 1-level (`*r2 == t`) and a 2-level (`*r3 == t`)
+// copy -> both must be stringy-comparable -> 1 on BOTH producers.
+fn main() -> i32 {
+    let s = String::from("hi");
+    let t = String::from("hi");
+    let r = &s;
+    let r2 = r;
+    let r3 = r2;
+    if *r2 == t {
+        if *r3 == t { 1 } else { 0 }
+    } else { 0 }
+}

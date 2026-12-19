@@ -1,0 +1,14 @@
+// F2 regression: strict top-to-bottom FIRST-MATCH with guards. For n=50 the first
+// two guards are FALSE and the third is TRUE; the third arm must win even though a
+// LATER guard (x>10) is ALSO true -- proving source-order fall-through (first match),
+// not last-match and not skip-to-wildcard.
+fn main() -> i32 {
+    let n = 50;
+    match n {
+        x if x < 0 => 11,
+        x if x > 100 => 22,
+        x if x > 40 => 33,
+        x if x > 10 => 44,
+        x => 55,
+    }
+}

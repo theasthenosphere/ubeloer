@@ -1,0 +1,90 @@
+// E4 real-programs (FULLY-sigil-block twin): the SAME deterministic socketpair send/recv
+// round-trip as e4_socketpair.ub, written ENTIRELY in {fn}/{params}/op-line sigil form -- NO
+// Rust, NO extern decl. This is the socket milestone in the crucible: a PURE-SIGIL program
+// doing real socket send/recv, hermetic (no network). Every function is a {fn: NAME} block;
+// every syscall is `(fcall __ubeloer_syscallN ...)` (the routed stub symbols, valid
+// UNDECLARED). BYTE-IDENTICAL AST to e4_socketpair.ub -> identical ELF, proving the sigil
+// socket path builds the same codegen as Rust.
+//
+//   @ptr :: &mut u8 : (cast addr &mut u8)  == `let ptr: &mut u8 = addr as &mut u8;`
+//   !set (deref ptr) : val                 == `*ptr = val;`           (Assign(Unary(Deref)))
+//   @fds :: usize : buf                    == `let fds: usize = buf;`
+//   (fcall __ubeloer_syscall4 53 1 1 0 fds) == socketpair(AF_UNIX,SOCK_STREAM,0,&fds).
+// socketpair fds land at fds+0 (fd0) and fds+4 (fd1); each is small so its low byte IS the
+// fd. Write {7,11,24} -> read 3 back -> exit 42.
+
+{fn: store_byte}
+  {params}
+    @addr :: usize :
+    @val :: u8 :
+  {/params}
+  @ret :: usize :
+  @ptr :: &mut u8 : (cast addr &mut u8)
+  !set (deref ptr) : val
+  ~result :: usize : (add addr 1)
+{/fn: store_byte}
+
+{fn: load_byte}
+  {params}
+    @addr :: usize :
+  {/params}
+  @ret :: u8 :
+  @ptr :: &u8 : (cast addr &u8)
+  ~result :: u8 : (deref ptr)
+{/fn: load_byte}
+
+{fn: sys_mmap}
+  @ret :: usize :
+  ~result :: usize : (cast (fcall __ubeloer_syscall6 9 0 4096 3 34 (sub 0 1) 0) usize)
+{/fn: sys_mmap}
+
+{fn: sys_socketpair}
+  {params}
+    @domain :: usize :
+    @ty :: usize :
+    @proto :: usize :
+    @fds :: usize :
+  {/params}
+  @ret :: i32 :
+  ~result :: i32 : (cast (fcall __ubeloer_syscall4 53 domain ty proto fds) i32)
+{/fn: sys_socketpair}
+
+{fn: sys_write}
+  {params}
+    @fd :: i32 :
+    @buf :: usize :
+    @n :: usize :
+  {/params}
+  @ret :: isize :
+  ~result :: isize : (fcall __ubeloer_syscall3 1 (cast fd usize) buf n)
+{/fn: sys_write}
+
+{fn: sys_read}
+  {params}
+    @fd :: i32 :
+    @buf :: usize :
+    @n :: usize :
+  {/params}
+  @ret :: isize :
+  ~result :: isize : (fcall __ubeloer_syscall3 0 (cast fd usize) buf n)
+{/fn: sys_read}
+
+{fn: main}
+  @ret :: i32 :
+  @buf :: usize : (fcall sys_mmap)
+  @fds :: usize : buf
+  @sp :: i32 : (fcall sys_socketpair 1 1 0 fds)
+  @fd0 :: i32 : (cast (fcall load_byte fds) i32)
+  @fd1 :: i32 : (cast (fcall load_byte (add fds 4)) i32)
+  @d :: usize : (add buf 64)
+  !set d : (fcall store_byte d 7)
+  !set d : (fcall store_byte d 11)
+  !set d : (fcall store_byte d 24)
+  @w :: isize : (fcall sys_write fd0 (add buf 64) 3)
+  @r :: isize : (fcall sys_read fd1 (add buf 128) 3)
+  @s0 :: i64 : (cast (fcall load_byte (add buf 128)) i64)
+  @s1 :: i64 : (cast (fcall load_byte (add buf 129)) i64)
+  @s2 :: i64 : (cast (fcall load_byte (add buf 130)) i64)
+  @sum :: i64 : (add (add s0 s1) s2)
+  ~result :: i32 : (cast sum i32)
+{/fn: main}

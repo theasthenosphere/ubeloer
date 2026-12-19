@@ -1,0 +1,7 @@
+// filter over EMPTY source: count 0, sum 0, collect len 0 = 0.
+fn main() -> i32 {
+    let v: Vec<i32> = Vec::new();
+    let c = v.iter().filter(|x| x % 2 == 0).count() as i32;
+    let s: i32 = v.iter().filter(|x| x % 2 == 0).sum();
+    c + s
+}

@@ -1,0 +1,36 @@
+// POSITIVE CONTROL for the E0004 Option/Result exhaustiveness refusal added 2026-07-26.
+//
+// THE OVER-REFUSAL RISK HERE IS THE HIGHEST OF THE FIVE BYPASSES. Option and Result matching
+// is the commonest match shape in ordinary code, so a check that is even slightly too eager
+// breaks a great deal of valid source. The compiler's own 112,211-line bundle was measured to
+// contain ZERO offending sites before the refusal was enabled — this program is the standing
+// version of that measurement.
+//
+// The four shapes that must STILL compile:
+//   a. both Option arms      `match o { Some(x) => .., None => .. }`
+//   b. Some + wildcard       `match o { Some(x) => .., _ => .. }`
+//   c. both Result arms      `match r { Ok(v) => .., Err(e) => .. }`
+//   d. Ok + bare binding     `match r { Ok(v) => .., other => .. }`
+//
+// (b) and (d) carry the weight: the refusal is gated on "no catch-all", and a BARE BINDING is
+// a catch-all even though it does not look like one. Rejecting that form would be a far worse
+// defect than the bug being fixed.
+//
+// ORACLE: 5 + 30 + 200 + 7 = 242. Under 256 deliberately — an exit code wraps mod 256, and a
+// wrapped sum can agree with the expected value by accident. Each component is distinct enough
+// that a single wrong arm shifts the total visibly.
+fn main() -> i32 {
+    let o: Option<i32> = Some(5);
+    let a = match o { Some(x) => x, None => 99 };
+
+    let o2: Option<i32> = None;
+    let b = match o2 { Some(_y) => 11, _ => 30 };
+
+    let r: Result<i32, i32> = Ok(200);
+    let c = match r { Ok(v) => v, Err(_e) => 22 };
+
+    let r2: Result<i32, i32> = Err(3);
+    let d = match r2 { Ok(_v) => 44, _other => 7 };
+
+    a + b + c + d
+}

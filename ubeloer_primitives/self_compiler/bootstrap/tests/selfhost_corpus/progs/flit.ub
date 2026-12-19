@@ -1,0 +1,10 @@
+// Float-literal value regression: a float literal must carry its true f64 value
+// through lexer -> parser -> mir -> codegen and survive self-host. The lexer parses
+// the literal in integer math and calls __ubeloer_pow10_f64 for the f64 step; the
+// self-hosted ELF emitter (emit/elf/crate_to_elf.ub) MUST emit the real pow10 body
+// (emit_pow10_body) or the symbol falls to the 3-byte noop stub (-> 0.0) and every
+// float literal lexes as 0 in canon-compiled stage2. `2.5 as i32` truncates to 2.
+fn main() -> i32 {
+    let x: f64 = 2.5;
+    x as i32
+}

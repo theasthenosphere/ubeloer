@@ -1,0 +1,365 @@
+// token.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: Span, TokenKind, Token, (+5 methods)
+// Depends on: (none)
+
+pub {struct: Span}
+  @start_offset :: usize :
+  @end_offset :: usize :
+  @line :: usize :
+  @col :: usize :
+{/struct: Span}
+{impl: Span}
+  pub {fn: new}
+    {params}
+      @start_offset :: usize :
+      @end_offset :: usize :
+      @line :: usize :
+      @col :: usize :
+    {/params}
+    @ret :: Span :
+    ~result (new Span start_offset start_offset end_offset end_offset line line col col)
+  {/fn: new}
+  pub {fn: length}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: usize :
+    ~result (sub (field self end_offset) (field self start_offset))
+  {/fn: length}
+{/impl: Span}
+pub {enum: TokenKind}
+  @Fn :
+  @Let :
+  @Mut :
+  @If :
+  @Else :
+  @While :
+  @For :
+  @Loop :
+  @Break :
+  @Continue :
+  @Return :
+  @Struct :
+  @Enum :
+  @Trait :
+  @Impl :
+  @Mod :
+  @Pub :
+  @Use :
+  @Crate :
+  @Self_ :
+  @SelfType :
+  @Super :
+  @Async :
+  @Await :
+  @Move :
+  @Ref :
+  @Const :
+  @Static :
+  @Type :
+  @As :
+  @Where :
+  @Dyn :
+  @Match :
+  @In :
+  @True :
+  @False :
+  @Extern :
+  @IntLit( i128, String ) :
+  @FloatLit( f64 ) :
+  @StringLit( String ) :
+  @CharLit( char ) :
+  @ByteLit( u8 ) :
+  @ByteStringLit( Vec<u8> ) :
+  @RawStringLit( String ) :
+  @Ident( String ) :
+  @Lifetime( String ) :
+  @LParen :
+  @RParen :
+  @LBrace :
+  @RBrace :
+  @LBracket :
+  @RBracket :
+  @Comma :
+  @Semicolon :
+  @Colon :
+  @DoubleColon :
+  @Arrow :
+  @FatArrow :
+  @Dot :
+  @DotDot :
+  @DotDotDot :
+  @DotDotEq :
+  @Hash :
+  @At :
+  @Question :
+  @Underscore :
+  @Amp :
+  @AmpAmp :
+  @Pipe :
+  @PipePipe :
+  @Bang :
+  @Eq :
+  @EqEq :
+  @Ne :
+  @Lt :
+  @Le :
+  @Gt :
+  @Ge :
+  @Plus :
+  @Minus :
+  @Star :
+  @Slash :
+  @Percent :
+  @Caret :
+  @Tilde :
+  @Shl :
+  @Shr :
+  @PlusEq :
+  @MinusEq :
+  @StarEq :
+  @SlashEq :
+  @PercentEq :
+  @CaretEq :
+  @AmpEq :
+  @PipeEq :
+  @ShlEq :
+  @ShrEq :
+  @Eof :
+{/enum: TokenKind}
+{impl: TokenKind}
+  pub {fn: is_keyword}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: bool :
+    {flow: result}
+      !kind : match
+      !scrut : self
+      {arm}
+        !pat : TokenKind::Fn
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::Let
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::Mut
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::If
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::Else
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::While
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::For
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::Loop
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::Break
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::Continue
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::Return
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::Struct
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::Enum
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::Trait
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::Impl
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::Mod
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::Pub
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::Use
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::Crate
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::Self_
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::SelfType
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::Super
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::Async
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::Await
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::Move
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::Ref
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::Const
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::Static
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::Type
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::As
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::Where
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::Dyn
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::Match
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::In
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::True
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::False
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::Extern
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : _
+        ~body : false
+      {/arm}
+    {/flow: result}
+  {/fn: is_keyword}
+  pub {fn: is_literal}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: bool :
+    {flow: result}
+      !kind : match
+      !scrut : self
+      {arm}
+        !pat : TokenKind::IntLit(_)
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::FloatLit(_)
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::StringLit(_)
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::CharLit(_)
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::ByteLit(_)
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::ByteStringLit(_)
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : TokenKind::RawStringLit(_)
+        ~body : true
+      {/arm}
+      {arm}
+        !pat : _
+        ~body : false
+      {/arm}
+    {/flow: result}
+  {/fn: is_literal}
+{/impl: TokenKind}
+pub {struct: Token}
+  @kind :: TokenKind :
+  @span :: Span :
+{/struct: Token}
+{impl: Token}
+  pub {fn: new}
+    {params}
+      @kind :: TokenKind :
+      @span :: Span :
+    {/params}
+    @ret :: Token :
+    ~result (new Token kind kind span span)
+  {/fn: new}
+{/impl: Token}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      346

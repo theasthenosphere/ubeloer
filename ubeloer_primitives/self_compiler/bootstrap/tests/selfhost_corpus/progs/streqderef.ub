@@ -1,0 +1,10 @@
+// R214 -- String `==` where one side is a DEREF of a &String (`a == *rb`).
+// a and b are DISTINCT String objects with content "the"; content-equal -> 7.
+// Regresses the miscompile where `*rb` was force-deref'd/passed as a garbage
+// first-word to str_eq (SIGSEGV / pointer-compare) -> always not-equal -> 9.
+fn main() -> i32 {
+    let a: String = String::from("the");
+    let b: String = String::from("the");
+    let rb: &String = &b;
+    if a == *rb { 7 } else { 9 }
+}

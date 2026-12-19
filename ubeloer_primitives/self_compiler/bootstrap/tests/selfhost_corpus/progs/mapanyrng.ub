@@ -1,0 +1,5 @@
+// CHAINED TERMINAL over a bounded RANGE: (a..b).map(f).any(pred). (1..7) map(*10) then
+// any(>45) -> 50,60 pass -> true -> 1. Pins canon==stage2==1.
+fn main() -> i32 {
+    if (1..7).map(|x| x * 10).any(|y| y > 45) { 1 } else { 0 }
+}

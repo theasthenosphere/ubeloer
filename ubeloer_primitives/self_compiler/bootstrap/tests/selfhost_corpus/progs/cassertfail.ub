@@ -1,0 +1,14 @@
+// FAILING-assert twin of cassert_sigil.ub (sigil `(mac assert ...)` form).
+// Why this file exists: cassert_sigil.ub exercises only a PASSING assert and expects 7,
+// so it CANNOT distinguish "assert works" from "assert is a noop" -- which is exactly how
+// `assert` survived for so long bound to __ubeloer_loud_sink_noop (xor eax,eax; ret).
+// Here `1 + 1 == 3` is FALSE, so the assert MUST abort: eprintln the message, then
+// __panic_assert -> exit_group(101). The `~result 7` tail must NEVER be reached; an exit
+// of 7 means the assert did nothing. 101 is derived from what is CORRECT (the panic-abort
+// convention already used by __panic_oob and panic_runtime.ub's PANIC_EXIT_CODE), not
+// captured from current output. -> 101.
+{fn: main}
+  @ret :: i32 :
+  @_u :: () : (mac assert (eq (add 1 1) 3))
+  ~result :: i32 : 7
+{/fn: main}

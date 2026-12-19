@@ -1,0 +1,12 @@
+// CONTROL (safety + LOUDNESS): an UNSUPPORTED format spec falls through to a SAFE String
+// (never garbage, never a NULL sink). {:e} (scientific) is still rejected by fmt_scan_holes
+// -> None. UPDATED: the None arm no longer yields an EMPTY String -- it now yields the
+// <UBELOER:UNPRINTABLE-FMT-ARG> sentinel, the SAME text the println! path already emits for
+// this exact condition. The old `b.len() == 0` encoded the SILENT sink; asserting the exact
+// sentinel BYTES is a strictly stronger oracle (a length check would pass on any 29-byte
+// string). Safety invariant is unchanged and still covered: comparing the String reads
+// through its data pointer, so a NULL sink would still crash rather than pass. Expect 40.
+fn main() -> i32 {
+    let b = format!("{:e}", 5);
+    if b == "<UBELOER:UNPRINTABLE-FMT-ARG>" { 40 } else { 1 }
+}

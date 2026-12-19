@@ -1,0 +1,8 @@
+R1=a(.)
+R2=bc(a(.))
+R3=def(bc(a(.)))
+R4=ghij(def(bc(a(.))))
+R5=klmno(ghij(def(bc(a(.)))))
+R6=pqrstu(klmno(ghij(def(bc(a(.))))))
+R7=vwxyzAB(pqrstu(klmno(ghij(def(bc(a(.)))))))
+R8=CDEFGHIJ(vwxyzAB(pqrstu(klmno(ghij(def(bc(a(.))))))))

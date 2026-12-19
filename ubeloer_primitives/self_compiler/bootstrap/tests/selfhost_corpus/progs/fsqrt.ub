@@ -1,0 +1,8 @@
+// R181 BUG-A regression: `x.sqrt()` (f64). Pre-fix, sqrt had no method arm in
+// lower_method_call (mir/lower.ub), so it fell to the generic dispatch -> an unwired
+// __ubeloer_loud_sink_noop (xor eax,eax;ret) -> 0 for every input. lower_method_call
+// now routes a float `.sqrt()` to Terminator::Call(__ubeloer_fsqrt, [recv]) (1-arg
+// SQRTSD helper, the fneg/fadd Call-stub shape). The helper body is emitted byte-
+// identically by builder.py (canon runtime) and emit_fsqrt_body in crate_to_elf.ub
+// (stage2 emitter). sqrt(16.0) = 4.0; *10.0 = 40. Pins canon == stage2 == 40.
+fn main() -> i32 { let x: f64 = 16.0; (x.sqrt() * 10.0) as i32 }

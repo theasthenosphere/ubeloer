@@ -1,0 +1,27 @@
+// FIELD-ACCESSED aggregate-map VALUE guard (non-zero index): HashMap<i32, Vec<i32>>
+// reached via a struct field (`&self.m`), binding the &Vec value and reading element 1
+// (`v[1]`). The read is data_ptr[1] = load [ [vec+0] + 1*8 ]; it lands on the correct
+// element ONLY when the value is bound to the live &Vec. If the field-accessed aggregate
+// value collapses to a scalar box-unbox (deref of the Vec pointer -> data pointer treated
+// as a scalar), v[1] indexes off a garbage base -- the offset-collapse class that
+// SIGSEGVs stage2 on the tuple/struct/slice family. One entry, elements [100, 7] -> 7.
+// Companion to hmfldvec (v[0]); together they lock element-0 and element-1 of the
+// field-accessed &Vec value bind.
+struct S { m: HashMap<i32, Vec<i32>> }
+impl S {
+    fn f(&self) -> i32 {
+        let mut acc: i32 = 0;
+        for (k, v) in &self.m {
+            acc += v[1];
+        }
+        acc
+    }
+}
+fn main() -> i32 {
+    let mut s: S = S { m: HashMap::new() };
+    let mut a: Vec<i32> = Vec::new();
+    a.push(100);
+    a.push(7);
+    s.m.insert(3, a);
+    s.f()
+}

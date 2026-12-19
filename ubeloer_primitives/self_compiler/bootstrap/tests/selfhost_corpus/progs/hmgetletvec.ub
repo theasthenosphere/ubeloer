@@ -1,0 +1,18 @@
+// item Z2 NON-regression control: a Vec-VALUED LET-BOUND get-result `.len()` MUST stay on
+// the Vec-layout length. `let nv = m.get(&k).unwrap(); nv.len()` (HashMap<String,Vec<i64>>).
+// hashmap_get_value_type_name resolves the VALUE to "Vec" (not String/str), so the Z2
+// let-init corrector SKIPS -> nv keeps its existing type and nv.len() falls to bare "len"
+// -> __ubeloer_dual_len reads the length word at [base+8] of the raw-stored &Vec = the
+// correct Vec-layout length. Confirms the Z2 fix is scoped to String/&str values only and
+// does not hijack the working Vec path. len == 3.
+fn main() -> i32 {
+    let mut m: HashMap<String, Vec<i64>> = HashMap::new();
+    let mut v: Vec<i64> = Vec::new();
+    v.push(11);
+    v.push(22);
+    v.push(33);
+    m.insert(String::from("a"), v);
+    let k = String::from("a");
+    let nv = m.get(&k).unwrap();
+    nv.len() as i32
+}

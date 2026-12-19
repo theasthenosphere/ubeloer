@@ -1,0 +1,31 @@
+// HAZARD: i8/i16 boundary values printed with {} through typed locals.
+fn main() {
+    let a: i8 = -128;
+    let b: i8 = -127;
+    let c: i8 = -1;
+    let d: i8 = 0;
+    let e: i8 = 1;
+    let f: i8 = 126;
+    let g: i8 = 127;
+    println!("{}", a);
+    println!("{}", b);
+    println!("{}", c);
+    println!("{}", d);
+    println!("{}", e);
+    println!("{}", f);
+    println!("{}", g);
+    let h: i16 = -32768;
+    let i: i16 = -32767;
+    let j: i16 = -1;
+    let k: i16 = 0;
+    let l: i16 = 1;
+    let m: i16 = 32766;
+    let n: i16 = 32767;
+    println!("{}", h);
+    println!("{}", i);
+    println!("{}", j);
+    println!("{}", k);
+    println!("{}", l);
+    println!("{}", m);
+    println!("{}", n);
+}

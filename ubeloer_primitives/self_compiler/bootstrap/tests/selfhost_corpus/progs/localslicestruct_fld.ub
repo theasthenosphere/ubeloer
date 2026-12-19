@@ -1,0 +1,9 @@
+// R239 P1: index a LOCAL `&[S]` struct slice + read a field. The array holds struct pointers
+// (8-byte slots); the descriptor + stride-8 VEC_GET yields the struct pointer, then `.b`
+// reads [ptr+8]. Oracle: arr[2].b = 300, truncated to the u8 exit code = 44.
+struct S { a: i64, b: i64 }
+fn main() -> i32 {
+    let arr = [S { a: 1, b: 100 }, S { a: 2, b: 200 }, S { a: 3, b: 300 }];
+    let xs: &[S] = &arr;
+    xs[2].b as i32
+}

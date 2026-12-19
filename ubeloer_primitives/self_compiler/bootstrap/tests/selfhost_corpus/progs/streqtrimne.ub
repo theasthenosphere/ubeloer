@@ -1,0 +1,7 @@
+// ORACLE NOTE: success value is 7, deliberately NOT 0. Every likely miscompile
+// degrades to 0 (a ~result 0 sink, an uninitialised temp, an unlowered path), so a
+// 0-expecting negative control passes under the exact failure it exists to catch.
+// EXTERMINATE(string-method ==) -- `.trim()` == String, DIFFERENT contents must
+// compare NOT-equal -> 0. Guards against a fix that blindly returns "equal": the
+// trimmed "ab" is not "xy". Content compare -> false -> 0.
+fn main() -> i32 { let s = String::from(" ab "); if s.trim() == String::from("xy") { 1 } else { 7 } }

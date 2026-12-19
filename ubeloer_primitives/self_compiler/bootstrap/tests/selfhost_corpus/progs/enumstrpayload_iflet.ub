@@ -1,0 +1,12 @@
+// R244 item LL regression: `if let E::A(s) = e { s.len() }`. The if-let payload
+// binding shares lower_pattern_binding's TupleStruct arm, so the String override
+// must fire here too. "hello".len() == 5. Pre-fix stage2=111, want 5.
+enum E { A(String), B }
+fn main() -> i32 {
+    let e = E::A(String::from("hello"));
+    if let E::A(s) = e {
+        s.len() as i32
+    } else {
+        0
+    }
+}

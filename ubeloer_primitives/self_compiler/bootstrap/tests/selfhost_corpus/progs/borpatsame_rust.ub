@@ -1,0 +1,17 @@
+// Or-pattern SAME-POSITION binding control for R249.
+//
+// Every alternative binds `x` at the SAME slot, which is the UNIVERSAL case
+// today (and the shape of every or-pattern in the compiler's own .ub sources).
+// R249's re-dispatch prologue is GATED on positional divergence, so this
+// program must take the unchanged path and emit byte-identical MIR. It is the
+// control that proves the fix is INERT: if this value moves, the gate leaked.
+// Expected exit derived from rustc, never captured from current output.
+enum E { A(i64, i64), B(i64, i64) }
+fn pick(e: E) -> i64 {
+    match e {
+        E::A(x, _) | E::B(x, _) => x,
+    }
+}
+fn main() -> i32 {
+    (pick(E::A(4, 99)) + pick(E::B(6, 99))) as i32
+}

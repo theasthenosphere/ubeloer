@@ -1,0 +1,12 @@
+// item KK (R243) CONTROL -- the R234/CC inline HashMap<_,f64> deref cast
+// `(*m.get(&k).unwrap()) as i32`. Handled by cast_inner_deref_is_float via the F4/R204
+// deref_hashmap_float_f4 predicate (a get-CHAIN operand, NOT a Path). The new KK Unary(Deref)
+// arm ALSO routes this through expr_resolves_float (whose Deref arm re-checks the hashmap
+// predicate) -> both agree true. Guards that KK does not regress the HashMap deref-cast class.
+// {k:33.0} -> 33 before AND after.
+fn main() -> i32 {
+    let mut m: HashMap<String, f64> = HashMap::new();
+    m.insert(String::from("k"), 33.0);
+    let key = String::from("k");
+    (*m.get(&key).unwrap()) as i32
+}

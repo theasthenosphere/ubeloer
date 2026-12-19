@@ -1,0 +1,8 @@
+// B5-phase2 twin: rfind returns the LAST match. "hello".rfind("l") -> Some(3).
+// WAS: no rfind handler -> generic fallthrough -> unresolved symbol -> SIGSEGV.
+fn main() -> i32 {
+    match "hello".rfind("l") {
+        Some(i) => i as i32,
+        None => 99,
+    }
+}

@@ -1,0 +1,11 @@
+// BUG #3 -- user free fns named insert/get must NOT capture HashMap builtin methods.
+fn insert(a: i64, b: i64) -> i64 { return a + b; }
+fn get(x: i64) -> i64 { return x * 2; }
+fn main() -> i32 {
+    let mut m: HashMap<i64, i64> = HashMap::new();
+    m.insert(1, 10);
+    m.insert(2, 20);
+    let r = match m.get(&2) { Some(p) => *p, None => -1 };
+    let u = insert(3, 4) + get(5);
+    return (r + u) as i32;
+}

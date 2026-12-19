@@ -1,0 +1,2 @@
+// #354 -- two empty Strings compare EQUAL (len 0 == len 0, zero-byte memcmp). -> 1.
+fn main() -> i32 { let a = String::from(""); let b = String::from(""); if a == b { 1 } else { 0 } }

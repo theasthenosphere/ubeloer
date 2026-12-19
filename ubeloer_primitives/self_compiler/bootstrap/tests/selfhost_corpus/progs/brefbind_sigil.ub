@@ -1,0 +1,13 @@
+{fn: main}
+  @ret :: i32 :
+  @v :: i64 : 42
+  {flow: r}
+    !kind : match
+    !scrut : v
+    {arm}
+      !pat : refbind y
+      ~body : (deref y)
+    {/arm}
+  {/flow: r}
+  ~result (cast r i32)
+{/fn: main}

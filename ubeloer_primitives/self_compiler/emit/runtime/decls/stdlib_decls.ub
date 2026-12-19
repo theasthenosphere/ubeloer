@@ -1,0 +1,396 @@
+// =============================================================================
+// stdlib_decls.ub — the UBELoER runtime stdlib's PUBLIC SURFACE, written in
+// the language itself (queue item "STDLIB SURFACE DECLARATION", 2026-09-28;
+// first draft 2026-09-29).
+//
+// WHAT: one {extern: fn} declaration per offered entry point, grouped by the
+//       emit/runtime/ module that implements it. This is the in-language
+//       answer to "what do syscalls / mem / alloc / panic / runtime_init
+//       actually OFFER" — previously the only discoverable surface was the
+//       generated stdlib_stubs.s or reading the Python/.ub twins.
+//
+// PLACEMENT: deliberately in emit/runtime/decls/ — NOT in emit/runtime/
+//       itself, because tools/bundle_sources.py globs emit/runtime/*.ub
+//       (non-recursive) into the compiler bundle, and this documentation
+//       artifact must not be linked into the compiler.
+//
+// DRIFT GATE (design): this file must stay compilable sigil (doc_verify-style
+//       gate), and a checker cross-verifies every name/param/ret against the
+//       implementing twin in emit/runtime/*.ub. Do not add or rename a pub
+//       surface item without updating this file in the same change.
+//
+// SYNTAX: see sample_compiler.ub for the live precedent of
+//       {extern: fn}/{extern: static} forms.
+// =============================================================================
+
+// ---- crate::runtime::syscalls (emit/runtime/syscalls.ub) -------------------
+
+{extern: fn write}
+  {params}
+    @fd :: i32 :
+    @buf :: *const u8 :
+    @count :: usize :
+  {/params}
+  @ret :: isize :
+{/extern: write}
+
+{extern: fn read}
+  {params}
+    @fd :: i32 :
+    @buf :: *mut u8 :
+    @count :: usize :
+  {/params}
+  @ret :: isize :
+{/extern: read}
+
+{extern: fn open}
+  {params}
+    @path :: *const u8 :
+    @flags :: i32 :
+    @mode :: u32 :
+  {/params}
+  @ret :: i32 :
+{/extern: open}
+
+{extern: fn close}
+  {params}
+    @fd :: i32 :
+  {/params}
+  @ret :: i32 :
+{/extern: close}
+
+{extern: fn exit}
+  {params}
+    @status :: i32 :
+  {/params}
+  @ret :: ! :
+{/extern: exit}
+
+{extern: fn exit_group}
+  {params}
+    @status :: i32 :
+  {/params}
+  @ret :: ! :
+{/extern: exit_group}
+
+{extern: fn mmap}
+  {params}
+    @addr :: *mut u8 :
+    @length :: usize :
+    @prot :: i32 :
+    @flags :: i32 :
+    @fd :: i32 :
+    @offset :: usize :
+  {/params}
+  @ret :: *mut u8 :
+{/extern: mmap}
+
+{extern: fn munmap}
+  {params}
+    @addr :: *mut u8 :
+    @length :: usize :
+  {/params}
+  @ret :: i32 :
+{/extern: munmap}
+
+{extern: fn brk}
+  {params}
+    @addr :: *mut u8 :
+  {/params}
+  @ret :: *mut u8 :
+{/extern: brk}
+
+{extern: fn getpid}
+  {params}
+  {/params}
+  @ret :: i32 :
+{/extern: getpid}
+
+// ---- crate::runtime::mem (emit/runtime/mem.ub) -----------------------------
+
+{extern: fn memcpy}
+  {params}
+    @dst :: *mut u8 :
+    @src :: *const u8 :
+    @n :: usize :
+  {/params}
+  @ret :: () :
+{/extern: memcpy}
+
+{extern: fn memmove}
+  {params}
+    @dst :: *mut u8 :
+    @src :: *const u8 :
+    @n :: usize :
+  {/params}
+  @ret :: () :
+{/extern: memmove}
+
+{extern: fn memset}
+  {params}
+    @dst :: *mut u8 :
+    @byte :: u8 :
+    @n :: usize :
+  {/params}
+  @ret :: () :
+{/extern: memset}
+
+{extern: fn memcmp}
+  {params}
+    @a :: *const u8 :
+    @b :: *const u8 :
+    @n :: usize :
+  {/params}
+  @ret :: i32 :
+{/extern: memcmp}
+
+// ---- crate::runtime::alloc (emit/runtime/alloc.ub) -------------------------
+
+{extern: fn init_heap}
+  {params}
+    @size :: usize :
+  {/params}
+  @ret :: *mut u8 :
+{/extern: init_heap}
+
+{extern: fn alloc}
+  {params}
+    @size :: usize :
+    @alignment :: usize :
+  {/params}
+  @ret :: *mut u8 :
+{/extern: alloc}
+
+{extern: fn free}
+  {params}
+    @ptr :: *mut u8 :
+  {/params}
+  @ret :: () :
+{/extern: free}
+
+{extern: fn realloc}
+  {params}
+    @ptr :: *mut u8 :
+    @new_size :: usize :
+  {/params}
+  @ret :: *mut u8 :
+{/extern: realloc}
+
+// ---- crate::runtime::panic_runtime (emit/runtime/panic_runtime.ub) ---------
+
+{extern: fn set_panic_hook}
+  {params}
+    @hook :: *const u8 :
+  {/params}
+  @ret :: () :
+{/extern: set_panic_hook}
+
+{extern: fn take_panic_hook}
+  {params}
+  {/params}
+  @ret :: *const u8 :
+{/extern: take_panic_hook}
+
+{extern: fn __panic_with_message}
+  {params}
+    @msg :: *const u8 :
+    @msg_len :: usize :
+    @file :: *const u8 :
+    @file_len :: usize :
+    @line :: u32 :
+    @col :: u32 :
+  {/params}
+  @ret :: ! :
+{/extern: __panic_with_message}
+
+// ---- crate::runtime::runtime_init (emit/runtime/runtime_init.ub) -----------
+
+// The three fd constants are ABI-fixed Unix values; declared as real consts
+// (drift caught by value, not just name — see gate design above).
+{const: STDIN_FD}
+  @ :: usize : 0
+{/const: STDIN_FD}
+{const: STDOUT_FD}
+  @ :: usize : 1
+{/const: STDOUT_FD}
+{const: STDERR_FD}
+  @ :: usize : 2
+{/const: STDERR_FD}
+
+{extern: fn __ubeloer_runtime_init}
+  {params}
+  {/params}
+  @ret :: i32 :
+{/extern: __ubeloer_runtime_init}
+
+{extern: fn __ubeloer_runtime_is_initialized}
+  {params}
+  {/params}
+  @ret :: bool :
+{/extern: __ubeloer_runtime_is_initialized}
+
+// =============================================================================
+// INTERNAL — prelude-injection machinery (emit/runtime/{env,fs,net,thread}.ub)
+//
+// These modules are pure .ub (no Python twin) and expose NO pub markers; the
+// surface below is the injection ABI the compiler driver uses to splice the
+// env/fs/net/thread prelude text into user programs. It is declared here for
+// completeness so a reader sees it is INTENTIONAL machinery, not library API.
+// Do not use these from user code.
+// =============================================================================
+
+// ---- env.ub ----
+{extern: fn ub_env_marker_at}
+  {params} @s :: &str : @p :: usize : {/params}
+  @ret :: bool :
+{/extern: ub_env_marker_at}
+{extern: fn ub_env_refs}
+  {params} @s :: &str : {/params}
+  @ret :: bool :
+{/extern: ub_env_refs}
+{extern: fn ub_env_match}
+  {params} @s :: &str : @p :: usize : @pat :: &str : @limit :: usize : {/params}
+  @ret :: bool :
+{/extern: ub_env_match}
+{extern: fn ub_env_repl}
+  {params} @base :: usize : @at :: usize : @name :: &str : @span :: usize : {/params}
+  @ret :: () :
+{/extern: ub_env_repl}
+{extern: fn ub_env_rewrite}
+  {params} @buf :: usize : @clen :: usize : {/params}
+  @ret :: () :
+{/extern: ub_env_rewrite}
+{extern: fn ub_env_prelude_src}
+  {params} {/params}
+  @ret :: &str :
+{/extern: ub_env_prelude_src}
+{extern: fn ub_env_st8}
+  {params} @raw :: usize : @v :: u8 : {/params}
+  @ret :: () :
+{/extern: ub_env_st8}
+{extern: fn ub_env_st32}
+  {params} @raw :: usize : @v :: usize : {/params}
+  @ret :: () :
+{/extern: ub_env_st32}
+{extern: fn ub_env_inject}
+  {params} @buf :: usize : @src_len :: usize : {/params}
+  @ret :: usize :
+{/extern: ub_env_inject}
+
+// ---- fs.ub ----
+{extern: fn ub_fs_store_byte}
+  {params} @addr :: usize : @val :: u8 : {/params}
+  @ret :: () :
+{/extern: ub_fs_store_byte}
+{extern: fn ub_fs_store_u32}
+  {params} @addr :: usize : @val :: usize : {/params}
+  @ret :: () :
+{/extern: ub_fs_store_u32}
+{extern: fn ub_fs_mmap}
+  {params} @size :: usize : {/params}
+  @ret :: usize :
+{/extern: ub_fs_mmap}
+{extern: fn ub_fs_marker_at}
+  {params} @s :: &str : @p :: usize : {/params}
+  @ret :: bool :
+{/extern: ub_fs_marker_at}
+{extern: fn ub_fs_refs}
+  {params} @s :: &str : {/params}
+  @ret :: bool :
+{/extern: ub_fs_refs}
+{extern: fn ub_fs_match}
+  {params} @bytes :: &[u8] : @p :: usize : @pat :: &str : @limit :: usize : {/params}
+  @ret :: bool :
+{/extern: ub_fs_match}
+{extern: fn ub_fs_repl}
+  {params} @base :: usize : @at :: usize : @name :: &str : @span :: usize : {/params}
+  @ret :: () :
+{/extern: ub_fs_repl}
+{extern: fn ub_fs_rewrite}
+  {params} @buf :: usize : @clen :: usize : {/params}
+  @ret :: () :
+{/extern: ub_fs_rewrite}
+{extern: fn ub_fs_prelude_src}
+  {params} {/params}
+  @ret :: &str :
+{/extern: ub_fs_prelude_src}
+{extern: fn ub_fs_inject}
+  {params} @buf :: usize : @src_len :: usize : {/params}
+  @ret :: usize :
+{/extern: ub_fs_inject}
+
+// ---- net.ub ----
+{extern: fn ub_net_marker_at}
+  {params} @s :: &str : @p :: usize : {/params}
+  @ret :: bool :
+{/extern: ub_net_marker_at}
+{extern: fn ub_net_refs}
+  {params} @s :: &str : {/params}
+  @ret :: bool :
+{/extern: ub_net_refs}
+{extern: fn ub_net_match}
+  {params} @s :: &str : @p :: usize : @pat :: &str : @limit :: usize : {/params}
+  @ret :: bool :
+{/extern: ub_net_match}
+{extern: fn ub_net_repl}
+  {params} @base :: usize : @at :: usize : @name :: &str : @span :: usize : {/params}
+  @ret :: () :
+{/extern: ub_net_repl}
+{extern: fn ub_net_rewrite}
+  {params} @buf :: usize : @clen :: usize : {/params}
+  @ret :: () :
+{/extern: ub_net_rewrite}
+{extern: fn ub_net_st8}
+  {params} @raw :: usize : @v :: u8 : {/params}
+  @ret :: () :
+{/extern: ub_net_st8}
+{extern: fn ub_net_st32}
+  {params} @raw :: usize : @v :: usize : {/params}
+  @ret :: () :
+{/extern: ub_net_st32}
+{extern: fn ub_net_prelude_src}
+  {params} {/params}
+  @ret :: &str :
+{/extern: ub_net_prelude_src}
+{extern: fn ub_net_inject}
+  {params} @buf :: usize : @src_len :: usize : {/params}
+  @ret :: usize :
+{/extern: ub_net_inject}
+
+// ---- thread.ub ----
+{extern: fn ub_thread_marker_at}
+  {params} @s :: &str : @p :: usize : {/params}
+  @ret :: bool :
+{/extern: ub_thread_marker_at}
+{extern: fn ub_thread_refs}
+  {params} @s :: &str : {/params}
+  @ret :: bool :
+{/extern: ub_thread_refs}
+{extern: fn ub_thread_match}
+  {params} @s :: &str : @p :: usize : @pat :: &str : @limit :: usize : {/params}
+  @ret :: bool :
+{/extern: ub_thread_match}
+{extern: fn ub_thread_repl}
+  {params} @base :: usize : @at :: usize : @name :: &str : @span :: usize : {/params}
+  @ret :: () :
+{/extern: ub_thread_repl}
+{extern: fn ub_thread_rewrite}
+  {params} @buf :: usize : @clen :: usize : {/params}
+  @ret :: () :
+{/extern: ub_thread_rewrite}
+{extern: fn ub_thread_st8}
+  {params} @raw :: usize : @v :: u8 : {/params}
+  @ret :: () :
+{/extern: ub_thread_st8}
+{extern: fn ub_thread_st32}
+  {params} @raw :: usize : @v :: usize : {/params}
+  @ret :: () :
+{/extern: ub_thread_st32}
+{extern: fn ub_thread_prelude_src}
+  {params} {/params}
+  @ret :: &str :
+{/extern: ub_thread_prelude_src}
+{extern: fn ub_thread_inject}
+  {params} @buf :: usize : @src_len :: usize : {/params}
+  @ret :: usize :
+{/extern: ub_thread_inject}

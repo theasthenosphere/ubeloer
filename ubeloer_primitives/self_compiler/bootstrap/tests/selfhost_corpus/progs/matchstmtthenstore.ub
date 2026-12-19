@@ -1,0 +1,22 @@
+// R212b class-B regression: a match-block STATEMENT followed by `*sp = p + 1`.
+// Dropped store -> sp never advances -> both pushes overwrite slot 0 -> 9, not 18.
+struct Stk { v: Vec<i64> }
+
+fn put(s: &mut Stk, sp: &mut usize, x: i64) {
+    let p: usize = *sp;
+    match x {
+        0 => { s.v[p] = 0; }
+        _ => { s.v[p] = x; }
+    }
+    *sp = p + 1;
+}
+
+fn main() -> i32 {
+    let mut s: Stk = Stk { v: Vec::new() };
+    s.v.push(0);
+    s.v.push(0);
+    let mut sp: usize = 0;
+    put(&mut s, &mut sp, 7);
+    put(&mut s, &mut sp, 9);
+    (s.v[0] + s.v[1] + (sp as i64)) as i32
+}

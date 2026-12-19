@@ -1,0 +1,10 @@
+{fn: mk}
+  @ret :: (i64, i64) :
+  ~result (tuple 3 7)
+{/fn: mk}
+{fn: main}
+  @ret :: i32 :
+  @(a b) (fcall mk)
+  @(_ d) (fcall mk)
+  ~result (cast (add (add (mul a 10) b) d) i32)
+{/fn: main}

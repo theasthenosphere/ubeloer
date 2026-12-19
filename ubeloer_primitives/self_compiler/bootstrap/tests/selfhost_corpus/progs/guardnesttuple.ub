@@ -1,0 +1,12 @@
+// R205 regression: a NESTED tuple with a literal `((1, y), z)` + guard. The tester
+// recurses into the inner tuple and tests element 0 == 1. a=1,b=2,c=3: inner (1,2)
+// matches (1==1), y=2, z=3, guard y+z>3 (5>3) TRUE -> y*z = 6. (arm-skipped bug -> 99.)
+fn main() -> i32 {
+    let a = 1;
+    let b = 2;
+    let c = 3;
+    match ((a, b), c) {
+        ((1, y), z) if y + z > 3 => y * z,
+        (_, _) => 99,
+    }
+}

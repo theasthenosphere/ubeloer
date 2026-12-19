@@ -1,0 +1,120 @@
+// B10 std::io ERGONOMIC twin (Rust dialect): a hermetic /tmp FILE round-trip through the
+// std::io wrapper layer -- struct File{fd} + associated File::open_at + &self read_at/write_at
+// methods + a typed IoError enum, all Result-returning and composed with the `?` operator.
+// This is the ergonomic layer over e1_fileio.ub's raw syscalls (which had NO Result/?).
+//
+// FLOW: mmap a scratch page -> assemble NUL-terminated "/tmp/ub_b10_iofile.bin" -> the
+// Result/?-chained round_trip() opens (O_WRONLY|O_CREAT|O_TRUNC=577,0644=420) via
+// File::open_at, writes {7,11,24} via write_at, closes, reopens O_RDONLY, reads 3 bytes via
+// read_at, closes -> main sums the 3 read-back bytes (7+11+24=42) and folds in the returned
+// read-count n (Ok=>3) so a SHORT-WRITE/read error can't alias 42: 42 + n - 3 = 42 only when
+// n==3 AND the bytes round-tripped; an Err path yields n=-1 -> exit 252, unmistakably != 42.
+// Exit 42. Deterministic (O_TRUNC + a distinctive name, safe under the sequential runner).
+//
+// TWIN: io_file_sigil.ub is the fully-sigil BEHAVIORAL twin (same exit 42) over the
+// free-function try_* + Result + `?` subset -- sigil has no method-call surface yet, so the
+// struct/method form here has no byte-identical sigil expression; both agree on exit code.
+
+fn store_byte(addr: usize, val: u8) -> usize {
+    let mut ptr: &mut u8 = addr as &mut u8;
+    *ptr = val;
+    addr + 1
+}
+fn load_byte(addr: usize) -> u8 {
+    let ptr: &u8 = addr as &u8;
+    *ptr
+}
+fn sys_mmap_anon(size: usize) -> usize {
+    __ubeloer_syscall6(9, 0, size, 3, 34, 0 - 1, 0) as usize
+}
+fn sys_open(path: usize, flags: usize, mode: usize) -> i32 {
+    __ubeloer_syscall3(2, path, flags, mode) as i32
+}
+fn sys_read(fd: i32, buf: usize, n: usize) -> isize {
+    __ubeloer_syscall3(0, fd as usize, buf, n)
+}
+fn sys_write(fd: i32, buf: usize, n: usize) -> isize {
+    __ubeloer_syscall3(1, fd as usize, buf, n)
+}
+fn sys_close(fd: i32) -> i32 {
+    __ubeloer_syscall1(3, fd as usize) as i32
+}
+
+enum IoError {
+    NotFound,
+    PermissionDenied,
+    AlreadyExists,
+    UnexpectedEof,
+    Other,
+}
+fn errno_to_io(e: i32) -> IoError {
+    if e == 2 { IoError::NotFound }
+    else { if e == 13 { IoError::PermissionDenied }
+    else { if e == 17 { IoError::AlreadyExists }
+    else { IoError::Other } } }
+}
+
+struct File { fd: i32 }
+impl File {
+    fn open_at(path: usize, flags: usize, mode: usize) -> Result<File, IoError> {
+        let fd: i32 = sys_open(path, flags, mode);
+        if fd < 0 { Err(errno_to_io(0 - fd)) } else { Ok(File { fd: fd }) }
+    }
+    fn read_at(&self, buf: usize, n: usize) -> Result<usize, IoError> {
+        let r: isize = sys_read(self.fd, buf, n);
+        if r < 0 { Err(errno_to_io(0 - (r as i32))) } else { Ok(r as usize) }
+    }
+    fn write_at(&self, buf: usize, n: usize) -> Result<usize, IoError> {
+        let w: isize = sys_write(self.fd, buf, n);
+        if w < 0 { Err(errno_to_io(0 - (w as i32))) } else { Ok(w as usize) }
+    }
+    fn close(&self) -> i32 { sys_close(self.fd) }
+}
+
+fn round_trip(path: usize, data: usize, back: usize) -> Result<usize, IoError> {
+    let fw: File = File::open_at(path, 577, 420)?;
+    let w: usize = fw.write_at(data, 3)?;
+    fw.close();
+    let fr: File = File::open_at(path, 0, 0)?;
+    let r: usize = fr.read_at(back, 3)?;
+    fr.close();
+    Ok(r)
+}
+
+fn main() -> i32 {
+    let buf: usize = sys_mmap_anon(4096);
+    let mut p: usize = buf;
+    p = store_byte(p, 47);
+    p = store_byte(p, 116);
+    p = store_byte(p, 109);
+    p = store_byte(p, 112);
+    p = store_byte(p, 47);
+    p = store_byte(p, 117);
+    p = store_byte(p, 98);
+    p = store_byte(p, 95);
+    p = store_byte(p, 98);
+    p = store_byte(p, 49);
+    p = store_byte(p, 48);
+    p = store_byte(p, 95);
+    p = store_byte(p, 105);
+    p = store_byte(p, 111);
+    p = store_byte(p, 102);
+    p = store_byte(p, 105);
+    p = store_byte(p, 108);
+    p = store_byte(p, 101);
+    p = store_byte(p, 46);
+    p = store_byte(p, 98);
+    p = store_byte(p, 105);
+    p = store_byte(p, 110);
+    p = store_byte(p, 0);
+    let mut d: usize = buf + 64;
+    d = store_byte(d, 7);
+    d = store_byte(d, 11);
+    d = store_byte(d, 24);
+    let mut n: i32 = match round_trip(buf, buf + 64, buf + 128) { Ok(k) => k as i32, Err(e) => 0 - 1 };
+    let s0: i64 = load_byte(buf + 128) as i64;
+    let s1: i64 = load_byte(buf + 129) as i64;
+    let s2: i64 = load_byte(buf + 130) as i64;
+    let sum: i64 = s0 + s1 + s2;
+    (sum + (n as i64) - 3) as i32
+}

@@ -1,0 +1,4 @@
+// Rc<Struct> method call: receiver-peel routes to the inner impl (R139 twin).
+struct P { x: i32 }
+impl P { fn gx(&self) -> i32 { self.x } }
+fn main() -> i32 { let b = Rc::new(P { x: 42 }); b.gx() }

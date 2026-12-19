@@ -1,0 +1,4 @@
+{fn: main}
+  @x :: i32 : 7
+  ~result :: i32 : x
+{/fn: main}

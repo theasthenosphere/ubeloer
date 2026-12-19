@@ -1,0 +1,8 @@
+// EDGE-CASE regression: `f64 as u64` for a value > i64::MAX must truncate with true
+// unsigned semantics, not saturate to 0x8000000000000000 (x86 integer-indefinite).
+// 1.5*2^63 = 0xC000000000000000; >>60 = 0xC = 12. Pre-fix the dispatch emitted a SIGNED
+// CVTTSD2SI -> indefinite. lower_as now routes f64->u64/usize to __ubeloer_f64_to_u64.
+fn main() -> i32 {
+    let b: f64 = 13835058055282163712.0;
+    ((b as u64) >> 60) as i32
+}

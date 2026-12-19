@@ -1,0 +1,4 @@
+{fn: main}
+  @ret :: i32 :
+  ~result :: i32 : add 5 2
+{/fn: main}

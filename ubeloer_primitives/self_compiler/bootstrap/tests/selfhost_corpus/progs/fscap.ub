@@ -1,0 +1,48 @@
+// P3 read-bound corpus twin (Rust dialect): read_to_string of a file EXACTLY at the cap.
+// The injected fs runtime (emit/runtime/fs.ub) reads into a guard-padded mmap and gates on
+// total > 1048576; a file of EXACTLY 1048576 bytes must still round-trip (the trailing read
+// hits EOF at the cap, NOT the over-cap Err arm). Creates the file via raw syscalls (an
+// mmap'd 64 KiB 'A' page written in chunks -- a 1 MiB string literal is infeasible), then
+// reads it back through std [cc] fs [cc] read_to_string and confirms len == 1048576 AND the
+// first AND last byte are 'A' (65) -> exit 42. Any short/wrong read -> 0, != 42. Only the
+// actual call carries the two-colon marker so injection fires; comments use the [cc] form.
+// ==-internal oracle (KNOWN-CORRECT boundary length + real bytes), exit <= 255.
+fn mk_store(addr: usize, val: u8) -> usize { let p: &mut u8 = addr as &mut u8; *p = val; addr + 1 }
+fn mk_load(addr: usize) -> u8 { let p: &u8 = addr as &u8; *p }
+fn mk_lu32(addr: usize) -> usize { (mk_load(addr) as usize) + ((mk_load(addr + 1) as usize) << 8) + ((mk_load(addr + 2) as usize) << 16) + ((mk_load(addr + 3) as usize) << 24) }
+fn mk_cstr(str_addr: usize, cbuf: usize) -> usize { let n: usize = mk_lu32(str_addr); let mut i: usize = 0; loop { if i >= n { break; } mk_store(cbuf + i, mk_load(str_addr + 4 + i)); i = i + 1; } mk_store(cbuf + n, 0); cbuf }
+fn mk_mmap(size: usize) -> usize { __ubeloer_syscall6(9, 0, size, 3, 34, 0 - 1, 0) as usize }
+fn mk_file(cpath: usize, total: usize) -> i32 {
+    let b: usize = mk_mmap(65536);
+    let mut i: usize = 0;
+    loop { if i >= 65536 { break; } mk_store(b + i, 65); i = i + 1; }
+    let fd: i32 = __ubeloer_syscall3(2, cpath, 577, 420) as i32;
+    if fd < 0 { return fd; }
+    let mut off: usize = 0;
+    loop {
+        if off >= total { break; }
+        let want: usize = total - off;
+        let chunk: usize = if want < 65536 { want } else { 65536 };
+        let w: isize = __ubeloer_syscall3(1, fd as usize, b, chunk);
+        if w <= 0 { __ubeloer_syscall1(3, fd as usize); return 0 - 1; }
+        off = off + (w as usize);
+    }
+    __ubeloer_syscall1(3, fd as usize);
+    0
+}
+fn main() -> i32 {
+    let pg: usize = mk_mmap(4096);
+    let plit: &str = "/tmp/ubp3cap.dat";
+    let cpath: usize = mk_cstr(plit as usize, pg);
+    let mk: i32 = mk_file(cpath, 1048576);
+    if mk != 0 { return 0; }
+    match std::fs::read_to_string("/tmp/ubp3cap.dat") {
+        Ok(s) => {
+            let n: usize = s.len();
+            let b0: u8 = s.as_bytes()[0];
+            let bl: u8 = s.as_bytes()[1048575];
+            if n == 1048576 { if b0 == 65 { if bl == 65 { 42 } else { 0 } } else { 0 } } else { 0 }
+        }
+        Err(_) => 0,
+    }
+}

@@ -1,0 +1,8 @@
+// ORACLE NOTE: success value is 7, deliberately NOT 0. Every likely miscompile
+// degrades to 0 (a ~result 0 sink, an uninitialised temp, an unlowered path), so a
+// 0-expecting negative control passes under the exact failure it exists to catch.
+fn main() -> i32 {
+    let c: u64 = 18446744073709551615;
+    let d: u64 = 18446744073709551614;
+    if c > d { 7 } else { 1 }
+}

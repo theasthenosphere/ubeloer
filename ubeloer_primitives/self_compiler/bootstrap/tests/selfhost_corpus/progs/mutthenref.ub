@@ -1,0 +1,13 @@
+// R225 (item R2) regression: after a fn takes `&mut out` (homing the String
+// local), a SUBSEQUENT fn-call passing the IMMUTABLE `&out` must deliver the THIN
+// reference (the String VALUE / heap pointer), not the slot ADDRESS. Pre-R225 the
+// homed slot's address (a FAT ref) was passed into the thin-ref callee, which read
+// a garbage String header -> len_of(&out)=0. out="abc"+'x'="abcx" (len 4).
+// Deterministic expected exit = 4. (canon == stage2 == 4.)
+fn appendx(s: &mut String) { s.push('x'); }
+fn len_of(s: &String) -> i64 { s.as_bytes().len() as i64 }
+fn main() -> i32 {
+    let mut out: String = String::from("abc");
+    appendx(&mut out);              // takes &mut out -> frame-homes out
+    (len_of(&out) & 0xff) as i32    // &out to a 2nd fn -> must read 4 (thin ref)
+}

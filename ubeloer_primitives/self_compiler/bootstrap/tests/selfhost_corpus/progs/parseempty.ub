@@ -1,0 +1,14 @@
+// REGRESSION TWIN: "".parse::<i32>() must return Err, NOT Ok(0) (silent-wrong).
+// The runtime __ubeloer_parse_i128 loop ran 0 iterations for a zero-length input
+// and fell through to .Lpi_done = Ok(0). Fixed by a pre-loop `test ecx,ecx; jz
+// .Lpi_err` in BOTH producers (bootstrap/native_stage1/builder.py stage-0 asm +
+// emit/elf/crate_to_elf.ub emit_parse_i128_body bytes 85 c9 74 3d — byte-identical
+// for fixpoint parity). Distinguishing oracle also guards the "0"->Ok(0) case so
+// the empty-check never over-rejects a legitimate single-zero digit. Returns 233.
+fn main() -> i32 {
+    let z = match "0".parse::<i32>() { Ok(v) => v + 100, Err(_) => 0 };   // "0" -> Ok(0), z=100
+    let big = match "123".parse::<i32>() { Ok(v) => v, Err(_) => 0 };     // -> Ok(123)
+    let e = match "".parse::<i32>() { Ok(_) => 0, Err(_) => 1 };          // "" -> Err, e=1
+    let nine = match "9".parse::<i32>() { Ok(v) => v, Err(_) => 0 };      // -> Ok(9)
+    z + big + e + nine
+}

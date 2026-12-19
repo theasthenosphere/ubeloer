@@ -1,0 +1,6 @@
+// str.bytes().sum() terminal: bare byte source routes through try_desugar_bytes_sum ->
+// for-loop accumulating (byte as i64). Was refuse-91. The `as i64` cast makes the
+// accumulator WIDE, so 97+98+99 = 294 does NOT wrap at u8 max (255). Printed (not the
+// exit code) precisely because 294 & 0xff == 38 would be indistinguishable from a u8-wrap
+// accumulator. Pins canon == stage2 == stdout "294".
+fn main() -> i32 { let n: i64 = "abc".bytes().sum(); println!("{}", n); 0 }

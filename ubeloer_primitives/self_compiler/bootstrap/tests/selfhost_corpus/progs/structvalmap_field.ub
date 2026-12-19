@@ -1,0 +1,14 @@
+// STRUCT value-shape arm (R248/OO sibling) -- FIELD-access LOCK. A struct-VALUED get-bind
+// `let v = m.get(&k).unwrap()` (HashMap<String,SvmP>) then reads BOTH fields (v.x, v.y).
+// Field access already resolved the struct via infer in-scope (field_index_in_ty) BEFORE the
+// struct arm, so this passes pre AND post fix -- it LOCKS that the struct arm (which now
+// rebuilds v: &SvmP) keeps field access working (idempotent, == the annotated form). Reads
+// v.y (field index 1) so a type-lost collapse to field 0 would give 7+7=14, not 16. 7 + 9 = 16.
+struct SvmP { x: i64, y: i64 }
+fn main() -> i32 {
+    let mut m: HashMap<String, SvmP> = HashMap::new();
+    m.insert(String::from("k"), SvmP { x: 7, y: 9 });
+    let key = String::from("k");
+    let v = m.get(&key).unwrap();
+    (v.x + v.y) as i32
+}

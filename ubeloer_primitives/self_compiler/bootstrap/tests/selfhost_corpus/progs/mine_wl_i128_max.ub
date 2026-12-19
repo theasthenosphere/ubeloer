@@ -1,0 +1,15 @@
+// ORACLE NOTE: success value is 7, deliberately NOT 0. Every likely miscompile
+// degrades to 0 (a ~result 0 sink, an uninitialised temp, an unlowered path), so a
+// 0-expecting negative control passes under the exact failure it exists to catch.
+// i128 wide literal = i128::MAX = 2^127-1, where the LOW word is 0xFFFF...FFFF
+// (>= 2^63, top bit SET) — the case the desugar previously sign-extended, decre-
+// menting the high word by 1 (off by 2^64). Must equal the arithmetic build.
+// exit 0 iff the positive wide literal stored the right value.
+fn main() -> i32 {
+    let lit: i128 = 170141183460469231731687303715884105727;
+    let one: i128 = 1;
+    let sh: u32 = 126;
+    let p126: i128 = one << sh;              // 2^126
+    let built: i128 = (p126 - one) + p126;   // (2^126-1) + 2^126 = 2^127-1
+    if lit == built { 7 } else { 1 }
+}

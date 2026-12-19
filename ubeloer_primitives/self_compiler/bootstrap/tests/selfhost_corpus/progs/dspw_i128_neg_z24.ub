@@ -1,0 +1,9 @@
+// {:0W} zero-pad of a NEGATIVE i128 = -2^64. Sign+pad ordering: '-' then zeros
+// then the 20-digit magnitude, filling width 24 = '-' + 3 zeros + 20 digits.
+// STDOUT "-00018446744073709551616\n".
+fn main() -> i32 {
+    let x: i128 = -18446744073709551616;
+    let s: String = format!("{:024}", x);
+    println!("{}", s);
+    0
+}

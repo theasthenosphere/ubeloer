@@ -1,0 +1,7 @@
+// CONTROL (unregressed): a POSITIVE int .to_string() already worked and must stay so.
+// (42i64).to_string() -> "42" (len 2, bytes '4'=52 '2'=50); typed String so chained .len() ok.
+fn main() -> i32 {
+    let s = (42i64).to_string();
+    let b = s.as_bytes();
+    if s.len() == 2 && b[0] == 52 && b[1] == 50 { 24 } else { 1 }
+}

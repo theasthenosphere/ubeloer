@@ -1,0 +1,8 @@
+// iterator `.take_while(pred).collect::<Vec<_>>()` -- CONTENT re-cross check, not just length.
+// take_while(**x<3) of {1,2,3,4,1} must collect exactly [1,2] (order+values), NOT the trailing 1
+// even though it satisfies the predicate. len*10 + w[0] + w[1] = 20 + 1 + 2 = 23. Pins push-side.
+fn main() -> i32 {
+    let v: Vec<i64> = vec![1, 2, 3, 4, 1];
+    let w: Vec<i64> = v.iter().take_while(|x| **x < 3).collect::<Vec<i64>>();
+    ((w.len() as i32) * 10) + (w[0] as i32) + (w[1] as i32)
+}

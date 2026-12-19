@@ -1,0 +1,35 @@
+// HAZARD: u8/u16/u32/u64 boundaries (0, 1, MAX-1, MAX) printed with {}.
+fn main() {
+    let a: u8 = 0;
+    let b: u8 = 1;
+    let c: u8 = 254;
+    let d: u8 = 255;
+    println!("{}", a);
+    println!("{}", b);
+    println!("{}", c);
+    println!("{}", d);
+    let e: u16 = 0;
+    let f: u16 = 1;
+    let g: u16 = 65534;
+    let h: u16 = 65535;
+    println!("{}", e);
+    println!("{}", f);
+    println!("{}", g);
+    println!("{}", h);
+    let i: u32 = 0;
+    let j: u32 = 1;
+    let k: u32 = 4294967294;
+    let l: u32 = 4294967295;
+    println!("{}", i);
+    println!("{}", j);
+    println!("{}", k);
+    println!("{}", l);
+    let m: u64 = 0;
+    let n: u64 = 1;
+    let o: u64 = 18446744073709551614;
+    let p: u64 = 18446744073709551615;
+    println!("{}", m);
+    println!("{}", n);
+    println!("{}", o);
+    println!("{}", p);
+}

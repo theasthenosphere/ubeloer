@@ -1,0 +1,6 @@
+// format! general desugar -- multiple bare {} holes with interleaved literal ('-').
+// UNFIXED drops everything -> empty. Content + length checked. Expect exit 34.
+fn main() -> i32 {
+    let a = format!("{}-{}", 3, 4);
+    if a == String::from("3-4") && a.len() == 3 { 34 } else { 1 }
+}

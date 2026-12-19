@@ -1,0 +1,25 @@
+enum Instr { Push(i64), Add, Mul, Neg }
+
+fn run(prog: Vec<Instr>) -> i64 {
+    let mut stack: Vec<i64> = Vec::new();
+    for ins in &prog {
+        match ins {
+            Instr::Push(n) => { stack.push(*n); }
+            Instr::Add => { let b: i64 = stack.pop().unwrap(); let a: i64 = stack.pop().unwrap(); stack.push(a + b); }
+            Instr::Mul => { let b: i64 = stack.pop().unwrap(); let a: i64 = stack.pop().unwrap(); stack.push(a * b); }
+            Instr::Neg => { let a: i64 = stack.pop().unwrap(); stack.push(0 - a); }
+        }
+    }
+    stack.pop().unwrap()
+}
+
+fn main() -> i32 {
+    let mut prog: Vec<Instr> = Vec::new();
+    prog.push(Instr::Push(6));
+    prog.push(Instr::Push(7));
+    prog.push(Instr::Mul);
+    prog.push(Instr::Push(4));
+    prog.push(Instr::Add);
+    prog.push(Instr::Neg);
+    run(prog) as i32
+}

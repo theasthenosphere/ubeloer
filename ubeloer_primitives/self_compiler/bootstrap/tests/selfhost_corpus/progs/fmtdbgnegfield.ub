@@ -1,0 +1,50 @@
+// TWIN: {:?} Debug of a NEGATIVE signed-integer struct field renders a '-' sign.
+// The shared Debug scalar helper fmt_emit_scalar_by_ty rendered integers UNSIGNED
+// (bug: Rec{n:-7} -> "Rec { n: 18446744073709551609 }"); it now delegates to the
+// sign-aware fmt_emit_signed_dec keyed on the field's SIGNED type. Four cases in one
+// twin (accumulated):
+//   * i64 -7   -> "Rec { n: -7 }"  (13 bytes)
+//   * i64 -1   -> "Rec { n: -1 }"  (13 bytes)
+//   * i64  7   -> "Rec { n: 7 }"   (12 bytes)  -- POSITIVE, byte-identical to before
+//   * i64 MIN  -> "Rec { n: -9223372036854775808 }" (31 bytes) -- 0-MIN wraps to |MIN|
+//     read unsigned (no abs/negate overflow)
+// Expected bytes hand-computed below (NON-circular; encode the RIGHT Rust derive(Debug)
+// answer). Baseline @9cdb8dc: unsigned render -> len/byte mismatch -> exit 1. Fixed -> 80.
+struct Rec { n: i64 }
+fn main() -> i32 {
+    let mut ok = true;
+
+    let a = Rec { n: -7 };
+    let sa = format!("{:?}", a);
+    let ba = sa.as_bytes();
+    let ea: [u8; 13] = [82,101,99,32,123,32,110,58,32,45,55,32,125];
+    if sa.len() != 13 { ok = false; }
+    let mut i = 0;
+    while i < 13 { if ok && ba[i] != ea[i] { ok = false; } i = i + 1; }
+
+    let b = Rec { n: -1 };
+    let sb = format!("{:?}", b);
+    let bb = sb.as_bytes();
+    let eb: [u8; 13] = [82,101,99,32,123,32,110,58,32,45,49,32,125];
+    if ok && sb.len() != 13 { ok = false; }
+    let mut j = 0;
+    while j < 13 { if ok && bb[j] != eb[j] { ok = false; } j = j + 1; }
+
+    let c = Rec { n: 7 };
+    let sc = format!("{:?}", c);
+    let bc = sc.as_bytes();
+    let ec: [u8; 12] = [82,101,99,32,123,32,110,58,32,55,32,125];
+    if ok && sc.len() != 12 { ok = false; }
+    let mut k = 0;
+    while k < 12 { if ok && bc[k] != ec[k] { ok = false; } k = k + 1; }
+
+    let d = Rec { n: -9223372036854775808 };
+    let sd = format!("{:?}", d);
+    let bd = sd.as_bytes();
+    let ed: [u8; 31] = [82,101,99,32,123,32,110,58,32,45,57,50,50,51,51,55,50,48,51,54,56,53,52,55,55,53,56,48,56,32,125];
+    if ok && sd.len() != 31 { ok = false; }
+    let mut m = 0;
+    while m < 31 { if ok && bd[m] != ed[m] { ok = false; } m = m + 1; }
+
+    if ok { 80 } else { 1 }
+}

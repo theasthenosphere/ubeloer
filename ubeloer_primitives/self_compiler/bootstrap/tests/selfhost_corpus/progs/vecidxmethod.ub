@@ -1,0 +1,23 @@
+// R220 regression: USER method dispatch on a SCALAR Vec<struct>-INDEX receiver
+// `v[i].g()`. Without the element type the qualified name collapsed to the bare
+// "g" -> noop stub -> 0. The scalar-Index recovery resolves the element type to
+// the struct name P, so the dispatch forms P::g. P{10,5}.g()=15 + P{20,3}.g()=23
+// -> 38.
+struct P {
+    x: i32,
+    y: i32,
+}
+impl P {
+    fn g(&self) -> i32 {
+        self.x + self.y
+    }
+}
+fn main() -> i32 {
+    let mut v: Vec<P> = Vec::new();
+    v.push(P { x: 10, y: 5 });
+    v.push(P { x: 20, y: 3 });
+    let mut acc: i32 = 0;
+    acc += v[0].g();
+    acc += v[1].g();
+    acc
+}

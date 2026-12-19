@@ -1,0 +1,13 @@
+// R229 regression (item Z ROOT): index a `&[u8]` slice PARAMETER at offset > 0.
+// canon miscompiled this as a stride-8 qword load (bytes[5] -> byte[40]='A'=65)
+// via the canon-fragile local_path_is_slice_u8 native-.ty-read; the R229 fix wires
+// the native-safe R224 slice_param_stride shadow (stride 1 for u8) at the index
+// site so BOTH canon and stage2 emit the stride-1 byte load. bytes[5]='5'=53.
+fn get5(bytes: &[u8]) -> u8 {
+    bytes[5]
+}
+fn main() -> i32 {
+    let src = "0123456789";
+    let bytes = src.as_bytes();
+    get5(bytes) as i32
+}

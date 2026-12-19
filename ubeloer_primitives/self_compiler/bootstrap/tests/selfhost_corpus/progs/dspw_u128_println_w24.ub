@@ -1,0 +1,8 @@
+// Reported repro FORM: println! DIRECT (routed via the wide-arg delegation to
+// fmt_build_string) with a {:W} spec on a bound u128 = 2^64. STDOUT
+// "[    18446744073709551616]\n".
+fn main() -> i32 {
+    let p: u128 = 18446744073709551616;
+    println!("[{:24}]", p);
+    0
+}

@@ -1,0 +1,1 @@
+Outer { x: 1, inner: Inner { a: 2, b: true }, s: "hi" }

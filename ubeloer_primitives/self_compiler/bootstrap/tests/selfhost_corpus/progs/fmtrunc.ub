@@ -1,0 +1,2 @@
+// B3 float method: f64 .trunc() -> __ubeloer_ftrunc (ROUNDSD mode 3). trunc(3.9) = 3.
+fn main() -> i32 { let x: f64 = 3.9; x.trunc() as i32 }

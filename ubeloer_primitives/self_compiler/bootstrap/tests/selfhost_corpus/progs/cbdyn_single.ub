@@ -1,0 +1,14 @@
+// EXPANSION-c4 phase2 REGRESSION GUARD (Rust dialect): SINGLE-implementor `Box<dyn Show>`.
+// With exactly one impl (A::show->self.n), lookup_trait_impl("Show") resolves the sole
+// concrete type, so `d.show()` monomorphizes statically via the EXISTING sole-impl path
+// -- the c4 multi-impl enum mechanism is GATED OFF (needs >=2 impls). This single-impl
+// Box<dyn> already resolved pre-phase2; the twin pins that the phase2 Box recognizers do
+// NOT disturb the sole-impl path. KNOWN-CORRECT exit 7.
+trait Show { fn show(&self) -> i32; }
+struct A { n: i32 }
+impl Show for A { fn show(&self) -> i32 { self.n } }
+fn main() -> i32 {
+    let a = A { n: 7 };
+    let d: Box<dyn Show> = Box::new(a);
+    d.show()
+}

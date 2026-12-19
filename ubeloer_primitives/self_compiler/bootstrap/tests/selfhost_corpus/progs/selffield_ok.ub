@@ -1,0 +1,27 @@
+// POSITIVE CONTROL for the E0609 builtin-field refusal added 2026-07-26.
+//
+// ⚠ THE `Self` EXCLUSION THIS PINS IS NOT A STYLE CHOICE — IT IS A MEASUREMENT.
+// The refusal shipped first as a non-fatal warning, and the compiler compiling its own
+// 112,211-line bundle produced 3191 arrivals of which ALL 3191 were type `Self`: a
+// single cause at 100%, no long tail. `Self` is not substituted to the concrete impl
+// type at this point in inference, so EVERY `self.field` access in the compiler's own
+// source lands on that path. Promoting the refusal without excluding `Self` would have
+// rejected 3191 valid sites and broken the bootstrap outright.
+//
+// Lowering resolves those fields independently, which is why the self-compiled compiler
+// has always been correct despite inference never resolving them.
+//
+// This program pins the shapes that must keep compiling: `self.field` reads through a
+// method receiver (the 3191-site shape), and ordinary field reads on a declared struct.
+//
+// ORACLE: 7 + 30 = 37.
+struct P { a: i32, b: i32 }
+impl P {
+    fn total(&self) -> i32 { self.a + self.b }
+}
+fn main() -> i32 {
+    let p = P { a: 3, b: 4 };
+    let viaself = p.total();
+    let direct = P { a: 10, b: 20 };
+    viaself + direct.a + direct.b
+}

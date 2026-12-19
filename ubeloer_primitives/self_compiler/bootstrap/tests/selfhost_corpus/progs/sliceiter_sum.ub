@@ -1,0 +1,5 @@
+// R224 P2: iterate a `&[i64]` slice PARAM whose source is an array literal.
+// `for x in xs.iter()` reads len from [desc+8]=3 and each element via VEC_GET;
+// `*x` derefs the value-bound element. Oracle: 5+7+9 = 21.
+fn sum(xs: &[i64]) -> i64 { let mut s = 0; for x in xs.iter() { s = s + *x; } s }
+fn main() -> i32 { sum(&[5, 7, 9]) as i32 }

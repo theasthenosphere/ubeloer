@@ -1,0 +1,6 @@
+{fn: main}
+  @ret :: i32 :
+  @x :: i32 : 1
+  @y (add (match x (arm 1 10) (arm _ 20)) 5)
+  ~result y
+{/fn: main}

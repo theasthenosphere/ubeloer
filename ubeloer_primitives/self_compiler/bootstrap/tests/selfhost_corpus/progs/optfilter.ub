@@ -1,0 +1,4 @@
+// Option::filter with a CLOSURE predicate over a DIRECT Some(..) temporary (was refuse-91).
+// desugar_option_filter => match Some(5) { Some(ref x) => if *x > 3 { Some(*x) } else { None }, None => None }.
+// 5 > 3 keeps Some(5); match extracts 5. `ref x` binding avoids the temporary-ref codegen SIGSEGV.
+fn main() -> i32 { match Some(5i64).filter(|x| *x > 3) { Some(v) => v as i32, None => 99 } }

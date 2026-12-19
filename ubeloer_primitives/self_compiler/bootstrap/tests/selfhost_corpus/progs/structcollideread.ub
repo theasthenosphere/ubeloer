@@ -1,0 +1,7 @@
+struct A { x: i64, y: i64, z: i64 }
+struct B { z: i64, w: i64 }
+fn main() -> i32 {
+    let mut v: Vec<A> = Vec::new();
+    v.push(A { x: 11, y: 22, z: 33 });
+    return v[0].z as i32;
+}

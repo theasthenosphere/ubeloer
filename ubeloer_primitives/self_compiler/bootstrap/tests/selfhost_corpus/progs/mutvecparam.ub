@@ -1,0 +1,10 @@
+// R222 REGRESSION CONTROL: `&mut Vec<i64>` param .push must STILL work (in-place box
+// mutation, unchanged by the String ABI change). add() pushes 7 twice through &mut v;
+// v.len() = 2. Expected exit = 2.
+fn add(v: &mut Vec<i64>) { v.push(7); }
+fn main() -> i32 {
+    let mut v: Vec<i64> = Vec::new();
+    add(&mut v);
+    add(&mut v);
+    v.len() as i32
+}

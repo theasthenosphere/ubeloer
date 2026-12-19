@@ -1,0 +1,16 @@
+// format!/println! {} of a struct FIELD whose RECEIVER is an INDEX (`v[i].field`).
+// Baseline: the format-arg classifier's Field arm was guarded to a Path receiver,
+// so Field(Index(v,i), price) fell through to unprintable and the print REFUSED
+// (exit 91). Fixed: fmt_field_ty_of_recv resolves the indexed Vec's element
+// struct and looks the field up in it. i64 price fields 100/250 -> "p0=100 p1=250".
+// STDOUT "p0=100 p1=250\n", exit 0. Sidecar-checked (fmtidxint.out).
+struct Item {
+    price: i64,
+}
+fn main() -> i32 {
+    let mut v: Vec<Item> = Vec::new();
+    v.push(Item { price: 100 });
+    v.push(Item { price: 250 });
+    println!("p0={} p1={}", v[0].price, v[1].price);
+    0
+}

@@ -1,0 +1,21 @@
+// GATE-3 pattern-slice twin (sigil): an INCLUSIVE RANGE pattern arm in PURE sigil,
+// BYTE-IDENTICAL to cpat_range.ub -> identical ELF. The new `!pat : rangeinc( 1 9 )` routes
+// through parse_sigil_pattern -> parse_sigil_range_pattern(true) -> Pattern::Range(Some(
+// Lit(Int(1))), Some(Lit(Int(9))), true) -- the SAME node the Rust `1..=9` builds (both
+// bounds are Expr::Lit via the shared parse_pattern_lit_expr). n=5 in [1,9] -> 1. Exit = 1.
+{fn: main}
+  @ret :: i32 :
+  @n :: i32 : 5
+  {flow: result}
+    !kind : match
+    !scrut : n
+    {arm}
+      !pat : rangeinc( 1 9 )
+      ~body : 1
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : 0
+    {/arm}
+  {/flow: result}
+{/fn: main}

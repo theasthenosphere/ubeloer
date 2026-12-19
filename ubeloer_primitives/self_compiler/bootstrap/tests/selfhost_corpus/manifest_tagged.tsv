@@ -1,0 +1,3162 @@
+name	oracle	family	kind	stdout	subject
+
+alloccopyrealloc	5	memory	regression-twin	EMPTY	realloc copy-path preserves v1 data when not most-recent allocation
+
+allocmixedheavy	24	memory	regression-twin		interleaved HashMap/String/Vec reallocs preserve results after 16-byte header fix
+
+allocreallocgrow	6	memory	regression-twin	EMPTY	Vec grow across ~8 reallocs preserves bytes via size-header
+
+altrange	8	patterns-match	semantic	EMPTY	match or-pattern 2|4 first-match before range arm
+
+anyfalse	0	iterators	boundary	EMPTY	Vec.iter().any negative no-match short-circuit path
+
+aosfld	2	collections	regression-twin	EMPTY	array-of-structs non-first-field read a[0].y
+
+aosfld2	3	collections	regression-twin	EMPTY	array-of-structs field read a[1].x second element
+
+aoswrite	91	collections	semantic	EMPTY	array-of-structs non-first field write a[0].y hits y not x
+
+apply14	14	closures	semantic	EMPTY	indirect call through fn(i64)->i64 parameter (apply(dbl,7))
+
+apply2add	7	closures	semantic		indirect call through 2-arg fn-ptr parameter (ap2(add,3,4))
+
+arr1dreg	20	collections	regression-twin	EMPTY	plain 1D array index a[1] byte-for-byte unchanged
+
+arr2didx	3	collections	regression-twin	EMPTY	chained 2D array index a[1][0] stride-8 load (was SIGSEGV)
+
+arr2didx2	2	collections	regression-twin	EMPTY	chained 2D array index a[0][1] second element
+
+arr2drepeat	42	collections	regression-twin	EMPTY	nested array-repeat [[0;N];M] non-aliasing of inner arrays
+
+arr2dsplit	3	collections	regression-twin	EMPTY	2D array inner-row materialized to typed let then indexed
+
+arr2dwrite	9	collections	regression-twin	EMPTY	chained 2D array write a[1][0]=9 stride-8 store
+
+arraycommareg	20	collections	semantic	EMPTY	comma-list array literal indexed a[1]
+
+arrayf64_let	40	floats	semantic		[f64;3] array elements bound to let, f64 add
+
+arrayiterdot	100	iterators	regression-twin	EMPTY	for-loop over [i64;4] fixed-array .iter() summation
+
+arrayrepeat0	0	collections	semantic	EMPTY	array repeat-literal [0;3] zero-fill sum
+
+arrayrepeat7	28	collections	semantic	EMPTY	array repeat-literal [7;4] element sum
+
+arrayrepeatidx	2	collections	semantic	EMPTY	array repeat-literal [2;5] indexed at last a[4]
+
+arrayrepeatiter	27	collections	semantic	EMPTY	for-loop sum over array repeat-literal [9;3]
+
+arrayrepeatvar	15	collections	semantic	EMPTY	array repeat-literal from variable [v;3] sum
+
+arrborrow	64	memory	regression-twin	EMPTY	index borrowed fixed array &[i32;4] via ref peel
+
+arrdirectctrl	9	collections	control-pair		direct [i64;3] array indexing control baseline
+
+arrf64_arith_ctrl	20	floats	control-pair	EMPTY	array f64 element multiply bound to let then cast
+
+arrf64_directcast	8	casts	semantic	EMPTY	direct array f64 element cast a[0] as i64
+
+arridxlen	6	strings	regression-twin	EMPTY	&str .len() on fixed-array index receiver, elem-type recovery
+
+arrindex	45	collections	regression-twin	EMPTY	fixed [i32;3] array index read and element write
+
+arrlen	5	collections	regression-twin	EMPTY	fixed-array .len() returns compile-time constant N
+
+arrtovec	8	collections	regression-twin	EMPTY	[i32;3].to_vec() heap Vec len plus first element
+
+asbytesidxctrl	137	strings	control-pair	EMPTY	let-bound as_bytes[i] while-loop index read
+
+asbytesinlinectrl	155	iterators	control-pair		inline s.as_bytes().iter() for-loop byte summation
+
+asbytesletbare	5	iterators	regression-twin	EMPTY	let-bound as_bytes bare for-loop iteration count
+
+asbytesletfreq	3	iterators	regression-twin	EMPTY	let-bound as_bytes .iter() conditional byte-frequency count
+
+asbytesletiter	198	iterators	regression-twin	EMPTY	let-bound as_bytes slice .iter() for-loop byte summation
+
+attention	42	real-program	real-program	EMPTY	single-head scaled dot-product attention out[0][0]
+
+attentionmt	42	real-program	real-program	EMPTY	multi-token self-attention full output matrix over all rows
+
+b2_absn	5	integers	semantic	EMPTY	i32 abs of negative (-5 -> 5)
+
+b2_absp	5	integers	semantic	EMPTY	i32 abs of positive (5 -> 5)
+
+b2_bits32	32	integers	semantic		i32::BITS associated const equals 32
+
+b2_max32	42	integers	boundary	EMPTY	i32::MAX associated const equals 2147483647
+
+b2_maxi	12	integers	semantic	EMPTY	i32 max(7,12) returns 12
+
+b2_maxu	250	integers	semantic	EMPTY	u32 max(250,3) unsigned compare returns 250
+
+b2_min32	43	integers	boundary	EMPTY	i32::MIN associated const equals -2147483648
+
+b2_mini	7	integers	semantic	EMPTY	i32 min(7,12) returns 7
+
+b2_mini64	55	integers	boundary	EMPTY	i64::MIN associated const is negative
+
+b2_minneg	92	integers	semantic	EMPTY	i32 min(-8,3) plus 100 returns 92
+
+b2_umax8	255	integers	boundary		u8::MAX associated const cast to i32 (255)
+
+b2_wadd	44	integers	boundary	EMPTY	u8 wrapping_add overflow (200+100 wraps to 44)
+
+b2_wmul	144	integers	boundary	EMPTY	u8 wrapping_mul overflow (20*20 wraps to 144)
+
+b2_wneg	255	integers	boundary	EMPTY	u8 wrapping_neg (1 wraps to 255)
+
+b2_wshl	16	integers	semantic	EMPTY	u32 wrapping_shl by 4 (1<<4=16)
+
+b2_wsub	246	integers	boundary	EMPTY	u8 wrapping_sub underflow (10-20 wraps to 246)
+
+b2wm_add16	1	integers	boundary	EMPTY	u16 wrapping_add overflow 65535+1==0
+
+b2wm_add64	1	integers	semantic	EMPTY	u64 wrapping_add no-overflow 1000+23==1023
+
+b2wm_add8	1	integers	boundary	EMPTY	u8 wrapping_add overflow 255+2==1
+
+b2wm_add8c	44	integers	boundary	EMPTY	u8 wrapping_add wrap-around value 200+100==44
+
+b2wm_addi32	12	integers	semantic	EMPTY	i32 wrapping_add non-overflow 5+7
+
+b2wm_fnv64	1	integers	boundary	EMPTY	u64 wrapping_mul FNV-prime overflow, mod-1000 check
+
+b2wm_shl8	1	integers	boundary		u8 wrapping_shl(9) modulo-width shift ==2
+
+b2wm_sub8	1	integers	boundary	EMPTY	u8 wrapping_sub underflow 0-1==255
+
+b7cmb1	10	errors	regression-twin	EMPTY	Option::map with named fn, generic desugar path
+
+b7cmb2	50	errors	regression-twin	EMPTY	Option::and_then with named fn returning Option
+
+b7cmb3	99	errors	regression-twin		Option::unwrap_or_else with named nullary fn, None path
+
+b7cmb4	95	errors	regression-twin	EMPTY	Result::map_err with named fn on Err path
+
+b7cmb5	55	errors	regression-twin	EMPTY	Result::or_else with closure returning Ok
+
+b7cmb6	20	errors	regression-twin	EMPTY	Option::filter with closure predicate, by-ref deref
+
+b7nm1	2	patterns-match	regression-twin	EMPTY	nested enum match selects on inner discriminant Inner::B
+
+b7nm2	1	patterns-match	control-pair	EMPTY	nested match first-arm baseline control for nm1
+
+b7nm3	3	patterns-match	regression-twin	EMPTY	three same-outer-tag arms, inner C reaches arm 3
+
+b7try1	93	errors	regression-twin	EMPTY	? operator same error type, fast raw-copy path
+
+b7try2	0	errors	regression-twin	Y	? operator differing error types via From::from
+
+b7try3	0	errors	semantic	Y	`?` operator error conversion via From across differing-layout error types
+
+b8dedup	3	collections	semantic		Vec dedup removes consecutive-equal elements, len 3
+
+b8drain	0	collections	semantic	EMPTY	Vec drain(..) full range empties to len 0
+
+b8i32sort	123	collections	regression-twin	EMPTY	Vec<i32> sort keeps 8-byte word stride correct
+
+b8inspan	101	collections	boundary	EMPTY	Vec insert past len panics OOB exit 101
+
+b8retain	2	collections	semantic	EMPTY	Vec retain with inlined closure predicate filters in place
+
+b8u8idx	98	collections	regression-twin	EMPTY	Vec<u8> push then byte index stays stride-1
+
+b8u8rem	67	collections	semantic	EMPTY	Vec<u8> remove(0) compacts bytes stride-1
+
+b8u8rev	32	collections	semantic	EMPTY	Vec<u8> reverse swaps bytes stride-1
+
+b8u8sort	123	collections	semantic		Vec<u8> sort moves bytes stride-1 not words
+
+bareget_field_recv	137	collections	regression-twin	EMPTY	bare struct-field HashMap get() match Some deref
+
+bareget_iflet	99	patterns-match	regression-twin	EMPTY	if-let Some(sv) on HashMap get() deref unbox
+
+bareget_match_f64	137	collections	regression-twin	EMPTY	bare HashMap<String,f64> get() match Some deref, range check
+
+bareget_match_i64	130	collections	regression-twin	EMPTY	bare HashMap get() Option bound, match Some(sv) deref
+
+barrayfield	156	collections	regression-twin	EMPTY	fixed [i64;4] array as struct field: read/write/len + trailing scalar
+
+bassignop_rust	30	control-flow	regression-twin	EMPTY	assignment expression as match-arm body value (operand position)
+
+bassignop_sigil	30	control-flow	regression-twin	EMPTY	assign-as-operand in match arm body (sigil)
+
+bblockstmt_rust	3	control-flow	regression-twin		bare scoping block as statement with inner let binding
+
+bblockstmt_sigil	3	control-flow	regression-twin	EMPTY	bare {body} scoping block used as statement (sigil)
+
+bblockval_rust	16	control-flow	regression-twin	EMPTY	multi-statement block as struct field-init value operand
+
+bblockval_sigil	16	control-flow	regression-twin	EMPTY	block-expression {body} as struct field value (sigil)
+
+bcharsnext	104	strings	regression-twin	EMPTY	str.chars().next() returns Option<char>, first char of hello
+
+bcloneveciter_rust	20	collections	tri-representational		Regression: `.clone()` of a byte-packed Vec<u8> DROPPED the byte-packed flag, so the clone RESULT local was iterated at the DEFAULT 8-byte stride and
+
+bclosurewild_rust	7	closures	regression-twin	EMPTY	closure with wildcard param |_: i32| called with 99
+
+bclosurewild_sigil	7	closures	regression-twin	EMPTY	closure wildcard param (_::i32) returning 7, called with 99
+
+bcontinueop_rust	12	control-flow	regression-twin	EMPTY	continue expression as operand of inline-if in while loop
+
+bcontinueop_sigil	12	control-flow	regression-twin		continue-as-operand in if within while loop (sigil)
+
+bcz0u8	8	integers	boundary	EMPTY	u8 count_zeros() on 0 equals 8
+
+bcz7u32	29	integers	semantic	EMPTY	u32 count_zeros() on 7 equals 29
+
+bdo_rust	33	collections	tri-representational	EMPTY	discarded expr-statement v.push(N) then while-sum (Rust twin)
+
+bdo_sigil	33	collections	tri-representational	EMPTY	!do discarded arg-bearing (call v push N) statement then while-sum
+
+benumcast	70	casts	regression-twin	EMPTY	enum-to-int cast yields variant discriminant not 0
+
+benumcast_sigil	70	casts	semantic	EMPTY	enum variant to i32 cast incl. explicit discriminants (=5,=10)
+
+benumveciter_rust	156	collections	tri-representational		Regression: `.iter()` over a Vec<u8> BOUND FROM AN ENUM VARIANT payload. A match binding is neither a param, a struct field, nor a push-registered byt
+
+beprfmt	0	io-modules	semantic	EMPTY	eprintln! with {} format arg to stderr
+
+beprln	0	io-modules	semantic	EMPTY	eprintln! writes a line to stderr
+
+beprlnout	0	io-modules	semantic	Y	println stdout and eprintln stderr both emit
+
+beprnt	0	io-modules	semantic	Y	eprint!/print! emit without trailing newline
+
+bextern_rust	1	self-host-vm	tri-representational	EMPTY	extern C fn and static mut decls for ubeloer syscall/argc runtime (Rust twin)
+
+bextern_sigil	1	self-host-vm	tri-representational		{extern:} fn and static mut decls for ubeloer syscall/argc runtime
+
+bfindl	2	strings	regression-twin	EMPTY	str.find still returns first match Some(2)
+
+bformat	88	strings	regression-twin	EMPTY	format!("{}", int) builds real String, len + byte content
+
+bharda_rust	125	control-flow	regression-twin	EMPTY	match-arm block body + if-as-operand + match-as-operand combined
+
+bharda_sigil	125	control-flow	regression-twin	EMPTY	inline control-flow-as-value: match block-body, if-operand, match-operand (sigil)
+
+bigconst64k	42	memory	regression-twin		80 distinct 1000-char consts force data-segment offsets past 0x10000 without SIGSEGV
+
+bimplconst_rust	70	types-traits	tri-representational	EMPTY	impl associated const Thing::SIZE added to field in method get()
+
+bimplconst_sigil	70	types-traits	tri-representational	EMPTY	impl associated const SIZE referenced via Thing::SIZE in method (sigil)
+
+bimpltrait	36	types-traits	regression-twin		-> impl Trait return rewritten to concrete type, method dispatch
+
+binarycastctrl	6	casts	control-pair	EMPTY	(a*b) Binary-inner float-to-int cast to i32
+
+binsearch	2	collections	semantic	EMPTY	Vec::binary_search(&x) found mid -> Ok(2) over sorted Vec<i64> (was refuse-91)
+
+binsearchctrl	175	collections	control-pair	EMPTY	control: Vec::contains/get/len unregressed alongside binary_search
+
+binsearchends	5	collections	boundary	EMPTY	Vec::binary_search found at both ends -> Ok(0) and Ok(4)
+
+binsearchins	3	collections	semantic	EMPTY	Vec::binary_search interior insertion point -> Err(3)
+
+binsearchmiss	102	collections	semantic	EMPTY	Vec::binary_search not found -> Err(insertion_point)=Err(2)
+
+binsearchsingle	111	collections	boundary	EMPTY	Vec::binary_search single-element + empty Vec -> Ok(0)/Err(0)/Err(0)
+
+bitandi	8	integers	regression-twin		i32 bitwise AND, 12 & 10 (R173 non-float path)
+
+bitercount	11	iterators	regression-twin	EMPTY	iterator .count() terminal on Vec::iter, range, str::chars
+
+bitori	14	integers	regression-twin	EMPTY	i32 bitwise OR, 12 | 10 (R173 non-float path)
+
+bitxori	6	integers	regression-twin	EMPTY	i32 bitwise XOR, 12 ^ 10 (R173 non-float path)
+
+bletdestr_rust	44	patterns-match	tri-representational	EMPTY	let-binding tuple destructuring (a,b) and (_,d) wildcard (Rust twin)
+
+bletdestr_sigil	44	patterns-match	tri-representational	EMPTY	let-binding tuple destructuring @(a b) and @(_ d) wildcard in sigil
+
+blit19	89	integers	regression-twin	EMPTY	19-digit i64 literal not truncated at 18 significant digits
+
+blit_rust	19	patterns-match	tri-representational	EMPTY	float/char/bool/byte literals as operand leaves and match-arm patterns (Rust twin)
+
+blit_sigil	19	patterns-match	tri-representational		float/char/bool/byte literal leaves and match-arm patterns in sigil
+
+blockchain	42	real-program	real-program	EMPTY	linked 3-block PoW blockchain with tamper-evidence verification
+
+blockexpr_operand	6	control-flow	control-pair	EMPTY	if-expr as let-RHS operand composes with *2
+
+blockstmtstar	22	control-flow	regression-twin	EMPTY	if-block stmt then deref-store not swallowed
+
+blz0u32	32	integers	boundary	EMPTY	u32 leading_zeros() on 0 equals 32
+
+blz1u16	15	integers	semantic	EMPTY	u16 leading_zeros() on 1 equals 15
+
+blz1u32	31	integers	semantic	EMPTY	u32 leading_zeros() on 1 equals 31
+
+blz1u64	63	integers	semantic	EMPTY	u64 leading_zeros() on 1 equals 63
+
+blz1u8	7	integers	semantic		u8 leading_zeros() on 1 equals 7
+
+bmatchescount	5	strings	regression-twin	EMPTY	str.matches(pat).count() for &str and char patterns
+
+bnegprint	0	io-modules	regression-twin	Y	negative signed integers print leading minus via println!
+
+bnestedtuple	70	types-traits	regression-twin	EMPTY	chained tuple field access t.0.0 at depth 2 and 3
+
+bnoinit_rust	44	control-flow	tri-representational	EMPTY	deferred-init let r assigned in both if/else branches then returned
+
+bnoinit_sigil	44	control-flow	tri-representational	EMPTY	uninitialized local @r set in if/else, returned (sigil)
+
+boobtrap	101	security	security-repro	EMPTY	out-of-bounds fixed-array read panics exit 101 not silent OOB
+
+borpatbind_rust	27	patterns-match	regression-twin	EMPTY	or-pattern binding registers from first alternative; second alternative must still bind its own payload (rustc oracle 27)
+
+borpatbind_sigil	27	patterns-match	regression-twin	EMPTY	sigil-surface or-pattern binding; twin of borpatbind_rust
+
+borpatdiv_rust	106	patterns-match	tri-representational		Or-pattern DIVERGENT-POSITION binding: `E::A(x,_,_) | E::B(_,x,_) | E::C(_,_,x)` must bind `x` from the slot belonging to WHICHEVER alternative matche
+
+borpatnestdiv_rust	103	patterns-match	tri-representational		Or-pattern NESTED DIVERGENT-POSITION binding: `E::A(Inner::W(x), _) | E::B(_, Inner::W(x))` must bind `x` from the path belonging to WHICHEVER alterna
+
+borpatnestsame_rust	16	patterns-match	tri-representational		Or-pattern NESTED SAME-POSITION binding control for R252. THIS TWIN EXISTS TO BLOCK A SPECIFIC WRONG FIX. The obvious cheap response to
+
+borpatsame_rust	10	patterns-match	tri-representational		Or-pattern SAME-POSITION binding control for R249. Every alternative binds `x` at the SAME slot, which is the UNIVERSAL case
+
+boxmeth	42	memory	regression-twin	EMPTY	method call on Box::new(Struct) receiver; Box type-name inference
+
+bpop0	0	integers	boundary	EMPTY	u32 count_ones() on 0 equals 0
+
+bpop255	8	integers	semantic		u32 count_ones() on 255 equals 8
+
+bpop7	3	integers	semantic	EMPTY	u32 count_ones() on 7 equals 3
+
+bpophiu64	1	integers	boundary	EMPTY	u64 count_ones() on 2^40 high-half bit equals 1
+
+bpopmaxu32	32	integers	boundary	EMPTY	u32 count_ones() on u32::MAX equals 32
+
+bpopmaxu8	8	integers	boundary	EMPTY	u8 count_ones() on u8::MAX equals 8
+
+bpopprint	0	integers	semantic	Y	u32 count_ones() result formatted via println! macro
+
+brefbind_rust	42	patterns-match	tri-representational	EMPTY	ref-binding match pattern (ref y) with deref *y (Rust twin)
+
+brefbind_sigil	42	patterns-match	tri-representational		refbind y match pattern with (deref y) in sigil
+
+brefbindopt_rust	9	patterns-match	tri-representational	EMPTY	Some(ref y) ref-binding in Option match with deref (Rust twin)
+
+brefbindopt_sigil	9	patterns-match	tri-representational	EMPTY	Some(refbind y) ref-binding in Option match with (deref y)
+
+breturnop_rust	110	control-flow	regression-twin	EMPTY	return expression in operand position (inline-if else branch)
+
+breturnop_sigil	110	control-flow	regression-twin	EMPTY	return-as-operand inside inline-if argument (sigil)
+
+brev1u32	0	integers	semantic	Y	u32 reverse_bits() on 1 printed as 2147483648
+
+brev1u8	128	integers	semantic	EMPTY	u8 reverse_bits() on 1 equals 128
+
+brev240u8	15	integers	semantic	EMPTY	u8 reverse_bits() of 0xF0 (240) yields 0x0F
+
+brfindl	3	strings	regression-twin	EMPTY	str.rfind returns last match index Some(3)
+
+brfindz	99	strings	boundary	EMPTY	str.rfind('z') not-found returns None
+
+brotl0u32	0	integers	boundary	Y	u32 rotate_left by 0, identity edge
+
+brotl128u8	1	integers	boundary	EMPTY	u8 rotate_left(1) of 0x80, MSB wraps to LSB
+
+brotl12u8	33	integers	semantic		u8 rotate_left(4) of 18
+
+brotl32u32	0	integers	boundary	Y	u32 rotate_left by full width 32, identity edge
+
+brotl8u32	0	integers	semantic	Y	u32 rotate_left(8) of 0x12345678
+
+brotr1u8	128	integers	boundary	EMPTY	u8 rotate_right(1) of 1, LSB wraps to MSB
+
+bslcarridx	50	collections	regression-twin	EMPTY	array-source slice &arr[1..3] indexed s[0]+s[1]
+
+bslcarropen	3	collections	regression-twin	EMPTY	array-source open-hi slice &arr[2..] len defaults count
+
+bslcback	101	collections	boundary	EMPTY	backward range-slice `&v[3..1]` start>end must panic (exit 101)
+
+bslcempty	0	collections	boundary	EMPTY	empty range-slice `&v[3..3]` len 0, iteration yields nothing
+
+bslcfn	90	collections	regression-twin	EMPTY	range-slice local passed to &[i64] fn param
+
+bslcfull	5	collections	regression-twin	EMPTY	full-range slice &v[..] len equals v.len()
+
+bslcidx	50	collections	regression-twin		&v[1..3] slice local indexed s[0]+s[1]
+
+bslciter	90	iterators	regression-twin	EMPTY	bare for-loop over &v[1..4] slice local sum
+
+bslciteri	90	iterators	regression-twin	EMPTY	&v[1..4] slice local .iter() summation
+
+bslclen	3	collections	regression-twin	EMPTY	&v[1..4] slice local .len() equals 3
+
+bslcmut	99	collections	regression-twin	EMPTY	&mut v[1..4] write s[0]=99 back to v[1]
+
+bslcofslc	90	collections	regression-twin	EMPTY	slice-of-slice &s[1..3] re-slices descriptor local
+
+bslcopen	3	collections	regression-twin	EMPTY	open-hi slice &v[2..] len defaults to Vec::len
+
+bslcopenlo	3	collections	regression-twin	EMPTY	open-lo slice &v[..3] lo defaults 0, len 3
+
+bslcprint	0	collections	regression-twin	Y	range-slice local element type resolved for println! (not sentinel)
+
+bslcprintarr	0	collections	semantic	Y	array-source range-slice local index printed via println!
+
+bslcprintlet	0	collections	regression-twin	Y	let-bound slice index element type resolved for println!
+
+bslcu32	90	collections	semantic		u32 (non-i64 qword) range-slice `&v[1..4]` local, indexed and summed
+
+bslice	90	strings	regression-twin	EMPTY	bound s.as_bytes() byte indexing b[1] correct stride
+
+bstaticmutinit_rust	62	memory	regression-twin		static mut with NON-ZERO initializer (positive/negative/folded-expr/cast), mutation after init, multi-static index alignment (Rust twin)
+
+bstaticmutinit_sigil	62	memory	regression-twin		static mut with NON-ZERO initializer in pure sigil; twin of bstaticmutinit_rust
+
+bstaticmutptr_rust	8	memory	tri-representational		static mut *mut u8 raw pointer assignment and cast to usize (Rust twin)
+
+bstaticmutptr_sigil	8	memory	tri-representational		static mut *mut u8 raw pointer set and cast to usize in sigil
+
+bstrconcat	6	strings	regression-twin	EMPTY	String + &String concatenation, len 6
+
+bstrfind	2	strings	regression-twin	EMPTY	str.find(pat) returning Option<usize>, present and absent cases
+
+bstrreplace	8	strings	regression-twin	EMPTY	str.replace(char, repl) producing String then .len()
+
+bstrtrim	5	strings	regression-twin	EMPTY	str.trim() strips leading/trailing whitespace then .len()
+
+bstructvariant	75	types-traits	regression-twin		enum struct-variant construct + match, reversed-order field literal
+
+bstructvariant_sigil	75	patterns-match	semantic	EMPTY	enum struct-variant Rect{w,h}: construct and match-destructure fields
+
+bswap18u8	18	integers	boundary	EMPTY	u8 swap_bytes() single-byte identity
+
+bswap1u32	0	integers	semantic	Y	u32 swap_bytes() of 1
+
+bswapu16	0	integers	semantic	Y	u16 swap_bytes() byte reversal of 0x1234
+
+bswapu32	0	integers	semantic	Y	u32 swap_bytes() byte reversal of 0x11223344
+
+bswapu64	0	integers	semantic	Y	u64 swap_bytes() byte reversal over 8 bytes
+
+btcontains	5	collections	semantic	EMPTY	BTreeMap::contains_key(&k) present true / absent false
+
+btdup	92	collections	boundary	EMPTY	BTreeMap duplicate-key insert overwrites value, len unchanged
+
+btempty	5	collections	boundary	EMPTY	BTreeMap empty-map iteration body never runs
+
+btgetopt	45	collections	semantic	EMPTY	BTreeMap::get(&k) returns Some hit / None miss
+
+btgrow	56	collections	boundary	EMPTY	BTreeMap grow with 10 shuffled keys, ordered iteration
+
+bthmreg	66	collections	regression-twin		HashMap iteration still works after BTreeMap landed
+
+btindex	42	collections	regression-twin	EMPTY	BTreeMap m[&k] index operator desugar to *get().unwrap()
+
+btkeys	125	collections	semantic	EMPTY	BTreeMap.keys() yields keys in ascending order
+
+btlargeval	11	collections	boundary	EMPTY	BTreeMap values > 0xFFFF iterate exact, not truncated
+
+btlen	103	collections	semantic	EMPTY	BTreeMap::len() and is_empty() after inserts
+
+btneg	97	collections	boundary	EMPTY	BTreeMap negative keys ordered by signed comparison
+
+btorder	123	collections	semantic	EMPTY	BTreeMap for (k,v) iterates ascending key order
+
+btostr5	5	strings	regression-twin	EMPTY	&str.to_string() yields real String copy, len 5
+
+btostrf	5	strings	regression-twin		String::from().to_string() round-trip copy, len 5
+
+btostring	3	strings	regression-twin	EMPTY	int.to_string() typed as String so chained .len() routes to String::len
+
+btostrp	0	strings	regression-twin	Y	&str.to_string() prints bytes 'hello', not address
+
+btsint	2	strings	regression-twin	EMPTY	integer 42.to_string() yields '42' len 2, unaffected
+
+btstrget	10	collections	semantic	EMPTY	BTreeMap<String,i32> get returns correct value
+
+btstriter	123	collections	semantic	EMPTY	BTreeMap<String,i32> ordered for-loop iteration yields ascending lexicographic key order
+
+btstriter2	123	collections	regression-twin	EMPTY	BTreeMap<String> multi-char key ordered iteration (banana/apple/cherry lexicographic)
+
+btuple_rust	23	types-traits	tri-representational	EMPTY	tuple construction flat/nested, tuple param, .0/.1 field access (Rust twin)
+
+btuple_sigil	23	types-traits	tri-representational	EMPTY	(tuple ..) construction and (field p 0) access in sigil
+
+btvalorder	234	collections	semantic		BTreeMap value iteration ordered by ascending key
+
+btvals	234	collections	semantic	EMPTY	BTreeMap.values() iterated in ascending key order
+
+btz0u32	32	integers	boundary	EMPTY	u32 trailing_zeros() of 0 returns width 32
+
+btz0u8	8	integers	boundary	EMPTY	u8 trailing_zeros() of 0 returns width 8
+
+btz1u32	0	integers	semantic	EMPTY	u32 trailing_zeros() of 1 returns 0
+
+btz8u32	3	integers	semantic	EMPTY	u32 trailing_zeros() of 8 returns 3
+
+btzp40u64	40	integers	semantic	EMPTY	u64 trailing_zeros() of 2^40 returns 40
+
+bunsafeblock_rust	126	types-traits	tri-representational		unsafe-block expression regression (Rust twin) — guards commit 932ce8a. canon parser.py:1737 parses `unsafe { ... }` as an unsafe block; parser.ub lac
+
+bveccontains	10	collections	regression-twin	EMPTY	Vec::contains(&x) bool, present and absent
+
+bvecresize	47	collections	regression-twin		Vec::resize grow-and-fill with value
+
+bytelitbytesidx	128	patterns-match	regression-twin	EMPTY	byte-literal match on indexed String bytes incl escapes
+
+bytelitguard	11	patterns-match	regression-twin	EMPTY	guarded byte-literal single and OR-pattern match arms
+
+bytelitne	13	patterns-match	regression-twin	EMPTY	byte literal as both == expression and match pattern
+
+bytelitor	23	patterns-match	regression-twin	EMPTY	byte-literal OR-pattern arms before byte-range arm
+
+bytelitor_sigil	23	patterns-match	semantic	EMPTY	byte-literal or-patterns and rangeinc(b'0' b'9') in u8 match
+
+bytelitpat	118	patterns-match	regression-twin	EMPTY	single byte-literal match arms over u8, preceding-literal guard
+
+bytelitpat_sigil	118	patterns-match	semantic	EMPTY	byte-literal match-arm patterns and b'0'..=b'9' inclusive range
+
+bytesabctrl	131	strings	regression-twin		CONTROL: str.as_bytes() slice (different method) unchanged by the .bytes() terminal work
+
+byteschctrl	131	strings	regression-twin	EMPTY	CONTROL: str.chars() iteration unchanged by the .bytes() terminal work
+
+bytescollect	0	strings	feature	Y	str.bytes().collect() -> Vec<u8> (was SIGSEGV); accumulator annotated Vec<u8> so v[i] is 1-byte-strided
+
+bytescount	5	strings	feature	EMPTY	str.bytes().count() (was refuse-91) via is_split_iter_recv + split_count desugar
+
+bytesempty	0	strings	boundary	EMPTY	EDGE: "".bytes().count() == 0 (byte loop runs zero times, no off-by-one)
+
+bytesloop	131	strings	regression-twin	EMPTY	for b in String.bytes() sums byte values (base byte iteration the terminals fuse over)
+
+bytessum	0	strings	feature	Y	str.bytes().sum() (was refuse-91) via try_desugar_bytes_sum; wide i64 acc pins 294 (>u8 max) via stdout
+
+c42	42	integers	semantic	EMPTY	i32 literal 42 returned from main
+
+c99	99	integers	semantic	EMPTY	i32 literal 99 returned from main
+
+cadd	7	integers	semantic	EMPTY	i32 addition 5 + 2 of two literals
+
+cadd_sigil	7	integers	tri-representational		Sigil-syntax integer add 5+2
+
+carith	234	integers	semantic	EMPTY	integer arithmetic a*100+b*10+c with mul/add precedence
+
+carith_sigil	234	integers	tri-representational	EMPTY	sigil nested add/mul ops mirroring carith arithmetic
+
+carr	20	collections	semantic	EMPTY	[i64;3] array literal indexed a[1] then cast to i32
+
+carr_sigil	20	collections	tri-representational	EMPTY	sigil (arr 10 20 30) construct, index, cast pipeline
+
+cassert	7	misc	tri-representational	EMPTY	assert! macro-call form, passing assert noops; tail exit 7
+
+cassert_sigil	7	misc	tri-representational	EMPTY	sigil (mac assert ...) 1-arg macro with nested op-expr
+
+cassertfail	101	errors	regression-twin	EMPTY	FAILING-assert twin of cassert_sigil.ub (sigil `(mac assert ...)` form). Why this file exists: cassert_sigil.ub exercises only a PASSING assert and ex
+
+cassertfailmsg	101	errors	regression-twin	EMPTY	FAILING-assert twin for the Rust-dialect `assert!(..)` form WITH a format-string message and args -- the shape emit/elf/writer.ub:384 uses (`assert!(a
+
+castu8	232	casts	boundary	EMPTY	u8 cast truncation of 1000 wrapping to 232
+
+cbdyn_multi	23	types-traits	regression-twin		multi-impl Box<dyn Show> enum dispatch, field-carrying =23
+
+cbdyn_ref	23	types-traits	regression-twin	EMPTY	field-carrying &dyn Show multi-impl unchanged by Box phase2 =23
+
+cbdyn_single	7	types-traits	regression-twin	EMPTY	single-impl Box<dyn Show> sole-impl path untouched =7
+
+cbitwise	14	integers	tri-representational	EMPTY	five bitwise ops >> & | ^ << on 0xF0 yields 14
+
+cbitwise_sigil	14	integers	tri-representational	EMPTY	sigil shr/bitand/bitor/bitxor/shl op-heads on 0xF0 yields 14
+
+ccall	3	control-flow	semantic	EMPTY	call to zero-arg helper fn returning i32
+
+ccast	44	casts	semantic	EMPTY	i64 300 as i32 narrowing cast, exit low-8-bits 44
+
+ccast_sigil	44	casts	tri-representational	EMPTY	sigil (cast x i32) equals x as i32 narrowing cast
+
+cclosure	42	closures	tri-representational		non-capturing closure |a,b| a+b bound then called f(40,2)=42
+
+cclosure_sigil	42	closures	tri-representational	EMPTY	sigil (closure ...) operand form; untyped let, f(40,2)=42
+
+ccpred_alnum	1	strings	semantic	EMPTY	is_alnum for digit/lower/upper, false for space
+
+ccpred_alpha	1	strings	semantic	EMPTY	is_alpha char predicate true and negated-false
+
+ccpred_case	1	strings	semantic	EMPTY	is_upper/is_lower classify 'A'/'a' with negations
+
+ccpred_digit	1	strings	semantic	EMPTY	is_digit char predicate true and negated-false
+
+ccpred_digit_neg	0	strings	semantic	EMPTY	is_digit('x') false-branch returns 0
+
+ccpred_hex	1	strings	semantic	EMPTY	is_hex_digit predicate over f/B/7/g cases
+
+ccpred_ident	1	strings	semantic		is_ident_start/is_ident_continue for '_','k','3'
+
+ccpred_ws	1	strings	semantic	EMPTY	is_whitespace true for space/tab/newline/CR, false for 'a'
+
+ccpred_ws_neg	0	strings	boundary	EMPTY	is_whitespace('a') returns false (negative path)
+
+cdyn_multi	30	types-traits	regression-twin	EMPTY	multi-impl &dyn Show tagged-union enum dispatch, 10+20=30
+
+cdyn_single	3	types-traits	regression-twin	EMPTY	single-impl &dyn Show static monomorphization, c4 gated off =3
+
+cenum	7	types-traits	semantic	EMPTY	enum E{A,B(i64)} declared, constructed E::B(7), matched
+
+cenum_sigil	7	types-traits	tri-representational	EMPTY	sigil {enum:E} decl byte-identical to Rust enum E
+
+cfcall	7	control-flow	semantic	EMPTY	plain function call addk(3,4) with two literal args
+
+cfcall_sigil	7	control-flow	tri-representational		sigil (fcall addk 3 4) equals function call expr
+
+cfield	16	types-traits	semantic	EMPTY	struct field reads p.x+p.y in helper fn via &P
+
+cfield_sigil	16	types-traits	tri-representational	EMPTY	sigil (field p x) operand form equals p.x field access
+
+cfor	3	control-flow	semantic	EMPTY	for i in 0..3 range loop accumulating sum
+
+cfor_sigil	3	control-flow	tri-representational	EMPTY	sigil {flow} for-loop over range 0 3 with !set
+
+cgen_datacarry	36	generics	regression-twin	EMPTY	data-carrying generic dispatch pick<T:Shape>(local Rect), area 36
+
+cgen_default	41	types-traits	regression-twin	EMPTY	trait default method greet() materialized under impl P, =41
+
+cgen_default_sigil	41	types-traits	tri-representational	EMPTY	trait default greet via (call p greet), sigil twin
+
+cgen_id	42	generics	regression-twin	EMPTY	generic id<T> erasure survives dispatch-monomorphization, exit 42
+
+cgen_id_sigil	42	generics	tri-representational	EMPTY	generic id() via (fcall id N) free-call, sigil twin
+
+cgen_multi	30	generics	regression-twin	EMPTY	generic call<T> specialized per-type-arg twice, 5+25=30
+
+cgen_multi_sigil	30	generics	tri-representational	EMPTY	per-instantiation call(A)+call(B) fcall operands, sigil twin
+
+cgen_structmethod	7	generics	regression-twin	EMPTY	generic struct Wrap<T> method dispatches through T, monomorphized =7
+
+cgen_structmethod_sigil	7	generics	tri-representational	EMPTY	Wrap{v:A}.show_inner() via sigil op-lines, monomorphized =7
+
+cgen_trait	5	generics	regression-twin		generic call<T:Show> dispatches x.show() through type param, exit 5
+
+cgen_trait_sigil	5	generics	tri-representational	EMPTY	generic call(A) via (fcall call A) operand, sigil twin
+
+cgenfn	88	generics	tri-representational		Rust-dialect generic identity fn id<T> monomorphized at i32, id(88)
+
+cgenfn_sigil	88	generics	tri-representational	EMPTY	sigil {fn: id<T>} generic-decl form monomorphized to id(88)
+
+cguard	1	patterns-match	tri-representational		match arm with guard n if n > 3 (Rust)
+
+cguard_sigil	1	patterns-match	tri-representational	EMPTY	pure-sigil guarded match arm via !guard clause
+
+chalnum	1	strings	semantic	EMPTY	char method is_alphanumeric (ASCII) true for letter/digit, false for space
+
+chalpha	1	strings	semantic	EMPTY	char method is_alphabetic (ASCII) true for a-z/A-Z, false for digit/space
+
+charfromu32	66	casts	semantic	EMPTY	char::from_u32(66).unwrap() converted to i32
+
+charfromu32n	66	patterns-match	semantic	EMPTY	match on char::from_u32 Option Some/None arms
+
+charif	77	control-flow	regression-twin		char local compared with == in if plus cast
+
+charsfield	198	iterators	regression-twin	EMPTY	for ch in struct-field String .chars() codepoint sum
+
+charsiter	38	iterators	regression-twin		for c in s.chars() summing codepoints via c as i64
+
+charsmatch	3	iterators	regression-twin	EMPTY	for c in s.chars() char-literal compare c=='a' counting
+
+charsnext	68	iterators	semantic	EMPTY	str.chars().next().unwrap() first char as i32
+
+chkadd1	101	integers	semantic	EMPTY	u8 checked_add no overflow returns Some(7) matched
+
+chkadd2	102	integers	boundary		u8 checked_add overflow past 255 returns None
+
+chkadd3	103	integers	semantic	EMPTY	i8 checked_add in-range 100+20 returns Some(120)
+
+chkadd4	104	integers	boundary		i8 checked_add overflow past 127 returns None
+
+chkadd5	105	integers	boundary	EMPTY	i8 checked_add negative underflow past -128 returns None
+
+chkadd6	106	integers	semantic		u64 checked_add 10e9+20e9 returns Some(30e9)
+
+chkadd7	107	integers	boundary	EMPTY	u64 MAX checked_add(1) overflow returns None
+
+chkadd8	108	integers	boundary	EMPTY	i64 MAX checked_add(1) overflow returns None
+
+chkmul1	114	integers	semantic	EMPTY	i32 checked_mul 10*20 returns Some(200)
+
+chkmul2	115	integers	boundary		i32 MAX checked_mul(2) overflow returns None
+
+chkmul3	116	integers	boundary	EMPTY	u8 checked_mul 20*20 overflow past 255 returns None
+
+chkmul4	117	integers	semantic		u8 checked_mul 10*10 returns Some(100)
+
+chkmul5	118	integers	boundary		i32 MIN checked_mul(-1) overflow returns None
+
+chkmul6	119	integers	semantic		i64 checked_mul 1e9*1e9 returns Some(1e18)
+
+chkmul7	120	integers	boundary	EMPTY	i64 MAX checked_mul(2) overflow returns None
+
+chkmul8	121	integers	boundary	EMPTY	i32 checked_mul 46340 squared just-fits returns Some
+
+chkmul9	122	integers	boundary	EMPTY	i32 checked_mul 46341 squared just-overflows returns None
+
+chkreg	123	integers	boundary		u8 wrapping_add and saturating_add overflow behaviors combined
+
+chksub1	109	integers	semantic	EMPTY	u8 checked_sub 10-3 returns Some(7)
+
+chksub2	110	integers	boundary		u8 checked_sub underflow 3-10 returns None
+
+chksub3	111	integers	boundary		i8 checked_sub underflow past -128 returns None
+
+chksub4	112	integers	semantic		i16 checked_sub 1000-500 returns Some(500)
+
+chksub5	113	integers	boundary	EMPTY	i64 MIN checked_sub(1) underflow returns None
+
+chloopcount	4	strings	semantic	EMPTY	char predicate on loop var: count is_alphabetic across "aB3cD".chars() -> 4
+
+chlower	1	strings	semantic	EMPTY	char method is_lowercase (ASCII) classifies a/A with negation
+
+chnumeric	1	strings	semantic	EMPTY	char method is_numeric/is_ascii_digit (ASCII) true for 0-9, false for alpha
+
+chupper	1	strings	semantic	EMPTY	char method is_uppercase (ASCII) classifies A/a with negation
+
+chws	1	strings	boundary		char method is_whitespace (ASCII) true for space/tab, false for x
+
+cif	1	control-flow	semantic		Rust-syntax if/else equality returns 1
+
+cif_sigil	1	control-flow	tri-representational	EMPTY	Sigil-syntax if/else flow, cond eq, returns 1
+
+ciflet	7	control-flow	tri-representational		if-let on enum desugared to match; E::A(7) binds x=7, exit 7
+
+ciflet_sigil	7	control-flow	tri-representational	EMPTY	sigil iflet flow-block desugars to match; byte-identical to ciflet
+
+cimpl	16	types-traits	semantic		inherent impl method &self plus param, p.addk(7) call ABI
+
+cimpl_sigil	16	types-traits	tri-representational		sigil {impl:P} block with @self refself receiver encoding
+
+cindex	20	collections	semantic	EMPTY	array index a[1] of [i32;3] passed by value
+
+cindex_sigil	20	collections	tri-representational		sigil (index a 1) equals array subscript a[1]
+
+clarg	7	closures	semantic		non-capturing 2-arg closure literal called |a,b| a+b
+
+clbind	6	closures	semantic		non-capturing closure literal lifted to fn-ptr, called |x| x+1
+
+clcap1	15	closures	regression-twin	EMPTY	closure capturing single Copy scalar, called once
+
+clcap2	25	closures	regression-twin	EMPTY	closure single scalar capture called twice, two call sites
+
+clcap3	42	closures	regression-twin		closure capture-only body returns captured value, ignores param
+
+clcap4	13	closures	regression-twin		closure multi-capture of two enclosing Copy scalars
+
+clcap5	20	closures	semantic	EMPTY	closure capturing three enclosing Copy scalars a,b,c summed
+
+clcap6	101	closures	regression-twin		capturing closure passed as fn-arg escapes to loud panic trap not SIGSEGV
+
+clcap7	6	closures	regression-twin		non-capturing closure fn-arg not caught by capturing-escape trap
+
+clet	7	integers	semantic		typed i32 let-binding read as return value
+
+clet_sigil	7	integers	tri-representational		Sigil-syntax i32 let-binding and variable read
+
+clonefieldeq	1	strings	regression-twin	EMPTY	unannotated struct-field .clone() records String for == str_eq (1)
+
+cloneidxeq	2	strings	regression-twin		unannotated words[i].clone() records String so == routes str_eq (distinct=2)
+
+cloneidxlen	9	strings	regression-twin	EMPTY	clone-of-Vec-index records String so .len() dispatches String::len (9)
+
+clonelocaleq	1	strings	regression-twin	EMPTY	unannotated local s.clone() records String for == str_eq (1)
+
+cloop	42	control-flow	semantic		loop with break acc*2 value bound to let r
+
+cloop_sigil	42	control-flow	tri-representational		pure-sigil loop with break carrying a computed value
+
+closlitok	6	closures	regression-twin		non-capturing closure LITERAL arg apply(|x| x+1,5) NOT caught by capturing-literal trap; lowers to real fn-ptr and computes 5+1=6; literal-arg sibling of clcap7
+
+closlittrap	101	closures	regression-twin		capturing closure LITERAL arg apply(|x| x+k,5) loud-traps (101) not silent SIGSEGV (139); literal-arg sibling of clcap6, closes the by-name guard's literal gap
+
+closurecap	42	closures	semantic	EMPTY	closure capturing outer let binding by environment
+
+clpass	14	closures	semantic		closure literal passed directly as fn(i64)->i64 argument
+
+cmatch	7	patterns-match	tri-representational		enum match: unit, payload-binding, wildcard arms (Rust)
+
+cmatch_sigil	7	patterns-match	tri-representational		pure-sigil enum match with payload-binding and wildcard arms
+
+cmatchlit	20	patterns-match	tri-representational	EMPTY	int literal-pattern match, two arms plus wildcard (Rust)
+
+cmatchlit_sigil	20	patterns-match	tri-representational		pure-sigil int literal-pattern match arms
+
+cmethod	99	types-traits	semantic		zero-arg method call f.gety() via &self receiver
+
+cmethod_sigil	99	types-traits	tri-representational		sigil (call f gety) equals zero-arg method call
+
+cmodargs	42	io-modules	semantic	EMPTY	module fn taking args called via qualified path
+
+cmodcollide	127	io-modules	boundary		ambiguous module/free struct S bare name aborts compile loud
+
+cmodfn	9	io-modules	semantic		module fn called via m::f() qualified path
+
+cmodfree	42	io-modules	regression-twin	EMPTY	free fn and module fn coexist, unqualified vs qualified resolve
+
+cmodmulti	5	io-modules	semantic		multiple module fns each called via qualified path
+
+cmodnest	12	io-modules	semantic		nested module 3-segment path a::b::f resolution
+
+cmodsame	30	io-modules	boundary		same fn name f in two modules resolves distinctly
+
+cmodstd	9	io-modules	regression-twin		module fn value feeds std Vec after flatten pass
+
+cmodxcall	5	io-modules	semantic	EMPTY	cross-module fn call via qualified m::f() path
+
+cmp_regpressure	3	memory	regression-twin	EMPTY	byte-load *ptr comparison movzbl under reg pressure, first-SP scan=3
+
+cmp_regpressure_sigil	3	memory	tri-representational		byte-load while-cond ne cur 32 SP scan, sigil twin, exit 3
+
+cmpif	110	control-flow	regression-twin		== and != operators in if-conditions on i32
+
+cmpif_sigil	110	control-flow	tri-representational		sigil if/else flow blocks with eq/ne integer conditions
+
+cmutparam	42	types-traits	regression-twin		VALID: a `mut` by-value parameter may be reassigned (E0384 does NOT apply to a parameter declared `mut`). Positive regression guard for the row-27 com
+
+cnew	16	types-traits	semantic		struct literal P{x,y} constructed and fields summed in main
+
+cnew_sigil	16	types-traits	tri-representational		sigil (new P x 7 y 9) struct-literal construct plus field-read
+
+collectchars	5	iterators	semantic		String chars().collect::<Vec<char>>() length
+
+collectcloned	26	iterators	semantic	EMPTY	iter().cloned().collect() materializes Vec<i32>
+
+collectfilter	6	iterators	semantic		iter().filter().cloned().collect() evens filter
+
+collectmap	12	iterators	semantic	EMPTY	iter().map(|x| *x*2).collect() over vec! literal
+
+collectrange	10	iterators	semantic	EMPTY	range `(0..5).collect()` materializes Vec<i32>, summed
+
+collstr	4	iterators	regression-twin		let-annotation `let s: String = "abc".chars().collect()` now builds a REAL String (String::new()+push) not a malformed Vec<char>-in-String; len 3 AND bytes 97,98,99 -> 4
+
+collstrempty	0	iterators	regression-twin	EMPTY	empty source annotation collect into String -> empty String len 0
+
+collstreq	4	iterators	regression-twin		annotation-collect String is byte-identical to String::from("abc") (correctness anchor vs a known-good real String) -> 4
+
+collstrhello	3	iterators	regression-twin		annotation collect into String, byte-len 5, first `h`=104 last `o`=111 -> 3
+
+collstrtf	3	iterators	regression-twin	EMPTY	turbofish `.collect::<String>().len()` == 3; the fix now builds a REAL String here (byte-len of "abc" is 3, unchanged) -- len is a WEAK check, byte-identity is pinned by tfcollstr/tfcollstreq
+
+collstrvecc	9	iterators	regression-twin		CONTROL (unregressed): `let v: Vec<i64> = (1..=3).collect()` stays a Vec; String-annotation path must not hijack Vec-annotated collect. len 3 + sum 6 -> 9
+
+conststrfrom	5	strings	regression-twin	Y	String::from const-table serialization byte-count (emit_string) SIGSEGV guard
+
+cor	1	patterns-match	tri-representational		match arm with or-pattern E::A | E::B (Rust)
+
+cor_sigil	1	patterns-match	tri-representational	EMPTY	pure-sigil or-pattern match arm (Pattern::Or)
+
+cpanicfail	101	errors	regression-twin	EMPTY	FAILING-panic twin, sigil `(mac panic ...)` form -- the shape all 11 in-tree panic sites use. Why this file exists: `panic` was on crate_to_elf.ub's i
+
+cpanicfailmsg	101	errors	regression-twin	EMPTY	FAILING-panic twin for the Rust-dialect `panic!(..)` form WITH a format string and args. Covers the second of the two parse paths that converge on the
+
+cpanicvalpos_sigil	7	errors	control-pair	EMPTY	PASSING control for the panic desugar, in the exact shape all 11 in-tree panic sites use: the `_` arm of a `{flow: result}` match whose SIBLING arms y
+
+cpat_range	1	patterns-match	tri-representational		inclusive range pattern 1..=9 matches n=5, exit 1
+
+cpat_range_sigil	1	patterns-match	tri-representational		sigil rangeinc(1 9) inclusive-range pattern arm; n=5 matches
+
+cpat_struct	7	patterns-match	tri-representational		struct pattern P{x,y} field-shorthand bindings; x+y=7
+
+cpat_struct_sigil	7	patterns-match	tri-representational		sigil P{ x y } struct-pattern shorthand bindings; x+y=7
+
+cpat_tuple	7	patterns-match	tri-representational	EMPTY	tuple pattern (a,b) binds mk()=(3,4); a+b=7
+
+cpat_tuple_sigil	7	patterns-match	tri-representational		sigil (a b) tuple-pattern arm; mk()=(3,4), a+b=7
+
+crange	9	iterators	tri-representational		exclusive range 2..5 as for-iterator summation (Rust)
+
+crange_sigil	9	iterators	tri-representational		pure-sigil parenthesized (range lo hi) for-iterator
+
+crangeinc	9	iterators	tri-representational	EMPTY	inclusive range 2..=4 as for-iterator summation (Rust)
+
+crangeinc_sigil	9	iterators	tri-representational		pure-sigil (rangeinc lo hi) inclusive-range for-iterator
+
+cref	55	memory	tri-representational		take &i32 reference then dereference it (Rust)
+
+cref_sigil	55	memory	tri-representational		pure-sigil (ref) and (deref) operand forms
+
+cresult	93	errors	tri-representational	EMPTY	Result<i32,i32> with ? operator; Ok and Err propagation paths; b-a=93
+
+cresult_sigil	93	errors	tri-representational		Result<i32,i32> Ok/Err with ? operator, pure-sigil twin, exit 93
+
+cret	7	control-flow	semantic		explicit return statement of i32 literal
+
+cstaticread	29	memory	regression-twin	EMPTY	immutable static + const read by value in arithmetic
+
+cstruct	16	types-traits	semantic		named struct P declared, constructed, fields x+y summed
+
+cstruct_sigil	16	types-traits	tri-representational		sigil {struct:P} decl byte-identical to Rust struct P
+
+ctltakefilt	3	iterators	regression-twin		CONTROL: .filter(pred).count() still routes to filter-reduce (tdts unregressed)
+
+ctltakemap	17	iterators	regression-twin		CONTROL: .map(f).collect() still desugars (#78, tdts unregressed)
+
+ctltwfilt	2	iterators	regression-twin	EMPTY	CONTROL: .filter(pred).count() still routes to filter-reduce; take_while dispatch unregressed
+
+ctltwtake	3	iterators	regression-twin		CONTROL: .take(n).sum() still routes to index-gated take (#82); take_while dispatch unregressed
+
+ctraitimpl	42	types-traits	semantic		trait Speak impl for Cat, c.sound() concrete dispatch = 42
+
+ctraitimpl_sigil	42	types-traits	tri-representational	EMPTY	trait/struct/impl/main in sigil blocks, sound()=42
+
+ctypealias	16	types-traits	tri-representational		top-level type alias Int=i64 resolves as struct field type
+
+ctypealias_sigil	16	types-traits	tri-representational		sigil {type:} alias decl builds Item::Type; Int resolves to i64
+
+cunary	101	integers	tri-representational		prefix unary bitwise-NOT and negation on i32 (Rust)
+
+cunary_sigil	101	integers	tri-representational		pure-sigil (not) and (neg) unary operand forms
+
+cvecmac	42	collections	tri-representational	EMPTY	vec![10,20,12] macro builds heap Vec; index sum 42
+
+cvecmac_sigil	42	collections	tri-representational		sigil (mac vec 10 20 12) macro-call builds heap Vec
+
+cwhile	10	control-flow	semantic		while i<5 accumulating loop with variable mutation
+
+cwhile_sigil	10	control-flow	tri-representational		sigil {flow} while loop with !set body mutation
+
+cwhilelet	6	control-flow	tri-representational	EMPTY	while-let re-evaluates scrutinee each loop; St::Go sum 1+2+3=6
+
+cwhilelet_sigil	6	control-flow	tri-representational		sigil whilelet stmt-flow loop desugar; St::Go sum=6
+
+ddynin	98	strings	semantic		in-bounds dynamic str-literal as_bytes index passes runtime check
+
+ddynstr	101	security	security-repro		dynamic OOB str-literal as_bytes index runtime-checked, panics
+
+directidxeq	2	strings	control-pair	EMPTY	direct index-index String compare still routes str_eq (distinct=2)
+
+divspill	151	integers	regression-twin		div/mod divisor spill under register pressure
+
+dlitin	99	strings	semantic	EMPTY	in-bounds inline str-literal as_bytes index const-folded to unchecked load
+
+dlitstr	101	security	security-repro	EMPTY	direct str-literal OOB index const-folded to static panic
+
+drainbounded	153	collections	regression-twin		bounded vec.drain(a..b) removes [a,b), shifts tail, returns removed Vec
+
+dsp_i128_max	0	integers	boundary	Y	{} Display of i128 = i128::MAX = 2^127-1 (lo word >= 2^63). Routes through the full {lo,hi} decimal renderer (i128 Display re-enabled after the desuga
+
+dsp_i128_min	0	integers	boundary	Y	{} Display of a NEGATIVE i128 wide literal = i128::MIN = -2^127. The renderer detects the sign from the high word and emits '-' + magnitude (two's-com
+
+dsp_u128_10p20	0	integers	boundary	Y	{} Display of 10^20 — exercises a zero mid-chunk boundary (low chunk = 0, padded to 19 zeros). STDOUT "100000000000000000000\n".
+
+dsp_u128_2p64	0	integers	semantic	Y	{} Display of u128 = 2^64 (hi=1, lo=0) — the drop-hi bug. Renders the full {lo,hi} decimal via base-10^19 chunking. STDOUT "18446744073709551616\n".
+
+dsp_u128_fmt	0	integers	semantic	Y	{} Display of u128 = 2^64 via the format! path (not direct println!). STDOUT "18446744073709551616\n".
+
+dsp_u128_hilo	0	integers	semantic	Y	{} Display of a u128 with hi!=0 AND lo!=0 (2^64 + 12345). STDOUT "18446744073709563961\n".
+
+dsp_u128_max	0	integers	boundary	Y	{} Display of u128::MAX = 2^128-1 (39 digits, hi=lo=0xFFFF...). STDOUT "340282366920938463463374607431768211455\n".
+
+dsp_u128_small	0	integers	semantic	Y	{} Display of a SMALL u128 (fits in the low chunk) — must render byte- identically to the old single-word i64::to_string path. STDOUT "12345\n".
+
+dsp_wexpr_add	0	integers	regression-twin	Y	COMPUTED-WIDE-ARG-TWIN: a u128 ADD used DIRECTLY as a {} format arg (b+b, b=2^64 -> 2^65 = 36893488147419103232). Guards the wide-both-operands add pa
+
+dsp_wexpr_ineg	0	integers	regression-twin	Y	COMPUTED-WIDE-ARG-TWIN: an i128 COMPUTED NEGATIVE (0 - n, n=2^64 -> -18446744073709551616) used DIRECTLY as a {} format arg. The lhs is a narrow liter
+
+dsp_wexpr_mul	0	integers	regression-twin	Y	COMPUTED-WIDE-ARG-TWIN: a u128 MULTIPLY used DIRECTLY as a {} format arg (b*3, b=2^64 -> 55340232221128654848). Pre-fix the routing (fmt_expr_is_wide_
+
+dspw_i128_neg_w24	0	integers	semantic	Y	{:W} space-pad of a NEGATIVE i128 = -2^64. Space-pad ordering: leading spaces then '-' then the 20-digit magnitude, width 24 = 3 spaces + '-' + 20 dig
+
+dspw_i128_neg_z24	0	integers	semantic	Y	{:0W} zero-pad of a NEGATIVE i128 = -2^64. Sign+pad ordering: '-' then zeros then the 20-digit magnitude, filling width 24 = '-' + 3 zeros + 20 digits
+
+dspw_u128_println_w24	0	integers	semantic	Y	Reported repro FORM: println! DIRECT (routed via the wide-arg delegation to fmt_build_string) with a {:W} spec on a bound u128 = 2^64. STDOUT "[ 18446
+
+dspw_u128_small_z10	0	integers	semantic	Y	{:0W} zero-pad of a small u128 (42, fits in the low word). Low-chunk-only render + zero-pad to width 10. STDOUT "0000000042\n".
+
+dspw_u128_w24	0	integers	semantic	Y	{:W} DECIMAL-with-width of u128 = 2^64 (hi=1, lo=0). The old i64-temp width path copied only the low word, so {:24} padded a bare "0". Now routed thro
+
+dspw_u128_z22	0	integers	semantic	Y	{:0W} DECIMAL zero-pad of u128 = 2^64. 20-digit value zero-padded to width 22 = 2 leading zeros. STDOUT "0018446744073709551616\n".
+
+dspw_u64_ctrl_w24	0	integers	control-pair	Y	NARROW control: u64 {:24} decimal-with-width stays on the byte-identical i64-temp path (dpwk==0 falls through). 5-digit value right-aligned in width 2
+
+dynmat	42	collections	semantic		Vec<Vec<i32>> nested-heap matvec plus argmax classifier
+
+e1_fileio	42	io-modules	tri-representational	EMPTY	raw-syscall file open/write/read/close round-trip; byte-sum 42
+
+e1_fileio_sigil	42	io-modules	tri-representational		pure-sigil raw-syscall file I/O round-trip; byte-sum 42
+
+e4_socketpair	42	io-modules	tri-representational	EMPTY	UNIX socketpair send/recv round-trip via syscalls; byte-sum 42
+
+e4_socketpair_sigil	42	io-modules	tri-representational		pure-sigil socketpair send/recv round-trip; byte-sum 42
+
+e_http_parse	224	real-program	real-program		HTTP request-line method-byte parse via mmap page, checksum 224
+
+edgeread	9	security	boundary		Vec read at idx==len-1 boundary passes bounds check
+
+edgestr	99	strings	boundary	EMPTY	edge index len-1 as_bytes read b[2] passes (99)
+
+enum3	23	types-traits	regression-twin		enum tuple-variant 3-payload field index >=2 read
+
+enumcopy	2	types-traits	control-pair		enum Path-copy idempotent control via match
+
+enumdisc_cast	9	casts	regression-twin		enum explicit-discriminant literal cast E::C as i32 -> 9
+
+enumdisc_counter	3	casts	regression-twin	EMPTY	enum implicit counter continuation variable cast (A=1,B,C->3)
+
+enumdisc_countergap	6	casts	regression-twin		enum counter continuation after explicit gap cast (->6)
+
+enumdisc_dataenum	7	patterns-match	regression-twin		data-carrying enum match by ordinal with payload bind
+
+enumdisc_match	20	patterns-match	regression-twin	EMPTY	match dispatch on enum explicit discriminant tag
+
+enumdisc_plainmatch	30	patterns-match	regression-twin		plain data-less enum match by ordinal still works
+
+enumdisc_varcast	9	casts	regression-twin		enum variable cast reads explicit discriminant tag not ordinal
+
+enumdisc_varcastb	5	casts	regression-twin		enum variable cast of middle variant to explicit disc 5
+
+enumf64_byval_ctrl	20	casts	control-pair		by-value enum f64 payload cast (Path arm, not deref)
+
+enumf64_letctrl	8	floats	control-pair		enum f64 payload match-bound to let, cast to i64
+
+enumf64_letctrl_sigil	8	floats	control-pair		enum V::F(f64) arm let-binds x then casts f64 to i64
+
+enumf64_mul_ctrl	60	casts	control-pair		match-bound &f64 deref inside binary multiply then cast
+
+enumf64cast	145	floats	regression-twin	EMPTY	f64 enum payload cast to i64 via cvttsd2si
+
+enumf64deref_iflet	20	casts	regression-twin		if-let bound &f64 deref cast (*x as i64)
+
+enumf64deref_option	20	casts	regression-twin	EMPTY	Option<f64> match-bound &f64 deref cast to i64
+
+enumf64derefcast	20	casts	regression-twin		match-bound enum-payload &f64 direct deref cast (*x as i64)
+
+enumf64payload_ctrl	42	casts	control-pair		enum f64 payload by-value cast to i64 via cvttsd2si
+
+enumf64plain	100	floats	regression-twin	EMPTY	f64 enum payload float multiply then cast
+
+enumf64single	200	floats	regression-twin		single-variant enum f64 payload cast to i64
+
+enumf64unannot	145	floats	regression-twin	EMPTY	f64 enum payload unannotated let rebind then cast
+
+enumi64payload	77	integers	control-pair	EMPTY	i64 enum payload arm unaffected by float override
+
+enumstrpayload_byref	5	strings	regression-twin		by-ref match &e String payload .len() routing
+
+enumstrpayload_iflet	5	strings	regression-twin		if-let enum String payload .len() routes to String::len
+
+enumstrpayload_len	5	strings	regression-twin		match-bound enum String payload .len() routes to String::len
+
+enumstrpayload_starts	3	strings	regression-twin		match-bound enum String payload .starts_with() receiver routing
+
+enumstructpayload	42	types-traits	regression-twin	EMPTY	method dispatch on struct payload bound via match arm
+
+enumtuplebyval	9	patterns-match	semantic		match tuple of by-value enum and integer
+
+enumtupleopt	7	patterns-match	semantic		match tuple of two Option, both Some binding
+
+enumtupleoptnone	0	patterns-match	semantic	EMPTY	match tuple Option with one None to wildcard
+
+enumtuplepayload	7	patterns-match	semantic		match tuple extracting both enum variant payloads
+
+enumtupleref	7	patterns-match	semantic		match tuple of enum references binding payload
+
+enumtupleresult	7	patterns-match	semantic		match tuple of two Result, both Ok binding
+
+enumvecfor	42	iterators	regression-twin		Vec enum payload bound via if-let, for-loop lowering
+
+enumvecfor_match	42	iterators	regression-twin	EMPTY	Vec enum payload bound via match arm, for-loop lowering
+
+enumvecpayload_len_ctrl	3	collections	control-pair		enum Vec<i64> payload .len() stays vec_len, control
+
+enumvm_stack	210	real-program	real-program		enum stack-VM Push/Add/Mul/Neg over Vec, -(6*7+4)=-46
+
+enumvm_stack_sigil	210	real-program	real-program	EMPTY	stack-VM: enum Instr eval via for-loop + match, Vec push/pop
+
+evalexpr	42	real-program	real-program		recursive enum AST evaluator with Box and match
+
+expapprox	42	floats	semantic	EMPTY	f64 Taylor-series exp with range reduction, exp(1)~2.718
+
+extenditer	6	collections	regression-twin		Vec::extend(w.iter()) strips the .iter() borrow to its by-value Vec receiver and drains it: v=[1] + [2,3] -> [1,2,3], sum 6. Baseline (broken): the .iter() arg lowered to a reference place, vec_len_into read 0, extend silently no-oped -> v stayed [1], sum 1 (SILENT-WRONG). Companion refuse twin: extendrange
+
+extendrange	127	collections	regression-twin		REFUSE control: Vec::extend(range) (2..=4) is UNSUPPORTED and refuses the compile loud (undefined extend_iter_unsupported symbol -> ELF link_error -> exit 91, run 127), same mechanism as #69 any-over-split. Baseline: the range arg lowered to a range place with no Vec length header -> extend drain OOB-read -> SIGSEGV (rc 139) on valid code. Correct range-extend is a deferred item. Companion accept twin: extenditer
+
+f32arith	15	floats	regression-twin	EMPTY	f32 single-precision +,-,*,/ (2^24+1 add discriminator; widened-carry, one round per op)
+
+f32cast	15	floats	regression-twin		f32 casts i/u->f32 and f64->f32 round to true single precision (2^24+1 discriminator)
+
+f32literal	55	floats	regression-twin	EMPTY	let x: f32 = <float-literal> emits the literal at annotated single precision (expected-type threading, 2^24+1 discriminator)
+
+f64nest	9	floats	regression-twin		fully-nested f64 binary (a+b)*(c-d) float detection
+
+f64tou64huge	12	casts	regression-twin		f64 as u64 above i64::MAX, unsigned truncation not saturate
+
+farith	42	floats	regression-twin		f64 multiply inside parenthesized cast (a*b) as i32
+
+fbits	3	floats	regression-twin		f64::from_bits(u64) identity reinterpret then as i32
+
+fcallstrlen	6	strings	regression-twin		ADVERSARIAL TWIN (NON-Debug): proves the dual_len String-dispatch fix reaches the whole .len()/.is_empty() CLASS, not just nested {:?}. A recursive me
+
+fcancel-ulp	11	floats	boundary	EMPTY	catastrophic cancellation vanishes at 1e16 but persists at 1e15
+
+fcast	85	casts	regression-twin		i32 to f64 to i32 round-trip cast
+
+fcmpgt	7	floats	semantic		f64 greater-than comparison of negative operands
+
+fcmpneg	1	floats	semantic		f64 less-than comparison of negative operands
+
+fcvtspill	136	casts	regression-twin		i64<->f64 conversion MOVQ spilled to stack under register pressure
+
+fdec-assoc	111	floats	boundary		decimal-fraction non-associativity, 0.1+0.2 vs 0.3 and 0.7/0.1
+
+fdeepnest	36	floats	semantic		deeply nested f64 arithmetic expression, result cast to i32
+
+fexp-forms	111	floats	boundary		scientific-notation float literal forms via pow10 equality
+
+fexpnorm	0	floats	semantic	EMPTY	f64 exponent literals 7e23 and 70e22 compare equal
+
+ffieldadd	40	floats	regression-twin		f64 field+field arithmetic resolves float path (p.a+p.b)*10.0
+
+ffold-boundary	250	floats	boundary	EMPTY	float const-fold product 250.0 at 8-bit exit-byte boundary
+
+ffrac-trunc	49	floats	boundary		f64 as i32 truncate-toward-zero of fractional literals
+
+fidxadd	40	floats	regression-twin		f64 Vec index+index arithmetic resolves float path (v[0]+v[1])*10.0
+
+fieldcastctrl	9	casts	control-pair		struct field w.v Field-inner float-to-int cast
+
+fieldcastctrl_sigil	9	floats	control-pair		read f64 struct field then cast to i32 (ctrl, value 9)
+
+fieldgetbind	88	collections	regression-twin		struct-field HashMap get().unwrap() let-bound &i64 deref unbox
+
+fieldgetbindloop	40	collections	regression-twin	EMPTY	struct-field HashMap get-deref in bytecode-interpreter while loop
+
+fieldgetbindstr	5	collections	regression-twin		struct-field HashMap<String,String> get() bound then .len()
+
+fieldneg	100	floats	regression-twin		f64 unary negate of struct field and Vec index operands
+
+fieldrefbindctrl	99	memory	control-pair		plain &struct.field borrow bound then deref
+
+fieldveci64idxctrl	102	collections	control-pair		struct-field Vec<i64> index stays stride-8
+
+fieldvecstructidxctrl	23	collections	control-pair		struct-field Vec<Cell> index non-u8 stride unchanged
+
+fieldvecu8idx	14	collections	regression-twin		struct-field Vec<u8> byte-stride indexed read
+
+fieldvecu8loop	6	collections	regression-twin		struct-field Vec<u8> loop index read match count
+
+fieldvecu8write	219	collections	regression-twin	EMPTY	struct-field Vec<u8> indexed write stride-1 no clobber
+
+filecreate	42	io-modules	regression-twin		std::fs::File::create + write then open+read round-trip
+
+fileopen	42	io-modules	regression-twin		std::fs::File::open then read_to_string round-trip
+
+filtall	1	iterators	semantic		CHAINED TERMINAL: v.iter().filter(pred).all(pred2). even {2,4,6}; all(>1) -> true -> 1. all() short-circuits to false on the first !pred2. Pins canon=
+
+filtany	1	iterators	semantic		CHAINED TERMINAL: v.iter().filter(pred).any(pred2) fused to one for-loop with a short-circuit break. v=[1..6], even {2,4,6}; any(>3) -> 4,6 pass -> tr
+
+filtcap	3	iterators	semantic		captured-var predicate: k=3, (1..7).filter(|x| *x > k).count() -> {4,5,6} = 3.
+
+filtcollect	15	iterators	semantic		iterator .filter(pred).collect(): v=[1..6], keep even -> [2,4,6]. len 3 + 2+4+6 = 15. Additive path (canon uses no .filter); pins canon == stage2 == 1
+
+filtcount	3	iterators	semantic		iterator .filter(pred).count(): v=[1..6], even -> 3 pass. Pins canon == stage2 == 3.
+
+filtempty	0	iterators	boundary	EMPTY	filter over EMPTY source: count 0, sum 0, collect len 0 = 0.
+
+filtfold	12	iterators	semantic		CHAINED TERMINAL: v.iter().filter(pred).fold(init, |a,x| BODY). even {2,4,6}; fold sum 0+2+4+6 = 12. Fused: {let mut a=init; for e in SRC {if pred {le
+
+filtfoldrng	12	iterators	semantic		CHAINED TERMINAL over a bounded RANGE: (a..b).filter(pred).fold(init, |a,x| BODY). (1..7) even {2,4,6}; fold sum 0+2+4+6 = 12. Range source rides the
+
+filtmapcollect	120	iterators	semantic		filter-then-map .collect(): [1..6].filter(even).map(*10) -> [20,40,60]. sum 120.
+
+filtmapcount	3	iterators	semantic		filter(even).map(*10).count() -> map does not change count = 3.
+
+filtmaprng	3	iterators	semantic		range filter-then-map count: (1..7).filter(even).map(*10).count() -> 3.
+
+filtmapsum	120	iterators	semantic		filter(even).map(*10).sum() -> 20+40+60 = 120.
+
+filtnone	7	iterators	boundary		filter passing NONE: count 0, sum 0, collect empty (len 0). Pins canon == stage2 == 0.
+
+filtnoneall	1	iterators	regression-twin	EMPTY	ADVERSARIAL: filter passes NONE -> .all() is VACUOUSLY TRUE. v=[1,3,5] (no evens); filter(even).all(>100) never tests the predicate -> ok stays true -
+
+filtnonefold	7	iterators	regression-twin		ADVERSARIAL: filter passes NONE -> .fold() returns init unchanged. v=[1,3,5] (no evens); filter(even).fold(7, +) -> 7. Pins canon==stage2==7.
+
+filtrngcollect	15	iterators	semantic		(a..b).filter(pred).collect(): (1..7) even -> [2,4,6]. len 3 + 2+4+6 = 15.
+
+filtrngcount	3	iterators	semantic		(a..b).filter(pred).count(): (1..7) even -> 3.
+
+filtrngsum	12	iterators	semantic		(a..b).filter(pred).sum(): (1..7) even sum -> 12.
+
+filtsum	12	iterators	semantic		iterator .filter(pred).sum(): v=[1..6], even sum 2+4+6 = 12. Pins canon == stage2 == 12.
+
+flit	2	floats	regression-twin	EMPTY	f64 literal 2.5 lex-to-codegen value cast to i32
+
+fmabs	7	floats	semantic		f64 abs() via ANDPD sign-clear (|-3.5|*2.0 -> 7)
+
+fmantissa	1	floats	regression-twin	EMPTY	float literal 22-significant-digit mantissa overflow capped at 18
+
+fmapallsome	60	iterators	semantic		filter_map that ALWAYS yields Some == plain map: [1,2,3] -> *10 -> [10,20,30]. sum 60. Pins canon == stage2 == 60.
+
+fmapcollect	123	iterators	semantic		iterator .filter_map(f).collect() over Vec: [1..6], keep even -> *10 -> [20,40,60]. Additive path (canon uses no .filter_map); pins canon == stage2 ==
+
+fmapcount	3	iterators	semantic		iterator .filter_map(f).count() over Vec: keep even -> 3 survivors. Pins canon == stage2 == 3.
+
+fmapmixed	31	iterators	boundary		filter_map that BOTH transforms AND drops (mixed Some/None); verifies collected CONTENTS and ORDER via a bit-fingerprint, plus an all-None empty case.
+
+fmapnone	7	iterators	boundary		filter_map passing NONE (always None): count 0, sum 0, collect empty (len 0). Pins canon == stage2 == 0.
+
+fmaprngsum	120	iterators	semantic		(a..b).filter_map(f).sum(): (1..7), keep even -> *10 -> 20+40+60 = 120. Pins canon == stage2 == 120.
+
+fmapsum	120	iterators	semantic		iterator .filter_map(f).sum() over Vec: the confirmed gap. keep even -> *10 -> 20+40+60. Pins canon == stage2 == 120.
+
+fmceil	4	floats	semantic	EMPTY	f64 ceil() via ROUNDSD mode 2 (ceil(3.2)=4)
+
+fmfloor	3	floats	semantic		f64 .floor() method rounds 3.7 down to 3
+
+fmintabsguard	9	floats	regression-twin		i32 .abs() not hijacked by f64 float-method dispatch
+
+fmround	3	floats	semantic		f64 .round() half-away-from-zero on 2.5 gives 3
+
+fmroundneg	2	floats	boundary		f64 .round() half-away-from-zero on negative -2.5 gives -3
+
+fmt3arg	37	strings	semantic	EMPTY	format! four {} holes with dotted literal separators
+
+fmtbareu8	42	strings	regression-twin		CONTROL (unregressed): a BARE u8 (NO `as char` cast) must render the NUMBER not a char. As-cast detection must fire ONLY on Expr::As. format!("{}", 65u8) -> "65" len 2 bytes 54,53 NOT "A" -> 42
+
+fmtbool	63	strings	regression-twin		format! renders a bool arg for {} Display and {:?} Debug (Debug==Display): "{}",true -> "true" len 4 bytes 116,114,117,101 AND "{:?}",false -> "false" len 5 bytes 102,97,108,115,101 -> 63. Desugar branches on the bool value (SwitchInt) to push_str the literal. Baseline @c191b95: bool not int/&str -> fmt_build_string bails -> empty String -> len 0 != 4 -> 1
+
+fmtboolcmp	41	format	regression-twin	Y	computed bool comparison renders true/false instead of empty String
+
+fmtboolctrl	49	format	control-twin	Y	bool literal/bound local/struct field still render after the fast-path guard re-route
+
+fmtboolembed	45	format	regression-twin	Y	computed bool in embedded hole, multi-hole and {:?} Debug spec
+
+fmtboollogic	43	format	regression-twin	Y	&&/||/! computed bool rvalues render; ! recurses so !<int> stays out of the bool renderer
+
+fmtboolmethod	47	format	regression-twin	Y	bool-returning method renders AND is evaluated exactly once (no fast-path double-lowering)
+
+fmtchar	64	strings	regression-twin	EMPTY	format! renders a char arg for {} Display (raw char via String::push) and {:?} Debug (single-quoted): "{}",'A' -> "A" len 1 byte 65 AND "{:?}",'A' -> "'A'" len 3 bytes 39,65,39 -> 64. Baseline @c191b95: char not int/&str -> fmt_build_string bails -> empty String -> len 0 != 1 -> 1. Non-ASCII UTF-8 encoding is a follow-on
+
+fmtcharcast	65	strings	regression-twin		format!("{}", <expr> as char) rendered EMPTY (len 0). The `as char` cast arg is Expr::As(_, char) which fmt_expr_is_char had no arm for (only char literal + bound char local), so the whole format dropped to "". Now classified (char analog of #52/#58): (65u8 as char) -> "A" len 1 byte 65 -> 65
+
+fmtcharcastb	97	strings	regression-twin	EMPTY	format!("{}", <expr> as char) second value confirms the classified char-cast carries the actual byte not a sentinel: (97u8 as char) -> "a" len 1 byte 97 -> 97
+
+fmtcharlit	65	strings	regression-twin	EMPTY	CONTROL (unregressed): a char LITERAL format arg already worked and must stay. format!("{}", 'A') -> "A" len 1 byte 65 -> 65. Guards that the As-cast arm does not disturb the char-literal path
+
+fmtdbgenum	77	strings	regression-twin		format! {:?} renders an enum in derive(Debug) form (variant name only, NO enum-name prefix): enum Shape{Dot,Circle(i32),Rect{w:i32,h:i32}} -> unit "Dot", tuple "Circle(5)", struct "Rect { w: 3, h: 4 }" (SwitchInt over Rvalue::Discriminant; payloads via fmt_emit_scalar_by_ty) -> 77. Baseline @968b1e7: enum arg rejected by all_ok -> empty String (len 0 != 3) -> 1
+
+fmtdbgint	61	strings	regression-twin	EMPTY	format! {:?} Debug renders an int arg (Debug==Display decimal via i64::to_string): "{:?}",5 -> "5" len 1 byte '5'=53 -> 61 (baseline @81ea59f: {:?} spec rejected -> empty -> 1)
+
+fmtdbgnegenum	83	strings	regression-twin	EMPTY	format! {:?} of an ENUM STRUCT-VARIANT with a NEGATIVE field renders '-' (shared fmt_emit_scalar_by_ty, fixed for free): enum E{V{a:i64,b:i64}} E::V{a:-5,b:3} -> "V { a: -5, b: 3 }" -> 83. Baseline @9cdb8dc: field a unsigned -> 1
+
+fmtdbgnegfield	80	strings	regression-twin		format! {:?} of a NEGATIVE signed-int struct field renders '-': Rec{n:i64} -7->"Rec { n: -7 }", -1->"-1", +7 byte-identical, i64::MIN->"Rec { n: -9223372036854775808 }" (0-MIN wraps to |MIN| read unsigned). fmt_emit_scalar_by_ty now delegates to sign-aware fmt_emit_signed_dec keyed on mir_ty_is_signed_int -> 80. Baseline @9cdb8dc: unsigned render -> 1
+
+fmtdbgnegvec	81	strings	regression-twin	EMPTY	format! {:?} of a Vec<i64> field with NEGATIVE elements renders each element signed: Vecn{xs:[-1,-2,-3]} -> "Vecn { xs: [-1, -2, -3] }" (per-element via the shared fmt_emit_scalar_by_ty) -> 81. Baseline @9cdb8dc: elements unsigned -> 1
+
+fmtdbgnest	55	strings	regression-twin		TWIN: format! {:?} renders a 2-LEVEL NESTED struct in single-line derive(Debug) form -- the recursive-derive extension. struct Inner { a: i32, b: bool
+
+fmtdbgshort	25	strings	regression-twin	EMPTY	ADVERSARIAL TWIN: format! {:?} on a nest whose INNER struct name is 1 char ("A"). This is the minimal reproducer for the dual_len String-dispatch bug
+
+fmtdbgstr	62	strings	regression-twin	EMPTY	format! {:?} Debug renders a &str arg quote-wrapped: "{:?}","hi" -> "\"hi\"" len 4 bytes 34,104,105,34 -> 62 (baseline @81ea59f: {:?} spec rejected -> empty -> 1). Control-char escaping is a follow-on
+
+fmtdbgstruct	65	strings	regression-twin		format! {:?} renders a flat scalar-field struct (derive-Debug single-line): struct Rec{n:i32,s:&str,b:bool} -> "Rec { n: 7, s: \"hi\", b: true }" (30 bytes, &str field Debug-quoted, bool as true) -> 65. Baseline @8f28256: struct arg rejected by all_ok -> empty String -> 1
+
+fmtdbgunsigned	82	strings	regression-twin	EMPTY	format! {:?} NO-REGRESSION guard: an UNSIGNED u64 field with the top bit set stays a large positive, never '-1': U{u:u64::MAX} -> "U { u: 18446744073709551615 }" (Ty::UInt takes the plain unsigned path). Stable 82 before+after the signed-Debug fix (the #51 signedness discipline)
+
+fmtdbgvec	71	strings	regression-twin	EMPTY	format! {:?} renders a Vec<SCALAR> struct FIELD (container-field extension): struct S{name:i64,items:Vec<i64>} -> "S { name: 7, items: [1, 2, 3] }" (31 bytes; Vec field as [e, e, e] joined by ', ') -> 71. Baseline @96bdd4f: fmt_ty_is_debug_struct rejects a container field -> all_ok -> empty String -> 1. Fixed: fmt_ty_is_debug_vec + fmt_emit_vec_field
+
+fmtdbgvecedge	72	strings	regression-twin		format! {:?} Vec-field render at length edges: empty "S { name: 0, items: [] }" (24 bytes, no separator) + single "S { name: 9, items: [5] }" (25 bytes, ', ' never emitted) -> 72. Exercises the counter!=0 separator corner. Baseline @96bdd4f: refuse -> empty -> 1
+
+fmtdbgvecorder	74	strings	regression-twin		format! {:?} field ORDER around a Vec field: scalar-after-container "After { items: [8, 9], tail: 42 }" (33 bytes) + TWO container fields "Two { xs: [1, 2], ys: [3, 4, 5] }" (33 bytes) -> 74. Baseline @96bdd4f: refuse -> empty -> 1
+
+fmtdbgvecstr	73	strings	regression-twin		format! {:?} renders a Vec<String> struct FIELD with Debug-QUOTED elements: struct Strs{names:Vec<String>} names=["a","b"] -> "Strs { names: [\"a\", \"b\"] }" (26 bytes; elements route through fmt_emit_scalar_by_ty so String is quote-wrapped) -> 73. Baseline @96bdd4f: refuse -> empty -> 1
+
+fmteng_bin	0	io-modules	semantic	Y	{:b} binary radix formatting (10 -> 1010)
+
+fmteng_bool	0	io-modules	semantic	Y	format engine bool Display via true/false branch, two args
+
+fmteng_char	0	io-modules	semantic	Y	format engine char Display as ASCII byte via Puts
+
+fmteng_hex	0	io-modules	semantic	Y	{:x} lowercase hex radix formatting (255 -> ff)
+
+fmteng_len	0	io-modules	semantic	Y	method-return int String::len() recognized as printable via call-result trace
+
+fmteng_multi	0	io-modules	semantic	Y	multi-hole format walk with interleaved i64 literal runs
+
+fmteng_oct	0	io-modules	semantic	Y	{:X} uppercase hex plus {:o} octal in one multi-arg string
+
+fmteng_str	0	io-modules	semantic	Y	format engine &str Display in {} via runtime (ptr,len) Puts
+
+fmtesc	38	strings	semantic	EMPTY	format! escaped braces {{ }} unescape to literal
+
+fmtexpr_add	0	strings	regression-twin	Y	println!({},a+b) non-const i64 add int-format recovery, stdout 42
+
+fmtexpr_call	0	strings	regression-twin	Y	println!({},incr(x)) inlined call-result int-format recovery, stdout 42
+
+fmtexpr_genret	0	strings	regression-twin	Y	println!({},id(41)) monomorphized-generic-return int-format parity, stdout 41
+
+fmtexpr_index	0	strings	regression-twin	Y	println!({},v[i]) Vec<i64> index int-format recovery, stdout 30
+
+fmtexpr_nested	0	strings	regression-twin	Y	println!({},a*b+c) nested arithmetic int-format recovery, stdout 17
+
+fmtf_bin	0	strings	semantic	Y	format! {:b} binary builds a String. 10 -> "1010". STDOUT "1010\n", exit 0. Sidecar-checked (fmtf_bin.out).
+
+fmtf_cfmul	0	strings	semantic	Y	COMPUTED float via Mul of two bound float locals. 1.5 * 2.0 -> "3" ({} trims trailing zeros). STDOUT "3\n", exit 0. Sidecar-checked.
+
+fmtf_cfneg	0	strings	semantic	Y	COMPUTED float via Unary(Neg) of a bound float local, with precision. -(3.25) {:.1} rounds half-away -> "-3.3". STDOUT "-3.3\n", exit 0. Sidecar-check
+
+fmtf_cfplain	0	strings	semantic	Y	COMPUTED float expr as a DIRECT println! arg — was <UBELOER:UNPRINTABLE-FMT-ARG> (float classifier didn't recognise Binary exprs). 0.0 - 1.5 -> "-1.5"
+
+fmtf_cfplus	0	strings	boundary	Y	COMPUTED float expr (positive, Add) via format! {} — was empty String. 1.0 + 0.5 -> "1.5". STDOUT "1.5\n", exit 0. Sidecar-checked.
+
+fmtf_cfprec	0	strings	semantic	Y	COMPUTED float expr with precision {:.2} — precision inherited the classifier gap. 0.0 - 2.5 -> "-2.50". STDOUT "-2.50\n", exit 0. Sidecar-checked.
+
+fmtf_cfprecp	0	strings	semantic	Y	COMPUTED float expr (positive) with precision {:.2}. 1.0 + 0.5 -> "1.50". STDOUT "1.50\n", exit 0. Sidecar-checked.
+
+fmtf_cliff_bytes	99	floats	regression-twin		B10a byte-exact ~9.223e12 cliff Display asserted via format!+as_bytes on the exit axis
+
+fmtf_cnegemb	0	strings	regression-twin	Y	format! EMBEDDED hole with a computed signed negative (subtraction) through the multi-segment builder. Regression from 966586a: rendered empty. Fixed:
+
+fmtf_cnegwid	0	strings	regression-twin	Y	format! WIDTH ({:0N}) with a computed signed negative (unary neg). Regression from 966586a: rendered the unsigned magnitude (no sign, wrong digits). F
+
+fmtf_hex	0	strings	semantic	Y	format! {:x} lowercase hex builds a String (not the println! direct path). 255 -> "ff". STDOUT "ff\n", exit 0. Sidecar-checked (fmtf_hex.out).
+
+fmtf_hexu	0	strings	semantic	Y	format! {:X} uppercase hex builds a String. 0xDEADBEEF -> "DEADBEEF". STDOUT "DEADBEEF\n", exit 0. Sidecar-checked (fmtf_hexu.out).
+
+fmtf_imin	0	strings	boundary	Y	format! {} Display of i64::MIN — the abs/negate overflow case. The magnitude is computed as 0 - MIN which WRAPS to the bit pattern 0x8000000000000000;
+
+fmtf_lneg	0	strings	boundary	Y	format! {:0N} zero-pad of a negative LITERAL arg. Baseline: fmt_expr_is_int did not recognize Unary(Neg, Lit), so fmt_build_string bailed to an empty
+
+fmtf_mix	0	strings	semantic	Y	format! multi-spec in ONE string: hex/HEX/bin/oct AND plain Display, interleaved with literal text. Exercises per-hole spec dispatch + decimal fallthr
+
+fmtf_mixsign	0	strings	semantic	Y	format! multi-arg mixed sign via the embedded {} path (fmt_build_string). One negative and one positive arg in the same string exercise the no-width s
+
+fmtf_neg	0	strings	semantic	Y	format! {} Display of a NEGATIVE integer renders the SIGNED value. Baseline: the no-width {} path called unsigned-only i64::to_string, so -42 printed
+
+fmtf_negexpr	0	strings	regression-twin	Y	format! {} of a COMPUTED signed negative (unary neg of a local). Regression from 966586a: signedness was read from the lowered temp type, which is unr
+
+fmtf_nonfinite_bytes	88	floats	regression-twin		B10a byte-exact NaN/inf/-inf/-0.0 Display asserted via format!+as_bytes on the exit axis
+
+fmtf_oct	0	strings	semantic	Y	format! {:o} octal builds a String. 255 -> "377". STDOUT "377\n", exit 0. Sidecar-checked (fmtf_oct.out).
+
+fmtf_precf0	0	strings	semantic	Y	{:.0} FLOAT precision -> rounded integer, NO dot. 3.7 {:.0} -> "4". STDOUT "4\n", exit 0. Sidecar-checked (fmtf_precf0.out).
+
+fmtf_precf2	0	strings	semantic	Y	{:.2} FLOAT precision, round half away. 3.14159 {:.2} -> "3.14". STDOUT "3.14\n", exit 0. Sidecar-checked (fmtf_precf2.out).
+
+fmtf_precf200	0	strings	semantic	Y	{:.2} FLOAT precision, trailing zeros kept. 2.0 {:.2} -> "2.00". STDOUT "2.00\n", exit 0. Sidecar-checked (fmtf_precf200.out).
+
+fmtf_precneg	0	strings	semantic	Y	{:.2} FLOAT precision, sign preserved. -1.5 {:.2} -> "-1.50". STDOUT "-1.50\n", exit 0. Sidecar-checked (fmtf_precneg.out).
+
+fmtf_precpad	0	strings	semantic	Y	{:.4} FLOAT precision, zero-pad beyond natural digits. 0.1 {:.4} -> "0.1000". STDOUT "0.1000\n", exit 0. Sidecar-checked (fmtf_precpad.out).
+
+fmtf_precs0	0	strings	boundary	Y	{:.0} STRING precision -> empty. "hello" {:.0} -> "". STDOUT "\n", exit 0. Sidecar-checked (fmtf_precs0.out).
+
+fmtf_precslong	0	strings	semantic	Y	{:.N} STRING precision, N >= len -> unchanged. "hi" {:.10} -> "hi". STDOUT "hi\n", exit 0. Sidecar-checked (fmtf_precslong.out).
+
+fmtf_precstr	0	strings	semantic	Y	{:.N} STRING precision -> truncate to N chars. "hello" {:.3} -> "hel". STDOUT "hel\n", exit 0. Sidecar-checked (fmtf_precstr.out).
+
+fmtf_precwid	0	strings	semantic	Y	{:W.N} FLOAT width+precision, right-align space-pad. 3.14 {:8.2} -> " 3.14". STDOUT "[ 3.14]\n", exit 0. Sidecar-checked (fmtf_precwid.out).
+
+fmtf_precwz	0	strings	semantic	Y	{:0W.N} FLOAT width+precision, zero-pad. 3.14 {:08.2} -> "00003.14". STDOUT "[00003.14]\n", exit 0. Sidecar-checked (fmtf_precwz.out).
+
+fmtf_precwzneg	0	strings	semantic	Y	{:0W.N} FLOAT width+precision, sign then zeros. -1.5 {:08.2} -> "-0001.50". STDOUT "[-0001.50]\n", exit 0. Sidecar-checked (fmtf_precwzneg.out).
+
+fmtf_subexpr	0	strings	regression-twin	Y	format! {} of a COMPUTED signed negative (subtraction). Regression from 966586a: a - b was not recognized as an integer at all (fmt_expr_is_int return
+
+fmtf_uembed	0	strings	regression-twin	Y	format! embedded {} (fmt_build_string path) of an unsigned top-bit-set value must render the full unsigned magnitude, not a sign. Same regression clas
+
+fmtf_umax	0	strings	regression-twin	Y	format! {} Display of an UNSIGNED integer with the top bit set must render the full unsigned value, NOT a spurious sign. Regression from 0e0908d: the
+
+fmtf_utop	0	strings	boundary	Y	format! {} Display of 2^63 exactly — the tightest top-bit-set boundary (only bit63 set). As a signed value this bit pattern IS i64::MIN, so a bit-only
+
+fmtf_uwidth	0	strings	boundary	Y	format! width {:0N} of an unsigned top-bit-set value: the width path (from c16c26a) ALSO derived the sign from raw bits, so u64::MAX printed "-...". G
+
+fmtf_whex	0	strings	semantic	Y	format! {:0Nx} zero-pad COMBINED with hex radix. 255 in width 8 -> "000000ff". STDOUT "000000ff\n", exit 0. Sidecar-checked (fmtf_whex.out).
+
+fmtf_wmix	0	strings	semantic	Y	format! MIXED width specs in ONE string: space-width, zero-width, zero-width-hex, separated by literal text. (42,42,255) -> " 42|00042|000000ff". STDO
+
+fmtf_wover	0	strings	semantic	Y	format! {:N} where the number is already WIDER than N: no truncation, pass-through. 12345 in width 3 -> "12345". STDOUT "12345\n", exit 0. Sidecar (fm
+
+fmtf_wsp	0	strings	boundary	Y	format! {:N} min field width, SPACE-padded, right-aligned. 42 in width 5 -> " 42". STDOUT " 42\n", exit 0. Sidecar-checked (fmtf_wsp.out).
+
+fmtf_wsx	0	strings	semantic	Y	format! {:Nx} space-width COMBINED with hex (no zero flag). 255 in width 4 -> " ff". STDOUT " ff\n", exit 0. Sidecar-checked (fmtf_wsx.out).
+
+fmtf_wzero	0	strings	semantic	Y	format! {:0N} zero-padded to width N. 42 in width 5 -> "00042". STDOUT "00042\n", exit 0. Sidecar-checked (fmtf_wzero.out).
+
+fmtf_wzneg	0	strings	semantic	Y	format! {:0N} zero-pad of a NEGATIVE: sign FIRST, then zeros. -42 in width 5 -> "-0042". STDOUT "-0042\n", exit 0. Sidecar-checked (fmtf_wzneg.out).
+
+fmtf_wzx	0	strings	boundary	Y	format! {:0Nx} zero-pad hex of ZERO boundary. 0 in width 4 -> "0000". STDOUT "0000\n", exit 0. Sidecar-checked (fmtf_wzx.out).
+
+fmtf_zero	0	strings	boundary	Y	format! radix ZERO boundary across all three radices -> each renders "0". STDOUT "0 0 0\n", exit 0. Sidecar-checked (fmtf_zero.out).
+
+fmtfall	40	strings	boundary	EMPTY	unsupported format spec {:e} is rejected by fmt_scan_holes -> None. UPDATED: the None arm now yields the <UBELOER:UNPRINTABLE-FMT-ARG> sentinel (was a silent EMPTY String), matching the println! path. Asserts the exact sentinel bytes. Expect 40
+
+fmtfall2	40	strings	boundary		deref control for fmtfall: the {:e} fallback is push_str-mutated and byte-compared, so a NULL String crashes (139) but the valid sentinel String survives -> "<UBELOER:UNPRINTABLE-FMT-ARG>z" -> 40
+
+fmtfld_bool	0	strings	semantic	Y	println! with a bool struct field arg (the FALSE branch). Exercises both the fmt_expr_is_bool Field arm and the println field routing through fmt_buil
+
+fmtfld_char	0	strings	semantic	Y	format! {} of a char struct field used DIRECTLY. fmt_expr_is_char gained a Field arm (field_decl_ty + mir_ty_is_char, Path receiver). char field 'Q' -
+
+fmtfld_neg	0	strings	semantic	Y	format! {} of a SIGNED struct field holding a NEGATIVE value. Signedness is carried from the field's declared Ty via fmt_expr_is_signed_int(fmt_arg_in
+
+fmtfld_pln	0	strings	semantic	Y	println! with a struct FIELD arg used DIRECTLY (`p.neg`). Baseline: the field lowers to a projection place that codegen's fast print path refuses, emi
+
+fmtfld_pos	0	strings	semantic	Y	format! {} of a struct FIELD used DIRECTLY as the arg (`p.pos`). Baseline: fmt_arg_int_ty did not handle Field, so fmt_build_string bailed and the res
+
+fmtfld_str	0	strings	semantic	Y	format! {} of a String struct field used DIRECTLY. fmt_expr_is_str gained a Field arm (field_decl_ty + ty_is_stringy, Path receiver) so `p.name` is re
+
+fmtfld_strpln	0	strings	semantic	Y	println! with a String struct field arg used DIRECTLY — routed through fmt_build_string (codegen's fast path refuses the projection place). String fie
+
+fmtfld_utop	0	strings	boundary	Y	format! {} of an UNSIGNED struct field with the top bit set (u64::MAX). The field's declared u64 Ty must drive signedness so it renders unsigned, NOT
+
+fmtfld_wid	0	strings	semantic	Y	format! {:0N} zero-pad width applied to a NEGATIVE struct field: sign FIRST, then zero-pad the magnitude. Exercises the width path's fmt_expr_is_signe
+
+fmtfloat	77	strings	regression-twin	EMPTY	format! renders f64 {} Display via bounded-precision truncating dtoa (scale-by-1e6 + integer digit extraction, trailing zeros trimmed): 1.5f64->"1.5", 2.0f64->"2", 0.0f64->"0", (0.0-3.25)->"-3.25" -> 77. Baseline @690dec9: float arg not int/str/bool/char -> fmt_build_string bails -> empty -> 1
+
+fmtidxarr	0	strings	regression-twin	Y	format arg struct field via fixed-array Index a[i].price
+
+fmtidxint	0	strings	regression-twin	Y	format arg field access on an Index receiver v[i].price (int, multi-arg)
+
+fmtidxmix	0	strings	regression-twin	Y	mixed format: index-field + literal + index-field with :03 width spec
+
+fmtidxstr	0	strings	regression-twin	Y	format arg String field via Index receiver v[i].name
+
+fmtlead	36	strings	semantic		format! leading/trailing literal with variable i64 arg
+
+fmtlit	35	strings	boundary		format! pure literal string, zero holes/args
+
+fmtmulti	34	strings	semantic		format! multiple {} holes with literal separator
+
+fmtprintln	0	strings	regression-twin	Y	println! literal text plus int hole renders to stdout
+
+fmtprln2	0	strings	regression-twin	Y	println! multi-hole interleaving prints to stdout
+
+fmtregr	39	strings	regression-twin		format!("{}", int) single-hole lowers via i64::to_string, content+length checked
+
+fmtrunc	3	floats	semantic	EMPTY	f64 .trunc() truncates 3.9 toward zero to 3
+
+fmtsentctl	31	strings	regression-twin	Y	LOUDNESS control: the four CLASSIFIABLE arg kinds (int lit, bool lit, bound local, &str) plus a combined multi-hole string must be UNCHANGED by the sentinel change. Oracle = real rustc 1.98.0-nightly. Per-kind exit bits. stdout byte-checked -> 31
+
+fmtsentloud	51	strings	regression-twin	Y	LOUDNESS twin: an unclassifiable format! arg ({:e}) now renders the <UBELOER:UNPRINTABLE-FMT-ARG> sentinel instead of an EMPTY String, and the surrounding literal text collapsing into it documents the blast radius honestly. stdout byte-checked -> 51
+
+fmtstr	60	strings	regression-twin	EMPTY	format! renders a &str Display hole via push_str; "say "+"hi"="say hi" 6 bytes -> 60 (baseline empty String != 6 -> 1)
+
+fmtstrmix	44	strings	regression-twin		format! mixed int + &str-literal holes: "{}-{}",(7,"ok") -> "7-ok" len 4 + byte content -> 44 (baseline bails all-int -> empty String -> 1)
+
+fmttext	33	strings	semantic	EMPTY	format! literal text around single int hole x{}y
+
+fneg	3	floats	regression-twin	EMPTY	f64 unary negation -x via sign-bit XOR flip
+
+fneg-deepnest	1	floats	boundary		deeply nested unary negation of float literals, sign-bit compose
+
+fnval	6	closures	semantic		named fn bound as value, called indirectly via LeaSym reloc
+
+fnval2	20	closures	semantic		reified fn-value called twice through stable code address
+
+forarr	125	iterators	regression-twin		for-in loop over fixed [i32;4] array summation
+
+forloopsum	60	security	semantic		counted for-loop over &Vec elides per-iter bounds check, sum
+
+forstmtstore	4	control-flow	regression-twin		for-block stmt then deref-store executes
+
+forveci32enum	60	collections	control-pair	EMPTY	R-vecu8fix RESIDUAL CONTROL: for (i,x) over a &Vec<i32> PARAM via .iter().enumerate() MUST keep word-stride 8 (non-byte elements are one-per-word in t
+
+forveci32param	60	collections	control-pair	EMPTY	R-vecu8fix CONTROL: for-loop over a &Vec<i32> PARAMETER MUST keep word-stride 8 (non-byte elements are stored one-per-word in these vecs). Guards agai
+
+forvecu8enum	60	collections	semantic	EMPTY	R-vecu8fix RESIDUAL: for (i,b) over a &Vec<u8> PARAM via .iter().enumerate(). The param local is NOT in bytepacked_vec_locals, so pre-fix lower_for_ve
+
+forvecu8field	60	collections	semantic	EMPTY	R-vecu8fix: for-loop over a struct-FIELD Vec<u8>. The field-receiver local is NOT in the bytepacked_vec_locals registry -> pre-fix word-stride-8 read
+
+forvecu8fsread	198	collections	semantic	EMPTY	R-vecu8fix: for-loop over the Vec<u8> returned by std::fs::read. The read result is match-bound (not push-grown) so it is NOT in the bytepacked regist
+
+forvecu8param	60	collections	semantic	EMPTY	R-vecu8fix: for-loop over a &Vec<u8> PARAMETER. The param local is NOT in the bytepacked_vec_locals registry, so pre-fix the loop read at buf+counter*
+
+forvecu8rev	60	collections	semantic	EMPTY	R-vecu8fix RESIDUAL: for b over a &Vec<u8> PARAM via .iter().rev(). The param local is NOT in bytepacked_vec_locals, so pre-fix lower_for_vec_rev read
+
+fparsebasic	111	floats	feature		str.parse::<f64>() "3.5"->3.5 (composed int-parse+int->f64+frac scale; was Err), is_ok+range checked
+
+fparseint	113	floats	feature		integer-valued float "3"->3.0 (empty frac) AND leading-dot ".5"->0.5 (empty int part)
+
+fparseintctrl	42	integers	control-pair		CONTROL: str.parse::<i64>() integer FromStr UNREGRESSED by the f64 turbofish desugar
+
+fparseinvalid	115	floats	regression-twin		invalid float "abc"/"" must return Err (is_ok()==false), not a silent wrong Ok
+
+fparseneg	112	floats	feature		negative float parse "-2.25"->-2.25 (leading '-' sign), round-tripped through *2.0
+
+fparsezero	114	floats	boundary	EMPTY	"0.0"->0.0 zero int and zero frac parts, exact scale divide
+
+frem	15	floats	regression-twin		f64 truncated remainder %, takes sign of dividend
+
+fscap	42	io-modules	boundary		read_to_string of file exactly at 1 MiB cap round-trips
+
+fslongpath	44	io-modules	security-repro	EMPTY	over-long 5000-byte path returns Err(8) before open, no page overflow
+
+fsmiss	17	io-modules	regression-twin		read_to_string of nonexistent path returns Err not SIGSEGV stub deref
+
+fsmix	55	io-modules	regression-twin		read_to_string and read coexist on one file, lengths agree
+
+fsover	46	io-modules	security-repro		read_to_string over 1 MiB cap returns Err(7), no OOB write
+
+fsqrt	40	floats	regression-twin		f64 .sqrt() routes to SQRTSD helper, not noop-stub
+
+fsrdcap	43	io-modules	boundary		fs::read Vec<u8> of file exactly at 1 MiB cap round-trips
+
+fsrdover	47	io-modules	security-repro		fs::read Vec<u8> over cap returns Err(7), no overflow
+
+fsread1	42	io-modules	semantic		std::fs::read round-trips 3-byte file into Vec<u8>
+
+fsreadempty	33	io-modules	boundary	EMPTY	std::fs::read of empty file yields Ok(Vec) len 0
+
+fsreadmiss	18	io-modules	boundary		std::fs::read of nonexistent path returns Err, not Ok/SIGSEGV
+
+fsrw	42	io-modules	semantic		std::fs write then read_to_string round-trip, len and first byte
+
+fusedunwrapctrl	44	collections	control-pair		fused get().unwrap() let-bound then deref
+
+gen2type_result	43	generics	semantic		generic trait-bound fn over 2 types plus Result ? propagation
+
+genericeq	7	collections	semantic		empty Vec<i32>::new() then len() returns zero
+
+genericeqcontent	42	collections	semantic		Vec<i64> push twice then v[0]+v[1] index sum
+
+genericeqmap	7	collections	semantic		empty HashMap<i64,i64> .len() returns 0
+
+genericeqnested	7	collections	semantic		empty Vec<Vec<i32>> nested generic .len() returns 0
+
+genericeqopt	3	patterns-match	semantic		Option<i64> Some(3) pattern match extracts payload
+
+genexprarg	42	generics	regression-twin		generic fn called with Binary-expression argument monomorphizes correctly
+
+genstack	42	generics	semantic		generic Stack<T> push/pop over Vec-backed storage
+
+genunaryarg	42	generics	regression-twin		generic fn called with Unary-expression argument monomorphizes correctly
+
+genvarbxstruct	42	generics	semantic		generic struct field read via &self method Bx<i32>
+
+genvaridlit	5	generics	semantic		generic identity fn applied to integer literal
+
+genvaridmulti	12	generics	semantic		two generic identity calls summed (5+7)
+
+genvarinner	33	generics	semantic		generic identity fn monomorphized through nested call
+
+genvarpick	7	generics	semantic		two-parameter generic fn returning first argument
+
+genvartwice	11	generics	semantic		nested generic identity calls id(id(x))
+
+genvarwraplet	44	generics	semantic		generic identity fn applied to let-bound i32
+
+gridtuple	3	patterns-match	regression-twin		guard-free 2x2 tuple grid first-match ordering
+
+guardenum	117	patterns-match	regression-twin		match-arm guard on enum-variant arm fall-through
+
+guardenumtuple	10	patterns-match	regression-twin		guarded match on enum-variant element in tuple (S::A,n)
+
+guardfirstmatch	33	patterns-match	regression-twin		first-match top-to-bottom guarded arm ordering
+
+guardint	222	patterns-match	regression-twin		false match-arm guard falls through to catch-all
+
+guardlittuple	30	patterns-match	regression-twin		guarded match arm with literal tuple element (0,x)
+
+guardlittuplefalse	10	patterns-match	regression-twin		guard-false on literal tuple arm falls through
+
+guardlittuplenoguard	55	patterns-match	regression-twin		no-guard literal tuple arm tested in guarded match
+
+guardnesttuple	6	patterns-match	regression-twin		guarded match on nested tuple literal ((1,y),z)
+
+guardrange	123	patterns-match	regression-twin		guarded arm tested before range pre-dispatch
+
+guardstruct	4	patterns-match	regression-twin		match-arm guard on irrefutable named-struct pattern
+
+guardstructlit	70	patterns-match	regression-twin		guarded match with literal struct field pattern a:0
+
+guardtrue	111	patterns-match	regression-twin		true match-arm guard fires guarded arm
+
+guardtuple	4	patterns-match	regression-twin		match-arm guard on irrefutable tuple pattern
+
+guardtupleadd	10	patterns-match	regression-twin		guard-false tuple arm body uses both bindings
+
+guardtuplefalse	7	patterns-match	regression-twin		guard-false tuple arm falls to second tuple arm
+
+hashmap_vecval_len	5	collections	regression-twin		HashMap Vec-value tuple-bind then buf.len() dispatch
+
+hashmap_vecval_len_sigil	5	collections	semantic		HashMap<usize,Vec<u8>> insert, for over &map destructuring, sum buf.len()
+
+hashmapderef_ctrl	33	casts	control-pair		HashMap<_,f64> get-chain deref cast to i32
+
+hashset	1	collections	regression-twin		HashSet insert then contains(&v) returns true
+
+hmcollectkeys	3	collections	semantic	EMPTY	HashMap keys().collect() into Vec<i32> then .len()
+
+hmcollectvals	60	collections	semantic		HashMap values().collect() into Vec, summed via iter
+
+hmentry	5	collections	regression-twin		HashMap entry().or_insert() new key default then `+= 5`
+
+hmentryexist	15	collections	regression-twin		HashMap entry().or_insert() existing key keeps value, applies +=
+
+hmentryfreq	3	collections	regression-twin		HashMap entry().or_insert(0) frequency-counter increment loop
+
+hmentrywith	42	collections	regression-twin		HashMap entry().or_insert_with(fn) lazy default construction
+
+hmfld2	7	collections	regression-twin		field-accessed HashMap<i32,Vec<i32>> value &Vec indexed v[1]
+
+hmfldvec	3	collections	regression-twin		field-accessed HashMap<i32,Vec<i32>> value bound to live &Vec, v[0]
+
+hmget	42	collections	regression-twin		HashMap::get returning Option<&V> for present and absent keys
+
+hmgetbindf64ctrl	44	floats	control-pair		let-bound *m.get().unwrap() f64 then cast (R233 control)
+
+hmgetempty	10	collections	regression-twin		HashMap get().unwrap().is_empty() on String value receiver
+
+hmgeti64inlinectrl	88	casts	control-pair		inline HashMap<String,i64> get().unwrap() deref cast to i32
+
+hmgetimmedf64	33	floats	control-pair		immediate *m.get().unwrap() f64 deref then cast (F4)
+
+hmgetinlinef64arith	42	floats	semantic		inline f64-map deref inside binop *2.0 then cast
+
+hmgetinlinef64cast	33	floats	regression-twin		inline (*f64-map-get) as i32 cvttsd2si cast
+
+hmgetinlinef64sum	35	floats	semantic		inline f64-map deref accumulated into f64 sum then cast
+
+hmgetinlinelen	4	strings	control-pair		inline m.get().unwrap().len() String length (R223)
+
+hmgetlen	5	collections	regression-twin		HashMap get().unwrap().len() on String value receiver
+
+hmgetlenkey_i64	9	collections	regression-twin		HashMap<i64,String> get().unwrap().len() value-type recovery
+
+hmgetletbool	7	control-flow	regression-twin		let-bound HashMap<String,bool> get deref *sv used in if
+
+hmgetleteq	1	strings	control-pair		== on let-bound HashMap<String,String> get stays stringy
+
+hmgetletf64	42	floats	regression-twin		let-bound HashMap<String,f64> get deref *sv then cast i32
+
+hmgetletf64arith	10	floats	regression-twin		let-bound f64 get deref into local, float mul then cast
+
+hmgetleti64	77	integers	regression-twin		let-bound HashMap<String,i64> get deref *sv scalar unbox
+
+hmgetletlen	4	strings	regression-twin		let-bound HashMap<String,String> get then String::len type recovery
+
+hmgetletstarts	10	strings	regression-twin		let-bound HashMap get then String::starts_with type recovery
+
+hmgetletstr_ctrl	5	strings	control-pair		let-bound HashMap<String,String> get then String::len (Z2 control)
+
+hmgetletvec	3	collections	control-pair		let-bound HashMap<String,Vec> get then Vec-layout .len()
+
+hmgetmut	99	collections	regression-twin		HashMap get_mut interior-pointer write-back `*v=99` (was SIGSEGV)
+
+hmgetmutabsent	20	collections	boundary		HashMap get_mut on absent key is clean no-op, no clobber
+
+hmgetmutadd	30	collections	regression-twin		HashMap get_mut compound-assign `*v += 10` read-modify-store-back
+
+hmgetmutsome	8	collections	regression-twin		HashMap get_mut Some/None discrimination without payload deref
+
+hmgetstarts	10	collections	regression-twin		HashMap get().unwrap().starts_with() on String value
+
+hmgetvec	3	collections	control-pair		HashMap<String,Vec> get().unwrap().len() Vec path control
+
+hmi64strget	45	collections	regression-twin		HashMap<i64,String> get() String-value deref-elision, i64 key
+
+hmindex	42	collections	regression-twin		HashMap m[&k] index operator desugars to *get().unwrap()
+
+hmins	9	collections	regression-twin		HashMap::insert returns matchable Option previous value
+
+hmitermt	7	collections	boundary		empty HashMap keys()/values() iteration runs zero times
+
+hmkeys	6	collections	regression-twin		HashMap `m.keys()` single-projection iteration (was OOB panic)
+
+hmkv1	51	collections	boundary		single-entry HashMap kv iteration min-size scan
+
+hmkviter	66	collections	regression-twin		HashMap `for (k,v) in &m` unboxed scalar key/value binding
+
+hmkvprn	0	collections	regression-twin	Y	HashMap kv-iteration println prints real key/value not sentinel
+
+hmscalarget	55	collections	control-pair		HashMap<String,i64> boxed scalar get() still derefs to unbox
+
+hmstrget	23	collections	regression-twin		HashMap<String,String> get() deref-elision, pointer value equality
+
+hmstrgetne	7	collections	regression-twin		HashMap<String,String> get() deref != comparison
+
+hmvals	60	collections	regression-twin		HashMap `m.values()` single-projection iteration (was OOB panic)
+
+hmvalstr	12	collections	semantic	EMPTY	String-keyed HashMap values() scalar value extraction, keys not unboxed
+
+hmvecget	53	collections	regression-twin		HashMap<String,Vec<i64>> get() deref-elision, .len() and index
+
+i128addcarry	7	integers	regression-twin		i128/u128 {lo,hi} carrier Slice-1: ADD carry into high word (u64::MAX+1=2^64, lo=0 hi=1) read back by compare c>a; baseline single-word wraps->exit 1, carrier->exit 0
+
+i128casti64minneg	0	casts	regression-twin	EMPTY	CAST MATRIX: i64 as i128 signed source still sign-extends -> i64::MIN as i128 = -(2^63) < 0; fix must not zero-extend signed sources
+
+i128casti64u128	7	casts	regression-twin		CAST MATRIX: i64 as u128 signed source sign-extends (source wins) -> (-1i64) as u128 = u128::MAX > 2^64; second mismatch case
+
+i128castu32widen	7	casts	regression-twin		CAST MATRIX: u32 unsigned widen to u128 zero-fills hi -> u32::MAX as u128 < 2^64
+
+i128castu64i128	7	casts	regression-twin		CAST MATRIX: u64 as i128 zero-extends (unsigned source) -> u64::MAX as i128 = +2^64-1 > 0, not -1; fixes dest-keyed sign-extend default
+
+i128castu64u128	7	casts	regression-twin		CAST MATRIX: u64 as u128 (matching case) == 2^64-1 exactly; must stay byte-identical (default hi=0 already correct)
+
+i128divlarger	0	integers	regression-twin	EMPTY	i128/u128 DIV by a divisor larger than the dividend -> 0 (companion-built 5/100)
+
+i128divneg	7	integers	regression-twin		i128 signed DIV trunc-toward-zero: (-100)/7==-14 (magnitude divide + sign(a)^sign(b))
+
+i128divsmall	14	integers	regression-twin		i128/u128 DIV small/small fall-through to single-word (no companion): 100/7==14
+
+i128divwide	0	integers	regression-twin	EMPTY	i128/u128 {lo,hi} wide DIV via 128-iter shift-subtract long division: (2^70)/(2^10)==2^60
+
+i128eq	7	integers	regression-twin		i128/u128 {lo,hi} carrier Slice-1: wide EQ over both words (a+b)==(b+a)==2^64; hi==hi && lo==lo
+
+i128mulcarry	7	integers	regression-twin		i128/u128 {lo,hi} wide MUL: lo*lo carry into hi via 32-bit-limb mulhi (2^40 * 2^40 = 2^80, hi=2^16); 2^80>2^40; baseline single-word 0 -> exit 1
+
+i128mulcross	7	integers	regression-twin		i128/u128 {lo,hi} wide MUL: hi*lo cross term (2^64 * 2 = 2^65, hi=2 from a.hi*b.lo); read back 2^65>2^64; baseline single-word 0 -> exit 1
+
+i128mulneg	7	integers	regression-twin		i128/u128 {lo,hi} wide MUL: signed negative*positive (-(2^40)*2^40 = -(2^80), negative high word via two-complement); signed <0; baseline single-word 0 -> exit 1
+
+i128mulsmall	42	integers	regression-twin	EMPTY	i128/u128 {lo,hi} wide MUL: small*small stays correct (6*7=42, hi=0), low-64 product byte-identical; narrow-cast readback; stable baseline+post-mul
+
+i128remneg	7	integers	regression-twin		i128 signed REM takes dividend sign: (-100) % 7==-2
+
+i128remsmall	2	integers	regression-twin		i128/u128 REM small/small fall-through: 100 % 7==2
+
+i128remwide	0	integers	regression-twin	EMPTY	i128/u128 {lo,hi} wide REM: (2^70) % (2^10+3)==894 (hand-computed via 2^10==-3 mod 1027)
+
+i128shl64	7	integers	regression-twin		i128/u128 {lo,hi} wide SHL by exactly 64 (word-swap boundary): 1<<64 = 2^64; n==64 edge, no undefined 64-bit sub-shift
+
+i128shlcross	7	integers	regression-twin		i128/u128 {lo,hi} wide SHL crossing word boundary (1<<70 = 2^70, hi=2^6); read 2^70>2^64; baseline single-word 1<<6 -> exit 1
+
+i128shr0	7	integers	regression-twin		i128/u128 {lo,hi} SHR by 0 identity edge: a>>0 == a; n==0 cross term must vanish (no leak into low word)
+
+i128shrarithneg	7	integers	regression-twin		i128 {lo,hi} ARITHMETIC SHR of negative (sign in high word) crossing word: -(2^80) >> 68 stays negative via Sar sign-fill (n>=64)
+
+i128shrcross	0	integers	regression-twin	EMPTY	i128/u128 {lo,hi} wide logical SHR crossing down (2^80 >> 70 = 2^10=1024, high word bits shift into low); n>=64 path
+
+i128sltneg	7	integers	regression-twin		i128/u128 {lo,hi} carrier Slice-1: SIGNED lt with negative i128 (n=3-5=-2, hi=-1 via borrow) < p=3; signed high-word compare decides
+
+i128subborrow	7	integers	regression-twin		i128/u128 {lo,hi} carrier Slice-1: SUB borrow across the 64-bit word (2^64 - 1 = 2^64-1) then (2^64-1)<2^64; exercises borrow-out + wide lt
+
+i32mul	5	integers	boundary		i32 multiply overflow wraparound then arithmetic right shift
+
+i32shlcount	7	integers	regression-twin		SHIFT-COUNT WIDTH: u64<<i32-count(40) matches literal count; signed narrow count also mis-truncated pre-fix
+
+i64max	57	integers	boundary		i64::MAX literal lexes+compiles, signed modulo % 250
+
+inbarrw	7	security	regression-twin		in-bounds checked fixed-array write baseline
+
+inbedge	88	security	boundary		Vec write at idx==len-1 boundary passes bounds check
+
+inbstr	98	strings	semantic	EMPTY	in-bounds held-local as_bytes() index read b[1] returns 98
+
+inbvecr	42	security	control-pair		in-bounds Vec read baseline, no false OOB vs oobread
+
+inbvecw	42	security	regression-twin		in-bounds checked Vec write baseline for map_vec_set
+
+inferiter	14	iterators	regression-twin		for-loop over untyped &Vec ref .iter() summation (R194)
+
+inferlet	63	patterns-match	regression-twin		binding-arm match on untyped Infer-typed let scrutinee (R194)
+
+inferrefbothderef	7	strings	regression-twin		inferred both-sides ref deref, full String content compare
+
+inferrefcopy	1	memory	regression-twin		Path-copy of ref-typed local preserves inferred &String through levels
+
+inferrefeq	1	strings	regression-twin		inferred &String ref deref-compared to String, equality
+
+inferrefidx	1	memory	regression-twin		inferred &String ref into Vec index deref-compared
+
+inferrefmut	42	memory	regression-twin		inferred let r=&mut x scalar ref deref-assign and read
+
+inferrefne	5	strings	regression-twin		inferred ref deref String != comparison
+
+inlinefieldgetctrl	66	collections	control-pair		inline struct-field HashMap get deref cast
+
+inlinegetctrl	33	collections	control-pair		inline match HashMap get() Some(sv) deref
+
+io_file_rust	42	io-modules	tri-representational		std::io File round-trip with Result/? and IoError enum
+
+io_file_sigil	42	io-modules	tri-representational		sigil file round-trip via try/Result free-functions and IoError
+
+iterall0	7	iterators	semantic		Vec iter().all() first-fails short-circuit returns 0
+
+iterall1	1	iterators	semantic		Vec iter().all() predicate all-true returns 1
+
+iterany	1	iterators	regression-twin		Vec.iter().any(|x| *x > 4) true short-circuit
+
+iterfilterctl	2	iterators	control-pair		iterator .iter().filter(pred).count() still routes to iterator terminal after Option::filter added
+
+iterfold	10	iterators	semantic		Vec iter().fold(0, closure) accumulator reducer
+
+iterfoldk	118	iterators	semantic		Vec iter().fold seeded from nonzero init arg (100)
+
+itermapsum	12	iterators	regression-twin		Vec iter().map().sum() adapter+reducer (was SIGSEGV)
+
+itermapsummul	30	iterators	regression-twin		v.iter().map(|x| *x*K).sum() register-form MUL no longer clobbers the live *x (re-lower via proven for-vec accumulate); baseline canon buggy 36
+
+itermapsumsubl	7	iterators	regression-twin		v.iter().map(|x| K-*x).sum() const-on-left SUB no longer aliases the live *x; baseline canon buggy 0
+
+itermax	7	iterators	regression-twin		Vec iter().max() returns Some(max) via minmax fold
+
+itermaxempty	99	iterators	boundary		iter().max() on empty Vec returns clean None
+
+itermin	2	iterators	semantic		Vec iter().min() returns Some(min), elem<best fold
+
+iterminneg	12	iterators	boundary		iter().min() over negatives uses signed Lt compare
+
+iterproduct	24	iterators	semantic		Vec iter().product() multiplicative reducer
+
+itersum	15	iterators	regression-twin		Vec iter().sum() reducer in method-chain (was loud-sink noop)
+
+j99	99	integers	semantic		i32 literal 99 returned (duplicate constant program)
+
+labeledbreak	7	control-flow	regression-twin		labeled break/continue plus loop break-with-value
+
+letfloatadd	13	floats	semantic		f64 addition of two let-bound values
+
+letfloatcopy	6	floats	semantic		f64 let copy from int-cast value
+
+letfloatfield	9	floats	semantic		reading f64 struct field into let binding
+
+letfloatmul	42	floats	semantic		f64 multiplication of two let-bound values
+
+letsqrt	5	floats	semantic		f64 sqrt() method on let-bound value
+
+lexdotexp	200	floats	regression-twin		float literal 1.e2 lexed as 100.0 not field access SIGSEGV
+
+lextraildot	7	floats	regression-twin		trailing-dot float literal 1. lexed as 1.0 not rejected
+
+lextupleguard	11	misc	regression-twin		tuple field access t.0/t.1 survives trailing-dot lexer change
+
+littuplematch	1	patterns-match	regression-twin		guard-free literal tuple (3,4) both elements tested
+
+littuplemiss	35	patterns-match	regression-twin		guard-free literal tuple miss falls to binding arm
+
+localgetbindctrl	55	collections	control-pair		local HashMap get().unwrap() bound then deref
+
+localpushstr	5	strings	control-pair	EMPTY	local String push_str write-back control, no &mut param
+
+localslicearr_idx	20	collections	regression-twin		index local &[i64] slice binding bound to array
+
+localslicearr_iter	60	iterators	regression-twin		for-loop over local &[i64] slice .iter() summation
+
+localslicearr_len	3	collections	regression-twin		.len() on local &[i64] slice binding
+
+localslicestruct_fld	44	collections	regression-twin		index local &[S] struct slice then read field
+
+localsliceu8_ctrl	20	collections	control-pair		local &[u8] slice binding index unchanged by byte-pack
+
+localsliceu8_idx	20	collections	regression-twin		index local &[u8] slice over qword-slotted [u8;3] array
+
+localsliceu8vec_idx	20	collections	regression-twin		index local &[u8] slice over byte-packed Vec<u8>, stride 1
+
+localvecu8idxctrl	14	collections	control-pair		local Vec<u8> byte-stride indexed read baseline
+
+loopaccum	10	control-flow	semantic		while loop accumulating sum of 0..4
+
+looparr	10	control-flow	regression-twin		while-loop indexed read/sum over fixed [i32;4] array
+
+loopbrk	42	control-flow	regression-twin		let r = loop { break value } value binding
+
+loopcount	5	control-flow	semantic		while loop incrementing counter until 5
+
+loopstmtstore	5	control-flow	regression-twin		loop-block stmt then deref-store executes
+
+lowerexit	121	strings	semantic		str.to_lowercase() ASCII then as_bytes()[1]
+
+lowerout	0	strings	regression-twin	Y	to_lowercase() mixed-case String printed via println!
+
+mapall	1	iterators	semantic		CHAINED TERMINAL: v.iter().map(f).all(pred). map(*10) -> {10..60}; all(>5) -> true -> 1. Pins canon==stage2==1.
+
+mapany	1	iterators	semantic		CHAINED TERMINAL: v.iter().map(f).any(pred). map(*10) then any(>45) — the terminal tests the MAPPED value. 50,60 pass -> true -> 1 (short-circuit at 5
+
+mapanyrng	1	iterators	semantic		CHAINED TERMINAL over a bounded RANGE: (a..b).map(f).any(pred). (1..7) map(*10) then any(>45) -> 50,60 pass -> true -> 1. Pins canon==stage2==1.
+
+mapf64	3	collections	regression-twin		HashMap<String,f64> scalar value boxing on get().unwrap() (R204)
+
+mapf64math	10	collections	regression-twin		boxed f64 HashMap values deref then f64 multiply
+
+mapf64overwrite	7	collections	regression-twin		HashMap re-insert same key overwrites boxed f64 value
+
+mapf64remove	59	collections	regression-twin		HashMap remove returns boxed f64 by-value with deref
+
+mapfiltcollect	180	iterators	semantic		map-then-filter .collect(): v=[1..6].map(*10).filter(>25) -> [30,40,50,60]. sum 180. Additive 2-combinator chain (canon uses none); pins canon == stag
+
+mapfiltcount	4	iterators	semantic		map(*10).filter(>25).count() over [1..6] -> {30,40,50,60} = 4.
+
+mapfiltempty	7	iterators	boundary		map-then-filter empty result: filter passes none -> collect len 0.
+
+mapfiltrng	180	iterators	semantic		range map-then-filter sum: (1..7).map(*10).filter(>25).sum() -> 180.
+
+mapfiltsum	180	iterators	semantic		map(*10).filter(>25).sum() -> 30+40+50+60 = 180.
+
+mapfold	210	iterators	semantic		CHAINED TERMINAL: v.iter().map(f).fold(init, |a,x| BODY). map(*10) then sum: 0+10+20+30+40+50+60 = 210. Fused: {let mut a=init; for e in SRC {let x=f(
+
+mapi64big	160	collections	regression-twin		HashMap<String,i64> large value (>=65536) boxing (R204)
+
+matchoperand	15	control-flow	control-pair		match-expr as let-RHS operand composes with +5
+
+matchoperand_sigil	15	patterns-match	semantic		match expression as operand of add, result plus 5
+
+matchoperandmul	40	control-flow	regression-twin		runtime match as LHS operand of *
+
+matchoperandnested	13	patterns-match	regression-twin		two inline runtime match-operands feeding one binop, both live
+
+matchoperandparam	15	control-flow	regression-twin		runtime match as LHS operand of + reg-clobber
+
+matchoperandrhs	15	control-flow	control-pair		runtime match as RHS operand stays correct
+
+matchoperandwlocal	15	patterns-match	control-pair		match bound to local then added; pre-R215 baseline
+
+matchstmtthenstore	18	control-flow	regression-twin		match-block stmt then deref-store advances pointer
+
+matmul	42	real-program	real-program		2x2 integer matrix multiply with nested 2D array indexing
+
+mconstexpr	43	integers	tri-representational		top-level i64 const K used in arithmetic expression
+
+mconstexpr_sigil	43	integers	tri-representational		sigil {const: K} item decl in arithmetic expression
+
+mcontinue	50	control-flow	tri-representational		continue skips loop-body remainder in while loop
+
+mcontinue_sigil	50	control-flow	tri-representational		sigil !continue arm skips add in while loop
+
+merkle	42	real-program	real-program		Merkle root over 4 leaves via SHA-256 digest concat
+
+methodcollide	37	collections	regression-twin		user fns insert/get don't shadow HashMap builtin methods
+
+methodcollide2	134	collections	regression-twin		user fns push/len don't shadow Vec builtin methods
+
+methodret_vec_for	42	iterators	regression-twin		method-return Vec inferred local iterated via for &data
+
+min_bugd	33	self-host-vm	self-host		canon vs stage2 divergence on &Vec .len() method resolution
+
+min_formula	55	collections	regression-twin		minimal repro: &[u8] param s[*i]->f64, stride-8 canon miscompile (55)
+
+min_glob	1	collections	regression-twin		minimal repro: &[u8] param scan vs const b'*', stride miscompile (1)
+
+min_tsv	21	iterators	regression-twin		minimal repro: &[i64].iter() slice-param loop (was Iterator::next noop-stub SIGSEGV)
+
+mine_wexpr_mixed	42	integers	control-pair	Y	COMPUTED-WIDE-ARG-TWIN (control): the fix (wide computed arg b*3 renders full) alongside the invariants that MUST stay unchanged — the bound-local con
+
+mine_wl_ctrl_u64max	7	integers	regression-twin		CONTROL: u64::MAX literal (one below the wide threshold) stays a normal u64 literal
+
+mine_wl_expr_arith	7	integers	regression-twin	Y	wide literal *2 in arithmetic expr position hoisted
+
+mine_wl_expr_call	9	integers	regression-twin		wide literal as call argument hoisted
+
+mine_wl_expr_cmp	16	integers	regression-twin	Y	wide literal in comparison operand hoisted; struct-present no longer corrupts block
+
+mine_wl_expr_neg	5	integers	regression-twin		negative i128 wide literal in expr position hoisted (0-mag, i128 typed)
+
+mine_wl_expr_umax	1	integers	regression-twin		u128::MAX wide literal in comparison, bit-exact
+
+mine_wl_i128_max	7	integers	boundary		i128 wide literal = i128::MAX = 2^127-1, where the LOW word is 0xFFFF...FFFF (>= 2^63, top bit SET) — the case the desugar previously sign-extended, d
+
+mine_wl_i128_neg	7	integers	regression-twin		negative i128 wide literal -(3*2^64+7) desugars to 0 - construction; == zero - p
+
+mine_wl_i128_negmax	7	integers	semantic		NEGATIVE i128 wide literal -(2^127-1). The magnitude's low word is >= 2^63, so this exercises the same sign-extension bug under the `0 - <mag>` negate
+
+mine_wl_i128_pos	7	integers	regression-twin		signed i128 positive wide literal 3*2^64+7 desugars correctly
+
+mine_wl_u128_2p64	7	integers	regression-twin		wide decimal literal 2^64 (lo=0,hi=1) desugars to (hi<<64)+lo; == (u64::MAX as u128)+1
+
+mine_wl_u128_max	0	integers	regression-twin	EMPTY	wide literal u128::MAX (all bits set) desugars correctly; == (u64::MAX<<64)+u64::MAX
+
+mine_wl_u128_maxwrap	7	integers	regression-twin		wide literal u128::MAX + 1 wraps below itself (mod 2^128)
+
+mine_wl_u128_mid	7	integers	regression-twin		wide literal 3*2^64+7 (nonzero lo and hi halves) desugars correctly
+
+minrpntyped	30	control-flow	regression-twin		match-stmt deref-store swallowed causing OOB (rpn repro)
+
+mlogic	15	control-flow	tri-representational		&& / || short-circuit skips trapping division RHS
+
+mlogic_sigil	15	control-flow	tri-representational		sigil and/or short-circuit lowering skips trapping div RHS
+
+mlp	42	real-program	real-program		2-layer MLP forward pass, ReLU hidden, argmax class
+
+mm_plainstr_ctrl	5	strings	control-pair		plain local String .len() (no tuple/struct) control
+
+mm_structstr_ctrl	5	strings	control-pair		struct-field String .len() dispatch (non-tuple control)
+
+mm_tuplei64_ctrl	42	integers	control-pair		i64 tuple element t.1 read with bitwise-and mask
+
+mm_tuplevec_ctrl	2	collections	control-pair		tuple Vec element .len() stays __ubeloer_vec_len
+
+mreturn	9	control-flow	tri-representational		early return from if-branch before tail expr
+
+mreturn_sigil	9	control-flow	tri-representational		sigil !return arm early-exits main with 9
+
+mscalar	109	patterns-match	regression-twin		scalar literal match scrutinee with enum-variant arms
+
+mtuplestruct	16	types-traits	tri-representational		two-field tuple struct S(i64,i64) construct + .0/.1 field read
+
+mtuplestruct_sigil	16	types-traits	tri-representational		sigil {struct: S} positional tuple-struct declaration
+
+mutinline	4	memory	control-pair		&mut String then inline .len() slot reload control
+
+mutscalarparam	6	memory	control-pair		&mut i64 param deref-increment control
+
+mutstrbuild	6	memory	regression-twin		sequential &mut String param push_str accumulation across calls
+
+mutstrparam	2	memory	regression-twin		push_str on &mut String param propagates to caller
+
+mutstrpush	3	memory	regression-twin		.push(char) on &mut String param propagates to caller
+
+mutstrreassign	3	memory	regression-twin	EMPTY	*s=String::from through &mut String param replaces caller
+
+mutthenref	4	memory	regression-twin		immutable &String after &mut homing delivers thin ref
+
+mutthenref2	6	memory	regression-twin		two &mut calls then immutable &String reloads current buffer
+
+mutthenrefeq	1	memory	regression-twin		== on &String param after &mut homing thin ref
+
+mutthenrefloop	5	memory	regression-twin		loop &mut String appends then immutable &String read
+
+mutvecparam	2	memory	control-pair		&mut Vec<i64> param push in-place control
+
+namedstructpat	85	patterns-match	regression-twin		named-struct pattern S{p,q} destructuring in match
+
+nancmp	1	floats	boundary		NaN != NaN self-inequality via 0.0/0.0
+
+nancmpeq	0	floats	boundary	EMPTY	NaN == NaN self-equality is false
+
+narrownot	31	integers	regression-twin	EMPTY	narrow-int ! NOT masks/normalizes (!0u8==255)
+
+narrowwrap	31	integers	regression-twin		i8/i16 signed wrapping_add/sub/mul sign-extend (127i8.wrapping_add(1)=-128)
+
+nesttup2	57	patterns-match	regression-twin		nested let-tuple (a,(b,c)) inner.0 read inner.1 (now recurses via materialized single-level place)
+
+nesttupdeep	142	patterns-match	regression-twin		three-level nested let-tuple (a,(b,(c,d))) each sub-element resolves correctly
+
+nesttupfirst	57	patterns-match	regression-twin		nested let-tuple ((a,b),c) inner-first element read inner.1 before fix
+
+nesttupflat	120	patterns-match	regression-twin		flat let-tuple (a,b,c) control — must stay byte-identical after nested fix
+
+nesttuplenoguard	6	patterns-match	regression-twin		guard-free nested tuple literal ((1,y),z) recursion
+
+nesttupmixed	142	patterns-match	regression-twin		mixed let-tuple (a,(b,c),d) flat outer + nested middle sub-tuple
+
+net_socketpair_rust	3	io-modules	tri-representational	Y	AF_UNIX socketpair send/recv round-trip with TcpStream and Result/?
+
+net_socketpair_sigil	3	io-modules	tri-representational	Y	sigil socketpair send/recv round-trip via try/Result and NetError
+
+nnfwd	12	real-program	real-program		float dot-product + ReLU neural forward pass
+
+okorelse	5	errors	regression-twin		Option::ok_or_else builds Result, match Ok/Err
+
+oobread	101	security	security-repro		OOB Vec read panics 101, controlled-OOB-read info-leak
+
+oobstr	101	security	security-repro		OOB held-local as_bytes index b[10] panics (was memory leak)
+
+oobwrite	101	security	security-repro		OOB Vec write panics 101, controlled-OOB-write gadget
+
+opadd	10	types-traits	semantic		user struct a+b desugars to impl Add::add
+
+opaddm	10	types-traits	regression-twin		explicit a.add(b) method call desugar target unchanged
+
+opchain	14	integers	regression-twin		primitive integer chain a*b+2 unaffected by overload gate
+
+opchain2	20	types-traits	semantic		chained struct op c+c infers op-result type P
+
+opchain3	15	types-traits	semantic		chained Add-overload a+b+b with op-result-expression LHS inference
+
+openslice	164	strings	regression-twin		open-ended string slice s[lo..] length avoiding usize underflow
+
+openslice_sigil	164	strings	semantic		open-ended string slice ranges s[6..]/s[0..]/s[1..4] then .len()
+
+opint	12	integers	regression-twin		primitive integer 7+5 unaffected by struct-overload gate
+
+opmul	12	types-traits	semantic		user struct a*b routes to impl Mul::mul
+
+opstr	4	strings	regression-twin		String + &String concat unaffected by overload gate
+
+opsub	12	types-traits	semantic		user struct a-b routes to impl Sub::sub
+
+optandthen	10	errors	regression-twin	EMPTY	Option::and_then with closure returning Option (was refuse-91), Some-arm not re-wrapped
+
+optandthennone	7	errors	regression-twin		Option::and_then None short-circuit yields None, unwrap_or(0)
+
+optcloned	5	errors	regression-twin		Option::cloned() on Option<&T> deref-copy to Option<T> (R172)
+
+optfilter	5	errors	regression-twin		Option::filter closure predicate over a direct Some(..) temporary (was refuse-91), ref-x binding
+
+optfilternone	7	errors	regression-twin		Option::filter predicate-fails path yields None
+
+optionor	42	errors	regression-twin		Option::or(alt) value-fallback combinator
+
+optmapctl	60	iterators	control-pair		genuine Option::map still desugars as Option::map after the turbofish-collect fix
+
+opttup	37	patterns-match	regression-twin		Some((a,b)) Option tuple destructure with None arm (R171)
+
+p_c1	42	collections	semantic		&[u8] param index at offset 1 returns byte value (pb[1]='*'=42)
+
+p_collection_render_arrayloop	9	collections	semantic	Y	elementwise println of a fixed array with index and running sum
+
+p_collection_render_dbgvecfieldedge	0	collections	boundary	Y	EDGE container-field {:?} at length corners: empty Vec then single element
+
+p_collection_render_enumpayload	0	collections	semantic	Y	{:?} of an enum across unit, tuple-payload and struct-payload variants
+
+p_collection_render_pushthenrender	0	collections	semantic	Y	push into a Vec then move it into a struct field and {:?} the struct
+
+p_collection_render_structfieldvecloop	0	collections	semantic	Y	index a Vec living inside a struct field (b.xs[i]) elementwise, then its len
+
+p_collection_render_structvecfield	0	collections	semantic	Y	{:?} of a struct carrying a container-valued Vec field
+
+p_collection_render_vecloop	0	collections	semantic	Y	elementwise println of a Vec<i64> between two stdout markers
+
+p_collection_render_vecstructloop	0	collections	semantic	Y	index a Vec<STRUCT> then read a field, printed elementwise
+
+p_debug_vs_display_charcast_disp_vs_dbg	0	strings	semantic	Y	u8-as-char Display vs Debug vs the numeric u8 rendering of the same value
+
+p_debug_vs_display_dbg_i64_extremes	0	strings	boundary	Y	EDGE i64::MIN/i64::MAX render identically for {} and {:?}
+
+p_debug_vs_display_dbg_shortstring_len	0	strings	boundary	Y	EDGE {:?} of String content at lengths 1..4 (short-String dual_len region)
+
+p_debug_vs_display_dbg_struct_scalarfields	0	strings	semantic	Y	{:?} of a flat struct with char/bool/u8/&str fields, per-field quoting
+
+p_debug_vs_display_fmt_debug_matrix	0	strings	semantic	Y	format! {:?} Debug over i64/u8/bool/char/&str/String (char and str quote-wrapped)
+
+p_debug_vs_display_fmt_display_matrix	0	strings	semantic	Y	format! {} Display over i64/u8/bool/char/&str/String in one program
+
+p_debug_vs_display_mixed_holes_fmt	0	strings	semantic	Y	one format string mixing {} and {:?} holes plus literal text around them
+
+p_debug_vs_display_println_bool_expr	0	strings	semantic	Y	bool comparison expression as a println! arg for both {} and {:?}
+
+p_debug_vs_display_println_display_matrix	0	strings	semantic	Y	println! {} Display over i64/u8/bool/char/&str/String direct to stdout
+
+p_debug_vs_display_signed_disp_vs_dbg	0	strings	semantic	Y	negative i64 renders identically for {} Display and {:?} Debug
+
+p_f64_shortest_common	105	floats	regression-twin	Y	SHORTEST-ROUND-TRIP Display of 5e-7/0.1/1.0/0.3/1e-7 -- 5e-7 was rendered "0" by the truncating dtoa
+
+p_f64_shortest_e19_e20	103	floats	boundary	Y	SHORTEST-ROUND-TRIP Display at 1e19/1e20/1.5e19, above 2^63 where the old integer cast saturated
+
+p_f64_shortest_max	104	floats	boundary	Y	SHORTEST-ROUND-TRIP Display of f64::MAX and -f64::MAX (309-digit positional expansion)
+
+p_f64_shortest_neg	106	floats	boundary	Y	SHORTEST-ROUND-TRIP Display of negatives across the range; sign now emitted from bit 63 inside the renderer
+
+p_f64_shortest_nonfinite	107	floats	regression-twin	Y	NaN/-NaN/inf/-inf/-0/+0 preserved through the rewire (671333b guard behaviour, now inside the blob)
+
+p_f64_shortest_pow2	102	floats	boundary	Y	SHORTEST-ROUND-TRIP Display at 2^53 / 2^62 / 2^63 -- the old truncating dtoa cliffs
+
+p_f64_shortest_subnormal	101	floats	boundary	Y	SHORTEST-ROUND-TRIP Display across the subnormal range and the subnormal/normal boundary; longest-output case (1078 B)
+
+p_f64_to_bits	77	floats	regression-twin		@loud-sink regression: f64::to_bits(). The METHOD form `x.to_bits()` was a K1 SILENT NOOP -- "to_bits" sat on crate_to_elf.ub's is_selfhost_noop_allow
+
+p_f64_to_bits_assoc	79	floats	regression-twin		ALTERNATE-FORM twin: the ASSOCIATED spelling `f64::to_bits(x)` must agree with the METHOD spelling `x.to_bits()`. This is the split that motivated the
+
+p_f64_to_bits_roundtrip	78	floats	regression-twin		@loud-sink regression: f64::from_bits / f64::to_bits are exact inverses. from_bits already worked (a bare Rvalue::Use, see fbits.ub); to_bits was a si
+
+p_float_display_band_e9	0	floats	regression-twin	Y	B10a Display in the ~9.007e9 band where the scaled product passes 2^53 and fabricates fractions
+
+p_float_display_cliff_e12	0	floats	regression-twin	Y	B10a Display either side of the ~9.223e12 i64 overflow cliff of the 1e6-scaled product
+
+p_float_display_controls	0	floats	regression-twin	Y	B10a CONTROLS -- small/mid magnitudes on the untouched scale path must not move
+
+p_float_display_nonfinite	0	floats	regression-twin	Y	B10a Display of NaN/+inf/-inf/-0.0 -- all four were unguarded punctuation garbage or sign-dropped
+
+p_float_magnitude_decimal_frac	0	floats	semantic	Y	Display of non-dyadic decimal fractions 0.1/0.2/3.14159/12345.6789
+
+p_float_magnitude_e10_e11	0	floats	boundary	Y	EDGE 1e10/1e11 integral doubles near the scale-by-1e6 overflow threshold
+
+p_float_magnitude_e12_boundary	0	floats	boundary	Y	EDGE 1e11 vs 1e12 integral doubles straddling the scale-by-1e6 threshold
+
+p_float_magnitude_e8_e9_safe	0	floats	semantic	Y	CONTROL below the scale-overflow threshold: 1e8/1e9 integral doubles render exact
+
+p_float_magnitude_exact_binary	0	floats	semantic	Y	Display of exactly-representable binary fractions 1/2/0.5/0.25/0.125/3.25
+
+p_float_magnitude_negzero	0	floats	boundary	Y	EDGE negative-zero and small negatives on the Display path
+
+p_float_magnitude_tiny	0	floats	boundary	Y	EDGE tiny magnitudes 1e-6..1.23e-4 and truncation-to-zero on the Display path
+
+p_float_nonfinite_inf_arith	0	floats	boundary	Y	EDGE arithmetic producing non-finites: inf-inf NaN, inf+inf==inf, checked via compare
+
+p_float_nonfinite_nan_compare	0	floats	boundary	Y	EDGE IEEE NaN compare: every relation but != is false (ne/nlt/ngt/nle/nge)
+
+p_float_nonfinite_negzero_semantics	0	floats	boundary	Y	EDGE -0.0 sign-bit carried through compare (-0.0==0.0, -0.0<1.0) without Display
+
+p_int_width_signed_128_bounds	0	integers	boundary	Y	EDGE 128-bit bounds 0/1/2^64-1/2^64/u128::MAX/-1/i128::MAX/i128::MIN printed with {}
+
+p_int_width_signed_casts	0	casts	boundary	Y	EDGE `as` across widths and signs: truncation, sign-extension, reinterpret at MIN/MAX
+
+p_int_width_signed_divrem_widths	0	integers	boundary	Y	EDGE div/rem picks unsigned ops for u-types and truncating signed ops for i-types at MIN/MAX
+
+p_int_width_signed_i32_i64_bounds	0	integers	boundary	Y	EDGE i32/i64 MIN/MIN+1/-1/0/1/MAX-1/MAX printed with {}
+
+p_int_width_signed_i8_i16_bounds	0	integers	boundary	Y	EDGE i8/i16 MIN/MIN+1/-1/0/1/MAX-1/MAX printed with {}
+
+p_int_width_signed_shift_widths	0	integers	boundary	Y	EDGE >> logical for u-types vs arithmetic for i-types; << does not leak above width
+
+p_int_width_signed_unsigned_bounds	0	integers	boundary	Y	EDGE u8/u16/u32/u64 0/1/MAX-1/MAX printed with {}
+
+p_string_render_dbg_nested_short	0	strings	boundary	Y	EDGE 3-level nested {:?} where every level carries a short String field
+
+p_string_render_dbg_short_field	0	strings	boundary	Y	EDGE {:?} of a struct String FIELD at content lengths 0..4
+
+p_string_render_lensweep_from	0	strings	boundary	Y	EDGE String::from render sweep over lengths 0..8 (heap route)
+
+p_string_render_lensweep_literal	0	strings	boundary	Y	EDGE &str LITERAL render sweep over lengths 0..8 (length-dependent silent-empty)
+
+p_string_render_lensweep_pushchar	8	strings	boundary	Y	EDGE push(char) accumulator printed at every length 0..8
+
+p_string_render_lensweep_pushstr	8	strings	boundary	Y	EDGE push_str accumulator printed at every length 0..8
+
+p_string_render_recursive_guard	53	strings	boundary	Y	EDGE recursive String render guarded by len()>0 across 1..8-char names
+
+paramarru8_idx	20	collections	regression-twin		&[u8] slice param index over array source, byte stride-1
+
+paramarru8_iter	60	iterators	regression-twin		for-loop iter over &[u8] slice param of array source
+
+paramarru8_local	20	collections	regression-twin		local &[u8] slice passed to &[u8] param, call-site byte-pack
+
+paramvecu8_ctrl	20	collections	control-pair		Vec-source &[u8] param index stays stride-1 unchanged
+
+parseempty	233	errors	regression-twin		empty-string parse::<i32>() returns Err not Ok(0)
+
+plainf64castctrl	7	casts	control-pair		plain f64 local double cast (x as i64) as i32
+
+plainf64ctrl	8	floats	control-pair		plain f64 addition then cast to i32 baseline
+
+plainfld	7	types-traits	regression-twin		plain struct field access p.y stays unchanged
+
+plainref_f64cast	20	casts	regression-twin		explicitly-typed &f64 local deref cast to i64
+
+plainstr_len_ctrl	5	strings	control-pair		plain local String .len() (no enum payload), == 5
+
+pow	42	real-program	real-program		SHA-256 proof-of-work nonce search for zero top byte
+
+pow1	1	integers	boundary		i32 pow with exponent 0 returns 1
+
+pow2	7	integers	semantic		i32 pow with exponent 1 returns base
+
+pow3	125	integers	semantic		i32 pow exponent 3 equals 125
+
+pow4	34	integers	semantic		i32 pow negative base odd exponent equals -8
+
+pow5	81	integers	semantic		u8 pow exponent 4 equals 81, cast to i32
+
+pow6	35	integers	semantic		i32 pow exponent 10 equals 1024
+
+pow7	36	integers	semantic		u64 pow exponent 9 equals one billion
+
+printdbgenum	0	strings	regression-twin	Y	println! {:?} on an enum struct-variant via the fmt_build_string delegate (re-issued as println!("{}",String)) -> stdout "Rect { w: 3, h: 4 }\n" (sidecar byte-exact). Baseline @968b1e7: println! enum arg not float/struct -> delegate does not fire -> generic print refuses (compile exit 91) -> stdout mismatch FIRES
+
+printdbgnest	0	strings	regression-twin	Y	TWIN: println! {:?} on a 2-level NESTED struct. Delegates through the same fmt_build_string path (re-issued as println!("{}", <rendered String>)), so
+
+printdbgshort	0	strings	regression-twin	Y	ADVERSARIAL TWIN: println! {:?} on nested structs whose INNER (recursed) struct names are 1, 2, 3, 4, 5 chars long AND a 3-LEVEL deep nest with short
+
+printdbgstruct	0	strings	regression-twin	Y	println! {:?} on a flat scalar-field struct via the fmt_build_string delegate (re-issued as println!("{}",String)) -> stdout "Rec { n: 7, s: \"hi\", b: true }\n" (sidecar byte-exact). Baseline @8f28256: struct arg not float -> generic print emits UNPRINTABLE sentinel -> stdout mismatch FIRES
+
+printfloat	0	strings	regression-twin	Y	println!/print! renders f64 {} Display by delegating to format!'s dtoa (fmt_build_string) then printing the String: 1.5f64->"1.5", "val={}"+2.0f64->"val=2", (0.0-3.25)->"-3.25", print! 0.5f64 + "!"->"0.5!" -> stdout "1.5\nval=2\n-3.25\n0.5!\n". Baseline @67ffe5e: float has no bytecode print path -> UNPRINTABLE-FMT-ARG sentinel -> stdout mismatch FIRES
+
+println_hello	0	io-modules	semantic	Y	println! with string literal, returns 0
+
+println_int	0	io-modules	semantic	Y	println! formatting an integer expression
+
+pushfield	5	strings	regression-twin		push_str on struct-field String receiver then field .len()
+
+pushfieldchar	3	strings	regression-twin		String::push(char) on struct-field receiver mutates field
+
+pushfieldeq	1	strings	regression-twin		push_str-built struct field equals literal and String var
+
+pushfieldloop	5	strings	regression-twin		push_str into struct field inside while loop
+
+pushidx	1	strings	regression-twin		push_str on Vec-index String element mutates in place
+
+qchainchain	42	errors	regression-twin		chained ? mk()?.step()?.rd() composing desugar down chain
+
+qchainmethod	42	errors	regression-twin		direct-chain ?-then-method on Result receiver (user/String/Vec)
+
+qchainnest	42	errors	regression-twin		nested direct-chain ?-method as argument to outer ?-method
+
+qchainopt	42	errors	regression-twin		direct-chain ?-then-method on Option receiver
+
+qsort	42	real-program	real-program		recursive in-place quicksort over &mut Vec<i32>
+
+qtrymethod	42	errors	regression-twin		method call on ?-unwrapped Result value (File::open idiom)
+
+qtryoption	42	errors	regression-twin		method call on ?-unwrapped Option value
+
+r4	99	types-traits	semantic		second i64 struct field read via &Foo param
+
+r5	99	types-traits	semantic		direct struct field .y read then cast i32
+
+r6	99	types-traits	semantic		impl method reading self.y field, cast i32
+
+r7	11	types-traits	semantic		direct struct first field .x read, cast i32
+
+radixdec	100	integers	semantic		i128::from_str_radix decimal "100" base 10 parse
+
+radixhex	255	integers	semantic		u32::from_str_radix hex "ff" base 16 parse
+
+rangeall0	7	iterators	regression-twin		REGRESSION TWIN: (a..b).all(pred) FALSE case (short-circuit break path). The first element 1 of 1..6 is not > 2 -> set false, break -> 0.
+
+rangeall1	1	iterators	regression-twin		REGRESSION TWIN: (a..b).all(pred) TRUE case. all starts true; on the first !pred it sets false + breaks. All of 1..6 are > 0 -> true -> 1.
+
+rangeallempty	1	iterators	regression-twin		REGRESSION TWIN: (a..a).all(pred) over an EMPTY range — vacuously TRUE (loop body never runs; acc stays true). (5..5) is empty -> 1. Also pins .fold-i
+
+rangeany0	7	iterators	regression-twin		REGRESSION TWIN: (a..b).any(pred) FALSE case (no element matches -> loop runs to end, no break). None of 1..6 are > 10 -> false -> 0.
+
+rangeany1	1	iterators	regression-twin		REGRESSION TWIN: (a..b).any(pred) TRUE case. any starts false; set true + break on the first matching element. 4 and 5 of 1..6 are > 3 -> true -> 1.
+
+rangeanyempty	7	iterators	regression-twin		REGRESSION TWIN: (a..a).any(pred) over an EMPTY range — vacuously FALSE (loop body never runs; acc stays false). (5..5) is empty -> 0.
+
+rangefold	15	iterators	regression-twin		REGRESSION TWIN: (a..b).fold(init, |acc, x| BODY) on a parenthesized integer Range — was compile-refuse exit 91. try_lower_iter_fold only matched .ite
+
+rangefoldempty	7	iterators	regression-twin		REGRESSION TWIN: (a..a).fold(INIT, ...) over an EMPTY range returns INIT unchanged (loop body never runs). (5..5) empty, init 7 -> 7.
+
+rangefoldk	115	iterators	regression-twin		REGRESSION TWIN: (a..b).fold(NONZERO_INIT, ...) — pins that the fold accumulator is seeded from the init arg (not 0) on the parser range-desugar path.
+
+rangefoldmul	24	iterators	regression-twin		REGRESSION TWIN: (a..b).fold with a NON-ADDITIVE op — product via fold. The body op is passed verbatim, so the range-desugar path is not additive-only
+
+rangemapcollect	7	iterators	regression-twin	EMPTY	(a..b).map(f).collect() no longer panics (paren-Range desugar)
+
+rangemapcollecttf	12	iterators	regression-twin		(a..=b).map(f).collect::<Vec<T>>() turbofish collect, SILENT-WRONG empty-vec guard (was rc 0)
+
+rangematch	254	patterns-match	regression-twin		integer range and or-patterns in match arms
+
+rangeminempty	42	iterators	regression-twin		empty Range .max()/.min() yields Option::None
+
+rangeminmax	42	iterators	regression-twin		Range .max()/.min() closed-form desugar, inclusive and exclusive
+
+rangeorder	7	patterns-match	regression-twin		match literal arm precedes overlapping range arm, first-match
+
+rangesumprod	44	iterators	regression-twin		(a..b).sum()/.product() on integer range — counter-accumulate desugar via lower_method_call
+
+rcarc	8	memory	semantic		Arc::new + clone shared-read parity with Rc
+
+rcassoc	21	memory	semantic		Rc::clone(&r) associated-fn form shares value like method form
+
+rcboxreg	42	memory	regression-twin		Box::new struct method + Box deref still works after Rc
+
+rcderef	7	memory	semantic		Rc::new then deref reads value-inline shared value
+
+rcexpr	24	memory	semantic		Rc deref inside larger arithmetic expression
+
+rcmany	20	memory	semantic		Rc::new with multiple clone() all deref to shared value
+
+rcmeth	42	memory	regression-twin		Rc<struct> method call receiver-peel routes to inner impl (R139)
+
+rcnest	9	memory	semantic		nested Rc<Rc<i32>> double deref to inner scalar
+
+rcshare	42	memory	semantic		Rc clone: two handles observe same shared value
+
+rcstruct	42	memory	semantic		Rc<struct> field access peels inner struct via Box machinery
+
+rdx128_bin_2p64	0	integers	semantic	Y	128-bit radix Display ({:b}) of u128 — walks the {lo,hi} carrier MSB-first, base_bits at a time (drop-hi bug: single-word path rendered only the low w
+
+rdx128_hex_2p64	0	integers	semantic	Y	128-bit radix Display ({:x}) of u128 — walks the {lo,hi} carrier MSB-first, base_bits at a time (drop-hi bug: single-word path rendered only the low w
+
+rdx128_hex_max	0	integers	semantic	Y	128-bit radix Display ({:x}) of u128 — walks the {lo,hi} carrier MSB-first, base_bits at a time (drop-hi bug: single-word path rendered only the low w
+
+rdx128_hex_small	0	integers	semantic	Y	128-bit radix Display ({:x}) of u128 — walks the {lo,hi} carrier MSB-first, base_bits at a time (drop-hi bug: single-word path rendered only the low w
+
+rdx128_hexu_max	0	integers	semantic	Y	128-bit radix Display ({:X}) of u128 — walks the {lo,hi} carrier MSB-first, base_bits at a time (drop-hi bug: single-word path rendered only the low w
+
+rdx128_i128neg1_hex	0	integers	semantic	Y	128-bit radix Display ({:x}) of i128 — walks the {lo,hi} carrier MSB-first, base_bits at a time (drop-hi bug: single-word path rendered only the low w
+
+rdx128_i128neg1_oct	0	integers	semantic	Y	128-bit radix Display ({:o}) of i128 — walks the {lo,hi} carrier MSB-first, base_bits at a time (drop-hi bug: single-word path rendered only the low w
+
+rdx128_oct_2p64	0	integers	semantic	Y	128-bit radix Display ({:o}) of u128 — walks the {lo,hi} carrier MSB-first, base_bits at a time (drop-hi bug: single-word path rendered only the low w
+
+rdx128_oct_lohi	0	integers	semantic	Y	128-bit radix Display ({:o}) of u128 — walks the {lo,hi} carrier MSB-first, base_bits at a time (drop-hi bug: single-word path rendered only the low w
+
+rdx128_pad_hex	0	integers	semantic	Y	128-bit radix Display ({:020x}) of u128 — walks the {lo,hi} carrier MSB-first, base_bits at a time (drop-hi bug: single-word path rendered only the lo
+
+rdx128_wexpr_bin	0	integers	regression-twin	Y	COMPUTED-WIDE-ARG-TWIN: a u128 ADD used DIRECTLY as a {:b} format arg (b+b = 2^65 -> 1 followed by 65 zeros). Guards the wide binary radix path for a
+
+rdx128_wexpr_hex	0	integers	regression-twin	Y	COMPUTED-WIDE-ARG-TWIN: a u128 MULTIPLY used DIRECTLY as a {:x} format arg via format! (b*3 = 3<<64 -> hex 30000000000000000). Guards the wide radix p
+
+rdx128_wexpr_oct	0	integers	regression-twin	Y	COMPUTED-WIDE-ARG-TWIN: a u128 MULTIPLY used DIRECTLY as a {:o} format arg (b*3 = 6<<63 -> octal 6 followed by 21 zeros). Guards the wide octal radix
+
+realasbytes	65	strings	control-pair	EMPTY	real str::as_bytes()[0] still binds intrinsic after anchoring (65)
+
+realstartswith	10	strings	control-pair		real str::starts_with() still binds after anchoring (10)
+
+realunwrap	42	errors	control-pair		real Option::unwrap() on Vec::pop() still binds intrinsic (42)
+
+reassign	99	integers	semantic		mutable i32 local reassigned then returned
+
+refarrayiter	39	iterators	regression-twin		for-loop over &[i64;5] fixed-array reference summation
+
+refarraystruct	21	iterators	regression-twin		for-loop over &[struct;3] fixed-array reading struct fields
+
+reffield	7	memory	regression-twin		address-of scalar struct field yields slot addr (LeaField) then deref
+
+refnomut	5	memory	control-pair		immutable &String with no prior &mut homing control
+
+refpataggr_rust	7	patterns-match	tri-representational		AGGREGATE pointee through a reference pattern: `&(a, b)` against a `&(i64, i64)` scrutinee.
+
+refpatbind_rust	11	patterns-match	tri-representational		REFERENCE-PATTERN BINDING: `&q` against a `&i64` scrutinee must bind `q` to the POINTEE, not to the reference.
+
+refpatderef_rust	11	patterns-match	tri-representational		POSITIVE CONTROL for refpatbind_rust.ub -- byte-identical except the arm is `q => *q` (bind the reference, deref in the body) instead of `&q => q` (de
+
+refuseenum	46	strings	regression-twin		REFUSE control: enum Wrap{Plain(i32),Boxed(Vec<i32>)} has a NON-scalar-payload variant -> fmt_ty_is_scalar_enum false -> all_ok rejects -> None. UPDATED: the refuse now renders the <UBELOER:UNPRINTABLE-FMT-ARG> sentinel instead of an empty String; the REFUSE assertion is unchanged -> 46
+
+refusenest	47	strings	control-pair		TWIN (REFUSE control, RECURSIVE, RETARGETED): a nested struct whose INNER struct has a STILL-DEFERRED non-scalar field must NOT render. As of the Vec<
+
+refusesplitany	127	strings	regression-twin		REFUSE control: str.split(d).any(pred) is UNSUPPORTED and refuses the compile loud (undefined any_over_split_unsupported symbol -> exit 91, run 127), like all/fold/find over split. Baseline: any-over-split fell through to Call("any") which is_selfhost_noop_allowed shipped as a return-0 noop stub -> stuck-FALSE silent-wrong (lone split-terminal slip-through)
+
+refusestruct	46	strings	regression-twin		REFUSE control: struct Bag{v:Vec<Cell>,n:i32} has a DEFERRED Vec<struct> field -> fmt_expr_is_struct false -> all_ok rejects -> None. UPDATED: the refuse now renders the <UBELOER:UNPRINTABLE-FMT-ARG> sentinel instead of an empty String; the REFUSE assertion is unchanged -> 46
+
+repro	198	types-traits	regression-twin		struct with String field, .body read via method and free fn
+
+repro2	198	types-traits	regression-twin		5-field struct .body read via method and free fn
+
+repro3	99	types-traits	regression-twin		5-field struct passed by value, .body field read
+
+resultok	42	errors	regression-twin		Result::ok() desugars to Option via match
+
+rr_ctrl_neighbors	174	strings	control-pair		tuple-local String len, tuple int elem, struct-field String len
+
+rr_getbind_strlen	5	strings	regression-twin		String-element tuple .0.len() on annotated get-bind (parity)
+
+rr_refparam_strlen	5	strings	regression-twin		String-element tuple .0.len() through &(String,i64) param
+
+rsplitnlimit	15	strings	regression-twin		s.rsplitn(n,delim) yields <=n pieces from the right, remainder joined (for-loop + collect)
+
+rsplitreverse	7	strings	regression-twin		s.rsplit(delim) yields split pieces in reverse order (for-loop + collect)
+
+satadd1	21	integers	boundary		u8 saturating_add positive overflow saturates to 255
+
+satadd2	11	integers	semantic		u8 saturating_add no overflow, result cast to i32
+
+satadd3	23	integers	boundary		i8 saturating_add positive overflow saturates to 127
+
+satadd4	24	integers	boundary		i8 saturating_add negative overflow saturates to -128
+
+satadd5	25	integers	boundary		u64 saturating_add overflow saturates to u64::MAX
+
+satadd6	26	integers	semantic		i32 saturating_add no overflow equals 42
+
+satadd7	27	integers	boundary		u16 saturating_add overflow saturates to 65535
+
+satarithreg	234	integers	semantic		i32 mixed multiply-add expression with operator precedence
+
+satsub1	14	integers	semantic		u8 saturating_sub no underflow, result cast to i32
+
+satsub2	28	integers	boundary		u8 saturating_sub underflow saturates to 0
+
+satsub3	29	integers	boundary		i8 saturating_sub negative overflow saturates to -128
+
+satsub4	30	integers	boundary		i8 saturating_sub positive overflow saturates to 127
+
+satsub5	31	integers	boundary		u64 saturating_sub underflow saturates to 0
+
+satsub6	32	integers	semantic		i32 saturating_sub no underflow equals 42
+
+satwrapreg	37	integers	boundary		u8 wrapping_add overflow wraps around to 1
+
+scalarcopy	42	integers	control-pair		integer Path-copy idempotent control
+
+scalarvalmap_ctrl	42	collections	control-pair		scalar-valued HashMap get-bind deref *sv stays i64
+
+scalarvalmap_ctrl2	37	collections	control-pair		scalar-valued HashMap get-bind deref *v unbox load
+
+sha256abc	42	real-program	real-program	EMPTY	SHA-256 of 'abc' single 512-bit block, NIST vector
+
+sha256empty	42	real-program	real-program		SHA-256 of empty string single block, NIST vector
+
+sha256gen	42	real-program	real-program		general SHA-256 over arbitrary Vec<u8>, verified vs 3 NIST vectors
+
+shape	77	patterns-match	semantic		if-let Some over Option<Box<Expr>>.as_deref then match variant
+
+shlspill	205	integers	regression-twin		shift ops operands/results spilled under register pressure
+
+shri_s	252	integers	regression-twin		i32 arithmetic shift-right SAR, -16 >> 2 sign-extends
+
+shri_u	60	integers	regression-twin		u32 logical shift-right SHR, 240 >> 2
+
+skipcount	3	iterators	semantic		.skip(n).count() over Vec::iter -- count terminal on index-gated skip; was refuse-91
+
+skipover	7	iterators	boundary		EDGE n>len: skip(99) on 5-Vec yields NOTHING -> sum 0 + count 0 = 0
+
+skiprange	9	iterators	semantic		.skip(n) over inclusive Range source (1..=5).skip(3).sum()=9; was refuse-91
+
+skipsum	12	iterators	semantic		.skip(n).sum() over Vec::iter -- index-gated fused desugar (i>=n); was refuse-91
+
+skipwhile	3	iterators	semantic		.skip_while(pred).count() over Vec::iter -- STATEFUL latch (skipping=true; flips false at first pred-false). RE-CROSS: {1,2,3,4,1}<3 yields 3,4,AND trailing 1 -> 3; was refuse-91
+
+skipwhileall	7	iterators	boundary		EDGE all-true: skip_while(**x<99) never stops skipping -> yields nothing -> count 0
+
+skipwhilecollect	34	iterators	semantic		.skip_while(pred).collect::<Vec<_>>() CONTENT re-cross: {1,2,3,4,1}<3 = [3,4,1] (trailing 1 IS yielded post-flip); len*10+w[0]+w[2]=34; was refuse-91
+
+skipwhilenone	11	iterators	boundary		EDGE all-false: skip_while(**x<0) stops immediately -> whole Vec {1,2,3,4,1} -> sum 11
+
+skipwhilerange	12	iterators	semantic		.skip_while over inclusive Range (single-deref *x): (1..=5)<3 = {3,4,5} -> sum 12; was refuse-91
+
+skipwhilesum	8	iterators	semantic		.skip_while(pred).sum() -- yields all after latch flips; {1,2,3,4,1}<3 = {3,4,1} -> 8; was refuse-91
+
+slicef64_2slices	24	floats	semantic		float multiply across two &[f64] slice params a[0]*b[0]
+
+slicef64_add	10	floats	semantic		&[f64] slice element addition a[0]+a[1] returning f64
+
+slicef64_bindfirst_ctrl	18	floats	control-pair		&[f64] elements bound to locals then multiplied
+
+slicef64_mul	21	floats	semantic		&[f64] slice element multiply a[0]*a[1] returning f64
+
+slicefield	7	memory	regression-twin		&[T] slice xs[0].field offset resolution at 0/8/16
+
+slicefieldcol	9	memory	regression-twin		&[Node] xs[0].height typed offset under field-name collision
+
+slicefieldidx	9	memory	regression-twin		&[T] xs[i].field with variable usize index offset
+
+slicefieldwrite	7	memory	regression-twin	EMPTY	&mut [T] xs[0].b=40 store at field offset not 0
+
+slicei64_ctrl	33	integers	control-pair		&[i64] slice element addition s[0]+s[1] (i64 control)
+
+slicei64param	30	collections	control-pair		&[i64] slice-param index stays stride-8 qword load (xs[2]=30)
+
+sliceiter_bare	21	iterators	semantic		bare for x in &[i64] param (no .iter()), sum=21
+
+sliceiter_struct	6	iterators	semantic		for p in &[P].iter() struct slice, sum p.x field=6
+
+sliceiter_sum	21	iterators	semantic		for x in &[i64].iter() over array-literal param, sum=21
+
+sliceiter_sumv	21	iterators	control-pair		slice-iter loop over &Vec descriptor source, sum=21
+
+sliceparam_ctrl	20	collections	control-pair		&[i64] slice param index keeps stride-8 descriptor
+
+sliceparamctrl	15	collections	control-pair		&[i64] slice parameter iterated summation, control baseline
+
+sliceparr_idx	9	collections	semantic		array-literal &[i64] param indexed xs[2] via descriptor data_ptr (9)
+
+sliceparr_len	3	collections	semantic		array-literal &[i64] param .len() reads descriptor header (3)
+
+sliceparr_lenl	3	collections	semantic		array local passed as &[i64] param, .len() reads descriptor (3)
+
+slicestrfield	57	memory	regression-twin		&[Task] xs[i].prio i64 past inline-String field 0
+
+sliceu8param	53	collections	regression-twin		&[u8] slice-param index bytes[5] uses stride-1 byte load (53)
+
+sliceu8paramwrite	99	memory	regression-twin		index-assign b[i]=v through &mut [u8] slice param, byte-stride store
+
+sliceu8scan	5	collections	regression-twin		&[u8] param loop-scan vs constant byte, stride-1 fix (count 5)
+
+slicevec_len	3	collections	control-pair		&Vec fed to &[i64] param passes through unwrapped, .len()=3
+
+softmax	42	real-program	real-program		numerically-stable softmax over [1,2,3] via user-space exp
+
+splitat	23	strings	feature		str.split_at(n) -> (&str,&str) via emit_str_slice_call: split_at(2) of hello -> (he,llo), 2*10+3
+
+splitat0	5	strings	boundary		str.split_at(0): empty first slice, whole string second (0*10+5)
+
+splitatcontent	5	strings	feature		str.split_at content-verified via as_bytes: he/llo real bytes h=104,e=101,l=108 not wild ptr
+
+splitatctl	10	strings	control-pair		split_at control: str.get(1..4) Option<&str> + tuple destructure machinery split_at composes from, sans split_at
+
+splitatend	50	strings	boundary		str.split_at(len): whole first, empty second (5*10+0)
+
+splitchar	4	iterators	control-pair		for w in s.split(' ') char-literal delimiter baseline
+
+splitcollect	7	strings	regression-twin	EMPTY	str.split(',').collect::<Vec<&str>>() and splitn(2) collect
+
+splitcount	3	strings	regression-twin		bare str.split(d).count() terminal over a split source
+
+splitfiltcount	1	strings	regression-twin		str.split(d).filter(p).count() filter+count over split
+
+splitfilterctl	2	strings	control-pair		split-source .filter(pred).count() still fuses as iterator terminal after Option::filter added
+
+splitmapcollect	9	strings	regression-twin		str.split(d).map(f).collect() map-then-collect over split (was a crash)
+
+splitmapcollecttf	3	strings	regression-twin		str.split(d).map(f).collect::<Vec<T>>() turbofish collect (was Option::map SIGSEGV)
+
+splitmaplensum	6	strings	regression-twin		str.split(d).map(|p| p.len()).sum() map-then-sum over split pieces
+
+splitmapsum	6	strings	regression-twin		str.split(d).map(parse).sum() CSV parse-and-sum (integration-test culprit)
+
+splitmc	3	strings	regression-twin	EMPTY	multichar split() on "::" substring delimiter, piece count
+
+splitmcdis	2	strings	regression-twin		multichar split "::" discriminator with lone ':' present
+
+splitmcfirst	3	strings	regression-twin		multichar split "::" first-piece length content oracle
+
+splitn1w	5	strings	boundary		splitn(1, ":") edge: zero splits, whole string one part
+
+splitn2	2	strings	regression-twin		splitn(2, ":") part count, remainder left un-split
+
+splitn2last	3	strings	regression-twin		splitn(2, ":") last piece is un-split remainder length
+
+splitncount	2	strings	regression-twin		bare str.splitn(n,d).count() split-count over splitn
+
+splitspace	4	iterators	regression-twin		for w in s.split(" ") single-char string-literal delimiter
+
+splitunwrap_i64	111	collections	regression-twin	EMPTY	split get() then path .unwrap() deref &i64 unbox
+
+splituse	6	iterators	regression-twin		s.split(" ") pieces summed via w.len()
+
+splitwhitespace	3	strings	regression-twin		s.split_whitespace() collapses whitespace runs, skips empty tokens (for-loop + collect)
+
+sprintln_sigil	0	io-modules	regression-twin	Y	sigil (mac println) string-literal format leaf (Finding A); stdout 42
+
+sqrtbindctrl	5	casts	control-pair		bind-first let r=x.sqrt() then Path-inner r as i32 cast
+
+sqrtcastdirect	4	casts	regression-twin		direct f64 sqrt() method-call result cast to i32
+
+sqrtcasti64	7	casts	regression-twin		chained (x.sqrt()) as i64 as i32 MethodCall-inner float-to-int cast
+
+ss_structfield_ctrl	163	strings	control-pair		struct-field tuple neighbors: numeric, Vec len, String field len
+
+ss_structfield_tuple_str	5	strings	regression-twin		String-element tuple .0.len() through struct field base s.t
+
+ss_vecidx_ctrl	207	strings	control-pair		Vec-index tuple neighbors: numeric, Vec len, String field len
+
+ss_vecidx_tuple_str	6	strings	regression-twin		String-element tuple .0.len() through Vec index v[0]
+
+storedrange	37	iterators	regression-twin		stored range value let r=a..b consumed by for i in r (incl a..=b normalized, variable bounds)
+
+strasbytesbare	198	strings	regression-twin		for b in String.as_bytes() bare IntoIterator byte-sum
+
+strasbytesidx	198	strings	control-pair		control: str.as_bytes()[i] dynamic-index byte read
+
+strasbytesidxctrl	67	strings	control-pair		direct str.as_bytes()[2] byte-index unchanged by slice-param fix (67)
+
+strasbytesiter	198	strings	regression-twin		for b in String.as_bytes().iter() deref byte-sum
+
+strbytes	198	strings	regression-twin		for b in str.bytes() summing byte values
+
+strbytesctrl	198	strings	control-pair		control: for b in String.bytes() byte-sum still works
+
+strclone	5	strings	regression-twin		String::from.clone().as_str().len() through local bindings
+
+strconst74	228	strings	regression-twin		74-byte string constant emitted intact, sum%256=228
+
+strcontains	1	strings	regression-twin		str.contains(needle) byte-scan returns bool true
+
+strcopyeq	1	strings	regression-twin		String Path-copy preserves type for == equality
+
+strcopylen	5	strings	regression-twin		String Path-copy preserves type for .len() dispatch
+
+strcopypush	3	strings	regression-twin		String Path-copy preserves type for push_str then len
+
+streqbothderef	7	strings	regression-twin		both-side deref String == full-content compare
+
+streqderef	7	strings	regression-twin		String == deref of &String content-equal
+
+streqderefidx	3	strings	regression-twin		indexed Vec<String> == deref &String in loop
+
+streqderefne	5	strings	regression-twin		String != deref of &String Ne path
+
+streqempty	1	strings	boundary		two empty Strings compare equal via zero-byte memcmp
+
+streqfalse	7	strings	regression-twin		String == String different content compares false
+
+streqlit	7	strings	regression-twin		String == &str literal content equality
+
+streqlong	42	strings	boundary		full-length String compare, last-byte-diff adversarial
+
+streqreplace	1	strings	regression-twin		replace() result == String content-compare, method with args
+
+streqreplacene	0	strings	regression-twin	EMPTY	replace() == String different contents compares not-equal
+
+streqtostr	1	strings	regression-twin		i32.to_string() == String content-compare, any receiver
+
+streqtostrne	7	strings	regression-twin		i32.to_string() == String different contents not-equal
+
+streqtrim	1	strings	regression-twin		trim() == String content-compare, not pointer-compare
+
+streqtrimne	7	strings	regression-twin		trim() == String different contents compares not-equal
+
+streqtrue	1	strings	regression-twin		String == String equal content compares true
+
+strfieldasbytes	198	strings	regression-twin		struct-field s.v.as_bytes().iter() canon==stage2 parity
+
+strfieldeq	1	strings	semantic		struct String field == String::from equality
+
+strgetcont	3	strings	regression-twin	EMPTY	str.get(1..3) Some payload content-verified: len 2 + bytes e=101,l=108 (real slice not wild ptr) -> 3
+
+strgetempty	5	strings	regression-twin		str.get(2..2) empty-but-valid slice -> Some() len 0 (must be Some not None); returns len+5 -> 5
+
+strgetfull	5	strings	regression-twin		str.get(0..5) full-span in-bounds -> Some(hello) len 5
+
+strgetidxctl	2	strings	regression-twin		CONTROL unregressed: &s[1..3] str index-slice path stays working len 2 -> 2
+
+strgetoob	7	strings	regression-twin		str.get(1..99) out of bounds (end>len) -> None not crash/garbage -> 7
+
+strgetrange	2	strings	regression-twin		str.get(1..3) SIGSEGVd via container get path; now bounds-checked Option<&str>, in-bounds -> Some, len 2
+
+strgetrev	8	strings	regression-twin		str.get(3..1) reversed range (start>end) -> None -> 8
+
+strgetvecctl	2	collections	regression-twin		CONTROL unregressed: Vec::get(index) stays container key-lookup not hijacked by str.get(range) -> 2
+
+stridxasbytes	198	strings	regression-twin	EMPTY	Vec<String> v[0].as_bytes().iter() byte-sum parity
+
+strmatches	2	strings	regression-twin		for _ in str.matches('x') counting matches
+
+strnestedeq	9	strings	semantic		Vec<struct>.name String field == comparison
+
+strnetrue	7	strings	regression-twin		String != String on equal content compares false
+
+strparam	6	strings	semantic		&str function parameter .len() in called function
+
+strrepeat	6	strings	regression-twin		str.repeat(3) then chained .len()
+
+strsliceexplicit	3	strings	regression-twin		explicit &str-annotated slice s[1..4] .len() stays correct
+
+strsliceidxarr	20	collections	regression-twin		scalar array index a[1] unaffected by slice-infer fix
+
+strsliceimmed	5	strings	regression-twin		immediate string-slice method s[6..].len() stays correct
+
+strsliceinfer	3	strings	semantic		inferred let string slice s[1..4] carries &str for .len()
+
+strsliceinferfrom	5	strings	semantic		inferred open-from string slice s[6..] typed &str for len
+
+strsliceinferprint	0	strings	semantic	Y	inferred string slice s[0..5] printed via {} format arg
+
+strsliceinferto	4	strings	semantic		inferred open-to string slice s[..4] typed &str for len
+
+strsplit	6	strings	regression-twin		for p in str.split(',') summing piece lengths
+
+struct3ooo	51	types-traits	regression-twin		3-field out-of-order struct init resolves to declared slots
+
+structacc	42	types-traits	semantic		struct Acc with &mut self methods add and mean
+
+structcollide	30	types-traits	boundary		nested structs with colliding field name 'body' resolve independently
+
+structcollide_sigil	30	types-traits	semantic		nested structs Inner/Outer sharing field name body; access o.inner.body
+
+structcollideread	33	types-traits	boundary		read struct field z shared with sibling struct name
+
+structcollidewrite	99	types-traits	boundary		write struct field z shared with sibling struct name
+
+structcopy	7	types-traits	control-pair		struct Path-copy idempotent control, field sum
+
+structf	7	floats	regression-twin		f64 struct-field w.v cast to i32, inline struct
+
+structf64_directcast	8	floats	semantic		struct f64 fields summed, direct cast to i64 masked
+
+structf64_letctrl	8	floats	control-pair		struct f64 fields bound to let then add, control
+
+structf_sigil	7	floats	semantic		struct W with f64 field: build via cast, read, cast i32
+
+structfieldvecf64	6	floats	semantic		f64 multiply of struct's Vec<f64> field elements
+
+structlitnoguard	9	patterns-match	regression-twin		guard-free literal struct field pattern P{a:0,b}
+
+structmap_localmethod	7	types-traits	control-pair		plain struct local method dispatch, not from map
+
+structooo	12	types-traits	regression-twin		out-of-decl-order struct literal fields land at declared slots
+
+structupdate	42	types-traits	regression-twin		struct-update ..base copies unlisted fields from base place
+
+structvalmap_baregetmethod	40	collections	regression-twin		struct-valued HashMap bare get, match Some(v), method v.prod()
+
+structvalmap_field	16	collections	regression-twin		struct-valued HashMap get-bind field access v.x+v.y
+
+structvalmap_method	42	collections	regression-twin		struct-valued HashMap get-bind then user method v.sum() dispatch
+
+strvalmap_ctrl	5	collections	control-pair		String-valued HashMap get-bind stays &String for len()
+
+strvalmap_ctrl2	6	collections	control-pair		String-valued HashMap get-bind len() stays &String
+
+strvecidxeq	1	strings	semantic		Vec<String> indexed element == String equality
+
+sufi64	7	integers	semantic		i64 large literal (5e9) modulo then cast
+
+sufplain	12	integers	semantic		let-bound i32 addition baseline
+
+sufu16lz	15	integers	semantic		u16 leading_zeros() intrinsic on 1u16
+
+sufu64lz	63	integers	semantic		u64 leading_zeros() intrinsic on 1u64
+
+sufu8bind	200	integers	semantic		u8 typed let-binding cast to i32
+
+sufu8co	8	integers	semantic		u8 count_ones() intrinsic on 255u8
+
+sufu8lz	7	integers	semantic		u8 leading_zeros() intrinsic on 1u8
+
+sufvecidx	56	collections	semantic		Vec<u8> literal indexing digit assembly
+
+sufvecsort	21	collections	semantic		Vec<u8> sort() then indexed digit assembly
+
+tailblock	7	control-flow	control-pair		block tail-expr if returns value
+
+tailmatch	100	control-flow	control-pair		block tail-expr match returns value
+
+take0	7	iterators	boundary		EDGE n=0: take(0) yields nothing -> sum 0 + count 0; index gate never true
+
+takecollect	230	iterators	semantic		.take(n).collect::<Vec<_>>() CONTENT check: take(2) of [10,20,30] = [10,20]; was refuse-91
+
+takecount	2	iterators	semantic		.take(n).count() over Vec::iter -- count terminal on index-gated take; was refuse-91
+
+takeover	20	iterators	boundary		EDGE n>len: take(99) on 5-Vec yields ALL -> sum 15 + count 5 = 20
+
+takerange	6	iterators	semantic		.take(n) over inclusive Range source (1..=5).take(3).sum()=6; was refuse-91
+
+takesum	3	iterators	semantic		.take(n).sum() over Vec::iter -- index-gated fused desugar (i<n); was refuse-91
+
+takewhile	2	iterators	semantic		.take_while(pred).count() over Vec::iter -- STATEFUL latch (taking=true; flips false when pred first fails). RE-CROSS: {1,2,3,4,1}<3 stops at 3, does NOT re-take trailing 1 -> 2; was refuse-91
+
+takewhileall	11	iterators	boundary		EDGE all-true: take_while(**x<99) never fails -> whole Vec {1,2,3,4,1} -> sum 11
+
+takewhilecollect	23	iterators	semantic		.take_while(pred).collect::<Vec<_>>() CONTENT re-cross: {1,2,3,4,1}<3 = [1,2] NOT [1,2,1]; len*10+w[0]+w[1]=23; was refuse-91
+
+takewhilenone	7	iterators	boundary		EDGE all-false: take_while(**x<0) fails on first elem -> yields nothing -> count 0
+
+takewhilerange	3	iterators	semantic		.take_while over inclusive Range (single-deref *x): (1..=5)<3 = {1,2} -> sum 3; was refuse-91
+
+takewhilesum	3	iterators	semantic		.take_while(pred).sum() -- latch stops at first pred-false; {1,2,3,4,1}<3 = {1,2} -> 3; was refuse-91
+
+talias	42	types-traits	semantic		type alias MyInt=i64 in let-binding and return
+
+tfcallassoc	9	generics	regression-twin		associated/path-fn turbofish Foo::make::<i64>(9); turbofish on a non-final path segment (was 0)
+
+tfcallenumctor	55	generics	regression-twin		enum-ctor turbofish Ok::<i32,i32>(55) with comma'd type-args (was COMPILE-ERROR rc 50; b7cmb5 worked around it as Ok(55))
+
+tfcallgen	5	generics	regression-twin		expression-position turbofish id::<i64>(5) now parses (was DROPPED -> read as comparison chain -> 0); free generic fn
+
+tfcallinfer	5	generics	control-pair		CONTROL (unregressed): inferred generic id(5i64) with NO turbofish stays 5
+
+tfcallmulti	7	generics	regression-twin		multi-arg turbofish add2::<i64>(3,4)={a+b} parses both args (was 0)
+
+tfcallnongen	5	generics	regression-twin		turbofish on a NON-generic fn g::<i64>(5) parses and ignores the type-arg (was 0)
+
+tfcallqual	6	generics	control-pair		CONTROL (unregressed): qualified bare path m::f(5) with NO turbofish unchanged, 6
+
+tfcallzero	7	generics	regression-twin		zero-arg turbofish z::<i64>() parses (was 0)
+
+tfcollstr	4	iterators	regression-twin		turbofish `.collect::<String>()` now builds a REAL String (String::new()+push), byte-identical to the annotation form -- was a malformed Vec<char>-in-String (as_bytes read 119 not 97). len==3 is BLIND (Vec<char> elem-count == char-count) so verify bytes 97,98,99 -> 4
+
+tfcollstrempty	7	iterators	regression-twin		empty source turbofish `.collect::<String>()` -> empty String len 0
+
+tfcollstreq	4	iterators	regression-twin		turbofish-collect String is byte-identical to String::from("abc") (correctness anchor vs a known-good real String) -> 4
+
+tfcollvec	9	iterators	control-pair		CONTROL (unregressed): turbofish `.collect::<Vec<i64>>()` STAYS a Vec; only `::<String>` selects the String accumulator. len 3 + sum 6 -> 9
+
+tostrbool	45	strings	regression-twin		bool.to_string() was silent-wrong (garbage-length len 1) -- it never rendered "true"/"false". Now routes through the fixed Display path: true -> "true" len 4 bytes 116,114,117,101 AND false -> "false" len 5 bytes 102,97,108,115,101 -> 45. Same fix as tostrneg: scalar to_string desugars to format!("{}", recv)
+
+tostrchar	65	strings	regression-twin	EMPTY	(u8 as char).to_string() was silent-wrong (garbage-length len 2). The receiver is a Paren(As) cast the AST-form char predicate misses; the infer_expr net admits it, then the fixed Display path renders the single char byte: (65u8 as char) -> "A" len 1 byte 'A'=65 -> 65
+
+tostrcloctrl	33	strings	regression-twin		CONTROL (unregressed): String/str .to_string() must stay a real clone (String::clone) NOT route through Display. "foo".to_string() -> len 3 AND a String local re-clones to len 3 first byte 'f'=102 -> 33. Guards the stringy exclusion in the scalar-to_string gate
+
+tostrfloat	35	strings	regression-twin		float.to_string() was silent-wrong (garbage-length len 19). Now routes through the fixed dtoa Display path: (3.5f64) -> "3.5" len 3 bytes 51,46,53 AND (2.0f64) -> "2" (a whole float renders as the integer) len 1 byte 50 -> 35, matching format!("{}", <f64>)
+
+tostrneg	42	strings	regression-twin		scalar (signed int).to_string() was silent-wrong -- it read the value UNSIGNED ((-42i64).to_string() -> "18446744073709551574" len 20, first byte '1') instead of Display. Now the scalar .to_string() method desugars to format!("{}", recv): (-42i64) -> "-42" len 3 bytes 45,52,50 AND a negative LOCAL var (-100i64) -> "-100" len 4 leading '-'=45, both == format!("{}",..) -> 42. The signed Display path (fmt_emit_signed_dec) was already fixed but to_string never routed through it
+
+tostrposctrl	24	strings	regression-twin		CONTROL (unregressed): a POSITIVE int .to_string() already worked and must stay. (42i64).to_string() -> "42" len 2 bytes 52,50 -> 24. Guards that the scalar-to_string routing does not disturb the positive-int case
+
+trirep_arith_infix	14	integers	tri-representational		infix arithmetic honoring * before + precedence, yields 14
+
+trirep_arith_named	14	integers	tri-representational		arithmetic 2+3*4 via named ops add/mul
+
+trirep_arith_opc	14	integers	tri-representational		arithmetic 2+3*4 via opcode ops AddR/MulR
+
+trirep_arith_sym	14	integers	tri-representational		arithmetic 2+3*4 via symbolic ops + and *
+
+trirep_bit_infix	2	integers	tri-representational		infix (12 & 10) >> 2 bitwise grouping, yields 2
+
+trirep_bit_named	2	integers	tri-representational		named bitand then shr shift-right, yields 2
+
+trirep_bit_opc	2	integers	tri-representational		opcode AndR then SarR arithmetic-shift-right, yields 2
+
+trirep_bit_sym	2	integers	tri-representational		symbolic & then >> shift-right grouping, yields 2
+
+trirep_cmp_infix	1	integers	tri-representational		infix 1+2 < 4 comparison with add precedence, bool
+
+trirep_cmp_named	1	integers	tri-representational		named lt of (add 1 2) versus 4, bool
+
+trirep_cmp_sym	1	integers	tri-representational		symbolic < of (+ 1 2) versus 4, bool
+
+trirep_div_infix	5	integers	tri-representational		infix 22 / 4 integer division, yields 5
+
+trirep_div_named	5	integers	tri-representational		named div integer division 22/4, yields 5
+
+trirep_div_opc	5	integers	tri-representational		opcode DivR@RAX quotient-in-RAX division 22/4, yields 5
+
+trirep_div_sym	5	integers	tri-representational		symbolic / integer division 22/4, yields 5
+
+trirep_group_infix	20	integers	tri-representational		infix parenthesized (2+3)*4 explicit grouping, yields 20
+
+trirep_group_named	20	integers	tri-representational		named-form nested (add 2 3) then mul 4, yields 20
+
+trirep_group_opc	20	integers	tri-representational		opcode AddR nested inside MulR grouping, yields 20
+
+trirep_group_sym	20	integers	tri-representational		symbolic prefix (* (+ 2 3) 4) grouping, yields 20
+
+trirep_logic_infix	1	control-flow	tri-representational		infix 1<2 && 3<4 boolean conjunction, true
+
+trirep_logic_named	1	control-flow	tri-representational		named and of two less-than comparisons, boolean conjunction
+
+trirep_logic_sym	1	control-flow	tri-representational		symbolic && of two < comparisons, boolean conjunction
+
+trirep_neg_named	5	integers	tri-representational		named neg of (sub 3 8) unary negation, yields 5
+
+trirep_neg_opc	5	integers	tri-representational		opcode NegR of SubR 3-8 negation, yields 5
+
+trirep_neg_sym	5	integers	tri-representational		symbolic unary minus of subtraction 3-8, yields 5
+
+trirep_not_named	1	control-flow	tri-representational		named not of (lt 5 3) boolean negation, true
+
+trirep_not_opc	1	self-host-vm	tri-representational		NotR opcode: boolean negation of comparison (< 5 3) in sigil form
+
+trirep_not_sym	1	control-flow	tri-representational		symbolic ! of (< 5 3) boolean negation, true
+
+trirep_rem_infix	2	integers	tri-representational		infix 17 % 5 remainder operator, yields 2
+
+trirep_rem_named	2	integers	tri-representational		named rem 17 mod 5 remainder, yields 2
+
+trirep_rem_opc	2	integers	tri-representational		opcode DivR@RDX remainder-in-RDX of 17/5, yields 2
+
+trirep_rem_sym	2	integers	tri-representational		symbolic % remainder 17 mod 5, yields 2
+
+trivial	7	integers	semantic		i32 literal 7 minimal program
+
+tupctor	42	types-traits	regression-twin		single-field tuple-struct ctor W(42) and .0 field read
+
+tupctor2	9	types-traits	regression-twin		two-field tuple-struct ctor P(4,5) and .0/.1 reads
+
+tuplef64_directcast	8	floats	semantic		tuple f64 fields summed, direct cast to i64 masked
+
+tuplef64_letadd	8	floats	semantic		tuple (f64,i64) .0 fields bound to let, f64 add
+
+tuplef64_mul	15	floats	semantic		tuple f64 fields multiplied, bound to let, cast
+
+tuplei64_fieldctrl	10	integers	control-pair		tuple (f64,i64) .1 i64 field bound then add
+
+tuplestr_2nd	2	strings	regression-twin		String::len on second tuple element t.1
+
+tuplestr_contains	1	strings	regression-twin		String::contains dispatch on tuple element t.0
+
+tuplestr_len	5	strings	regression-twin		String::len() dispatch on (String,i64) tuple element t.0
+
+tuplestr_starts	1	strings	regression-twin		String::starts_with dispatch on tuple element t.0
+
+tuplevalmap_elem	21	collections	control-pair		tuple-valued HashMap get-bind element access v.0 and v.1
+
+tupmatch	10	patterns-match	regression-twin		plain tuple pattern (a,b) match binding, sum arm (R171)
+
+tupstructpat	85	patterns-match	regression-twin		tuple-struct pattern R(a,b) destructuring in match
+
+typed_stack_vm	187	real-program	real-program		typed stack VM: enum Value/Op, tuple-match apply_bin, guard-match classify
+
+u128lotiebreak	7	integers	regression-twin		i128/u128 {lo,hi} carrier Slice-1: UNSIGNED low-word tie-break with equal high words (x=hi1/lo=2^64-1 > y=hi1/lo1); signed low compare would misorder
+
+u16shlcount	7	integers	regression-twin		SHIFT-COUNT WIDTH: u64<<u16-count(40) matches literal count; sub-int count class (u8/u16/u32)
+
+u32shlcount	7	integers	regression-twin		SHIFT-COUNT WIDTH: u64<<u32-count(40) == u64<<literal(40); binop_trunc_ty no longer truncates by the COUNT operand type; pre-fix truncated to u32 (0)
+
+u32shlsmall	7	integers	regression-twin		SHIFT-COUNT WIDTH regression guard: small u32 count (5) stays correct (1u64<<5==32); fix must not over-reach
+
+u32shlwide	7	integers	regression-twin		SHIFT-COUNT WIDTH (wide): u128<<u32-count(70) == u128<<u64-count; wide path immunity pinned
+
+u64litmod100	120	integers	decouple-invariant		Slice-0 i128->u64 lexer decouple invariant: u64-boundary literal lexing preserved across dec 18446744073709551615 (%100=15) + hex 0xFFFFFFFFFFFFFFFF (%100=15) + dec 12345678901234567890 (%100=90), all bit63-set; 15+15+90=120. Identical on baseline ae5a6e2 and post-decouple (behavior-preserving; guards the retype of scan_number accumulators i128->u64)
+
+u64max	115	integers	boundary		u64::MAX literal lexes, unsigned modulo % 250
+
+u64tof64hi	7	casts	regression-twin		u64 as f64 with bit63 set converts positive (unsigned)
+
+unwrapor	13	errors	regression-twin		Vec::get().unwrap_or(&13) on empty vec value payload
+
+upperexit	65	strings	semantic		str.to_uppercase() ASCII then as_bytes()[0]
+
+upperout	0	strings	regression-twin	Y	to_uppercase() String printed via println!, non-alpha passthrough
+
+use_braces	42	io-modules	semantic		braced use-import statements interleaved with fn defs
+
+use_variety	33	io-modules	semantic		varied use-imports: aliases, nested braces, glob
+
+usealiasenumctor	42	io-modules	regression-twin		use-aliased enum unit-variant constructed and matched via alias
+
+usealiasenumctor_sigil	42	io-modules	tri-representational		sigil {use:} import aliases Op as MyOp; construct+match variants, 6*7=42
+
+usefn	42	io-modules	semantic		use-import (fn): a module fn `m::f` brought into UNQUALIFIED scope by `use m::f;` -> the bare call `f(41)` resolves to the same definition the qualifi
+
+usefn2arg	42	io-modules	semantic		use-import (fn): a two-argument module fn called unqualified after `use`. 30 + 12 = 42.
+
+usefncollide	42	io-modules	semantic		use-import (fn) additive-safety: a free `fn f` and a `use m::f;` share the bare name `f`. The import is a COLLISION, so it is IGNORED (full collision-
+
+usefnmulti	42	io-modules	semantic		use-import (fn): the same `use`d module fn called UNQUALIFIED multiple times. 11 + 21 + 10 = 42.
+
+usefnnest	7	io-modules	semantic		use-import (fn): a nested-module fn (`a::b::g`) brought unqualified into scope by a 3-segment `use a::b::g;`. The flatten pass hoists it to the top-le
+
+usefnqual	42	io-modules	regression-twin		use-import (fn) regression: a `use`d fn is reachable BOTH unqualified (`f`) AND via its still-valid qualified path (`m::f`) in the same program -- the
+
+usefnshadow	42	io-modules	semantic		use-import (fn) shadow: a local `let f` shadows a `use`d fn of the same name. The unqualified-call alias rewrite is gated on `f` NOT being a local, so
+
+useralloc	42	memory	regression-twin	EMPTY	user alloc/free fns not colliding with runtime allocator symbols
+
+usestructmod	42	io-modules	semantic		use-import (struct) coexistence: `use m::S;` for a module struct. Module structs are hoisted BARE, so `S { .. }` already resolves unqualified; this pi
+
+varsuffixmethods	15	types-traits	regression-twin		enum variants ending method-intrinsic bytes not mis-bound (anchored resolver)
+
+varsuffixparse	15	types-traits	regression-twin		enum variants ending 'parse' (Sparse/Reparse) not mis-bound to parse intrinsic
+
+vecclear	7	collections	regression-twin		Vec::clear() resets header len to 0
+
+veccopylen	3	collections	regression-twin		Vec Path-copy preserves type for .len() dispatch
+
+vecdeq_fifo	51	collections	semantic		VecDeque push_back then pop_front preserves FIFO order
+
+vecdeq_grow	156	collections	semantic	EMPTY	VecDeque grow past capacity then front-shift drains correctly
+
+vecdeq_lenempty	123	collections	semantic		VecDeque len and is_empty across pushes and a pop
+
+vecdeq_lifo	66	collections	semantic		VecDeque push_front then pop_back drains insertion order
+
+vecdeq_mixed	34	collections	semantic		VecDeque interleaved push_front/push_back drains front-to-back
+
+vecdeq_popempty	77	collections	boundary		VecDeque pop past empty yields None on both ends
+
+vecdeq_regress	50	collections	regression-twin		Vec and HashMap still work alongside VecDeque support
+
+vecdirectctrl	22	collections	control-pair		direct Vec<i64> indexing control baseline
+
+vecextend	4	collections	regression-twin		Vec::extend(other) appends all elements, len 4
+
+vecf64_letctrl	8	floats	control-pair		Vec<f64> elements bound to let then add, control
+
+vecf64paramadd	7	floats	semantic		f64 add of &Vec<f64> param indexed elements
+
+vecf64parammul	6	floats	semantic		f64 multiply of &Vec<f64> param indexed elements
+
+vecfieldctrl	33	memory	control-pair		Vec<A> v[0].z field-offset resolution baseline
+
+vecfirst	3	collections	regression-twin		Vec::first() Option<&T> Some/None match (R172)
+
+vecget	18	collections	regression-twin		Vec::get and Vec::last returning Option, matched
+
+vecidxempty	17	strings	regression-twin		String .is_empty() on Vec-index receiver element-type recovery
+
+vecidxlen	10	strings	regression-twin		String .len() on Vec-index receiver, element-type recovery
+
+vecidxlet_print	0	types-traits	regression-twin	Y	unannotated let from Vec<i64> index; element-type propagation drives println (Finding B)
+
+vecidxmethod	38	types-traits	regression-twin		user impl method dispatch on Vec<struct> index receiver
+
+vecidxstarts	14	strings	regression-twin		String .starts_with() on Vec-index receiver element-type recovery
+
+vecinsert	2	collections	regression-twin		Vec::insert(i,x) shift-right mid-vector insertion
+
+veciterctrl	60	iterators	control-pair		Vec<i64> .iter() for-loop summation baseline
+
+veclast	8	collections	regression-twin		Vec::last() Option<&T> Some/None match (R172)
+
+vecmapcollecttf	12	iterators	regression-twin		vec![..].iter().map(f).collect::<Vec<T>>() turbofish collect (was Option::map SIGSEGV)
+
+vecmut	240	collections	regression-twin		Vec::remove and truncate length-shrinking in-place mutators
+
+vecnodecollide	7	types-traits	regression-twin		cross-struct field-name collision resolves wrong offset causing OOB
+
+vecu8fold	30	iterators	regression-twin		v.iter().fold(0,|a,x| a+*x) over byte-packed Vec<u8> (Vec::new+push u8) strides 1 not word-8 via storage registry; baseline reads qwords
+
+vecu8for	6	iterators	regression-twin	EMPTY	for b in &data over byte-packed Vec<u8> (Vec::new+push u8) strides 1 not word-8; baseline reads 0x030201=197121
+
+vecu8localidx	33	collections	control-pair		Vec<u8> local index unchanged (not slice-param path) v[2]=33
+
+vecu8macroiter	6	iterators	regression-twin		for x in &v over MACRO-built Vec<u8> vec![1u8,2u8,3u8] strides 1; macro marked result temp not let-local, baseline word-strode -> 1 (indexing byte-aware, iteration was not)
+
+vecu8macrosum	6	iterators	regression-twin		v.iter().sum() over MACRO-built Vec<u8> vec![1u8,2u8,3u8] strides 1 via propagated storage mark; baseline word-strode 8 over 3-byte payload -> garbage
+
+vecu8minmax	70	iterators	regression-twin		v.iter().max() over byte-packed Vec<u8> (Vec::new+push u8) strides 1 not word-8 via storage registry; baseline reads qwords
+
+vecu8sum	60	iterators	regression-twin		v.iter().sum() over byte-packed Vec<u8> (Vec::new+push u8) strides 1 not word-8 via storage registry; baseline reads qword 0x1E140A=1971210
+
+vecvalmap_bareget	10	iterators	regression-twin		match Some(got) then for-loop .iter() over bare-get Vec
+
+vecvalmap_ctrl	15	collections	control-pair		Vec-valued HashMap get-bind for-loop iter sum
+
+vecvalmap_index_ctrl	7	collections	control-pair		get-bound &Vec<i64> index got[0] keeps stride-8 after retype
+
+vecvalmap_iter	16	iterators	regression-twin		for-loop .iter() over HashMap<_,Vec<i64>> get-bound value
+
+vecvalmap_len_ctrl	2	collections	control-pair		get-bound Vec .len() stays vec_len after &Vec retype
+
+vecvalmap_tupelem	7	iterators	regression-twin		for-loop .iter() over Vec-of-tuples HashMap value, project e.1
+
+wcregalloc	33	real-program	real-program		word-frequency count over sentence: HashMap+Vec+split under register pressure
+
+whilestmtstore	9	control-flow	regression-twin		while-block stmt then deref-store executes
+
+whole_rust	110	real-program	tri-representational		multi-construct shape-catalog scorer: trait/struct/enum/Vec/Result/generics (Rust twin)
+
+whole_sigil	110	real-program	tri-representational		same shape-catalog scorer written entirely in Block-31 sigil
+
+wraprecvbarectl	5	strings	control-pair		bare-receiver control: s.len() unchanged (peel is identity for non-wrapped)
+
+wraprecvblock	3	strings	regression-twin		.len() on block-in-expr-position receiver -- tail name scope-dropped, resolved via recv_place fallback
+
+wraprecvbound	2	strings	control-pair		bound-form control: let t=&s[1..3]; t.len() -- always worked, must stay 2
+
+wraprecvbytes	101	strings	regression-twin		.as_bytes()[0] on Ref-wrapped str slice -- wrapper dispatch also fixes as_bytes
+
+wraprecvownstr	4	strings	regression-twin		.len() on Ref-wrapped owned String receiver -- was 0 (vec_len on fat pointer)
+
+wraprecvparen	5	strings	regression-twin		.len() on Paren-wrapped str local receiver -- peels to Path arm, was silent-wrong
+
+wraprecvref	5	strings	regression-twin		.len() on Ref-wrapped str local receiver -- peels to Path arm, was silent-wrong
+
+wraprecvslice	2	strings	regression-twin	EMPTY	.len() on Ref-wrapped str slice receiver -- peels to Index arm, was __ubeloer_vec_len (0)
+
+wraprecvstarts	1	strings	regression-twin		.starts_with on Paren-wrapped str -- String method dispatch through wrapper
+
+wraprecvtostr	3	strings	regression-twin		.len() on Paren-wrapped to_string() MethodCall -- peels to MethodCall to_string String arm
+
+wraprecvvecctl	3	strings	control-pair		Vec control: (&v).len() stays __ubeloer_vec_len (peel is symbol-preserving for non-str)
+
+enumeqdiscr	15	patterns-match	regression-twin		enum ==/!= compares discriminants; pins both halves of the truth table (was always-false)
+
+matchstrarms	168	patterns-match	regression-twin		match on a str scrutinee dispatches per arm (single-literal and or-pattern); was every string arm dropped to the wildcard
+
+matchstrarms_sigil	168	patterns-match	tri-representational-twin		sigil-syntax twin of matchstrarms; the two surface syntaxes take separate parser paths
+
+rescombclosure	222	errors	regression-twin		Result combinators with a closure arg must use Ok/Err arms; parser desugar was Option-shaped and lost the Err payload
+
+matchstrnested	132	patterns-match	regression-twin		string literal nested in a pattern (Some("a")) must match; the arm was unmatchable by construction
+
+matchstrguard	57	patterns-match	regression-twin		guarded match must not kill the other string arms; decision-list literal handler dropped them all
+
+matchstrguard_sigil	57	patterns-match	tri-representational-twin		sigil-syntax guarded string match; pins that the MIR-level fix covers both parser paths
+
+combchain	42	errors	regression-twin		chained combinators (map/map, map_err/map_err, and_then/map, Option chain); their absence let a defect ship
+
+boolexh	121	errors	paired-control		POSITIVE CONTROL for the E0004 bool-exhaustiveness refusal: three shapes that must STILL COMPILE even though they carry bool literal arms (both arms present / catch-all present / implicit bool expr). Pins against over-refusal.
+
+env_args_ok	34	io-modules	feature		std::env::args + std::env::var bird-bath: argv[0] present (count>=1) and a bogus env var absent. Pins the CRT0 argv/argc plumbing + driver env:: injection marker.
+
+floatif_sigil	10	floats	regression-twin		INLINE float-valued if-expression + comparison-driven argmax + cast inside an if-branch; the exact cluster mlp.ub was shaped to avoid (stale-avoidance survey 2026-10-04, re-measured working).
+
+implret_sigil	42	types-traits	tri-representational		-> impl Trait return type in SIGIL syntax (@ret :: impl Speak). Pins a capability that WORKED but nothing exercised — the unexercised-capability hazard class.
+
+loadcmp_sigil	20	memory	regression-twin		A !cond comparing a MEMORY-LOADED operand under store pressure — the defect e_http_parse.ub's header documented as breaking loops ~5 stores / if ~20; re-measured correct at 8/20/40/80 + if-shape at 24 (stale-avoidance survey 2026-10-04).
+
+localstructfield	32	types-traits	regression-twin		POSITIVE CONTROL: field access on a FUNCTION-LOCAL struct must compile. Pins the category that broke the first E0609 builtin refusal (base type absent from struct registry).
+
+looplabel_sigil	31	control-flow	tri-representational		LOOP LABELS in SIGIL: !label : outer on the loop head, !continue outer / !break outer from a nested loop. Tri-representational parity pin vs the Rust-like 'label: form.
+
+mutparam_sigil	110	types-traits	tri-representational		By-value MUTABLE parameter in SIGIL (@mut n :: i32). Pins that sigil's param production accepts mut and lowers identical to fn bump(mut n: i32).
+
+optref_sigil	16	collections	regression-twin		Option<&V> deref from Vec::get/last — the construct vecget.ub SIDESTEPPED via a direct-MIR value payload (R140). Re-measured working on BOTH producers (stale-avoidance survey 2026-10-04).
+
+optresexh	242	errors	paired-control		POSITIVE CONTROL for the E0004 Option/Result exhaustiveness refusal — shape pins that must still compile (option/result matches with catch-all etc), guarding against over-eager E0004 on the commonest match shape.
+
+overbind_ok	143	errors	paired-control		POSITIVE CONTROL for the E0023 builtin over-binding refusal: a user-defined variant named Some/Ok/Err/None does NOT collide with builtin patterns (the refusal keys on variant NAME).
+
+selffield_ok	37	errors	paired-control		POSITIVE CONTROL for the E0609 builtin-field refusal: field access THROUGH Self / self must compile — the exclusion is a measurement, not a style choice.
+
+streqreplace_multi	0	strings	regression-twin	Y	R-REPLACE-MULTI: multi-byte str.replace (single-byte splice pre-fix produced 'yoi tyoere'). Multi-char path via try_lower_str_replace_multi, Python-semantics pinned.
+
+threadjoin	42	threads	feature		std::thread::spawn + std::thread::join user-facing sugar end-to-end: worker exits 7, parent joins -> 42. Pins the thread.ub injector rewrite (std::thread::* -> ub_thread_*) + mailbox-page done/result protocol. LANDED after canon seed rotation to session_2026-10-06_thread_seed_rotation.
+
+ns_q8_signed	0	integers	boundary	EMPTY	Signed int8 decoding at the sign boundary
+
+ns_causal_mask	0	floats	boundary	EMPTY	Causal attention excludes future values
+
+ns_head_layout	0	collections	boundary	EMPTY	Head channels preserve row-major ordering
+
+ns_chacha_qr	0	integers	boundary	EMPTY	ChaCha quarter-round rotation and wraparound
+
+ns_tag_compare	0	security	boundary	EMPTY	Accumulate differences across all tag bytes
+
+ns_merkle_width	0	integers	boundary	EMPTY	Odd Merkle levels round up without overflow
+
+ns_target_cmp	0	security	boundary	EMPTY	Big-endian block target comparison
+
+ns_io_range	0	memory	boundary	EMPTY	User I/O range rejects wraparound and end overrun
+
+ns_fb_pack	0	integers	boundary	EMPTY	Framebuffer coordinate packing round trip
+
+ns_nonce_guard	0	integers	boundary	EMPTY	Transfer nonce and balance overflow guards
+
+ns_rsa_limb	0	integers	boundary	EMPTY	RSA limb carry and borrow arithmetic
+
+ns_model_shape	0	collections	boundary	EMPTY	Decoder packed weight dimensions
+
+blake2b	42	security	real-program		BLAKE2b independent hash vectors
+
+udploop	42	io-modules	real-program		UDP loopback and address parsing
+simdpd_corpus	42	floats	feature	EMPTY	Packed f64 arithmetic and dot product
+simdint_corpus	42	integers	feature	EMPTY	Packed integer arithmetic and lane shifts
+volatile_corpus	42	memory	feature	EMPTY	Volatile byte, word and 64-bit reads and writes
+atomic_contention_corpus	42	threads	feature	EMPTY	Atomic fetch-add under four concurrent workers
+where_bound_corpus	8	generics	feature	EMPTY	Trailing where-clause trait dispatch in Rust-like syntax
+
+logiceffect	63	control-flow	tri-representational-twin	Y	Short-circuit observable side effects and nested evaluation order
+
+logiceffect_sigil	63	control-flow	tri-representational-twin	Y	Short-circuit observable side effects and nested evaluation order
+
+lexcomments	42	control-flow	tri-representational	Y	Line comments and comment delimiters inside string literals
+
+lexcomments_sigil	42	control-flow	tri-representational	Y	Line comments and comment delimiters inside string literals
+
+associated_projection	42	types-traits	semantic		Generic associated return types with i32 and i64 values

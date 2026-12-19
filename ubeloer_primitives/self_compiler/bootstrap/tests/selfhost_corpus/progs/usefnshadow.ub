@@ -1,0 +1,6 @@
+// use-import (fn) shadow: a local `let f` shadows a `use`d fn of the same name.
+// The unqualified-call alias rewrite is gated on `f` NOT being a local, so the
+// local binding wins (Rust semantics) -- the value 42, never a call. -> 42.
+mod m { pub fn f(x: i64) -> i64 { x + 100 } }
+use m::f;
+fn main() -> i32 { let f = 42; f as i32 }

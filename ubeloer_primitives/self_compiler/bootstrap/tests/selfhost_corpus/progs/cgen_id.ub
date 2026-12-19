@@ -1,0 +1,7 @@
+// EXPANSION-c1 twin (Rust dialect): generic-fn ERASURE regression guard. `id<T>(x:T)->T`
+// has NO method-dispatch-through-T, so it worked pre-c1 by erasure and MUST stay working
+// after the dispatch-monomorphization pass specializes it (id -> id__i32, call sites
+// rewritten, template dropped). id(40)+id(2) = 42. KNOWN-CORRECT exit 42. Byte-identical
+// to cgen_id_sigil.ub (same AST -> same monomorphization -> same ELF).
+fn id<T>(x: T) -> T { x }
+fn main() -> i32 { id(40) + id(2) }

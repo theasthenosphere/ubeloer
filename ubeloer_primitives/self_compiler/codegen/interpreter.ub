@@ -1,0 +1,1144 @@
+// interpreter.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: Value, RuntimeError, to_int, to_float, CallFrame, Interpreter, (+18 methods)
+// Depends on: stdlib, codegen::bytecode
+
+{use: crate::stdlib::{String, Vec, HashMap, Option, Result, Box}}
+{use: crate::self_compiler::codegen::bytecode::{Opcode, Instruction, ConstEntry, ConstKind, BytecodeFn, BytecodeModule, BytecodeCrate}}
+pub {enum: Value}
+  @Int( i64 ) :
+  @Float( f64 ) :
+  @Bool( bool ) :
+  @Str( String ) :
+  @Unit :
+  @Aggregate( Vec<Value> ) :
+{/enum: Value}
+pub {struct: RuntimeError}
+  @message :: String :
+{/struct: RuntimeError}
+{impl: RuntimeError}
+  pub {fn: new}
+    {params}
+      @message :: String :
+    {/params}
+    @ret :: RuntimeError :
+    ~result (new RuntimeError message message)
+  {/fn: new}
+{/impl: RuntimeError}
+{fn: to_int}
+  {params}
+    @val :: &Value :
+  {/params}
+  @ret :: i64 :
+  {flow: result}
+    !kind : match
+    !scrut : val
+    {arm}
+      !pat : Value::Bool(b)
+      ~body : (if (deref b) 1 0)
+    {/arm}
+    {arm}
+      !pat : Value::Int(n)
+      ~body : (deref n)
+    {/arm}
+    {arm}
+      !pat : Value::Float(f)
+      ~body : (cast (deref f) i64)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : 0
+    {/arm}
+  {/flow: result}
+{/fn: to_int}
+{fn: to_float}
+  {params}
+    @val :: &Value :
+  {/params}
+  @ret :: f64 :
+  {flow: result}
+    !kind : match
+    !scrut : val
+    {arm}
+      !pat : Value::Int(n)
+      ~body : (cast (deref n) f64)
+    {/arm}
+    {arm}
+      !pat : Value::Float(f)
+      ~body : (deref f)
+    {/arm}
+    {arm}
+      !pat : Value::Bool(b)
+      ~body : (if (deref b) 1.0 0.0)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : 0.0
+    {/arm}
+  {/flow: result}
+{/fn: to_float}
+pub {struct: CallFrame}
+  @fn_name :: String :
+  @fn_idx :: usize :
+  @mod_idx :: usize :
+  @registers :: Vec<Value> :
+  @pc :: usize :
+  @return_reg :: usize :
+{/struct: CallFrame}
+{impl: CallFrame}
+  pub {fn: new}
+    {params}
+      @fn_name :: String :
+      @fn_idx :: usize :
+      @mod_idx :: usize :
+      @reg_count :: usize :
+    {/params}
+    @ret :: CallFrame :
+    @registers :: Vec<Value> : (fcall Vec::new)
+    @i :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt i reg_count)
+      {body}
+        !do : (call registers push (fcall Value::Int 0))
+        !set i : (add i 1)
+      {/body}
+    {/flow: stmt}
+    ~result (new CallFrame fn_name fn_name fn_idx fn_idx mod_idx mod_idx registers registers pc 0 return_reg 0)
+  {/fn: new}
+  pub {fn: read_reg}
+    {params}
+      @self :: refself :
+      @idx :: usize :
+    {/params}
+    @ret :: &Value :
+    {flow: result}
+      !kind : if
+      !cond : (lt idx (call (field self registers) len))
+      {then}
+        ~result (ref (index (field self registers) idx))
+      {/then}
+      {else}
+        ~result (ref (fcall Value::Int 0))
+      {/else}
+    {/flow: result}
+  {/fn: read_reg}
+  pub {fn: write_reg}
+    {params}
+      @self :: refmutself :
+      @idx :: usize :
+      @val :: Value :
+    {/params}
+    {flow: stmt}
+      !kind : while
+      !cond : (ge idx (call (field self registers) len))
+      {body}
+        !do : (call (field self registers) push (fcall Value::Int 0))
+      {/body}
+    {/flow: stmt}
+    !set (index (field self registers) idx) : val
+  {/fn: write_reg}
+{/impl: CallFrame}
+pub {struct: Interpreter}
+  @call_stack :: Vec<CallFrame> :
+  @steps :: usize :
+  @max_steps :: usize :
+  @fn_table :: HashMap<usize, (usize, usize)> :
+{/struct: Interpreter}
+{impl: Interpreter}
+  pub {fn: new}
+    @ret :: Interpreter :
+    ~result (new Interpreter call_stack (fcall Vec::new) steps 0 max_steps 100000 fn_table (fcall HashMap::new))
+  {/fn: new}
+  pub {fn: run}
+    {params}
+      @self :: refmutself :
+      @crate_data :: &BytecodeCrate :
+      @entry :: &str :
+      @args :: Vec<Value> :
+    {/params}
+    @ret :: Result<Value, RuntimeError> :
+    !set (field self steps) : 0
+    !do : (call (field self call_stack) clear)
+    !do : (call self build_fn_table crate_data)
+    @find_result (call self find_fn crate_data entry)
+    {flow: stmt}
+      !kind : match
+      !scrut : find_result
+      {arm}
+        !pat : None
+        {body}
+          !return : (fcall Err (fcall RuntimeError::new (fcall String::from "Entry function not found")))
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Some((mod_idx fn_idx))
+        {body}
+          @module (ref (index (field crate_data modules) mod_idx))
+          @func (ref (index (field module functions) fn_idx))
+          @reg_count :: usize : (cast (field func regs_count) usize)
+          {flow: stmt}
+            !kind : if
+            !cond : (gt (cast (field func locals_count) usize) reg_count)
+            {then}
+              !set reg_count : (cast (field func locals_count) usize)
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : (gt 16 reg_count)
+            {then}
+              !set reg_count : 16
+            {/then}
+          {/flow: stmt}
+          @frame (fcall CallFrame::new (call (field func name) clone) fn_idx mod_idx reg_count)
+          @i :: usize : 0
+          {flow: stmt}
+            !kind : while
+            !cond : (lt i (call args len))
+            {body}
+              !do : (call frame write_reg (add i 1) (call (index args i) clone))
+              !set i : (add i 1)
+            {/body}
+          {/flow: stmt}
+          !do : (call (field self call_stack) push frame)
+        {/body}
+      {/arm}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : while
+      !cond : (not (call (field self call_stack) is_empty))
+      {body}
+        @result (call self step crate_data)
+        {flow: result}
+          !kind : match
+          !scrut : result
+          {arm}
+            !pat : Err(e)
+            {body}
+              !return : (fcall Err e)
+            {/body}
+          {/arm}
+          {arm}
+            !pat : Ok(opt_val)
+            {body}
+              {flow: result}
+                !kind : match
+                !scrut : opt_val
+                {arm}
+                  !pat : Some(v)
+                  {body}
+                    !return : (fcall Ok v)
+                  {/body}
+                {/arm}
+                {arm}
+                  !pat : None
+                  {body}
+                  {/body}
+                {/arm}
+              {/flow: result}
+            {/body}
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/flow: stmt}
+    ~result (fcall Ok (fcall Value::Int 0))
+  {/fn: run}
+  {fn: build_fn_table}
+    {params}
+      @self :: refmutself :
+      @crate_data :: &BytecodeCrate :
+    {/params}
+    !do : (call (field self fn_table) clear)
+    @mod_idx :: usize : 0
+    {flow: result}
+      !kind : while
+      !cond : (lt mod_idx (call (field crate_data modules) len))
+      {body}
+        @module (ref (index (field crate_data modules) mod_idx))
+        @fn_idx :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt fn_idx (call (field module functions) len))
+          {body}
+            @global_id :: usize : (add (mul mod_idx 10000) fn_idx)
+            !do : (call (field self fn_table) insert global_id (tuple mod_idx fn_idx))
+            !do : (call (field self fn_table) insert fn_idx (tuple mod_idx fn_idx))
+            !set fn_idx : (add fn_idx 1)
+          {/body}
+        {/flow: stmt}
+        !set mod_idx : (add mod_idx 1)
+      {/body}
+    {/flow: result}
+  {/fn: build_fn_table}
+  {fn: find_fn}
+    {params}
+      @self :: refself :
+      @crate_data :: &BytecodeCrate :
+      @name :: &str :
+    {/params}
+    @ret :: Option<(usize, usize)> :
+    @mod_idx :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt mod_idx (call (field crate_data modules) len))
+      {body}
+        @module (ref (index (field crate_data modules) mod_idx))
+        @fn_idx :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt fn_idx (call (field module functions) len))
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (eq (field (index (field module functions) fn_idx) name) name)
+              {then}
+                !return : (fcall Some (tuple mod_idx fn_idx))
+              {/then}
+            {/flow: stmt}
+            !set fn_idx : (add fn_idx 1)
+          {/body}
+        {/flow: stmt}
+        !set mod_idx : (add mod_idx 1)
+      {/body}
+    {/flow: stmt}
+    ~result None
+  {/fn: find_fn}
+  {fn: step}
+    {params}
+      @self :: refmutself :
+      @crate_data :: &BytecodeCrate :
+    {/params}
+    @ret :: Result<Option<Value>, RuntimeError> :
+    !set (field self steps) : (add (field self steps) 1)
+    {flow: stmt}
+      !kind : if
+      !cond : (gt (field self steps) (field self max_steps))
+      {then}
+        !return : (fcall Err (fcall RuntimeError::new (fcall String::from "Execution exceeded step limit (infinite loop?)")))
+      {/then}
+    {/flow: stmt}
+    @frame (call (call (field self call_stack) last_mut) unwrap)
+    @mod_idx (field frame mod_idx)
+    @fn_idx (field frame fn_idx)
+    @module (ref (index (field crate_data modules) mod_idx))
+    @func (ref (index (field module functions) fn_idx))
+    {flow: stmt}
+      !kind : if
+      !cond : (ge (field frame pc) (call (field func instructions) len))
+      {then}
+        @ret_val (call (call frame read_reg 0) clone)
+        !return : (fcall Ok (call self return_from_frame ret_val crate_data))
+      {/then}
+    {/flow: stmt}
+    @instr (ref (index (field func instructions) (field frame pc)))
+    !set (field frame pc) : (add (field frame pc) 1)
+    ~result (call self dispatch crate_data mod_idx fn_idx instr)
+  {/fn: step}
+  {fn: dispatch}
+    {params}
+      @self :: refmutself :
+      @crate_data :: &BytecodeCrate :
+      @mod_idx :: usize :
+      @fn_idx :: usize :
+      @instr :: &Instruction :
+    {/params}
+    @ret :: Result<Option<Value>, RuntimeError> :
+    @op (ref (field instr opcode))
+    @ops (ref (field instr operands))
+    @module (ref (index (field crate_data modules) mod_idx))
+    @frame (call (call (field self call_stack) last_mut) unwrap)
+    {flow: result}
+      !kind : match
+      !scrut : op
+      {arm}
+        !pat : Opcode::Nop
+        ~body : (fcall Ok None)
+      {/arm}
+      {arm}
+        !pat : Opcode::Load
+        {body}
+          @reg (cast (index ops 0) usize)
+          @const_id (cast (index ops 1) usize)
+          @val (fcall Self::load_const module const_id)
+          !do : (call frame write_reg reg val)
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::LoadMem
+        {body}
+          {flow: stmt}
+            !kind : if
+            !cond : (eq (call ops len) 3)
+            {then}
+              @dest (cast (index ops 0) usize)
+              @base_reg (cast (index ops 1) usize)
+              @field_idx (cast (index ops 2) usize)
+              @base_val (call (call frame read_reg base_reg) clone)
+              {flow: result}
+                !kind : iflet
+                !pat : Value::Aggregate(refbind fields)
+                !scrut : base_val
+                {then}
+                  {flow: result}
+                    !kind : if
+                    !cond : (lt field_idx (call fields len))
+                    {then}
+                      @field_val (call (index fields field_idx) clone)
+                      !do : (call frame write_reg dest field_val)
+                    {/then}
+                    {else}
+                      !do : (call frame write_reg dest (fcall Value::Int 0))
+                    {/else}
+                  {/flow: result}
+                {/then}
+                {else}
+                  !do : (call frame write_reg dest (fcall Value::Int 0))
+                {/else}
+              {/flow: result}
+            {/then}
+            {else}
+              @dest (cast (index ops 0) usize)
+              @local_id (cast (index ops 1) usize)
+              @val (call (call frame read_reg local_id) clone)
+              !do : (call frame write_reg dest val)
+            {/else}
+          {/flow: stmt}
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Store
+        {body}
+          {flow: stmt}
+            !kind : if
+            !cond : (eq (call ops len) 3)
+            {then}
+              @base_reg (cast (index ops 0) usize)
+              @field_idx (cast (index ops 1) usize)
+              @src_reg (cast (index ops 2) usize)
+              @src_val (call (call frame read_reg src_reg) clone)
+              @base_val (call (call frame read_reg base_reg) clone)
+              {flow: result}
+                !kind : iflet
+                !pat : Value::Aggregate(fields)
+                !scrut : base_val
+                {then}
+                  {flow: stmt}
+                    !kind : while
+                    !cond : (ge field_idx (call fields len))
+                    {body}
+                      !do : (call fields push (fcall Value::Int 0))
+                    {/body}
+                  {/flow: stmt}
+                  !set (index fields field_idx) : src_val
+                  !do : (call frame write_reg base_reg (fcall Value::Aggregate fields))
+                {/then}
+                {else}
+                  !do : (call frame write_reg base_reg src_val)
+                {/else}
+              {/flow: result}
+            {/then}
+            {else}
+              @local_id (cast (index ops 0) usize)
+              @src_reg (cast (index ops 1) usize)
+              @val (call (call frame read_reg src_reg) clone)
+              !do : (call frame write_reg local_id val)
+            {/else}
+          {/flow: stmt}
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Mov
+        {body}
+          @dest (cast (index ops 0) usize)
+          @src (cast (index ops 1) usize)
+          @val (call (call frame read_reg src) clone)
+          !do : (call frame write_reg dest val)
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Add
+        {body}
+          !do : (call self binary_int ops (closure a b : (add a b)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Sub
+        {body}
+          !do : (call self binary_int ops (closure a b : (sub a b)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Mul
+        {body}
+          !do : (call self binary_int ops (closure a b : (mul a b)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Div
+        {body}
+          !do : (call self binary_int ops (closure a b : (if (ne b 0) (div a b) 0)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Mod
+        {body}
+          !do : (call self binary_int ops (closure a b : (if (ne b 0) (rem a b) 0)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Neg
+        {body}
+          @dest (cast (index ops 0) usize)
+          @src (cast (index ops 1) usize)
+          @val (fcall to_int (call frame read_reg src))
+          !do : (call frame write_reg dest (fcall Value::Int (neg val)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Not
+        {body}
+          @dest (cast (index ops 0) usize)
+          @src (cast (index ops 1) usize)
+          @src_val (call (call frame read_reg src) clone)
+          {flow: stmt}
+            !kind : iflet
+            !pat : Value::Bool(b)
+            !scrut : src_val
+            {then}
+              !do : (call frame write_reg dest (fcall Value::Bool (not b)))
+            {/then}
+            {else}
+              @n (fcall to_int (ref src_val))
+              !do : (call frame write_reg dest (fcall Value::Int (not n)))
+            {/else}
+          {/flow: stmt}
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Fadd
+        {body}
+          !do : (call self binary_float ops (closure a b : (add a b)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Fsub
+        {body}
+          !do : (call self binary_float ops (closure a b : (sub a b)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Fmul
+        {body}
+          !do : (call self binary_float ops (closure a b : (mul a b)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Fdiv
+        {body}
+          !do : (call self binary_float ops (closure a b : (if (ne b 0.0) (div a b) 0.0)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Fneg
+        {body}
+          @dest (cast (index ops 0) usize)
+          @src (cast (index ops 1) usize)
+          @val (fcall to_float (call frame read_reg src))
+          !do : (call frame write_reg dest (fcall Value::Float (neg val)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Eq
+        {body}
+          !do : (call self binary_cmp ops (closure a b : (eq a b)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Ne
+        {body}
+          !do : (call self binary_cmp ops (closure a b : (ne a b)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Lt
+        {body}
+          !do : (call self binary_cmp ops (closure a b : (lt a b)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Gt
+        {body}
+          !do : (call self binary_cmp ops (closure a b : (gt a b)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Le
+        {body}
+          !do : (call self binary_cmp ops (closure a b : (le a b)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Ge
+        {body}
+          !do : (call self binary_cmp ops (closure a b : (ge a b)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Feq
+        {body}
+          !do : (call self binary_float_cmp ops (closure a b : (eq a b)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Fne
+        {body}
+          !do : (call self binary_float_cmp ops (closure a b : (ne a b)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Flt
+        {body}
+          !do : (call self binary_float_cmp ops (closure a b : (lt a b)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Fgt
+        {body}
+          !do : (call self binary_float_cmp ops (closure a b : (gt a b)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Fle
+        {body}
+          !do : (call self binary_float_cmp ops (closure a b : (le a b)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Fge
+        {body}
+          !do : (call self binary_float_cmp ops (closure a b : (ge a b)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::And
+        {body}
+          !do : (call self binary_int ops (closure a b : (bitand a b)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Or
+        {body}
+          !do : (call self binary_int ops (closure a b : (bitor a b)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Xor
+        {body}
+          !do : (call self binary_int ops (closure a b : (bitxor a b)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Shl
+        {body}
+          !do : (call self binary_int ops (closure a b : (shl a b)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Shr
+        {body}
+          !do : (call self binary_int ops (closure a b : (shr a b)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Sar
+        {body}
+          !do : (call self binary_int ops (closure a b : (shr a b)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::ShlImm
+        {body}
+          @reg (cast (index ops 0) usize)
+          @count (index ops 1)
+          @v (fcall to_int (call frame read_reg reg))
+          !do : (call frame write_reg reg (fcall Value::Int (shl v count)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::SarImm
+        {body}
+          @reg (cast (index ops 0) usize)
+          @count (index ops 1)
+          @v (fcall to_int (call frame read_reg reg))
+          !do : (call frame write_reg reg (fcall Value::Int (shr v count)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::AddImm
+        {body}
+          !do : (call self binary_int_imm ops (closure a b : (add a b)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::SubImm
+        {body}
+          !do : (call self binary_int_imm ops (closure a b : (sub a b)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::AndImm
+        {body}
+          !do : (call self binary_int_imm ops (closure a b : (bitand a b)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::OrImm
+        {body}
+          !do : (call self binary_int_imm ops (closure a b : (bitor a b)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::XorImm
+        {body}
+          !do : (call self binary_int_imm ops (closure a b : (bitxor a b)))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Jmp
+        {body}
+          @target (cast (index ops 0) usize)
+          !set (field frame pc) : target
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Jz
+        {body}
+          @cond_reg (cast (index ops 0) usize)
+          @target (cast (index ops 1) usize)
+          @cond_val (fcall to_int (call frame read_reg cond_reg))
+          {flow: stmt}
+            !kind : if
+            !cond : (eq cond_val 0)
+            {then}
+              !set (field frame pc) : target
+            {/then}
+          {/flow: stmt}
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Jnz
+        {body}
+          @cond_reg (cast (index ops 0) usize)
+          @target (cast (index ops 1) usize)
+          @cond_val (fcall to_int (call frame read_reg cond_reg))
+          {flow: stmt}
+            !kind : if
+            !cond : (ne cond_val 0)
+            {then}
+              !set (field frame pc) : target
+            {/then}
+          {/flow: stmt}
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Call
+        {body}
+          @fn_id (cast (index ops 0) usize)
+          {flow: dest_reg}
+            !kind : if
+            !cond : (gt (call ops len) 1)
+            {then}
+              ~result (cast (index ops (sub (call ops len) 1)) usize)
+            {/then}
+            {else}
+              ~result 0
+            {/else}
+          {/flow: dest_reg}
+          @arg_regs :: Vec<usize> : (fcall Vec::new)
+          @i :: usize : 1
+          {flow: stmt}
+            !kind : while
+            !cond : (lt i (sub (call ops len) 1))
+            {body}
+              !do : (call arg_regs push (cast (index ops i) usize))
+              !set i : (add i 1)
+            {/body}
+          {/flow: stmt}
+          !return : (call self handle_call crate_data fn_id (ref arg_regs) dest_reg)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Return
+        {body}
+          @ret_reg (cast (index ops 0) usize)
+          @frame (call (call (field self call_stack) last) unwrap)
+          @ret_val (call (call frame read_reg ret_reg) clone)
+          ~result (fcall Ok (call self return_from_frame ret_val crate_data))
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Panic
+        {body}
+          @msg_id (cast (index ops 0) usize)
+          @msg (fcall Self::load_const module msg_id)
+          {flow: result}
+            !kind : match
+            !scrut : msg
+            {arm}
+              !pat : Value::Str(s)
+              ~body : (fcall Err (fcall RuntimeError::new (add (fcall String::from "PANIC: ") (ref s))))
+            {/arm}
+            {arm}
+              !pat : Value::Int(n)
+              ~body : (fcall Err (fcall RuntimeError::new (add (fcall String::from "PANIC: code ") (ref (call n to_string)))))
+            {/arm}
+            {arm}
+              !pat : _
+              ~body : (fcall Err (fcall RuntimeError::new (fcall String::from "PANIC")))
+            {/arm}
+          {/flow: result}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Alloc
+        {body}
+          @dest_reg (cast (index ops 0) usize)
+          @size (cast (index ops 1) usize)
+          @fields :: Vec<Value> : (fcall Vec::new)
+          @i :: usize : 0
+          {flow: stmt}
+            !kind : while
+            !cond : (lt i size)
+            {body}
+              !do : (call fields push (fcall Value::Int 0))
+              !set i : (add i 1)
+            {/body}
+          {/flow: stmt}
+          !do : (call frame write_reg dest_reg (fcall Value::Aggregate fields))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Opcode::Push
+        ~body : (fcall Ok None)
+      {/arm}
+      {arm}
+        !pat : Opcode::Pop
+        ~body : (fcall Ok None)
+      {/arm}
+      {arm}
+        !pat : Opcode::Print
+        ~body : (fcall Ok None)
+      {/arm}
+      {arm}
+        !pat : Opcode::Puts
+        ~body : (fcall Ok None)
+      {/arm}
+      {arm}
+        !pat : Opcode::Eprint
+        ~body : (fcall Ok None)
+      {/arm}
+      {arm}
+        !pat : Opcode::Eputs
+        ~body : (fcall Ok None)
+      {/arm}
+      {arm}
+        !pat : _
+        ~body : (fcall Ok None)
+      {/arm}
+    {/flow: result}
+  {/fn: dispatch}
+  {fn: handle_call}
+    {params}
+      @self :: refmutself :
+      @crate_data :: &BytecodeCrate :
+      @fn_id :: usize :
+      @arg_regs :: &Vec<usize> :
+      @dest_reg :: usize :
+    {/params}
+    @ret :: Result<Option<Value>, RuntimeError> :
+    {flow: result}
+      !kind : match
+      !scrut : (call (field self fn_table) get (ref fn_id))
+      {arm}
+        !pat : None
+        {body}
+          @frame (call (call (field self call_stack) last_mut) unwrap)
+          !do : (call frame write_reg dest_reg (fcall Value::Int 0))
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Some((target_mod_idx target_fn_idx))
+        {body}
+          @t_mod (deref target_mod_idx)
+          @t_fn (deref target_fn_idx)
+          @module (ref (index (field crate_data modules) t_mod))
+          @func (ref (index (field module functions) t_fn))
+          {flow: stmt}
+            !kind : if
+            !cond : (call (field func instructions) is_empty)
+            {then}
+              @frame (call (call (field self call_stack) last_mut) unwrap)
+              !do : (call frame write_reg dest_reg (fcall Value::Int 0))
+              !return : (fcall Ok None)
+            {/then}
+          {/flow: stmt}
+          @reg_count :: usize : (cast (field func regs_count) usize)
+          {flow: stmt}
+            !kind : if
+            !cond : (gt (cast (field func locals_count) usize) reg_count)
+            {then}
+              !set reg_count : (cast (field func locals_count) usize)
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : (gt 16 reg_count)
+            {then}
+              !set reg_count : 16
+            {/then}
+          {/flow: stmt}
+          @caller (call (call (field self call_stack) last) unwrap)
+          @arg_values :: Vec<Value> : (fcall Vec::new)
+          @i :: usize : 0
+          {flow: stmt}
+            !kind : while
+            !cond : (lt i (call arg_regs len))
+            {body}
+              !do : (call arg_values push (call (call caller read_reg (index arg_regs i)) clone))
+              !set i : (add i 1)
+            {/body}
+          {/flow: stmt}
+          @new_frame (fcall CallFrame::new (call (field func name) clone) t_fn t_mod reg_count)
+          !set (field new_frame return_reg) : dest_reg
+          @j :: usize : 0
+          {flow: stmt}
+            !kind : while
+            !cond : (lt j (call arg_values len))
+            {body}
+              !do : (call new_frame write_reg (add j 1) (call (index arg_values j) clone))
+              !set j : (add j 1)
+            {/body}
+          {/flow: stmt}
+          !do : (call (field self call_stack) push new_frame)
+          ~result (fcall Ok None)
+        {/body}
+      {/arm}
+    {/flow: result}
+  {/fn: handle_call}
+  {fn: return_from_frame}
+    {params}
+      @self :: refmutself :
+      @ret_val :: Value :
+      @crate_data :: &BytecodeCrate :
+    {/params}
+    @ret :: Option<Value> :
+    !do : (call (field self call_stack) pop)
+    {flow: stmt}
+      !kind : if
+      !cond : (call (field self call_stack) is_empty)
+      {then}
+        !return : (fcall Some ret_val)
+      {/then}
+    {/flow: stmt}
+    @caller (call (call (field self call_stack) last_mut) unwrap)
+    @prev_pc (sub (field caller pc) 1)
+    @caller_mod (field caller mod_idx)
+    @caller_fn (field caller fn_idx)
+    @module (ref (index (field crate_data modules) caller_mod))
+    @func (ref (index (field module functions) caller_fn))
+    {flow: stmt}
+      !kind : if
+      !cond : (lt prev_pc (call (field func instructions) len))
+      {then}
+        @call_instr (ref (index (field func instructions) prev_pc))
+        {flow: result}
+          !kind : iflet
+          !pat : Opcode::Call
+          !scrut : (field call_instr opcode)
+          {then}
+            @dest_reg (cast (index (field call_instr operands) (sub (call (field call_instr operands) len) 1)) usize)
+            !do : (call caller write_reg dest_reg ret_val)
+          {/then}
+        {/flow: result}
+      {/then}
+    {/flow: stmt}
+    ~result None
+  {/fn: return_from_frame}
+  {fn: load_const}
+    {params}
+      @module :: &BytecodeModule :
+      @const_id :: usize :
+    {/params}
+    @ret :: Value :
+    {flow: result}
+      !kind : if
+      !cond : (lt const_id (call (field module consts) len))
+      {then}
+        @entry (ref (index (field module consts) const_id))
+        {flow: result}
+          !kind : match
+          !scrut : (field entry kind)
+          {arm}
+            !pat : ConstKind::Int
+            ~body : (fcall Value::Int (field entry value))
+          {/arm}
+          {arm}
+            !pat : ConstKind::Float
+            ~body : (fcall Value::Float (fcall f64::from_bits (cast (field entry value) u64)))
+          {/arm}
+          {arm}
+            !pat : ConstKind::Bool
+            ~body : (fcall Value::Bool (ne (field entry value) 0))
+          {/arm}
+          {arm}
+            !pat : ConstKind::String
+            ~body : (fcall Value::Str (call (field entry type_tag) clone))
+          {/arm}
+          {arm}
+            !pat : ConstKind::Unit
+            ~body : Value::Unit
+          {/arm}
+          {arm}
+            !pat : ConstKind::Char
+            ~body : (fcall Value::Int (field entry value))
+          {/arm}
+        {/flow: result}
+      {/then}
+      {else}
+        ~result (fcall Value::Int 0)
+      {/else}
+    {/flow: result}
+  {/fn: load_const}
+  {fn: binary_int}
+    {params}
+      @self :: refmutself :
+      @ops :: &Vec<i64> :
+      @func :: fn(i64, i64) -> i64 :
+    {/params}
+    @frame (call (call (field self call_stack) last_mut) unwrap)
+    @dest (cast (index ops 0) usize)
+    @lhs_reg (cast (index ops 1) usize)
+    @rhs_reg (cast (index ops 2) usize)
+    @a (fcall to_int (call frame read_reg lhs_reg))
+    @b (fcall to_int (call frame read_reg rhs_reg))
+    !do : (call frame write_reg dest (fcall Value::Int (fcall func a b)))
+  {/fn: binary_int}
+  {fn: binary_int_imm}
+    {params}
+      @self :: refmutself :
+      @ops :: &Vec<i64> :
+      @func :: fn(i64, i64) -> i64 :
+    {/params}
+    @frame (call (call (field self call_stack) last_mut) unwrap)
+    @dest (cast (index ops 0) usize)
+    @lhs_reg (cast (index ops 1) usize)
+    @imm (index ops 2)
+    @a (fcall to_int (call frame read_reg lhs_reg))
+    !do : (call frame write_reg dest (fcall Value::Int (fcall func a imm)))
+  {/fn: binary_int_imm}
+  {fn: binary_float}
+    {params}
+      @self :: refmutself :
+      @ops :: &Vec<i64> :
+      @func :: fn(f64, f64) -> f64 :
+    {/params}
+    @frame (call (call (field self call_stack) last_mut) unwrap)
+    @dest (cast (index ops 0) usize)
+    @lhs_reg (cast (index ops 1) usize)
+    @rhs_reg (cast (index ops 2) usize)
+    @a (fcall to_float (call frame read_reg lhs_reg))
+    @b (fcall to_float (call frame read_reg rhs_reg))
+    !do : (call frame write_reg dest (fcall Value::Float (fcall func a b)))
+  {/fn: binary_float}
+  {fn: binary_cmp}
+    {params}
+      @self :: refmutself :
+      @ops :: &Vec<i64> :
+      @func :: fn(i64, i64) -> bool :
+    {/params}
+    @frame (call (call (field self call_stack) last_mut) unwrap)
+    @dest (cast (index ops 0) usize)
+    @lhs_reg (cast (index ops 1) usize)
+    @rhs_reg (cast (index ops 2) usize)
+    @a (fcall to_int (call frame read_reg lhs_reg))
+    @b (fcall to_int (call frame read_reg rhs_reg))
+    !do : (call frame write_reg dest (fcall Value::Bool (fcall func a b)))
+  {/fn: binary_cmp}
+  {fn: binary_float_cmp}
+    {params}
+      @self :: refmutself :
+      @ops :: &Vec<i64> :
+      @func :: fn(f64, f64) -> bool :
+    {/params}
+    @frame (call (call (field self call_stack) last_mut) unwrap)
+    @dest (cast (index ops 0) usize)
+    @lhs_reg (cast (index ops 1) usize)
+    @rhs_reg (cast (index ops 2) usize)
+    @a (fcall to_float (call frame read_reg lhs_reg))
+    @b (fcall to_float (call frame read_reg rhs_reg))
+    @result :: i64 : (if (fcall func a b) 1 0)
+    !do : (call frame write_reg dest (fcall Value::Int result))
+  {/fn: binary_float_cmp}
+{/impl: Interpreter}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      1125

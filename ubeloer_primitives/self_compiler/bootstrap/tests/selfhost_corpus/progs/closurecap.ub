@@ -1,0 +1,6 @@
+// Closure capturing environment. base=40, add(2) = 42.
+fn main() -> i32 {
+    let base = 40;
+    let add = |x: i32| x + base;
+    add(2)
+}

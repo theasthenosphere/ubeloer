@@ -1,0 +1,1 @@
+fn main() -> i32 { match 10u8.checked_mul(10u8) { Some(v) => if v == 100u8 { 117 } else { 1 }, None => 2 } }

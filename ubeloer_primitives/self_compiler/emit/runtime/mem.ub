@@ -1,0 +1,112 @@
+// mem.ub — raw memory primitives (the .ub twin of mem.py's stage-0 oracle).
+//
+// Byte-loop implementations of memcpy/memmove/memset/memcmp; memmove handles
+// overlap by direction choice. Canonical declarations in decls/stdlib_decls.ub.
+//
+// Owns: memcpy, memmove, memset, memcmp
+// Depends on: (none)
+
+pub {fn: memcpy}
+  {params}
+    @dst :: *mut u8 :
+    @src :: *const u8 :
+    @n :: usize :
+  {/params}
+  @i :: usize : 0
+  {flow: result}
+    !kind : while
+    !cond : (lt i n)
+    {body}
+      !set (deref (call dst offset i)) : (deref (call src offset i))
+      !set i : (add i 1)
+    {/body}
+  {/flow: result}
+{/fn: memcpy}
+pub {fn: memmove}
+  {params}
+    @dst :: *mut u8 :
+    @src :: *const u8 :
+    @n :: usize :
+  {/params}
+  {flow: result}
+    !kind : if
+    !cond : (le (cast dst usize) (cast src usize))
+    {then}
+      @i :: usize : 0
+      {flow: result}
+        !kind : while
+        !cond : (lt i n)
+        {body}
+          !set (deref (call dst offset i)) : (deref (call src offset i))
+          !set i : (add i 1)
+        {/body}
+      {/flow: result}
+    {/then}
+    {else}
+      @i :: usize : n
+      {flow: result}
+        !kind : while
+        !cond : (gt i 0)
+        {body}
+          !set i : (sub i 1)
+          !set (deref (call dst offset i)) : (deref (call src offset i))
+        {/body}
+      {/flow: result}
+    {/else}
+  {/flow: result}
+{/fn: memmove}
+pub {fn: memset}
+  {params}
+    @dst :: *mut u8 :
+    @byte :: u8 :
+    @n :: usize :
+  {/params}
+  @i :: usize : 0
+  {flow: result}
+    !kind : while
+    !cond : (lt i n)
+    {body}
+      !set (deref (call dst offset i)) : byte
+      !set i : (add i 1)
+    {/body}
+  {/flow: result}
+{/fn: memset}
+pub {fn: memcmp}
+  {params}
+    @a :: *const u8 :
+    @b :: *const u8 :
+    @n :: usize :
+  {/params}
+  @ret :: i32 :
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i n)
+    {body}
+      @av :: u8 : (deref (call a offset i))
+      @bv :: u8 : (deref (call b offset i))
+      {flow: stmt}
+        !kind : if
+        !cond : (ne av bv)
+        {then}
+          !return : (sub (cast av i32) (cast bv i32))
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result 0
+{/fn: memcmp}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      92

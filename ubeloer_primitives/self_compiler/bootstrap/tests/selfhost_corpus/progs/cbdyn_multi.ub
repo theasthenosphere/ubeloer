@@ -1,0 +1,23 @@
+// EXPANSION-c4 phase2 (Rust dialect): MULTI-implementor `Box<dyn Trait>` dynamic dispatch.
+// Byte-identical dispatch semantics to cdyn_multi but via `Box<dyn Show>=Box::new(v)`
+// instead of `&dyn Show=&v`. Pre-phase2 the three c4 recognizers (md_dyn_trait_of_type /
+// md_expr_concrete / md_ref_inner_clone) matched Ref but NOT the Box<dyn> type or the
+// Box::new call, so the tagged-union enum `__dyn_Show{A(A),B(B)}` was never built and the
+// `da.show()`/`db.show()` calls bound to the bare "show" noop stub -> silent exit 0.
+// Phase2 teaches those three recognizers about Box<dyn>/Box::new: the Box binding lowers to
+// the SAME enum-construction + `match` dispatch as the &dyn form (the concrete value is
+// inlined into the enum tag -- NO real heap box, NO vtable, NO .rodata, NO indirect call).
+// Field-carrying structs exercise field access through the enum arm. KNOWN-CORRECT exit 23
+// (A{n:3}.show()=3 + B{n:2}.show()=2*10=20; was 0).
+trait Show { fn show(&self) -> i32; }
+struct A { n: i32 }
+struct B { n: i32 }
+impl Show for A { fn show(&self) -> i32 { self.n } }
+impl Show for B { fn show(&self) -> i32 { self.n * 10 } }
+fn main() -> i32 {
+    let a = A { n: 3 };
+    let b = B { n: 2 };
+    let da: Box<dyn Show> = Box::new(a);
+    let db: Box<dyn Show> = Box::new(b);
+    da.show() + db.show()
+}

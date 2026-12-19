@@ -1,0 +1,29 @@
+// @loud-sink regression: f64::to_bits(). The METHOD form `x.to_bits()` was a K1
+// SILENT NOOP -- "to_bits" sat on crate_to_elf.ub's is_selfhost_noop_allowed list, so
+// the call shipped as a stub returning 0 with rc 0 and NO diagnostic. It now lowers to
+// a bare Rvalue::Use retyped to u64: UBELoER's ABI carries an f64 in a GENERAL PURPOSE
+// register as its raw IEEE-754 bit pattern, so f64 -> u64 reinterpret costs zero
+// instructions (the exact inverse of the from_bits identity reinterpret in fbits.ub).
+// It must NOT be a Cast -- a Cast fires cvttsd2si and CONVERTS (1.5 -> 1).
+// Values are HEX because the decimal forms hit a pre-existing parse::<i128>
+// big-decimal precision bug (same reason fbits.ub uses hex).
+// Rust oracle (rustc 1.98.0-nightly), verified by running f64::to_bits directly:
+//   1.5  -> 0x3FF8000000000000     0.0  -> 0x0000000000000000
+//   -0.0 -> 0x8000000000000000     2.0  -> 0x4000000000000000
+//   0.1  -> 0x3FB999999999999A     0.5  -> 0x3FE0000000000000
+// Pre-fix EVERY one of these returned 0, so only the 0.0 case passed.
+fn main() -> i32 {
+    let a: f64 = 1.5;
+    let b: f64 = 0.0;
+    let c: f64 = -0.0;
+    let d: f64 = 2.0;
+    let e: f64 = 0.1;
+    let f: f64 = 0.5;
+    if a.to_bits() != 0x3FF8000000000000 { return 11; }
+    if b.to_bits() != 0x0000000000000000 { return 12; }
+    if c.to_bits() != 0x8000000000000000 { return 13; }
+    if d.to_bits() != 0x4000000000000000 { return 14; }
+    if e.to_bits() != 0x3FB999999999999A { return 15; }
+    if f.to_bits() != 0x3FE0000000000000 { return 16; }
+    77
+}

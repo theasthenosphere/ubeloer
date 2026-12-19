@@ -1,0 +1,13 @@
+// R249 (item paramarru8): iterate `for x in xs.iter()` over a `&[u8]` slice PARAMETER fed an
+// ARRAY source. Same qword-slotted-vs-stride-1 mismatch as the index form (baseline read
+// bytes 10,0,0 = 10); the R249 byte-pack makes the iter walk consecutive bytes. Oracle:
+// 10 + 20 + 30 = 60.
+fn f(xs: &[u8]) -> i64 {
+    let mut s: i64 = 0;
+    for x in xs.iter() { s = s + (*x as i64); }
+    s
+}
+fn main() -> i32 {
+    let a: [u8; 3] = [10, 20, 30];
+    f(&a) as i32
+}

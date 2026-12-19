@@ -1,0 +1,3 @@
+// REGRESSION TWIN: (a..b).fold with a NON-ADDITIVE op — product via fold. The body op
+// is passed verbatim, so the range-desugar path is not additive-only. 1 * 1*2*3*4 = 24.
+fn main() -> i32 { let s: i32 = (1..5).fold(1, |a, x| a * x); s }

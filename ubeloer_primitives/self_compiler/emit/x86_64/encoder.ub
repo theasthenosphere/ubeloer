@@ -1,0 +1,1189 @@
+// encoder.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: RelocationKind, TextRelocation, get_reg, get_imm, get_label_x86, lookup_label_offset, get_cond, get_fn_ref, get_mem, get_data, get_sym, is_imm, … (+11 more)
+// Depends on: stdlib, mom::microop, emit::x86_64::instructions as I, emit::x86_64::rex, emit::x86_64::modrm
+
+{use: crate::stdlib::{String, Vec, HashMap, Option}}
+{use: crate::mom::microop::{Microop, MicroopKind, MicroopFn, MopOperand, PhysReg, RegClass, RAX, RCX, RDX, RBX, RSP, RBP, RSI, RDI, CC_EQ, CC_NE, CC_LT, CC_GT, CC_LE, CC_GE, CC_Z, CC_NZ}}
+{use: crate::emit::x86_64::instructions as I}
+{use: crate::emit::x86_64::rex::{rex_for_plus_rd}}
+{use: crate::emit::x86_64::modrm::{reg_low3}}
+pub {enum: RelocationKind}
+  @R_X86_64_PC32 :
+  @R_X86_64_PLT32 :
+  @R_X86_64_64 :
+{/enum: RelocationKind}
+{impl: RelocationKind}
+  pub {fn: elf_value}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: usize :
+    {flow: result}
+      !kind : match
+      !scrut : self
+      {arm}
+        !pat : RelocationKind::R_X86_64_64
+        ~body : 1
+      {/arm}
+      {arm}
+        !pat : RelocationKind::R_X86_64_PC32
+        ~body : 2
+      {/arm}
+      {arm}
+        !pat : RelocationKind::R_X86_64_PLT32
+        ~body : 4
+      {/arm}
+    {/flow: result}
+  {/fn: elf_value}
+{/impl: RelocationKind}
+pub {struct: TextRelocation}
+  @offset :: usize :
+  @kind :: RelocationKind :
+  @symbol :: String :
+  @addend :: i64 :
+{/struct: TextRelocation}
+{impl: TextRelocation}
+  pub {fn: new}
+    {params}
+      @offset :: usize :
+      @kind :: RelocationKind :
+      @symbol :: String :
+      @addend :: i64 :
+    {/params}
+    @ret :: TextRelocation :
+    ~result (new TextRelocation offset offset kind kind symbol symbol addend addend)
+  {/fn: new}
+  pub {fn: pc32}
+    {params}
+      @offset :: usize :
+      @symbol :: String :
+    {/params}
+    @ret :: TextRelocation :
+    ~result (new TextRelocation offset offset kind RelocationKind::R_X86_64_PC32 symbol symbol addend (neg 4))
+  {/fn: pc32}
+  pub {fn: plt32}
+    {params}
+      @offset :: usize :
+      @symbol :: String :
+    {/params}
+    @ret :: TextRelocation :
+    ~result (new TextRelocation offset offset kind RelocationKind::R_X86_64_PLT32 symbol symbol addend (neg 4))
+  {/fn: plt32}
+  pub {fn: abs64}
+    {params}
+      @offset :: usize :
+      @symbol :: String :
+    {/params}
+    @ret :: TextRelocation :
+    ~result (new TextRelocation offset offset kind RelocationKind::R_X86_64_64 symbol symbol addend 0)
+  {/fn: abs64}
+{/impl: TextRelocation}
+{fn: get_reg}
+  {params}
+    @op :: &MopOperand :
+  {/params}
+  @ret :: &PhysReg :
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : MopOperand::Reg(r)
+      ~body : r
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (mac panic "Expected reg operand")
+    {/arm}
+  {/flow: result}
+{/fn: get_reg}
+{fn: get_imm}
+  {params}
+    @op :: &MopOperand :
+  {/params}
+  @ret :: i64 :
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : MopOperand::Imm(v)
+      ~body : (deref v)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (mac panic "Expected imm operand")
+    {/arm}
+  {/flow: result}
+{/fn: get_imm}
+{fn: get_label_x86}
+  {params}
+    @op :: &MopOperand :
+  {/params}
+  @ret :: usize :
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : MopOperand::Label(v)
+      ~body : (deref v)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (mac panic "Expected label operand")
+    {/arm}
+  {/flow: result}
+{/fn: get_label_x86}
+{fn: lookup_label_offset}
+  {params}
+    @label_offsets :: &HashMap<usize, usize> :
+    @idx :: usize :
+  {/params}
+  @ret :: usize :
+  {flow: result}
+    !kind : match
+    !scrut : (call label_offsets get (ref idx))
+    {arm}
+      !pat : Some(v)
+      ~body : (fcall __ubeloer_load_ptr (cast v usize))
+    {/arm}
+    {arm}
+      !pat : None
+      ~body : 0
+    {/arm}
+  {/flow: result}
+{/fn: lookup_label_offset}
+{fn: get_cond}
+  {params}
+    @op :: &MopOperand :
+  {/params}
+  @ret :: usize :
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : MopOperand::Cond(v)
+      ~body : (deref v)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (mac panic "Expected cond operand")
+    {/arm}
+  {/flow: result}
+{/fn: get_cond}
+{fn: get_fn_ref}
+  {params}
+    @op :: &MopOperand :
+  {/params}
+  @ret :: usize :
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : MopOperand::FnRef(v)
+      ~body : (deref v)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (mac panic "Expected fn operand")
+    {/arm}
+  {/flow: result}
+{/fn: get_fn_ref}
+{fn: get_mem}
+  {params}
+    @op :: &MopOperand :
+  {/params}
+  @ret :: (&PhysReg, i64) :
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : MopOperand::Mem(base, disp)
+      ~body : (tuple base (deref disp))
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (mac panic "Expected mem operand")
+    {/arm}
+  {/flow: result}
+{/fn: get_mem}
+{fn: get_data}
+  {params}
+    @op :: &MopOperand :
+  {/params}
+  @ret :: usize :
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : MopOperand::DataRef(v)
+      ~body : (deref v)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (mac panic "Expected data operand")
+    {/arm}
+  {/flow: result}
+{/fn: get_data}
+{fn: get_sym}
+  {params}
+    @op :: &MopOperand :
+  {/params}
+  @ret :: &str :
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : MopOperand::SymRef(s)
+      ~body : (call s as_str)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (mac panic "Expected sym operand")
+    {/arm}
+  {/flow: result}
+{/fn: get_sym}
+{fn: is_imm}
+  {params}
+    @op :: &MopOperand :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : MopOperand::Imm(_)
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: is_imm}
+{fn: is_mem}
+  {params}
+    @op :: &MopOperand :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : MopOperand::Mem(_, _)
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: is_mem}
+{fn: is_data}
+  {params}
+    @op :: &MopOperand :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : MopOperand::DataRef(_)
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: is_data}
+pub {struct: EncodedMicroop}
+  @bytes :: Vec<u8> :
+  @relocation :: Option<TextRelocation> :
+{/struct: EncodedMicroop}
+{impl: EncodedMicroop}
+  pub {fn: just_bytes}
+    {params}
+      @bytes :: Vec<u8> :
+    {/params}
+    @ret :: EncodedMicroop :
+    ~result (new EncodedMicroop bytes bytes relocation None)
+  {/fn: just_bytes}
+  pub {fn: with_reloc}
+    {params}
+      @bytes :: Vec<u8> :
+      @reloc :: TextRelocation :
+    {/params}
+    @ret :: EncodedMicroop :
+    ~result (new EncodedMicroop bytes bytes relocation (fcall Some reloc))
+  {/fn: with_reloc}
+{/impl: EncodedMicroop}
+{fn: data_seg_symbol}
+  {params}
+    @offset :: usize :
+  {/params}
+  @ret :: String :
+  @s (fcall String::from "__data_segment+")
+  {flow: stmt}
+    !kind : if
+    !cond : (eq offset 0)
+    {then}
+      !do : (call s push '0')
+      !return : s
+    {/then}
+  {/flow: stmt}
+  @digits :: Vec<u8> : (fcall Vec::new)
+  @n :: usize : offset
+  {flow: stmt}
+    !kind : while
+    !cond : (gt n 0)
+    {body}
+      @d :: u8 : (cast (rem n 10) u8)
+      !do : (call digits push (add 48 d))
+      !set n : (div n 10)
+    {/body}
+  {/flow: stmt}
+  @i :: usize : (call digits len)
+  {flow: stmt}
+    !kind : while
+    !cond : (gt i 0)
+    {body}
+      !set i : (sub i 1)
+      !do : (call s push (cast (index digits i) char))
+    {/body}
+  {/flow: stmt}
+  ~result s
+{/fn: data_seg_symbol}
+pub {fn: encode_microop}
+  {params}
+    @mop :: &Microop :
+    @label_offsets :: &HashMap<usize, usize> :
+    @current_offset :: usize :
+    @fn_names :: Option<&HashMap<usize, String>> :
+  {/params}
+  @ret :: EncodedMicroop :
+  @ops :: &Vec<MopOperand> : (ref (field mop operands))
+  @kind :: &MicroopKind : (ref (field mop kind))
+  {flow: result}
+    !kind : match
+    !scrut : kind
+    {arm}
+      !pat : MicroopKind::MovR
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        {flow: stmt}
+          !kind : if
+          !cond : (fcall is_imm (ref (index ops 1)))
+          {then}
+            !return : (fcall EncodedMicroop::just_bytes (fcall I::emit_mov_r_imm dst (fcall get_imm (ref (index ops 1)))))
+          {/then}
+        {/flow: stmt}
+        @src :: &PhysReg : (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_mov_r_r dst src))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::LoadImm
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        @imm :: i64 : (fcall get_imm (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_mov_r_imm dst imm))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::LoadR
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        @(base disp) (fcall get_mem (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_load_r_mem dst base disp))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::StoreR
+      {body}
+        @(base disp) (fcall get_mem (ref (index ops 0)))
+        @src :: &PhysReg : (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_store_r_mem src base disp))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::StoreByteR
+      {body}
+        @(base disp) (fcall get_mem (ref (index ops 0)))
+        @src :: &PhysReg : (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_store_byte_mem src base disp))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::LoadByteR
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        @(base disp) (fcall get_mem (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_load_byte_mem dst base disp))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::LoadConstRef
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        @data_offset :: usize : (fcall get_data (ref (index ops 1)))
+        @rex :: u8 : (fcall rex_for_plus_rd true dst)
+        @opcode :: u8 : (cast (add 184 (fcall reg_low3 dst)) u8)
+        @encoded :: Vec<u8> : (mac vec rex opcode)
+        @dov :: i64 : (cast data_offset i64)
+        !do : (call encoded push (cast (bitand dov 255) u8))
+        !do : (call encoded push (cast (bitand (shr dov 8) 255) u8))
+        !do : (call encoded push (cast (bitand (shr dov 16) 255) u8))
+        !do : (call encoded push (cast (bitand (shr dov 24) 255) u8))
+        !do : (call encoded push (cast (bitand (shr dov 32) 255) u8))
+        !do : (call encoded push (cast (bitand (shr dov 40) 255) u8))
+        !do : (call encoded push (cast (bitand (shr dov 48) 255) u8))
+        !do : (call encoded push (cast (bitand (shr dov 56) 255) u8))
+        @sym :: String : (fcall data_seg_symbol data_offset)
+        @reloc :: TextRelocation : (fcall TextRelocation::new (add current_offset 2) RelocationKind::R_X86_64_64 sym 0)
+        ~result (fcall EncodedMicroop::with_reloc encoded reloc)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::LoadExtern
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        @sym_name :: &str : (fcall get_sym (ref (index ops 1)))
+        @rex :: u8 : (cast (bitor 72 (shl (shr (field dst idx) 3) 2)) u8)
+        @modrm :: u8 : (cast (bitor (bitor 0 (shl (bitand (field dst idx) 7) 3)) 5) u8)
+        @encoded :: Vec<u8> : (mac vec rex 139 modrm 0 0 0 0)
+        @reloc :: TextRelocation : (fcall TextRelocation::new (add current_offset 3) RelocationKind::R_X86_64_PC32 (fcall String::from sym_name) (neg 4))
+        ~result (fcall EncodedMicroop::with_reloc encoded reloc)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::LeaSym
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        @sym_name :: &str : (fcall get_sym (ref (index ops 1)))
+        @rex :: u8 : (cast (bitor 72 (shl (shr (field dst idx) 3) 2)) u8)
+        @modrm :: u8 : (cast (bitor (bitor 0 (shl (bitand (field dst idx) 7) 3)) 5) u8)
+        @encoded :: Vec<u8> : (mac vec rex 141 modrm 0 0 0 0)
+        @reloc :: TextRelocation : (fcall TextRelocation::new (add current_offset 3) RelocationKind::R_X86_64_PC32 (fcall String::from sym_name) (neg 4))
+        ~result (fcall EncodedMicroop::with_reloc encoded reloc)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::StoreExtern
+      {body}
+        @sym_name :: &str : (fcall get_sym (ref (index ops 0)))
+        @src :: &PhysReg : (fcall get_reg (ref (index ops 1)))
+        @rex :: u8 : (cast (bitor 72 (shl (shr (field src idx) 3) 2)) u8)
+        @modrm :: u8 : (cast (bitor (bitor 0 (shl (bitand (field src idx) 7) 3)) 5) u8)
+        @encoded :: Vec<u8> : (mac vec rex 137 modrm 0 0 0 0)
+        @reloc :: TextRelocation : (fcall TextRelocation::new (add current_offset 3) RelocationKind::R_X86_64_PC32 (fcall String::from sym_name) (neg 4))
+        ~result (fcall EncodedMicroop::with_reloc encoded reloc)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Lea
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        @(base disp) (fcall get_mem (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_lea dst base disp))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::LoadRIdx
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        @base :: &PhysReg : (fcall get_reg (ref (index ops 1)))
+        @index :: &PhysReg : (fcall get_reg (ref (index ops 2)))
+        @scale :: usize : (cast (fcall get_imm (ref (index ops 3))) usize)
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_load_r_idx dst base index scale))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::LeaIdx
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        @base :: &PhysReg : (fcall get_reg (ref (index ops 1)))
+        @index :: &PhysReg : (fcall get_reg (ref (index ops 2)))
+        @scale :: usize : (cast (fcall get_imm (ref (index ops 3))) usize)
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_lea_idx dst base index scale))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::LeaLocal
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        @slot :: i64 : (fcall get_imm (ref (index ops 1)))
+        @disp :: i64 : (neg (mul (add slot 1) 8))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_lea dst (ref RBP) disp))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::AddR
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        {flow: stmt}
+          !kind : if
+          !cond : (fcall is_imm (ref (index ops 1)))
+          {then}
+            !return : (fcall EncodedMicroop::just_bytes (fcall I::emit_add_r_imm dst (fcall get_imm (ref (index ops 1)))))
+          {/then}
+        {/flow: stmt}
+        @src :: &PhysReg : (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_add_r_r dst src))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::SubR
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        {flow: stmt}
+          !kind : if
+          !cond : (fcall is_imm (ref (index ops 1)))
+          {then}
+            !return : (fcall EncodedMicroop::just_bytes (fcall I::emit_sub_r_imm dst (fcall get_imm (ref (index ops 1)))))
+          {/then}
+        {/flow: stmt}
+        @src :: &PhysReg : (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_sub_r_r dst src))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::MulR
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        @src :: &PhysReg : (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_mul_r_r dst src))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::DivR
+      {body}
+        @divisor :: &PhysReg : (if (gt (call ops len) 1) (fcall get_reg (ref (index ops 1))) (fcall get_reg (ref (index ops 0))))
+        @encoded :: Vec<u8> : (fcall I::emit_cqo)
+        !do : (fcall I::push_all (refmut encoded) (ref (fcall I::emit_div_r divisor)))
+        ~result (fcall EncodedMicroop::just_bytes encoded)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::ModR
+      {body}
+        @divisor :: &PhysReg : (if (gt (call ops len) 1) (fcall get_reg (ref (index ops 1))) (fcall get_reg (ref (index ops 0))))
+        @encoded :: Vec<u8> : (fcall I::emit_cqo)
+        !do : (fcall I::push_all (refmut encoded) (ref (fcall I::emit_div_r divisor)))
+        ~result (fcall EncodedMicroop::just_bytes encoded)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::UDivR
+      {body}
+        @divisor :: &PhysReg : (if (gt (call ops len) 1) (fcall get_reg (ref (index ops 1))) (fcall get_reg (ref (index ops 0))))
+        @encoded :: Vec<u8> : (fcall I::emit_xor_edx_edx)
+        !do : (fcall I::push_all (refmut encoded) (ref (fcall I::emit_udiv_r divisor)))
+        ~result (fcall EncodedMicroop::just_bytes encoded)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::UModR
+      {body}
+        @divisor :: &PhysReg : (if (gt (call ops len) 1) (fcall get_reg (ref (index ops 1))) (fcall get_reg (ref (index ops 0))))
+        @encoded :: Vec<u8> : (fcall I::emit_xor_edx_edx)
+        !do : (fcall I::push_all (refmut encoded) (ref (fcall I::emit_udiv_r divisor)))
+        ~result (fcall EncodedMicroop::just_bytes encoded)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::NegR
+      {body}
+        @reg :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_neg_r reg))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::IncR
+      {body}
+        @reg :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_inc_r reg))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::DecR
+      {body}
+        @reg :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_dec_r reg))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Fadd
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        @src :: &PhysReg : (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_fadd dst src))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Fsub
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        @src :: &PhysReg : (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_fsub dst src))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Fmul
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        @src :: &PhysReg : (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_fmul dst src))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Fdiv
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        @src :: &PhysReg : (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_fdiv dst src))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Fneg
+      {body}
+        @reg :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        @val :: PhysReg : (fcall PhysReg::gpr 11)
+        @msk :: PhysReg : (fcall PhysReg::gpr 10)
+        @sign_mask :: i64 : (shl (cast 1 i64) 63)
+        @b :: Vec<u8> : (fcall I::emit_movq_from_xmm (ref val) reg)
+        !do : (fcall I::push_all (refmut b) (ref (fcall I::emit_mov_r_imm (ref msk) sign_mask)))
+        !do : (fcall I::push_all (refmut b) (ref (fcall I::emit_xor_r_r (ref val) (ref msk))))
+        !do : (fcall I::push_all (refmut b) (ref (fcall I::emit_movq_to_xmm reg (ref val))))
+        ~result (fcall EncodedMicroop::just_bytes b)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Fsqrt
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        @src :: &PhysReg : (if (gt (call ops len) 1) (fcall get_reg (ref (index ops 1))) dst)
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_sqrtsd dst src))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Fcmp
+      {body}
+        @lhs :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        @rhs :: &PhysReg : (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_fcmp lhs rhs))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Fmov
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        @src :: &PhysReg : (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_fmov dst src))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Fload
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        {flow: stmt}
+          !kind : if
+          !cond : (fcall is_mem (ref (index ops 1)))
+          {then}
+            @(base disp) (fcall get_mem (ref (index ops 1)))
+            !return : (fcall EncodedMicroop::just_bytes (fcall I::emit_fload dst base disp))
+          {/then}
+          {else}
+            {flow: result}
+              !kind : if
+              !cond : (fcall is_data (ref (index ops 1)))
+              {then}
+                @data_offset :: usize : (fcall get_data (ref (index ops 1)))
+                @r :: bool : (fcall reg_ext dst)
+                @encoded :: Vec<u8> : (mac vec 242)
+                {flow: stmt}
+                  !kind : if
+                  !cond : r
+                  {then}
+                    !do : (call encoded push (fcall encode_rex false true false false))
+                  {/then}
+                {/flow: stmt}
+                !do : (call encoded push 15)
+                !do : (call encoded push 16)
+                @modrm :: u8 : (cast (bitor (bitor 0 (shl (fcall reg_low3 dst) 3)) 5) u8)
+                !do : (call encoded push modrm)
+                !do : (call encoded push 0)
+                !do : (call encoded push 0)
+                !do : (call encoded push 0)
+                !do : (call encoded push 0)
+                @reloc_offset :: usize : (if r (add current_offset 5) (add current_offset 4))
+                @reloc :: TextRelocation : (fcall TextRelocation::new reloc_offset RelocationKind::R_X86_64_PC32 (fcall data_seg_symbol data_offset) (neg 4))
+                !return : (fcall EncodedMicroop::with_reloc encoded reloc)
+              {/then}
+            {/flow: result}
+          {/else}
+        {/flow: stmt}
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_fload dst (ref RBP) 0))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Fstore
+      {body}
+        @(base disp) (fcall get_mem (ref (index ops 0)))
+        @src :: &PhysReg : (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_fstore src base disp))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::FcvtI2f
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        @src :: &PhysReg : (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_cvtsi2sd dst src))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::FcvtF2i
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        @src :: &PhysReg : (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_cvttsd2si dst src))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::MovqToXmm
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        @src :: &PhysReg : (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_movq_to_xmm dst src))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::MovqFromXmm
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        @src :: &PhysReg : (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_movq_from_xmm dst src))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::AndR
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        {flow: stmt}
+          !kind : if
+          !cond : (fcall is_imm (ref (index ops 1)))
+          {then}
+            !return : (fcall EncodedMicroop::just_bytes (fcall I::emit_and_r_imm dst (fcall get_imm (ref (index ops 1)))))
+          {/then}
+        {/flow: stmt}
+        @src :: &PhysReg : (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_and_r_r dst src))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::OrR
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        {flow: stmt}
+          !kind : if
+          !cond : (fcall is_imm (ref (index ops 1)))
+          {then}
+            !return : (fcall EncodedMicroop::just_bytes (fcall I::emit_or_r_imm dst (fcall get_imm (ref (index ops 1)))))
+          {/then}
+        {/flow: stmt}
+        @src :: &PhysReg : (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_or_r_r dst src))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::XorR
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        {flow: stmt}
+          !kind : if
+          !cond : (fcall is_imm (ref (index ops 1)))
+          {then}
+            !return : (fcall EncodedMicroop::just_bytes (fcall I::emit_xor_r_imm dst (fcall get_imm (ref (index ops 1)))))
+          {/then}
+        {/flow: stmt}
+        @src :: &PhysReg : (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_xor_r_r dst src))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::NotR
+      {body}
+        @reg :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_not_r reg))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::BitNotR
+      {body}
+        @reg :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_bitnot_r reg))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::ShlR
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        {flow: stmt}
+          !kind : if
+          !cond : (and (gt (call ops len) 1) (fcall is_imm (ref (index ops 1))))
+          {then}
+            @count :: usize : (cast (fcall get_imm (ref (index ops 1))) usize)
+            !return : (fcall EncodedMicroop::just_bytes (fcall I::emit_shl_r_imm dst count))
+          {/then}
+        {/flow: stmt}
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_shl_r_cl dst))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::ShrR
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        {flow: stmt}
+          !kind : if
+          !cond : (and (gt (call ops len) 1) (fcall is_imm (ref (index ops 1))))
+          {then}
+            @count :: usize : (cast (fcall get_imm (ref (index ops 1))) usize)
+            !return : (fcall EncodedMicroop::just_bytes (fcall I::emit_shr_r_imm dst count))
+          {/then}
+        {/flow: stmt}
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_shr_r_cl dst))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::SarR
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        {flow: stmt}
+          !kind : if
+          !cond : (and (gt (call ops len) 1) (fcall is_imm (ref (index ops 1))))
+          {then}
+            @count :: usize : (cast (fcall get_imm (ref (index ops 1))) usize)
+            !return : (fcall EncodedMicroop::just_bytes (fcall I::emit_sar_r_imm dst count))
+          {/then}
+        {/flow: stmt}
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_sar_r_cl dst))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::CmpR
+      {body}
+        @lhs :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        {flow: stmt}
+          !kind : if
+          !cond : (fcall is_imm (ref (index ops 1)))
+          {then}
+            !return : (fcall EncodedMicroop::just_bytes (fcall I::emit_cmp_r_imm lhs (fcall get_imm (ref (index ops 1)))))
+          {/then}
+        {/flow: stmt}
+        @rhs :: &PhysReg : (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_cmp_r_r lhs rhs))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::TestR
+      {body}
+        @lhs :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        @rhs :: &PhysReg : (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_test_r_r lhs rhs))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Br
+      {body}
+        @target_mop_idx :: usize : (fcall get_label_x86 (ref (index ops 0)))
+        @target_byte :: usize : (fcall lookup_label_offset label_offsets target_mop_idx)
+        @instr_end :: usize : (add current_offset 5)
+        @disp :: i64 : (sub (cast target_byte i64) (cast instr_end i64))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_br disp))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::BrIf
+      {body}
+        @target_mop_idx :: usize : (fcall get_label_x86 (ref (index ops 0)))
+        @cc :: usize : (fcall get_cond (ref (index ops 1)))
+        @target_byte :: usize : (fcall lookup_label_offset label_offsets target_mop_idx)
+        @instr_end :: usize : (add current_offset 6)
+        @disp :: i64 : (sub (cast target_byte i64) (cast instr_end i64))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_br_if cc disp))
+      {/body}
+    {/arm}
+    {arm}
+      // Jump-table lowering is NOT implemented -- refuse at COMPILE time rather than
+      // emit bytes. This previously called I::emit_trap, which is byte-identical to the
+      // DELIBERATE MicroopKind::Trap arm below, making "unimplemented" indistinguishable
+      // from "intentional" in the emitted binary -- nothing downstream (ELF invariants,
+      // parity, oracle) could separate them, and valid code SIGILL'd at runtime with no
+      // diagnostic. Measured safe: zero front-end construction sites for this microop
+      // today, so the refusal is unreachable until jump-table lowering is actually built.
+      !pat : MicroopKind::BrTable
+      ~body : (mac panic "x86-64 encoder: BrTable (jump table) lowering is not implemented")
+    {/arm}
+    {arm}
+      !pat : MicroopKind::CallDirect
+      {body}
+        @fn_name :: String : (match (ref (index ops 0)) (arm MopOperand::SymRef(name) (call name clone)) (arm _ {body} @fn_id :: usize : (fcall get_fn_ref (ref (index ops 0))) {flow: result} !kind : match !scrut : fn_names {arm} !pat : Some(names) ~body : (match (call names get (ref fn_id)) (arm Some(name) (call name clone)) (arm None (mac format "__fn_{}" fn_id))) {/arm} {arm} !pat : None ~body : (mac format "__fn_{}" fn_id) {/arm} {/flow: result} {/body}))
+        @encoded :: Vec<u8> : (fcall I::emit_call_direct 0)
+        @reloc :: TextRelocation : (fcall TextRelocation::new (add current_offset 1) RelocationKind::R_X86_64_PLT32 fn_name (neg 4))
+        ~result (fcall EncodedMicroop::with_reloc encoded reloc)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::CallIndirect
+      {body}
+        @reg :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_call_indirect reg))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Ret
+      ~body : (fcall EncodedMicroop::just_bytes (fcall I::emit_ret))
+    {/arm}
+    {arm}
+      !pat : MicroopKind::PushR
+      {body}
+        @reg :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_push_r reg))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::PopR
+      {body}
+        @reg :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_pop_r reg))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Alloca
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        @size :: i64 : (fcall get_imm (ref (index ops 1)))
+        @encoded :: Vec<u8> : (fcall I::emit_sub_r_imm (ref RSP) size)
+        !do : (fcall I::push_all (refmut encoded) (ref (fcall I::emit_mov_r_r dst (ref RSP))))
+        ~result (fcall EncodedMicroop::just_bytes encoded)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::StoreLocal
+      {body}
+        @slot :: i64 : (fcall get_imm (ref (index ops 0)))
+        @src :: &PhysReg : (fcall get_reg (ref (index ops 1)))
+        @disp :: i64 : (neg (mul (add slot 1) 8))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_store_r_mem src (ref RBP) disp))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::LoadLocal
+      {body}
+        @dst :: &PhysReg : (fcall get_reg (ref (index ops 0)))
+        @slot :: i64 : (fcall get_imm (ref (index ops 1)))
+        @disp :: i64 : (neg (mul (add slot 1) 8))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_load_r_mem dst (ref RBP) disp))
+      {/body}
+    {/arm}
+    {arm}
+      // What: AtomicFadd -- `lock xadd [mem], src`. src receives the OLD memory value.
+      // Why:  first atomic implemented, because it is the first one an ORACLE can check
+      //       single-threaded: it both returns the prior value and mutates memory, so a
+      //       test asserts two independent facts. (atomic_load is deliberately NOT first:
+      //       on x86-TSO an aligned load is already acquire, so a correct implementation
+      //       is observationally identical to a plain load and a pin would pass either
+      //       way -- the exact failure mode hunted repeatedly in this codebase.)
+      !pat : MicroopKind::AtomicFadd
+      {body}
+        @(base disp) (fcall get_mem (ref (index ops 0)))
+        @src :: &PhysReg : (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_lock_xadd_mem src base disp))
+      {/body}
+    {/arm}
+    {arm}
+      // What: AtomicCas -- `lock cmpxchg [mem], src`, with the EXPECTED value in RAX.
+      // Why:  RAX is implicit in the instruction, not an encoded operand; the microop
+      //       sequence that produces this is responsible for loading RAX first and
+      //       reading the result back out.
+      !pat : MicroopKind::AtomicCas
+      {body}
+        @(base disp) (fcall get_mem (ref (index ops 0)))
+        @src :: &PhysReg : (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_lock_cmpxchg_mem src base disp))
+      {/body}
+    {/arm}
+    {arm}
+      // What: AtomicStore -- `xchg [mem], src`, IMPLICITLY locked (no F0 needed).
+      // Why:  xchg against memory asserts LOCK# automatically, which is what gives a
+      //       seq_cst store. Do not "fix" the missing F0 prefix.
+      !pat : MicroopKind::AtomicStore
+      {body}
+        @(base disp) (fcall get_mem (ref (index ops 0)))
+        @src :: &PhysReg : (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_xchg_mem src base disp))
+      {/body}
+    {/arm}
+    {arm}
+      // AtomicLoad is still REFUSED, deliberately, and this asymmetry is the point.
+      // On x86-TSO an aligned 64-bit load IS acquire, so the encoding is just `mov` --
+      // meaning a WRONG implementation is indistinguishable from a right one by any
+      // single-threaded oracle this project can run. Rather than ship an unverifiable
+      // capability (the "restored capability with no pin" hazard), it stays a loud
+      // refusal until there is a test that can actually fail. Silent failure is worse
+      // here than elsewhere: a missing atomic manifests as a data race, not a crash.
+      !pat : MicroopKind::AtomicLoad
+      ~body : (mac panic "x86-64 encoder: atomic_load not implemented (no single-threaded oracle can verify it; see encoder.ub)")
+    {/arm}
+    {arm}
+      // Packed f64x2 SIMD encoder arms (2026-09-18): the V* microops carry
+      // [dst, src] (or [addr] for load/store) XMM PhysRegs. Lane-wise, byte-
+      // exact encodings validated via docs/probe_battery/os_intrinsics (SIMD
+      // brick below). Vfma stays a refusal — VEX-prefix encoding is its own
+      // item.
+      !pat : MicroopKind::Vload
+      {body}
+        @v_dst (fcall get_reg (ref (index ops 0)))
+        @v_base (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_vloadu v_dst v_base 0))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Vstore
+      {body}
+        @v_src2 (fcall get_reg (ref (index ops 0)))
+        @v_base2 (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_vstoreu v_src2 v_base2 0))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Vadd
+      {body}
+        @va_d (fcall get_reg (ref (index ops 0)))
+        @va_s (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_vaddpd va_d va_s))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Vsub
+      {body}
+        @vs_d (fcall get_reg (ref (index ops 0)))
+        @vs_s (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_vsubpd vs_d vs_s))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Vmul
+      {body}
+        @vm_d (fcall get_reg (ref (index ops 0)))
+        @vm_s (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_vmulpd vm_d vm_s))
+      {/body}
+    {/arm}
+    {arm}
+      // Vfma needs VEX-prefix encoding — a separate item; refuse rather than
+      // silently mis-encode.
+      !pat : MicroopKind::Vfma
+      ~body : (mac panic "x86-64 encoder: packed SIMD Vfma requires VEX-prefix encoding (deferred); use Vmul+Vadd")
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Vreduce
+      {body}
+        @vr_d (fcall get_reg (ref (index ops 0)))
+        @vr_s (fcall get_reg (ref (index ops 1)))
+        ~result (fcall EncodedMicroop::just_bytes (fcall I::emit_vaddhsum vr_d vr_s))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Syscall
+      ~body : (fcall EncodedMicroop::just_bytes (fcall I::emit_syscall))
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Trap
+      ~body : (fcall EncodedMicroop::just_bytes (fcall I::emit_trap))
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Brk
+      ~body : (fcall EncodedMicroop::just_bytes (fcall I::emit_brk))
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Nop
+      ~body : (fcall EncodedMicroop::just_bytes (fcall I::emit_nop))
+    {/arm}
+  {/flow: result}
+{/fn: encode_microop}
+pub {struct: EncodedFn}
+  @text_bytes :: Vec<u8> :
+  @relocations :: Vec<TextRelocation> :
+{/struct: EncodedFn}
+pub {fn: encode_fn}
+  {params}
+    @func :: &MicroopFn :
+    @fn_names :: Option<&HashMap<usize, String>> :
+  {/params}
+  @ret :: EncodedFn :
+  @microops :: &Vec<Microop> : (ref (field func microops))
+  {flow: stmt}
+    !kind : if
+    !cond : (call microops is_empty)
+    {then}
+      !return : (new EncodedFn text_bytes (fcall Vec::new) relocations (fcall Vec::new))
+    {/then}
+  {/flow: stmt}
+  @label_offsets :: HashMap<usize, usize> : (fcall HashMap::new)
+  @offset :: usize : 0
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call microops len))
+    {body}
+      !do : (call label_offsets insert i offset)
+      @encoded :: EncodedMicroop : (fcall encode_microop (ref (index microops i)) (ref label_offsets) offset fn_names)
+      !set offset : (add offset (call (field encoded bytes) len))
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  !do : (call label_offsets insert (call microops len) offset)
+  @result :: Vec<u8> : (fcall Vec::new)
+  @relocations :: Vec<TextRelocation> : (fcall Vec::new)
+  !set i : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call microops len))
+    {body}
+      @cur_offset :: usize : (fcall lookup_label_offset label_offsets i)
+      @encoded :: EncodedMicroop : (fcall encode_microop (ref (index microops i)) (ref label_offsets) cur_offset fn_names)
+      !do : (fcall I::push_all (refmut result) (ref (field encoded bytes)))
+      {flow: stmt}
+        !kind : match
+        !scrut : (field encoded relocation)
+        {arm}
+          !pat : Some(reloc)
+          ~body : (call relocations push reloc)
+        {/arm}
+        {arm}
+          !pat : None
+          {body}
+          {/body}
+        {/arm}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result (new EncodedFn text_bytes result relocations relocations)
+{/fn: encode_fn}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      1078

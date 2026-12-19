@@ -1,0 +1,10 @@
+// format! embedded {} (fmt_build_string path) of an unsigned top-bit-set value must
+// render the full unsigned magnitude, not a sign. Same regression class as fmtf_umax
+// but through the multi-segment builder. u64::MAX -> "[18446744073709551615]".
+// STDOUT "[18446744073709551615]\n", exit 0. Sidecar-checked (fmtf_uembed.out).
+fn main() -> i32 {
+    let um: u64 = 18446744073709551615;
+    let s: String = format!("[{}]", um);
+    println!("{}", s);
+    0
+}

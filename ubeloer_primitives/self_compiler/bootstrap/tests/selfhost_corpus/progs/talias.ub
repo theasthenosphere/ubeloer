@@ -1,0 +1,5 @@
+type MyInt = i64;
+fn main() -> i64 {
+    let x: MyInt = 42;
+    return x;
+}

@@ -1,0 +1,21 @@
+// item Z2 regression: another String method (`starts_with`) on a LET-BOUND get-result.
+// `let nv = m.get(&k).unwrap(); nv.starts_with(..)` (HashMap<String,String>). Same class as
+// hmgetletlen: without the rebuilt &String type the receiver name stayed "" so the
+// ->String::starts_with redirect never fired -> the always-false route (canon+stage2
+// returned 3: the first starts_with was false, only the negated second added +3). The Z2
+// let-init corrector types nv as &String so the byte-scan intrinsic runs.
+// "abcd".starts_with("ab") -> true (+7); "abcd".starts_with("zz") -> false, !false (+3) -> 10.
+fn main() -> i32 {
+    let mut m: HashMap<String, String> = HashMap::new();
+    m.insert(String::from("k"), String::from("abcd"));
+    let k = String::from("k");
+    let nv = m.get(&k).unwrap();
+    let mut acc: i32 = 0;
+    if nv.starts_with("ab") {
+        acc += 7;
+    }
+    if !nv.starts_with("zz") {
+        acc += 3;
+    }
+    acc
+}

@@ -1,0 +1,65 @@
+{enum: Instr}
+  @Push( i64 ) :
+  @Add :
+  @Mul :
+  @Neg :
+{/enum: Instr}
+{fn: run}
+  {params}
+    @prog :: Vec<Instr> :
+  {/params}
+  @ret :: i64 :
+  @stack :: Vec<i64> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : for
+    !pat : ins
+    !iter : (ref prog)
+    {body}
+      {flow: result}
+        !kind : match
+        !scrut : ins
+        {arm}
+          !pat : Instr::Push(n)
+          {body}
+            !do : (call stack push (deref n))
+          {/body}
+        {/arm}
+        {arm}
+          !pat : Instr::Add
+          {body}
+            @b :: i64 : (call (call stack pop) unwrap)
+            @a :: i64 : (call (call stack pop) unwrap)
+            !do : (call stack push (add a b))
+          {/body}
+        {/arm}
+        {arm}
+          !pat : Instr::Mul
+          {body}
+            @b :: i64 : (call (call stack pop) unwrap)
+            @a :: i64 : (call (call stack pop) unwrap)
+            !do : (call stack push (mul a b))
+          {/body}
+        {/arm}
+        {arm}
+          !pat : Instr::Neg
+          {body}
+            @a :: i64 : (call (call stack pop) unwrap)
+            !do : (call stack push (sub 0 a))
+          {/body}
+        {/arm}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  ~result (call (call stack pop) unwrap)
+{/fn: run}
+{fn: main}
+  @ret :: i32 :
+  @prog :: Vec<Instr> : (fcall Vec::new)
+  !do : (call prog push (fcall Instr::Push 6))
+  !do : (call prog push (fcall Instr::Push 7))
+  !do : (call prog push Instr::Mul)
+  !do : (call prog push (fcall Instr::Push 4))
+  !do : (call prog push Instr::Add)
+  !do : (call prog push Instr::Neg)
+  ~result (cast (fcall run prog) i32)
+{/fn: main}

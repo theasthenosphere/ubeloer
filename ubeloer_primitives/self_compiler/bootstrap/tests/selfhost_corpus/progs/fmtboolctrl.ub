@@ -1,0 +1,35 @@
+// CONTROL TWIN for the computed-bool format! fix: the three bool forms that
+// ALREADY worked must keep working. The fix widened fmt_expr_is_bool and added a
+// guard that makes bool args SKIP the bare-`{}` fast path, so these forms now
+// take a different route through the lowering than they did before -- if that
+// re-routing broke the previously-working cases, this twin fails while the
+// fmtbool* twins still pass, which localises the regression immediately.
+//   literal      format!("{}", true)     -> "true"  (4)
+//   bound local  format!("{}", x)        -> "false" (5)   [x: bool = false]
+//   struct field format!("{}", s.flag)   -> "true"  (4)
+// "true" = 116 114 117 101;  "false" = 102 97 108 115 101.
+// STDOUT "true\nfalse\ntrue\n", exit 49. Sidecar-checked (fmtboolctrl.out).
+struct S {
+    flag: bool,
+}
+
+fn main() -> i32 {
+    let x: bool = false;
+    let s = S { flag: true };
+    let a = format!("{}", true);
+    let b = format!("{}", x);
+    let c = format!("{}", s.flag);
+    println!("{}", a);
+    println!("{}", b);
+    println!("{}", c);
+    let ab = a.as_bytes();
+    let bb = b.as_bytes();
+    let cb = c.as_bytes();
+    if a.len() == 4 && ab[0] == 116 && ab[1] == 114 && ab[2] == 117 && ab[3] == 101
+        && b.len() == 5 && bb[0] == 102 && bb[1] == 97 && bb[2] == 108 && bb[3] == 115 && bb[4] == 101
+        && c.len() == 4 && cb[0] == 116 && cb[1] == 114 && cb[2] == 117 && cb[3] == 101 {
+        49
+    } else {
+        1
+    }
+}

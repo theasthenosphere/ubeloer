@@ -1,0 +1,3 @@
+struct S { v: i32 }
+impl S { fn add2(&self, x: i32, y: i32) -> i32 { self.v + x + y } }
+fn main() -> i32 { let s = S { v: 1 }; s.add2(2) }

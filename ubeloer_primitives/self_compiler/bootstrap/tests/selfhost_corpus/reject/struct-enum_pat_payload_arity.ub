@@ -1,0 +1,3 @@
+// INVALID: match pattern binds 2 payload fields for E::B, which declares 1.
+enum E { A, B(i64) }
+fn main() -> i32 { let e: E = E::B(7); match e { E::A => 1, E::B(a, b) => (a + b) as i32 } }

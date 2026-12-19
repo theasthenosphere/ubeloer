@@ -1,0 +1,1 @@
+fn inner<T>(x:T)->T{x} fn outer(x:i32)->i32{ inner(x) } fn main()->i32{ outer(33) }

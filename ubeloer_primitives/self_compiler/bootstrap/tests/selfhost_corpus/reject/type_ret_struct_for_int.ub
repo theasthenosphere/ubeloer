@@ -1,0 +1,3 @@
+struct S { a: i32 }
+fn f() -> i32 { S { a: 5 } }
+fn main() -> i32 { f() }

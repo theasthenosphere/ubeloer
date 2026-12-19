@@ -1,0 +1,38 @@
+// TWIN: format!("{}", <bool-returning method>) renders, AND the receiver method
+// is evaluated EXACTLY ONCE.
+// Two defects meet here. (1) A bool-returning method is a computed rvalue, so it
+// failed classification pre-fix and the format! dropped to an EMPTY String.
+// (2) The bare-`{}` fast path lowers its argument EAGERLY to read int-ness off
+// the lowered place, then falls through to fmt_build_string, which lowers the
+// SAME argument a SECOND time. That was harmless only while fmt_build_string
+// accepted nothing but literals/locals (side-effect-free to re-lower); once a
+// bool rvalue classifies, an effectful arg would be emitted -- and EXECUTED --
+// twice. Measured: calls == 2 without the fast-path guard, calls == 1 with it.
+// So `calls` is a real oracle here, not decoration: a regression that reinstates
+// the double-lowering shows up as calls == 2 and fails this twin.
+// c.n = 7 -> c.big() = (7 > 5) = true = "true" (4 bytes), calls = 1.
+// STDOUT "true 1\n", exit 47. Sidecar-checked (fmtboolmethod.out).
+struct C {
+    n: i64,
+    calls: i64,
+}
+
+impl C {
+    fn big(&mut self) -> bool {
+        self.calls = self.calls + 1;
+        self.n > 5
+    }
+}
+
+fn main() -> i32 {
+    let mut c = C { n: 7, calls: 0 };
+    let s = format!("{}", c.big());
+    println!("{} {}", s, c.calls);
+    let sb = s.as_bytes();
+    if s.len() == 4 && sb[0] == 116 && sb[1] == 114 && sb[2] == 117 && sb[3] == 101
+        && c.calls == 1 {
+        47
+    } else {
+        1
+    }
+}

@@ -1,0 +1,15 @@
+// Generic stack (Vec-backed). Push/pop, return 42.
+struct Stack<T> { items: Vec<T> }
+impl<T> Stack<T> {
+    fn new() -> Stack<T> { Stack { items: Vec::new() } }
+    fn push(&mut self, x: T) { self.items.push(x); }
+    fn pop(&mut self) -> Option<T> { self.items.pop() }
+}
+fn main() -> i32 {
+    let mut s: Stack<i32> = Stack::new();
+    s.push(40);
+    s.push(2);
+    let a = s.pop().unwrap();
+    let b = s.pop().unwrap();
+    a + b
+}

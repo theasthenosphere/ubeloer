@@ -1,0 +1,8 @@
+// R141 regression: a char-typed local flowing into a comparison inside an `if`
+// crashed the self-hosted compiler (same eqne/Trap-6 root as ==-in-if).
+fn main() -> i32 {
+    let c = 'k';
+    let a = if c == 'k' { 70 } else { 0 };
+    let b = if (c as i32) == 107 { 7 } else { 0 };
+    a + b
+}

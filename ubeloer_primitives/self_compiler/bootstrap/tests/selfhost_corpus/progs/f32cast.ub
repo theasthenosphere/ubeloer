@@ -1,0 +1,29 @@
+// REGRESSION TWIN: f32 CASTS. Was SILENT-WRONG — a cast whose target is f32 kept full f64
+// precision (no round to single). i/u -> f32 and f64 -> f32 all failed. Fix: reuse the already-
+// emitted __ubeloer_round_f32 (cvtsd2ss;cvtss2sd) at the MIR level (lower_as) after the existing
+// cast that produces the exact f64 widening; gated on the cast target being Float(F32) so all
+// non-f32-target casts stay byte-identical (self-host-safe). Discriminator: 2^24+1 = 16777217
+// rounds to 2^24 = 16777216.0 in true single (24-bit mantissa) but stays 16777217.0 in double.
+// Values are RUNTIME-derived via ident() to defeat the const-folder (cast lowered through lower_as).
+// exact_ok control: 2^24 is exactly representable, stays equal either way (cast machinery sane).
+// Fixed exit: 8+4+2+1 = 15.  Buggy exit today: 0+0+0+1 = 1.
+fn identi(x: i32) -> i32 { x }
+fn identu(x: u64) -> u64 { x }
+fn identf(x: f32) -> f32 { x }
+fn identd(x: f64) -> f64 { x }
+fn main() -> i32 {
+    let ref24: f32 = identf(16777216.0);        // 2^24, exact in f32
+    let n: i32 = identi(16777217);              // 2^24 + 1, runtime i32
+    let a: f32 = n as f32;                       // i32 -> f32 : must round to 2^24
+    let i2f_ok = if a == ref24 { 8 } else { 0 };
+    let d: f64 = identd(16777217.0);            // 2^24 + 1, runtime f64 (exact in f64)
+    let b: f32 = d as f32;                       // f64 -> f32 : must round to 2^24
+    let f2f_ok = if b == ref24 { 4 } else { 0 };
+    let u: u64 = identu(16777217);              // 2^24 + 1, runtime u64
+    let c: f32 = u as f32;                       // u64 -> f32 : must round to 2^24
+    let u2f_ok = if c == ref24 { 2 } else { 0 };
+    let m: i32 = identi(16777216);              // 2^24 exactly -> control
+    let e: f32 = m as f32;
+    let exact_ok = if e == ref24 { 1 } else { 0 };
+    i2f_ok + f2f_ok + u2f_ok + exact_ok          // fixed: 15 ; buggy today: 1
+}

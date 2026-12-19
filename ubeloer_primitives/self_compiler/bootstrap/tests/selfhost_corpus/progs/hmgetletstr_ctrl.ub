@@ -1,0 +1,11 @@
+// item BB (R233) CONTROL: the String-value let-bound get (Z2, R232) MUST still work --
+// R233's scalar arm is an `else` sibling of the String arm, so the String path is untouched.
+// `let sv = m.get(&k).unwrap(); sv.len()` types sv:&String and dispatches String::len.
+// HashMap<String,String> {k:"hello"} -> 5.
+fn main() -> i32 {
+    let mut m: HashMap<String, String> = HashMap::new();
+    m.insert(String::from("k"), String::from("hello"));
+    let k = String::from("k");
+    let sv = m.get(&k).unwrap();
+    sv.len() as i32
+}

@@ -1,0 +1,13 @@
+// R227b PARITY-SPLIT regression -- a STRUCT-FIELD receiver `s.v.as_bytes().iter()`. The
+// R227 as_bytes extension reached expr_is_str(s.v), whose infer_expr FALLBACK is
+// Trap-2-sensitive: it resolved the Field type on stage2 (detected -> byte sum) but NOT on
+// canon (missed -> loud __panic_oob), a canon != stage2 SPLIT. expr_is_str now resolves a
+// Field receiver via the native-safe sf_struct/sf_field flat shadow (field_type_name) so
+// canon and stage2 AGREE. "ABC" bytes 65+66+67 = 198. Pins canon == stage2 == 198.
+struct S { v: String }
+fn main() -> i32 {
+    let s = S { v: String::from("ABC") };
+    let mut c: i64 = 0;
+    for b in s.v.as_bytes().iter() { c = c + (*b as i64); }
+    c as i32
+}

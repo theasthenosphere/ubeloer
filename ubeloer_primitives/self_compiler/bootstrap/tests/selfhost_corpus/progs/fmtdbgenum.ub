@@ -1,0 +1,56 @@
+// TWIN: format! {:?} renders an enum in derive(Debug) form -- variant NAME ONLY
+// (NO enum-name prefix), across ALL THREE variant kinds of one enum:
+//   enum Shape { Dot, Circle(i32), Rect { w: i32, h: i32 } }
+//   * unit   Shape::Dot            -> `Dot`                 (3 bytes)
+//   * tuple  Shape::Circle(5)      -> `Circle(5)`           (9 bytes)
+//   * struct Shape::Rect{w:3,h:4}  -> `Rect { w: 3, h: 4 }` (19 bytes)
+// The render is a SwitchInt over Rvalue::Discriminant selecting the arm; payload
+// VALUEs are `arg.field(idx+1)` places (tag at field 0) rendered by scalar type.
+// Expected bytes hand-computed below (NON-circular: they encode the RIGHT answer,
+// matching Rust derive(Debug), independent of the compiler's output).
+// Baseline @968b1e7: enum args are REJECTED by fmt_build_string's all_ok gate ->
+// None -> safe empty String (len 0 != expected) -> exit 1 (the `ok &&` short-circuit
+// guards each byte loop so an empty string is never indexed). Fixed: full render on
+// all three variant kinds -> exit 77.
+enum Shape { Dot, Circle(i32), Rect { w: i32, h: i32 } }
+fn main() -> i32 {
+    let mut ok = true;
+
+    // unit variant -> "Dot"
+    let a: Shape = Shape::Dot;
+    let sa = format!("{:?}", a);
+    let ba = sa.as_bytes();
+    let ea: [u8; 3] = [68,111,116];
+    if sa.len() != 3 { ok = false; }
+    let mut i = 0;
+    while i < 3 {
+        if ok && ba[i] != ea[i] { ok = false; }
+        i = i + 1;
+    }
+
+    // tuple variant -> "Circle(5)"
+    let b: Shape = Shape::Circle(5);
+    let sb = format!("{:?}", b);
+    let bb = sb.as_bytes();
+    let eb: [u8; 9] = [67,105,114,99,108,101,40,53,41];
+    if ok && sb.len() != 9 { ok = false; }
+    let mut j = 0;
+    while j < 9 {
+        if ok && bb[j] != eb[j] { ok = false; }
+        j = j + 1;
+    }
+
+    // struct variant -> "Rect { w: 3, h: 4 }"
+    let c: Shape = Shape::Rect { w: 3, h: 4 };
+    let sc = format!("{:?}", c);
+    let bc = sc.as_bytes();
+    let ec: [u8; 19] = [82,101,99,116,32,123,32,119,58,32,51,44,32,104,58,32,52,32,125];
+    if ok && sc.len() != 19 { ok = false; }
+    let mut k = 0;
+    while k < 19 {
+        if ok && bc[k] != ec[k] { ok = false; }
+        k = k + 1;
+    }
+
+    if ok { 77 } else { 1 }
+}

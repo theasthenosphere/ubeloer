@@ -1,0 +1,9 @@
+// R139 regression: a method call on a Box<Struct> receiver. extract_type_name(Box<P>)
+// = "Box" (builtin) collapsed to a bare method -> noop stub -> 0. Untyped-bound form
+// also needed Box::new ctor inference (-> Box<Inner>).
+struct P { x: i32 }
+impl P { fn gx(&self) -> i32 { self.x } }
+fn main() -> i32 {
+    let b = Box::new(P { x: 42 });
+    b.gx()
+}

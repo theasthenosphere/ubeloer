@@ -1,0 +1,4 @@
+// GATE-3 slice-match twin (Rust dialect): a LITERAL-pattern match on an int with two
+// literal arms + a wildcard. Proves the parse_sigil_pattern int-literal arm builds the
+// identical Pattern::Lit(Int) -> identical ELF as cmatchlit_sigil. n=2 -> `2 => 20` = 20.
+fn main() -> i32 { let n: i32 = 2; match n { 1 => 10, 2 => 20, _ => 0 } }

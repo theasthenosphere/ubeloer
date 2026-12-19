@@ -1,0 +1,4 @@
+// item JJ (R240) CONTROL -- BUG-2 Field-inner float cast must be UNCHANGED. `w.v as i32`
+// is a Field inner handled by the Field arm (sf_field_float shadow), not the new MethodCall
+// arm. W{v:9.0}.v as i32 = 9. Pins canon == stage2 == 9.
+fn main() -> i32 { struct W { v: f64 } let w = W { v: 9 as f64 }; w.v as i32 }

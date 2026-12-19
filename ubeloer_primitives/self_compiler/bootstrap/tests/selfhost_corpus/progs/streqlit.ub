@@ -1,0 +1,4 @@
+// #354 -- String == &str literal (extremely common form). s holds a distinct .rodata
+// "go" occurrence; the RHS "go" literal is a different occurrence -> must compare EQUAL
+// by content. -> 7.
+fn main() -> i32 { let s = String::from("go"); if s == "go" { 7 } else { 9 } }

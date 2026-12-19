@@ -1,0 +1,6 @@
+// {:.N} STRING precision, N >= len -> unchanged. "hi" {:.10} -> "hi".
+// STDOUT "hi\n", exit 0. Sidecar-checked (fmtf_precslong.out).
+fn main() -> i32 {
+    println!("{}", format!("{:.10}", "hi"));
+    0
+}

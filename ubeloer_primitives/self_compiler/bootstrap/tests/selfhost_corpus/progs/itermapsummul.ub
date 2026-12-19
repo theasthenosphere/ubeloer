@@ -1,0 +1,11 @@
+// REGRESSION TWIN (silent-wrong, DISCRIMINATING): v.iter().map(|x| *x * K).sum()
+// with a register-form MUL (no imm encoding) in the map body. The old
+// emit_iter_sum hand-built the accumulator loop as synthetic MIR whose local
+// numbering/liveness let const-materialization land on the register still
+// holding the live `*x`, clobbering it before the two-address MUL read it ->
+// each element computed K*K instead of x*K -> sum = K*K*count. The fix
+// re-lowers .map(f).sum() through the proven lower_for_vec accumulate path
+// (correct liveness). Correct: (1+2+3+4)*3 = 30. Baseline canon produced the
+// buggy 3*3*4 = 36 (!=30). This case DISCRIMINATES (unlike itermapsum's *x*2,
+// where buggy 2*2*3 == correct 12 by coincidence).
+fn main() -> i32 { let v: Vec<i32> = vec![1, 2, 3, 4]; let s: i32 = v.iter().map(|x| *x * 3).sum(); s }

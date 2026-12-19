@@ -1,0 +1,13 @@
+// item HH (R237) CONTROL -- a Vec<i64> struct FIELD index MUST stay stride-8 (reads the
+// full 8-byte element), NOT be forced to byte stride. a[i]=100i+7; s.vals[2]=207,
+// s.vals[4]=407 -> (207+407)&0xff = 614&0xff = 102.
+struct Nums { vals: Vec<i64>, n: i64 }
+fn main() -> i32 {
+    let mut a: Vec<i64> = Vec::new();
+    let mut i: i64 = 0;
+    while i < 10 { a.push(i * 100 + 7); i = i + 1; }
+    let s = Nums { vals: a, n: 10 };
+    let x = s.vals[2];
+    let y = s.vals[4];
+    ((x + y) & 0xff) as i32
+}

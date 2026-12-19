@@ -1,0 +1,19 @@
+// R216 regression: a byte literal used as BOTH an expression (== b'#') AND a
+// match pattern (b'#' => ..) in one program -- confirm both paths agree.
+fn is_hash_expr(c: u8) -> bool {
+    c == b'#'
+}
+fn classify(c: u8) -> i64 {
+    match c {
+        b'#' => 1,
+        _ => 0,
+    }
+}
+fn main() -> i32 {
+    let mut s: i64 = 0;
+    if is_hash_expr(b'#') { s = s + 10; }    // expr true -> +10
+    if is_hash_expr(b'x') { s = s + 100; }   // expr false
+    s = s + classify(b'#') * 3;              // pattern 1*3 -> +3
+    s = s + classify(b'x') * 5;              // pattern 0
+    s as i32   // 10 + 3 = 13
+}

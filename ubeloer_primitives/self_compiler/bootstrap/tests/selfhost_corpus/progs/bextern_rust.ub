@@ -1,0 +1,9 @@
+extern "C" fn __ubeloer_syscall1(number: usize, arg1: usize) -> isize;
+extern "C" static mut __ubeloer_argc: i64;
+fn do_exit(code: usize) -> isize {
+    __ubeloer_syscall1(60, code)
+}
+fn main() -> i32 {
+    let n = __ubeloer_argc;
+    n as i32
+}

@@ -1,0 +1,4 @@
+// M5 twin (Rust dialect): a top-level const USED IN AN EXPRESSION. Proves Item::Const
+// reaches codegen (K loaded into the (K + 1) expr). K=42 -> 43.
+const K: i64 = 42;
+fn main() -> i32 { (K + 1) as i32 }

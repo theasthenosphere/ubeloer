@@ -1,0 +1,5 @@
+// iterator `.take_while(pred).count()` over Vec::iter -- STATEFUL latch desugar:
+// `let mut taking=true; for e in SRC { if taking { if pred { count+=1 } else { taking=false } } }`.
+// RE-CROSS DISCRIMINATOR: take_while(**x<3) of {1,2,3,4,1} STOPS at 3 and must NOT re-take the
+// trailing 1 -> count 2 (a filter-like re-take would wrongly yield 3). Additive; was refuse-91.
+fn main() -> i32 { let v: Vec<i64> = vec![1, 2, 3, 4, 1]; v.iter().take_while(|x| **x < 3).count() as i32 }

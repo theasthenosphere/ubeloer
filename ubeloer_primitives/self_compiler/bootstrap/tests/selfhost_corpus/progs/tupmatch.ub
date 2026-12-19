@@ -1,0 +1,6 @@
+// REGRESSION GUARD (R171): the plain tuple-binding match path. During batch-5 a re-entrant
+// `any` helper bloated lower.ub past a self-host codegen size threshold and MISCOMPILED the
+// neighbour `lower_pattern_binding` tuple arm -> stage2 crashed (exit 50) on EVERY `(a,b)`
+// match, an UNCAUGHT canon!=stage2 divergence (no corpus prog exercised it). This pins it.
+// (3,7) -> a+b = 10. Pins canon == stage2 == 10.
+fn main() -> i32 { let t: (i32, i32) = (3, 7); match t { (a, b) => a + b } }

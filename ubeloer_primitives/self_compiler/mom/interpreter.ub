@@ -1,0 +1,1357 @@
+// interpreter.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: MicroopRuntimeError, InterpreterFrame, DispatchResult, MicroopInterpreter, (+20 methods)
+// Depends on: stdlib, mom::microop
+
+{use: crate::stdlib::{String, Vec, HashMap, Option, Result, Box}}
+{use: crate::self_compiler::mom::microop::{Microop, MicroopKind, MopOperand, MicroopFn, MicroopModule, MicroopCrate, PhysReg, RegClass, CC_EQ, CC_NE, CC_LT, CC_GT, CC_LE, CC_GE, CC_Z, CC_NZ, RAX, RCX, RDX, RBX, RSP, RBP, RSI, RDI, R8, R9}}
+pub {struct: MicroopRuntimeError}
+  @message :: String :
+{/struct: MicroopRuntimeError}
+{impl: MicroopRuntimeError}
+  pub {fn: new}
+    {params}
+      @message :: String :
+    {/params}
+    @ret :: MicroopRuntimeError :
+    ~result (new MicroopRuntimeError message message)
+  {/fn: new}
+{/impl: MicroopRuntimeError}
+pub {struct: InterpreterFrame}
+  @fn_name :: String :
+  @return_mop_idx :: usize :
+  @saved_rbp :: i64 :
+{/struct: InterpreterFrame}
+{enum: DispatchResult}
+  @Advance :
+  @Jump( usize ) :
+  @Call( usize, String ) :
+  @Ret :
+  @Exit( i64 ) :
+{/enum: DispatchResult}
+pub {struct: MicroopInterpreter}
+  @gprs :: Vec<i64> :
+  @xmms :: Vec<f64> :
+  @flags_zero :: bool :
+  @flags_sign :: bool :
+  @flags_less :: bool :
+  @flags_unord :: bool :
+  @stack :: Vec<u8> :
+  @stack_size :: usize :
+  @data_segments :: HashMap<String, Vec<u8>> :
+  @fn_table :: HashMap<String, (usize, String)> :
+  @fn_by_idx :: HashMap<usize, (usize, String)> :
+  @call_stack :: Vec<InterpreterFrame> :
+  @locals :: HashMap<usize, i64> :
+  @steps :: usize :
+  @max_steps :: usize :
+  @heap :: HashMap<usize, Vec<u8>> :
+  @next_heap_addr :: usize :
+{/struct: MicroopInterpreter}
+{impl: MicroopInterpreter}
+  pub {fn: new}
+    @ret :: MicroopInterpreter :
+    @stack_size :: usize : 65536
+    @reg_count :: usize : 16
+    @stack :: Vec<u8> : (fcall Vec::new)
+    @i :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt i stack_size)
+      {body}
+        !do : (call stack push 0)
+        !set i : (add i 1)
+      {/body}
+    {/flow: stmt}
+    @gprs :: Vec<i64> : (fcall Vec::new)
+    !set i : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt i reg_count)
+      {body}
+        !do : (call gprs push 0)
+        !set i : (add i 1)
+      {/body}
+    {/flow: stmt}
+    @xmms :: Vec<f64> : (fcall Vec::new)
+    !set i : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt i reg_count)
+      {body}
+        !do : (call xmms push 0.0)
+        !set i : (add i 1)
+      {/body}
+    {/flow: stmt}
+    ~result (new MicroopInterpreter gprs gprs xmms xmms flags_zero false flags_sign false flags_less false flags_unord false stack stack stack_size stack_size data_segments (fcall HashMap::new) fn_table (fcall HashMap::new) fn_by_idx (fcall HashMap::new) call_stack (fcall Vec::new) locals (fcall HashMap::new) steps 0 max_steps 500000 heap (fcall HashMap::new) next_heap_addr 65536)
+  {/fn: new}
+  pub {fn: run}
+    {params}
+      @self :: refmutself :
+      @crate_data :: &MicroopCrate :
+      @entry :: &str :
+      @args :: Vec<i64> :
+    {/params}
+    @ret :: Result<i64, MicroopRuntimeError> :
+    !do : (call self reset)
+    !do : (call self load_crate crate_data)
+    {flow: result}
+      !kind : match
+      !scrut : (call (field self fn_table) get entry)
+      {arm}
+        !pat : None
+        {body}
+          !return : (fcall Err (fcall MicroopRuntimeError::new (fcall String::from "Entry function not found")))
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Some((fn_idx mod_name))
+        {body}
+          @fn_idx_copy (deref fn_idx)
+          @mod_name_copy (call mod_name clone)
+          !set (index (field self gprs) (field RSP idx)) : (cast (sub (field self stack_size) 8) i64)
+          !set (index (field self gprs) (field RBP idx)) : (index (field self gprs) (field RSP idx))
+          @arg_reg_indices :: Vec<usize> : (mac vec (field RDI idx) (field RSI idx) (field RDX idx) (field RCX idx) 8 9)
+          @i :: usize : 0
+          @max_args :: usize : 6
+          {flow: stmt}
+            !kind : while
+            !cond : (and (lt i (call args len)) (lt i max_args))
+            {body}
+              !set (index (field self gprs) (index arg_reg_indices i)) : (index args i)
+              !set i : (add i 1)
+            {/body}
+          {/flow: stmt}
+          @result (call self execute_fn crate_data fn_idx_copy (ref mod_name_copy))
+          !return : result
+        {/body}
+      {/arm}
+    {/flow: result}
+  {/fn: run}
+  {fn: reset}
+    {params}
+      @self :: refmutself :
+    {/params}
+    @reg_count :: usize : 16
+    @i :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt i reg_count)
+      {body}
+        !set (index (field self gprs) i) : 0
+        !set i : (add i 1)
+      {/body}
+    {/flow: stmt}
+    !set i : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt i reg_count)
+      {body}
+        !set (index (field self xmms) i) : 0.0
+        !set i : (add i 1)
+      {/body}
+    {/flow: stmt}
+    !set (field self flags_zero) : false
+    !set (field self flags_sign) : false
+    !set (field self flags_less) : false
+    !set (field self flags_unord) : false
+    !set i : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt i (field self stack_size))
+      {body}
+        !set (index (field self stack) i) : 0
+        !set i : (add i 1)
+      {/body}
+    {/flow: stmt}
+    !do : (call (field self data_segments) clear)
+    !do : (call (field self fn_table) clear)
+    !do : (call (field self fn_by_idx) clear)
+    !do : (call (field self call_stack) clear)
+    !do : (call (field self locals) clear)
+    !set (field self steps) : 0
+    !do : (call (field self heap) clear)
+    !set (field self next_heap_addr) : 65536
+  {/fn: reset}
+  {fn: load_crate}
+    {params}
+      @self :: refmutself :
+      @crate_data :: &MicroopCrate :
+    {/params}
+    @mod_idx :: usize : 0
+    {flow: result}
+      !kind : while
+      !cond : (lt mod_idx (call (field crate_data modules) len))
+      {body}
+        @module (ref (index (field crate_data modules) mod_idx))
+        !do : (call (field self data_segments) insert (call (field module name) clone) (call (field (field module data_segment) data) clone))
+        @fn_idx :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt fn_idx (call (field module functions) len))
+          {body}
+            @func (ref (index (field module functions) fn_idx))
+            !do : (call (field self fn_table) insert (call (field func name) clone) (tuple fn_idx (call (field module name) clone)))
+            !do : (call (field self fn_by_idx) insert fn_idx (tuple fn_idx (call (field module name) clone)))
+            !set fn_idx : (add fn_idx 1)
+          {/body}
+        {/flow: stmt}
+        !set mod_idx : (add mod_idx 1)
+      {/body}
+    {/flow: result}
+  {/fn: load_crate}
+  {fn: execute_fn}
+    {params}
+      @self :: refmutself :
+      @crate_data :: &MicroopCrate :
+      @fn_idx :: usize :
+      @mod_name :: &str :
+    {/params}
+    @ret :: Result<i64, MicroopRuntimeError> :
+    @module (call crate_data module_by_name mod_name)
+    {flow: result}
+      !kind : match
+      !scrut : module
+      {arm}
+        !pat : None
+        {body}
+          !return : (fcall Err (fcall MicroopRuntimeError::new (fcall String::from "Module not found")))
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Some(m)
+        {body}
+          @func (ref (index (field m functions) fn_idx))
+          @data (ref (field (field m data_segment) data))
+          @pc :: usize : 0
+          {flow: stmt}
+            !kind : while
+            !cond : (lt pc (call (field func microops) len))
+            {body}
+              !set (field self steps) : (add (field self steps) 1)
+              {flow: stmt}
+                !kind : if
+                !cond : (gt (field self steps) (field self max_steps))
+                {then}
+                  !return : (fcall Err (fcall MicroopRuntimeError::new (fcall String::from "Execution exceeded step limit")))
+                {/then}
+              {/flow: stmt}
+              @mop (ref (index (field func microops) pc))
+              @result (call self dispatch mop data)
+              {flow: result}
+                !kind : match
+                !scrut : result
+                {arm}
+                  !pat : DispatchResult::Advance
+                  {body}
+                    !set pc : (add pc 1)
+                  {/body}
+                {/arm}
+                {arm}
+                  !pat : DispatchResult::Jump(target)
+                  {body}
+                    !set pc : target
+                  {/body}
+                {/arm}
+                {arm}
+                  !pat : DispatchResult::Call(callee_fn_idx, callee_mod)
+                  {body}
+                    !do : (call (field self call_stack) push (new InterpreterFrame fn_name (call (field func name) clone) return_mop_idx (add pc 1) saved_rbp (index (field self gprs) (field RBP idx))))
+                    @ret_val (call self execute_fn crate_data callee_fn_idx (ref callee_mod))
+                    {flow: result}
+                      !kind : match
+                      !scrut : ret_val
+                      {arm}
+                        !pat : Err(e)
+                        {body}
+                          !return : (fcall Err e)
+                        {/body}
+                      {/arm}
+                      {arm}
+                        !pat : Ok(v)
+                        {body}
+                          !set (index (field self gprs) (field RAX idx)) : v
+                          !do : (call (field self call_stack) pop)
+                          !set pc : (add pc 1)
+                        {/body}
+                      {/arm}
+                    {/flow: result}
+                  {/body}
+                {/arm}
+                {arm}
+                  !pat : DispatchResult::Ret
+                  {body}
+                    !return : (fcall Ok (index (field self gprs) (field RAX idx)))
+                  {/body}
+                {/arm}
+                {arm}
+                  !pat : DispatchResult::Exit(code)
+                  {body}
+                    !return : (fcall Ok code)
+                  {/body}
+                {/arm}
+              {/flow: result}
+            {/body}
+          {/flow: stmt}
+          ~result (fcall Ok (index (field self gprs) (field RAX idx)))
+        {/body}
+      {/arm}
+    {/flow: result}
+  {/fn: execute_fn}
+  {fn: dispatch}
+    {params}
+      @self :: refmutself :
+      @mop :: &Microop :
+      @data :: &Vec<u8> :
+    {/params}
+    @ret :: DispatchResult :
+    @ops (ref (field mop operands))
+    {flow: result}
+      !kind : match
+      !scrut : (field mop kind)
+      {arm}
+        !pat : MicroopKind::Nop
+        ~body : DispatchResult::Advance
+      {/arm}
+      {arm}
+        !pat : MicroopKind::MovR
+        {body}
+          @dst (call self resolve_reg (ref (index ops 0)))
+          {flow: stmt}
+            !kind : if
+            !cond : (gt (call ops len) 1)
+            {then}
+              {flow: result}
+                !kind : match
+                !scrut : (ref (index ops 1))
+                {arm}
+                  !pat : MopOperand::Imm(val)
+                  {body}
+                    !do : (call self write_gpr (ref dst) (deref val))
+                  {/body}
+                {/arm}
+                {arm}
+                  !pat : MopOperand::Reg(src)
+                  {body}
+                    @val (call self read_gpr src)
+                    !do : (call self write_gpr (ref dst) val)
+                  {/body}
+                {/arm}
+                {arm}
+                  !pat : _
+                  {body}
+                  {/body}
+                {/arm}
+              {/flow: result}
+            {/then}
+          {/flow: stmt}
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::LoadImm
+        {body}
+          @dst (call self resolve_reg (ref (index ops 0)))
+          @val :: i64 : (if (gt (call ops len) 1) (match (ref (index ops 1)) (arm MopOperand::Imm(v) (deref v)) (arm _ 0)) 0)
+          !do : (call self write_gpr (ref dst) val)
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::LoadConstRef
+        {body}
+          @dst (call self resolve_reg (ref (index ops 0)))
+          @offset :: usize : (if (gt (call ops len) 1) (match (ref (index ops 1)) (arm MopOperand::DataRef(off) (deref off)) (arm MopOperand::Imm(off) (cast (deref off) usize)) (arm _ 0)) 0)
+          @val (fcall Self::read_data_i64 data offset)
+          !do : (call self write_gpr (ref dst) val)
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::LoadR
+        {body}
+          @dst (call self resolve_reg (ref (index ops 0)))
+          {flow: stmt}
+            !kind : if
+            !cond : (gt (call ops len) 1)
+            {then}
+              {flow: result}
+                !kind : iflet
+                !pat : MopOperand::Mem(base_reg, offset)
+                !scrut : (ref (index ops 1))
+                {then}
+                  @addr (add (call self read_gpr base_reg) offset)
+                  @val (call self read_mem addr)
+                  !do : (call self write_gpr (ref dst) val)
+                {/then}
+              {/flow: result}
+            {/then}
+          {/flow: stmt}
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::StoreR
+        {body}
+          {flow: stmt}
+            !kind : if
+            !cond : (ge (call ops len) 2)
+            {then}
+              {flow: result}
+                !kind : iflet
+                !pat : MopOperand::Mem(base_reg, offset)
+                !scrut : (ref (index ops 0))
+                {then}
+                  @addr (add (call self read_gpr base_reg) offset)
+                  @src (call self resolve_reg (ref (index ops 1)))
+                  @val (call self read_gpr (ref src))
+                  !do : (call self write_mem addr val)
+                {/then}
+              {/flow: result}
+            {/then}
+          {/flow: stmt}
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::Lea
+        {body}
+          @dst (call self resolve_reg (ref (index ops 0)))
+          {flow: stmt}
+            !kind : if
+            !cond : (gt (call ops len) 1)
+            {then}
+              {flow: result}
+                !kind : iflet
+                !pat : MopOperand::Mem(base_reg, offset)
+                !scrut : (ref (index ops 1))
+                {then}
+                  @addr (add (call self read_gpr base_reg) offset)
+                  !do : (call self write_gpr (ref dst) addr)
+                {/then}
+              {/flow: result}
+            {/then}
+          {/flow: stmt}
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::LeaSym
+        {body}
+          @dst (call self resolve_reg (ref (index ops 0)))
+          !do : (call self write_gpr (ref dst) 4198400)
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::LeaLocal
+        {body}
+          @dst (call self resolve_reg (ref (index ops 0)))
+          @slot :: usize : (match (ref (index ops 1)) (arm MopOperand::Imm(v) (cast (deref v) usize)) (arm _ 0))
+          {flow: val}
+            !kind : match
+            !scrut : (call (field self locals) get (ref slot))
+            {arm}
+              !pat : Some(v)
+              ~body : (deref v)
+            {/arm}
+            {arm}
+              !pat : None
+              ~body : 0
+            {/arm}
+          {/flow: val}
+          !do : (call self write_gpr (ref dst) val)
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::StoreLocal
+        {body}
+          @slot :: usize : (match (ref (index ops 0)) (arm MopOperand::Imm(v) (cast (deref v) usize)) (arm _ 0))
+          @src (call self resolve_reg (ref (index ops 1)))
+          @val (call self read_gpr (ref src))
+          !do : (call (field self locals) insert slot val)
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::LoadLocal
+        {body}
+          @dst (call self resolve_reg (ref (index ops 0)))
+          @slot :: usize : (if (gt (call ops len) 1) (match (ref (index ops 1)) (arm MopOperand::Imm(v) (cast (deref v) usize)) (arm _ 0)) 0)
+          {flow: val}
+            !kind : match
+            !scrut : (call (field self locals) get (ref slot))
+            {arm}
+              !pat : Some(v)
+              ~body : (deref v)
+            {/arm}
+            {arm}
+              !pat : None
+              ~body : 0
+            {/arm}
+          {/flow: val}
+          !do : (call self write_gpr (ref dst) val)
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::AddR
+        {body}
+          !do : (call self binary_gpr ops (closure a b : (add a b)))
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::SubR
+        {body}
+          !do : (call self binary_gpr ops (closure a b : (sub a b)))
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::MulR
+        {body}
+          !do : (call self binary_gpr ops (closure a b : (mul a b)))
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::DivR
+        {body}
+          @dst (call self resolve_reg (ref (index ops 0)))
+          @divisor_reg (call self resolve_reg (ref (index ops 1)))
+          @dividend (call self read_gpr (ref dst))
+          @divisor (call self read_gpr (ref divisor_reg))
+          {flow: stmt}
+            !kind : if
+            !cond : (eq divisor 0)
+            {then}
+              !set (index (field self gprs) (field RAX idx)) : 0
+              !set (index (field self gprs) (field RDX idx)) : 0
+            {/then}
+            {else}
+              !set (index (field self gprs) (field RAX idx)) : (div dividend divisor)
+              !set (index (field self gprs) (field RDX idx)) : (rem dividend divisor)
+            {/else}
+          {/flow: stmt}
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::ModR
+        {body}
+          !do : (call self binary_gpr ops (closure a b : (if (ne b 0) (rem a b) 0)))
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::NegR
+        {body}
+          @dst (call self resolve_reg (ref (index ops 0)))
+          @val (call self read_gpr (ref dst))
+          !do : (call self write_gpr (ref dst) (neg val))
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::IncR
+        {body}
+          @dst (call self resolve_reg (ref (index ops 0)))
+          @val (call self read_gpr (ref dst))
+          !do : (call self write_gpr (ref dst) (add val 1))
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::DecR
+        {body}
+          @dst (call self resolve_reg (ref (index ops 0)))
+          @val (call self read_gpr (ref dst))
+          !do : (call self write_gpr (ref dst) (sub val 1))
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::Fadd
+        {body}
+          !do : (call self binary_xmm ops (closure a b : (add a b)))
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::Fsub
+        {body}
+          !do : (call self binary_xmm ops (closure a b : (sub a b)))
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::Fmul
+        {body}
+          !do : (call self binary_xmm ops (closure a b : (mul a b)))
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::Fdiv
+        {body}
+          !do : (call self binary_xmm ops (closure a b : (if (ne b 0.0) (div a b) 0.0)))
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::Fneg
+        {body}
+          @dst (call self resolve_reg (ref (index ops 0)))
+          {flow: stmt}
+            !kind : iflet
+            !pat : RegClass::XMM
+            !scrut : (field dst cls)
+            {then}
+              !set (index (field self xmms) (field dst idx)) : (neg (index (field self xmms) (field dst idx)))
+            {/then}
+          {/flow: stmt}
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::Fmov
+        {body}
+          @dst (call self resolve_reg (ref (index ops 0)))
+          @src (call self resolve_reg (ref (index ops 1)))
+          {flow: stmt}
+            !kind : iflet
+            !pat : (RegClass::XMM RegClass::XMM)
+            !scrut : (tuple (ref (field dst cls)) (ref (field src cls)))
+            {then}
+              !set (index (field self xmms) (field dst idx)) : (index (field self xmms) (field src idx))
+            {/then}
+          {/flow: stmt}
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::Fload
+        {body}
+          @dst (call self resolve_reg (ref (index ops 0)))
+          @offset :: usize : (if (gt (call ops len) 1) (match (ref (index ops 1)) (arm MopOperand::Imm(v) (cast (deref v) usize)) (arm MopOperand::DataRef(v) (deref v)) (arm _ 0)) 0)
+          @val (fcall Self::read_data_f64 data offset)
+          {flow: stmt}
+            !kind : iflet
+            !pat : RegClass::XMM
+            !scrut : (field dst cls)
+            {then}
+              !set (index (field self xmms) (field dst idx)) : val
+            {/then}
+            {else}
+              !do : (call self write_gpr (ref dst) (cast val i64))
+            {/else}
+          {/flow: stmt}
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::Fstore
+        ~body : DispatchResult::Advance
+      {/arm}
+      {arm}
+        !pat : MicroopKind::Fcmp
+        {body}
+          @l (call self resolve_reg (ref (index ops 0)))
+          @r (call self resolve_reg (ref (index ops 1)))
+          @a :: f64
+          @b :: f64
+          {flow: stmt}
+            !kind : iflet
+            !pat : (RegClass::XMM RegClass::XMM)
+            !scrut : (tuple (ref (field l cls)) (ref (field r cls)))
+            {then}
+              !set a : (index (field self xmms) (field l idx))
+              !set b : (index (field self xmms) (field r idx))
+            {/then}
+            {else}
+              !set a : (cast (call self read_gpr (ref l)) f64)
+              !set b : (cast (call self read_gpr (ref r)) f64)
+            {/else}
+          {/flow: stmt}
+          @a_nan :: bool : (ne a a)
+          @b_nan :: bool : (ne b b)
+          {flow: stmt}
+            !kind : if
+            !cond : (or a_nan b_nan)
+            {then}
+              !set (field self flags_unord) : true
+              !set (field self flags_zero) : true
+              !set (field self flags_less) : true
+              !set (field self flags_sign) : true
+            {/then}
+            {else}
+              !set (field self flags_unord) : false
+              !set (field self flags_zero) : (eq a b)
+              !set (field self flags_less) : (lt a b)
+              !set (field self flags_sign) : (lt a b)
+            {/else}
+          {/flow: stmt}
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::AndR
+        {body}
+          !do : (call self binary_gpr ops (closure a b : (bitand a b)))
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::OrR
+        {body}
+          !do : (call self binary_gpr ops (closure a b : (bitor a b)))
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::XorR
+        {body}
+          !do : (call self binary_gpr ops (closure a b : (bitxor a b)))
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::NotR
+        {body}
+          @dst (call self resolve_reg (ref (index ops 0)))
+          @val (call self read_gpr (ref dst))
+          !do : (call self write_gpr (ref dst) (not val))
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::ShlR
+        {body}
+          !do : (call self binary_gpr ops (closure a b : (shl a (bitand b 63))))
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::ShrR
+        {body}
+          // ShrR is a LOGICAL right shift (zero-fill). `a` is i64 (signed), and UBELoER codegen
+          // maps `shr` on a SIGNED operand to SAR (arithmetic) — so shifting `a` directly would
+          // sign-extend, conflating ShrR with SarR and blinding the differential oracle to an
+          // unsigned->> codegen bug. Cast to u64 first to force a logical shift, then back to i64.
+          !do : (call self binary_gpr ops (closure a b : (cast (shr (cast a u64) (bitand b 63)) i64)))
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::SarR
+        {body}
+          !do : (call self binary_gpr ops (closure a b : (shr a (bitand b 63))))
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::CmpR
+        {body}
+          @l (call self resolve_reg (ref (index ops 0)))
+          @a (call self read_gpr (ref l))
+          @b :: i64 : (if (gt (call ops len) 1) (match (ref (index ops 1)) (arm MopOperand::Imm(val) (deref val)) (arm MopOperand::Reg(r) (call self read_gpr r)) (arm _ 0)) {body} !return : DispatchResult::Advance {/body})
+          @diff (sub a b)
+          @zero :: i64 : 0
+          !set (field self flags_zero) : (eq diff zero)
+          !set (field self flags_sign) : (lt diff zero)
+          !set (field self flags_less) : (lt a b)
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::TestR
+        {body}
+          @l (call self resolve_reg (ref (index ops 0)))
+          @r (call self resolve_reg (ref (index ops 1)))
+          @result (bitand (call self read_gpr (ref l)) (call self read_gpr (ref r)))
+          @zero :: i64 : 0
+          !set (field self flags_zero) : (eq result zero)
+          !set (field self flags_sign) : (lt result zero)
+          !set (field self flags_less) : false
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::Br
+        {body}
+          @target :: usize : (match (ref (index ops 0)) (arm MopOperand::Label(t) (deref t)) (arm MopOperand::Imm(t) (cast (deref t) usize)) (arm _ 0))
+          ~result (fcall DispatchResult::Jump target)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::BrIf
+        {body}
+          @target :: usize : (match (ref (index ops 0)) (arm MopOperand::Label(t) (deref t)) (arm MopOperand::Imm(t) (cast (deref t) usize)) (arm _ 0))
+          @cc :: usize : (if (gt (call ops len) 1) (match (ref (index ops 1)) (arm MopOperand::Cond(c) (deref c)) (arm MopOperand::Imm(c) (cast (deref c) usize)) (arm _ 0)) 0)
+          {flow: result}
+            !kind : if
+            !cond : (call self check_condition cc)
+            {then}
+              ~result (fcall DispatchResult::Jump target)
+            {/then}
+            {else}
+              ~result DispatchResult::Advance
+            {/else}
+          {/flow: result}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::CallDirect
+        {body}
+          @fn_id :: usize : (match (ref (index ops 0)) (arm MopOperand::FnRef(id) (deref id)) (arm MopOperand::Imm(id) (cast (deref id) usize)) (arm _ 0))
+          {flow: result}
+            !kind : match
+            !scrut : (call (field self fn_by_idx) get (ref fn_id))
+            {arm}
+              !pat : Some((callee_fn_idx callee_mod))
+              {body}
+                @ci (deref callee_fn_idx)
+                @cm (call callee_mod clone)
+                ~result (fcall DispatchResult::Call ci cm)
+              {/body}
+            {/arm}
+            {arm}
+              !pat : None
+              ~body : DispatchResult::Advance
+            {/arm}
+          {/flow: result}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::CallIndirect
+        ~body : DispatchResult::Advance
+      {/arm}
+      {arm}
+        !pat : MicroopKind::Ret
+        ~body : DispatchResult::Ret
+      {/arm}
+      {arm}
+        !pat : MicroopKind::PushR
+        {body}
+          @reg (call self resolve_reg (ref (index ops 0)))
+          @rsp (sub (index (field self gprs) (field RSP idx)) 8)
+          !set (index (field self gprs) (field RSP idx)) : rsp
+          @val (call self read_gpr (ref reg))
+          !do : (call self write_stack rsp val)
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::PopR
+        {body}
+          @reg (call self resolve_reg (ref (index ops 0)))
+          @rsp (index (field self gprs) (field RSP idx))
+          @val (call self read_stack rsp)
+          !do : (call self write_gpr (ref reg) val)
+          !set (index (field self gprs) (field RSP idx)) : (add rsp 8)
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::Alloca
+        {body}
+          @dst (call self resolve_reg (ref (index ops 0)))
+          @size :: usize : (if (gt (call ops len) 1) (match (ref (index ops 1)) (arm MopOperand::Imm(v) (cast (deref v) usize)) (arm _ 0)) 0)
+          @addr (field self next_heap_addr)
+          @buf :: Vec<u8> : (fcall Vec::new)
+          @j :: usize : 0
+          {flow: stmt}
+            !kind : while
+            !cond : (lt j size)
+            {body}
+              !do : (call buf push 0)
+              !set j : (add j 1)
+            {/body}
+          {/flow: stmt}
+          !do : (call (field self heap) insert addr buf)
+          @padding (rem (sub 8 (rem size 8)) 8)
+          !set (field self next_heap_addr) : (add (add addr size) padding)
+          !do : (call self write_gpr (ref dst) (cast addr i64))
+          ~result DispatchResult::Advance
+        {/body}
+      {/arm}
+      {arm}
+        !pat : MicroopKind::Syscall
+        ~body : (call self handle_syscall)
+      {/arm}
+      {arm}
+        !pat : MicroopKind::Trap
+        ~body : (fcall DispatchResult::Exit (neg 1))
+      {/arm}
+      {arm}
+        !pat : MicroopKind::Brk
+        ~body : DispatchResult::Advance
+      {/arm}
+      {arm}
+        !pat : _
+        ~body : DispatchResult::Advance
+      {/arm}
+    {/flow: result}
+  {/fn: dispatch}
+  {fn: resolve_reg}
+    {params}
+      @self :: refself :
+      @op :: &MopOperand :
+    {/params}
+    @ret :: PhysReg :
+    {flow: result}
+      !kind : match
+      !scrut : op
+      {arm}
+        !pat : MopOperand::Reg(r)
+        ~body : (fcall PhysReg::new (call (field r cls) clone) (field r idx))
+      {/arm}
+      {arm}
+        !pat : _
+        ~body : (fcall PhysReg::gpr 0)
+      {/arm}
+    {/flow: result}
+  {/fn: resolve_reg}
+  {fn: read_gpr}
+    {params}
+      @self :: refself :
+      @reg :: &PhysReg :
+    {/params}
+    @ret :: i64 :
+    @max_gpr :: usize : 16
+    {flow: result}
+      !kind : match
+      !scrut : (field reg cls)
+      {arm}
+        !pat : RegClass::GPR
+        {body}
+          {flow: result}
+            !kind : if
+            !cond : (lt (field reg idx) max_gpr)
+            {then}
+              ~result (index (field self gprs) (field reg idx))
+            {/then}
+            {else}
+              ~result 0
+            {/else}
+          {/flow: result}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : RegClass::STACK
+        {body}
+          {flow: result}
+            !kind : match
+            !scrut : (call (field self locals) get (ref (field reg idx)))
+            {arm}
+              !pat : Some(v)
+              ~body : (deref v)
+            {/arm}
+            {arm}
+              !pat : None
+              ~body : 0
+            {/arm}
+          {/flow: result}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : _
+        ~body : 0
+      {/arm}
+    {/flow: result}
+  {/fn: read_gpr}
+  {fn: write_gpr}
+    {params}
+      @self :: refmutself :
+      @reg :: &PhysReg :
+      @val :: i64 :
+    {/params}
+    @max_gpr :: usize : 16
+    {flow: result}
+      !kind : match
+      !scrut : (field reg cls)
+      {arm}
+        !pat : RegClass::GPR
+        {body}
+          {flow: result}
+            !kind : if
+            !cond : (lt (field reg idx) max_gpr)
+            {then}
+              !set (index (field self gprs) (field reg idx)) : val
+            {/then}
+          {/flow: result}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : RegClass::STACK
+        {body}
+          !do : (call (field self locals) insert (field reg idx) val)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : _
+        {body}
+        {/body}
+      {/arm}
+    {/flow: result}
+  {/fn: write_gpr}
+  {fn: read_data_i64}
+    {params}
+      @data :: &Vec<u8> :
+      @offset :: usize :
+    {/params}
+    @ret :: i64 :
+    @bytes_per_word :: usize : 8
+    {flow: result}
+      !kind : if
+      !cond : (le (add offset bytes_per_word) (call data len))
+      {then}
+        @val :: i64 : 0
+        @i :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt i bytes_per_word)
+          {body}
+            !set val : (bitor val (shl (cast (index data (add offset i)) i64) (mul i bytes_per_word)))
+            !set i : (add i 1)
+          {/body}
+        {/flow: stmt}
+        ~result val
+      {/then}
+      {else}
+        ~result 0
+      {/else}
+    {/flow: result}
+  {/fn: read_data_i64}
+  {fn: read_data_f64}
+    {params}
+      @data :: &Vec<u8> :
+      @offset :: usize :
+    {/params}
+    @ret :: f64 :
+    @bits (fcall Self::read_data_i64 data offset)
+    ~result (fcall f64::from_bits (cast bits u64))
+  {/fn: read_data_f64}
+  {fn: read_mem}
+    {params}
+      @self :: refself :
+      @addr :: i64 :
+    {/params}
+    @ret :: i64 :
+    @addr_u (cast addr usize)
+    @bpw :: usize : 8
+    {flow: stmt}
+      !kind : for
+      !pat : (base buf)
+      !iter : (ref (field self heap))
+      {body}
+        @end (add (deref base) (call buf len))
+        {flow: result}
+          !kind : if
+          !cond : (and (ge addr_u (deref base)) (lt addr_u end))
+          {then}
+            @offset (sub addr_u (deref base))
+            {flow: stmt}
+              !kind : if
+              !cond : (le (add offset bpw) (call buf len))
+              {then}
+                @val :: i64 : 0
+                @i :: usize : 0
+                {flow: stmt}
+                  !kind : while
+                  !cond : (lt i bpw)
+                  {body}
+                    !set val : (bitor val (shl (cast (index buf (add offset i)) i64) (mul i bpw)))
+                    !set i : (add i 1)
+                  {/body}
+                {/flow: stmt}
+                !return : val
+              {/then}
+            {/flow: stmt}
+            @val :: i64 : 0
+            @i :: usize : 0
+            {flow: stmt}
+              !kind : while
+              !cond : (and (lt (add offset i) (call buf len)) (lt i bpw))
+              {body}
+                !set val : (bitor val (shl (cast (index buf (add offset i)) i64) (mul i bpw)))
+                !set i : (add i 1)
+              {/body}
+            {/flow: stmt}
+            !return : val
+          {/then}
+        {/flow: result}
+      {/body}
+    {/flow: stmt}
+    ~result 0
+  {/fn: read_mem}
+  {fn: write_mem}
+    {params}
+      @self :: refmutself :
+      @addr :: i64 :
+      @val :: i64 :
+    {/params}
+    @addr_u (cast addr usize)
+    @bpw :: usize : 8
+    {flow: result}
+      !kind : for
+      !pat : (base buf)
+      !iter : (refmut (field self heap))
+      {body}
+        @end (add (deref base) (call buf len))
+        {flow: result}
+          !kind : if
+          !cond : (and (ge addr_u (deref base)) (lt addr_u end))
+          {then}
+            @offset (sub addr_u (deref base))
+            @i :: usize : 0
+            {flow: stmt}
+              !kind : while
+              !cond : (and (lt i bpw) (lt (add offset i) (call buf len)))
+              {body}
+                !set (index buf (add offset i)) : (cast (bitand (shr val (mul i bpw)) 255) u8)
+                !set i : (add i 1)
+              {/body}
+            {/flow: stmt}
+            !return
+          {/then}
+        {/flow: result}
+      {/body}
+    {/flow: result}
+  {/fn: write_mem}
+  {fn: read_stack}
+    {params}
+      @self :: refself :
+      @addr :: i64 :
+    {/params}
+    @ret :: i64 :
+    @addr_u (cast addr usize)
+    @bpw :: usize : 8
+    {flow: result}
+      !kind : if
+      !cond : (le (add addr_u bpw) (call (field self stack) len))
+      {then}
+        @val :: i64 : 0
+        @i :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt i bpw)
+          {body}
+            !set val : (bitor val (shl (cast (index (field self stack) (add addr_u i)) i64) (mul i bpw)))
+            !set i : (add i 1)
+          {/body}
+        {/flow: stmt}
+        ~result val
+      {/then}
+      {else}
+        ~result 0
+      {/else}
+    {/flow: result}
+  {/fn: read_stack}
+  {fn: write_stack}
+    {params}
+      @self :: refmutself :
+      @addr :: i64 :
+      @val :: i64 :
+    {/params}
+    @addr_u (cast addr usize)
+    @bpw :: usize : 8
+    {flow: result}
+      !kind : if
+      !cond : (le (add addr_u bpw) (call (field self stack) len))
+      {then}
+        @i :: usize : 0
+        {flow: result}
+          !kind : while
+          !cond : (lt i bpw)
+          {body}
+            !set (index (field self stack) (add addr_u i)) : (cast (bitand (shr val (mul i bpw)) 255) u8)
+            !set i : (add i 1)
+          {/body}
+        {/flow: result}
+      {/then}
+    {/flow: result}
+  {/fn: write_stack}
+  {fn: binary_gpr}
+    {params}
+      @self :: refmutself :
+      @ops :: &Vec<MopOperand> :
+      @func :: fn(i64, i64) -> i64 :
+    {/params}
+    @dst (call self resolve_reg (ref (index ops 0)))
+    @src (call self resolve_reg (ref (index ops 1)))
+    @a (call self read_gpr (ref dst))
+    @b (call self read_gpr (ref src))
+    !do : (call self write_gpr (ref dst) (fcall func a b))
+  {/fn: binary_gpr}
+  {fn: binary_xmm}
+    {params}
+      @self :: refmutself :
+      @ops :: &Vec<MopOperand> :
+      @func :: fn(f64, f64) -> f64 :
+    {/params}
+    @dst (call self resolve_reg (ref (index ops 0)))
+    @src (call self resolve_reg (ref (index ops 1)))
+    {flow: result}
+      !kind : iflet
+      !pat : (RegClass::XMM RegClass::XMM)
+      !scrut : (tuple (ref (field dst cls)) (ref (field src cls)))
+      {then}
+        !set (index (field self xmms) (field dst idx)) : (fcall func (index (field self xmms) (field dst idx)) (index (field self xmms) (field src idx)))
+      {/then}
+    {/flow: result}
+  {/fn: binary_xmm}
+  {fn: check_condition}
+    {params}
+      @self :: refself :
+      @cc :: usize :
+    {/params}
+    @ret :: bool :
+    {flow: result}
+      !kind : match
+      !scrut : cc
+      {arm}
+        !pat : 0
+        ~body : (field self flags_zero)
+      {/arm}
+      {arm}
+        !pat : 1
+        ~body : (not (field self flags_zero))
+      {/arm}
+      {arm}
+        !pat : 2
+        ~body : (field self flags_less)
+      {/arm}
+      {arm}
+        !pat : 3
+        ~body : (and (not (field self flags_zero)) (not (field self flags_less)))
+      {/arm}
+      {arm}
+        !pat : 4
+        ~body : (or (field self flags_zero) (field self flags_less))
+      {/arm}
+      {arm}
+        !pat : 5
+        ~body : (not (field self flags_less))
+      {/arm}
+      {arm}
+        !pat : 6
+        ~body : (field self flags_zero)
+      {/arm}
+      {arm}
+        !pat : 7
+        ~body : (not (field self flags_zero))
+      {/arm}
+      {arm}
+        !pat : 8
+        ~body : (and (not (field self flags_zero)) (not (field self flags_less)))
+      {/arm}
+      {arm}
+        !pat : 9
+        ~body : (field self flags_less)
+      {/arm}
+      {arm}
+        !pat : 10
+        ~body : (not (field self flags_less))
+      {/arm}
+      {arm}
+        !pat : 11
+        ~body : (or (field self flags_zero) (field self flags_less))
+      {/arm}
+      {arm}
+        !pat : 12
+        ~body : (field self flags_unord)
+      {/arm}
+      {arm}
+        !pat : 13
+        ~body : (not (field self flags_unord))
+      {/arm}
+      {arm}
+        !pat : _
+        ~body : false
+      {/arm}
+    {/flow: result}
+  {/fn: check_condition}
+  {fn: handle_syscall}
+    {params}
+      @self :: refmutself :
+    {/params}
+    @ret :: DispatchResult :
+    @syscall_num (index (field self gprs) (field RAX idx))
+    {flow: stmt}
+      !kind : if
+      !cond : (or (eq syscall_num 60) (eq syscall_num 231))
+      {then}
+        @exit_code (index (field self gprs) (field RDI idx))
+        !return : (fcall DispatchResult::Exit exit_code)
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (eq syscall_num 9)
+      {then}
+        @size (cast (index (field self gprs) (field RSI idx)) usize)
+        {flow: alloc_size}
+          !kind : if
+          !cond : (gt size 8)
+          {then}
+            ~result size
+          {/then}
+          {else}
+            ~result 8
+          {/else}
+        {/flow: alloc_size}
+        @addr (field self next_heap_addr)
+        @buf :: Vec<u8> : (fcall Vec::new)
+        @j :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt j alloc_size)
+          {body}
+            !do : (call buf push 0)
+            !set j : (add j 1)
+          {/body}
+        {/flow: stmt}
+        !do : (call (field self heap) insert addr buf)
+        !set (field self next_heap_addr) : (add (field self next_heap_addr) alloc_size)
+        !set (index (field self gprs) (field RAX idx)) : (cast addr i64)
+        !return : DispatchResult::Advance
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (eq syscall_num 11)
+      {then}
+        !set (index (field self gprs) (field RAX idx)) : 0
+        !return : DispatchResult::Advance
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (eq syscall_num 1)
+      {then}
+        !set (index (field self gprs) (field RAX idx)) : (index (field self gprs) (field RDX idx))
+        !return : DispatchResult::Advance
+      {/then}
+    {/flow: stmt}
+    !set (index (field self gprs) (field RAX idx)) : 0
+    ~result DispatchResult::Advance
+  {/fn: handle_syscall}
+{/impl: MicroopInterpreter}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      1338

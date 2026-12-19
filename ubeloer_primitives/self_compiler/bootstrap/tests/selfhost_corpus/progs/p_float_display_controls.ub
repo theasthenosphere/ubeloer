@@ -1,0 +1,30 @@
+// TWIN (B10a) CONTROLS: small/mid magnitudes, every one of which stays on the
+// SCALE path (|x| < 9007199254) that the B10a fix deliberately left untouched.
+// These exist to prove the guard reordering and the magnitude split did NOT
+// perturb the band that was already correct -- if any of these move, the fix
+// overreached. Covers: whole, half, zero, a value whose shortest form is not
+// exactly representable (0.1), 5- and 4-decimal fractions, a large-but-safe
+// integer, a large-but-safe value with a fraction, and a negative.
+// Rust oracle (rustc 1.98.0-nightly):
+//   "1.5\n2\n0\n0.1\n3.14159\n12345.6789\n123456789\n1234567890.5\n-3.25\n".
+fn main() -> i32 {
+    let a: f64 = 1.5;
+    println!("{}", a);
+    let b: f64 = 2.0;
+    println!("{}", b);
+    let c: f64 = 0.0;
+    println!("{}", c);
+    let d: f64 = 0.1;
+    println!("{}", d);
+    let e: f64 = 3.14159;
+    println!("{}", e);
+    let f: f64 = 12345.6789;
+    println!("{}", f);
+    let g: f64 = 123456789.0;
+    println!("{}", g);
+    let h: f64 = 1234567890.5;
+    println!("{}", h);
+    let i: f64 = 0.0 - 3.25;
+    println!("{}", i);
+    0
+}

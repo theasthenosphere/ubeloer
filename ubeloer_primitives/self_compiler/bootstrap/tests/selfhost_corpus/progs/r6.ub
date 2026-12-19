@@ -1,0 +1,8 @@
+struct Foo { x: i64, y: i64, }
+impl Foo {
+    fn gety(&self) -> i64 { self.y }
+}
+fn main() -> i32 {
+    let f = Foo { x: 11, y: 99 };
+    f.gety() as i32
+}

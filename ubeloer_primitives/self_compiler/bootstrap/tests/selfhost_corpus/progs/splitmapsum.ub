@@ -1,0 +1,5 @@
+// REGRESSION TWIN: `str.split(d).map(f).sum()` — the CSV parse-and-sum idiom (the
+// integration-test culprit). `.map(f)` desugars to Option::map; iter_vec_of_scrut (lower.ub)
+// now returns the split call itself so try_lower_iter_map_sum builds `for p in SRC {acc+=f(p)}`.
+// "1,2,3" parsed and summed -> 1+2+3 = 6. Pins canon == stage2 == 6.
+fn main() -> i32 { "1,2,3".split(',').map(|p| p.parse::<i64>().unwrap()).sum() as i32 }

@@ -1,0 +1,2 @@
+// range map-then-filter sum: (1..7).map(*10).filter(>25).sum() -> 180.
+fn main() -> i32 { (1..7).map(|x| x * 10).filter(|y| y > 25).sum() }

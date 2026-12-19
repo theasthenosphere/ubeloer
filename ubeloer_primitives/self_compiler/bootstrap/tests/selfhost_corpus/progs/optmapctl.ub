@@ -1,0 +1,10 @@
+// CONTROL (must NOT change): a genuine Option::map must STILL desugar as Option::map after
+// the turbofish-collect fix. The fix only re-routes `.map(unary-closure).collect::<...>()`;
+// a plain Option.map with no collect-follows still hits desugar_option_map. Some path applies
+// the closure (5+1=6); None path short-circuits (unwrap_or 0). oracle 60.
+fn main() -> i32 {
+    let r = Some(5i64).map(|x| x + 1).unwrap();
+    let n: Option<i64> = None;
+    let z = n.map(|x| x + 1).unwrap_or(0);
+    (r as i32) * 10 + z as i32
+}

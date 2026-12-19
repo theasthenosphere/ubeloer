@@ -1,0 +1,8 @@
+// Gap 1: Expr::Return in OPERAND position (inline-if-operand else branch is `return N`).
+fn add1(n: i64) -> i64 { n + 1 }
+fn f(c: bool) -> i64 {
+    add1(if c { 10 } else { return 99 })
+}
+fn main() -> i32 {
+    (f(true) + f(false)) as i32
+}

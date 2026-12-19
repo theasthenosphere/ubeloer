@@ -1,0 +1,8 @@
+// COMPUTED float via Mul of two bound float locals. 1.5 * 2.0 -> "3" ({} trims
+// trailing zeros). STDOUT "3\n", exit 0. Sidecar-checked.
+fn main() -> i32 {
+    let a: f64 = 1.5;
+    let b: f64 = 2.0;
+    println!("{}", a * b);
+    0
+}

@@ -1,0 +1,7 @@
+// {:.2} FLOAT precision, sign preserved. -1.5 {:.2} -> "-1.50".
+// STDOUT "-1.50\n", exit 0. Sidecar-checked (fmtf_precneg.out).
+fn main() -> i32 {
+    let d: f64 = 0.0 - 1.5;
+    println!("{}", format!("{:.2}", d));
+    0
+}

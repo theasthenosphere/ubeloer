@@ -1,0 +1,7 @@
+fn main() -> i32 {
+    println!("{}", format!("{}", 65u8 as char));
+    println!("{}", format!("{:?}", 65u8 as char));
+    println!("{}", format!("{}", 65u8));
+    println!("{}", format!("{:?}", 65u8));
+    0
+}

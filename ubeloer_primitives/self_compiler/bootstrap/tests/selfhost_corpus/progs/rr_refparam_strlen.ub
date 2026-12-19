@@ -1,0 +1,13 @@
+// item RR sibling -- a String-element tuple's `.0.len()` through a ref-PARAM
+// `fn f(v: &(String, i64))`. `v` is a Ty::Ref(_, Ty::Tuple, _) param, the SAME
+// shape as the annotated get-bind, so R246's bare-Tuple-only channel returned ""
+// and native infer DROPPED the element on BOTH producers (canon=111, stage2=111
+// -- a SHARED oracle miss, not a parity gap, but the same root). item RR's Ref
+// peel resolves it on both -> canon==stage2==5. "hello".len() == 5.
+fn f(v: &(String, i64)) -> i64 {
+    v.0.len() as i64
+}
+fn main() -> i32 {
+    let t = (String::from("hello"), 7);
+    f(&t) as i32
+}

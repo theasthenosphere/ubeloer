@@ -1,0 +1,3 @@
+// INVALID: struct-variant literal Shape::Rect omits the required field `h`.
+enum Shape { Dot, Rect { w: i64, h: i64 } }
+fn main() -> i32 { let s: Shape = Shape::Rect { w: 3 }; match s { Shape::Dot => 0, Shape::Rect { w, h } => (w * h) as i32 } }

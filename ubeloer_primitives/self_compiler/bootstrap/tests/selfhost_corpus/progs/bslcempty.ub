@@ -1,0 +1,8 @@
+// Empty range-slice `&v[3..3]`: len 0, iterating yields nothing. Oracle: 0.
+fn main() -> i32 {
+    let v = vec![10, 20, 30, 40, 50];
+    let s = &v[3..3];
+    let mut t = 0;
+    for x in s { t += *x; }
+    (s.len() as i32) + t as i32
+}

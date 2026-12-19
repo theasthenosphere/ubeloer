@@ -1,0 +1,12 @@
+// BUG-D regression: single-variant enum with an f64 payload (variant index 0). The
+// ev_field_float row lookup must find the field even when there is exactly one
+// variant. ex(W::F(200.0)) -> 200.
+enum W { F(f64) }
+fn ex(w: W) -> i64 {
+    match w {
+        W::F(x) => x as i64,
+    }
+}
+fn main() -> i32 {
+    ex(W::F(200.0)) as i32
+}

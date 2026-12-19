@@ -1,0 +1,396 @@
+// __main__.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: load_crate_from_json, main, JsonValue, json_parse, hex_decode, (+7 methods)
+// Depends on: std::collections::HashMap, std::fs, std::process, mom::microop, emit::elf::crate_to_elf
+
+{use: std::collections::HashMap}
+{use: std::fs}
+{use: std::process}
+{use: crate::mom::microop::{MicroopCrate, MicroopModule, MicroopFn, DataSegment, Relocation, Target}}
+{use: crate::emit::elf::crate_to_elf::{crate_to_elf_relocatable, crate_to_elf_executable}}
+{fn: load_crate_from_json}
+  {params}
+    @path :: &str :
+  {/params}
+  @ret :: Result<MicroopCrate, String> :
+  @contents (try (call (fcall fs::read_to_string path) map_err (closure e : (mac format "error reading {}: {}" path e))))
+  @raw :: JsonValue : (try (call (fcall json_parse (ref contents)) map_err (closure e : (mac format "error parsing JSON: {}" e))))
+  @name (call (call raw get_str "name") unwrap_or "")
+  @target_str (call (call raw get_str "target") unwrap_or "x86_64-linux")
+  @version (call (call raw get_str "version") unwrap_or "0.1.0")
+  @modules :: Vec<MicroopModule> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : iflet
+    !pat : Some(mod_array)
+    !scrut : (call raw get_array "modules")
+    {then}
+      {flow: result}
+        !kind : for
+        !pat : mod_data
+        !iter : mod_array
+        {body}
+          @functions :: Vec<MicroopFn> : (fcall Vec::new)
+          {flow: stmt}
+            !kind : iflet
+            !pat : Some(fn_array)
+            !scrut : (call mod_data get_array "functions")
+            {then}
+              {flow: result}
+                !kind : for
+                !pat : fn_data
+                !iter : fn_array
+                {body}
+                  @fn_ (fcall MicroopFn::new (call (call fn_data get_str "name") unwrap_or "") (call (call fn_data get_u64 "frame_size") unwrap_or 0))
+                  {flow: stmt}
+                    !kind : iflet
+                    !pat : Some(mc_str)
+                    !scrut : (call fn_data get_str "machine_code")
+                    {then}
+                      {flow: result}
+                        !kind : iflet
+                        !pat : Ok(bytes)
+                        !scrut : (fcall hex_decode mc_str)
+                        {then}
+                          !set (field fn_ machine_code) : (fcall Some bytes)
+                        {/then}
+                      {/flow: result}
+                    {/then}
+                  {/flow: stmt}
+                  !do : (call functions push fn_)
+                {/body}
+              {/flow: result}
+            {/then}
+          {/flow: stmt}
+          @ds_bytes :: Vec<u8> : (fcall Vec::new)
+          @ds_entries :: Vec<(String, usize, usize)> : (fcall Vec::new)
+          {flow: stmt}
+            !kind : iflet
+            !pat : Some(ds_val)
+            !scrut : (call mod_data get "data_segment")
+            {then}
+              {flow: stmt}
+                !kind : iflet
+                !pat : Some(ds_raw)
+                !scrut : (call ds_val get_str "data")
+                {then}
+                  {flow: result}
+                    !kind : iflet
+                    !pat : Ok(bytes)
+                    !scrut : (fcall hex_decode ds_raw)
+                    {then}
+                      !set ds_bytes : bytes
+                    {/then}
+                  {/flow: result}
+                {/then}
+              {/flow: stmt}
+              {flow: result}
+                !kind : iflet
+                !pat : Some(entries_arr)
+                !scrut : (call ds_val get_array "entries")
+                {then}
+                  {flow: result}
+                    !kind : for
+                    !pat : entry
+                    !iter : entries_arr
+                    {body}
+                      {flow: result}
+                        !kind : iflet
+                        !pat : Some(arr)
+                        !scrut : (call entry as_array)
+                        {then}
+                          {flow: result}
+                            !kind : if
+                            !cond : (ge (call arr len) 3)
+                            {then}
+                              @name (call (call (index arr 0) as_str) unwrap_or "")
+                              @offset (cast (call (call (index arr 1) as_u64) unwrap_or 0) usize)
+                              @size (cast (call (call (index arr 2) as_u64) unwrap_or 0) usize)
+                              !do : (call ds_entries push (tuple (fcall String::from name) offset size))
+                            {/then}
+                          {/flow: result}
+                        {/then}
+                      {/flow: result}
+                    {/body}
+                  {/flow: result}
+                {/then}
+              {/flow: result}
+            {/then}
+          {/flow: stmt}
+          @data_seg (new DataSegment data ds_bytes entries ds_entries)
+          @relocs :: Vec<Relocation> : (fcall Vec::new)
+          {flow: stmt}
+            !kind : iflet
+            !pat : Some(rel_array)
+            !scrut : (call mod_data get_array "relocations")
+            {then}
+              {flow: result}
+                !kind : for
+                !pat : r
+                !iter : rel_array
+                {body}
+                  !do : (call relocs push (new Relocation microop_fn_idx (cast (call (call r get_u64 "microop_fn_idx") unwrap_or 0) usize) microop_idx (cast (call (call r get_u64 "microop_idx") unwrap_or 0) usize) operand_idx (cast (call (call r get_u64 "operand_idx") unwrap_or 0) usize) target_fn_name (fcall String::from (call (call r get_str "target_fn_name") unwrap_or "")) kind (fcall String::from (call (call r get_str "kind") unwrap_or "fn_addr"))))
+                {/body}
+              {/flow: result}
+            {/then}
+          {/flow: stmt}
+          !do : (call modules push (new MicroopModule name (fcall String::from (call (call mod_data get_str "name") unwrap_or "")) functions functions data_segment data_seg relocations relocs bss_symbols (fcall Vec::new) bss_inits (fcall Vec::new)))
+        {/body}
+      {/flow: result}
+    {/then}
+  {/flow: stmt}
+  @target (call (fcall Target::from_str target_str) unwrap_or Target::X86_64Linux)
+  ~result (fcall Ok (new MicroopCrate name (fcall String::from name) modules modules target target version (fcall String::from version)))
+{/fn: load_crate_from_json}
+pub {fn: main}
+  @ret :: i32 :
+  @args :: Vec<String> : (call (fcall std::env::args) collect)
+  {flow: stmt}
+    !kind : if
+    !cond : (or (or (lt (call args len) 2) (call args contains (ref (fcall String::from "--help")))) (call args contains (ref (fcall String::from "-h"))))
+    {then}
+      !do : (mac eprintln "Usage: {} <input.json> --output <output.elf> [--relocatable] [--entry <name>]" (if (call args is_empty) "self_compiler_elf" (ref (index args 0))))
+      !return : (if (or (call args contains (ref (fcall String::from "--help"))) (call args contains (ref (fcall String::from "-h")))) 0 1)
+    {/then}
+  {/flow: stmt}
+  @input_path :: &str : (ref (index args 1))
+  @output_path :: Option<&str> : None
+  @relocatable :: bool : false
+  @entry :: &str : "_start"
+  @i :: usize : 2
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call args len))
+    {body}
+      {flow: stmt}
+        !kind : match
+        !scrut : (call (index args i) as_str)
+        {arm}
+          !pat : "--output" | "-o"
+          {body}
+            !set i : (add i 1)
+            {flow: result}
+              !kind : if
+              !cond : (lt i (call args len))
+              {then}
+                !set output_path : (fcall Some (ref (index args i)))
+              {/then}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : "--relocatable" | "-r"
+          {body}
+            !set relocatable : true
+          {/body}
+        {/arm}
+        {arm}
+          !pat : "--entry" | "-e"
+          {body}
+            !set i : (add i 1)
+            {flow: result}
+              !kind : if
+              !cond : (lt i (call args len))
+              {then}
+                !set entry : (ref (index args i))
+              {/then}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : _
+          {body}
+            !do : (mac eprintln "error: unknown argument: {}" (index args i))
+            !return : 1
+          {/body}
+        {/arm}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  {flow: output}
+    !kind : match
+    !scrut : output_path
+    {arm}
+      !pat : Some(p)
+      ~body : p
+    {/arm}
+    {arm}
+      !pat : None
+      {body}
+        !do : (mac eprintln "error: --output is required")
+        !return : 1
+      {/body}
+    {/arm}
+  {/flow: output}
+  {flow: crate_}
+    !kind : match
+    !scrut : (fcall load_crate_from_json input_path)
+    {arm}
+      !pat : Ok(c)
+      ~body : c
+    {/arm}
+    {arm}
+      !pat : Err(e)
+      {body}
+        !do : (mac eprintln "{}" e)
+        !return : 1
+      {/body}
+    {/arm}
+  {/flow: crate_}
+  // REFUSE, do not silently zero. The relocatable path puts statics in a genuine
+  // SHT_NOBITS `.bss`, which by definition occupies no file bytes and therefore
+  // CANNOT carry a non-zero initializer. The executable path writes real
+  // initializer bytes into `.data`, so leaving this alone would make the two
+  // emitters silently DISAGREE about the same program -- the object file would
+  // zero exactly the value the executable honours.
+  //
+  // Routing initialized statics into a real `.data` section here is the eventual
+  // fix; until then this is a refusal rather than a silent wrong answer.
+  {flow: stmt}
+    !kind : if
+    !cond : relocatable
+    {then}
+      {flow: stmt}
+        !kind : for
+        !pat : rmod
+        !iter : (ref (field crate_ modules))
+        {body}
+          @rbi :: usize : 0
+          {flow: stmt}
+            !kind : while
+            !cond : (lt rbi (call (field rmod bss_inits) len))
+            {body}
+              {flow: stmt}
+                !kind : if
+                !cond : (ne (index (field rmod bss_inits) rbi) 0)
+                {then}
+                  !do : (mac eprintln "error: relocatable output cannot represent a non-zero static initializer (.bss is SHT_NOBITS); use executable output")
+                  !return : 1
+                {/then}
+              {/flow: stmt}
+              !set rbi : (add rbi 1)
+            {/body}
+          {/flow: stmt}
+        {/body}
+      {/flow: stmt}
+    {/then}
+  {/flow: stmt}
+  @elf_bytes :: Vec<u8> : (if relocatable (fcall crate_to_elf_relocatable (ref crate_)) (fcall crate_to_elf_executable (ref crate_) entry))
+  {flow: stmt}
+    !kind : match
+    !scrut : (fcall fs::write output (ref elf_bytes))
+    {arm}
+      !pat : Ok(())
+      {body}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Err(e)
+      {body}
+        !do : (mac eprintln "error writing {}: {}" output e)
+        !return : 1
+      {/body}
+    {/arm}
+  {/flow: stmt}
+  !do : (mac eprintln "wrote {} bytes to {}" (call elf_bytes len) output)
+  ~result 0
+{/fn: main}
+{struct: JsonValue}
+{/struct: JsonValue}
+{impl: JsonValue}
+  {fn: get_str}
+    {params}
+      @self :: refself :
+      @_key :: &str :
+    {/params}
+    @ret :: Option<&str> :
+    ~result None
+  {/fn: get_str}
+  {fn: get_u64}
+    {params}
+      @self :: refself :
+      @_key :: &str :
+    {/params}
+    @ret :: Option<u64> :
+    ~result None
+  {/fn: get_u64}
+  {fn: get_array}
+    {params}
+      @self :: refself :
+      @_key :: &str :
+    {/params}
+    @ret :: Option<&[JsonValue]> :
+    ~result None
+  {/fn: get_array}
+  {fn: get}
+    {params}
+      @self :: refself :
+      @_key :: &str :
+    {/params}
+    @ret :: Option<&JsonValue> :
+    ~result None
+  {/fn: get}
+  {fn: as_array}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: Option<&[JsonValue]> :
+    ~result None
+  {/fn: as_array}
+  {fn: as_str}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: Option<&str> :
+    ~result None
+  {/fn: as_str}
+  {fn: as_u64}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: Option<u64> :
+    ~result None
+  {/fn: as_u64}
+{/impl: JsonValue}
+{fn: json_parse}
+  {params}
+    @_input :: &str :
+  {/params}
+  @ret :: Result<JsonValue, String> :
+  ~result (fcall Err (fcall String::from "JSON parser not yet implemented in .ub runtime"))
+{/fn: json_parse}
+{fn: hex_decode}
+  {params}
+    @_input :: &str :
+  {/params}
+  @ret :: Result<Vec<u8>, String> :
+  @result :: Vec<u8> : (fcall Vec::new)
+  @chars :: Vec<char> : (call (call _input chars) collect)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt (add i 1) (call chars len))
+    {body}
+      @hi (try (call (call (index chars i) to_digit 16) ok_or_else (closure : (mac format "invalid hex char: {}" (index chars i)))))
+      @lo (try (call (call (index chars (add i 1)) to_digit 16) ok_or_else (closure : (mac format "invalid hex char: {}" (index chars (add i 1))))))
+      !do : (call result push (cast (bitor (shl hi 4) lo) u8))
+      !set i : (add i 2)
+    {/body}
+  {/flow: stmt}
+  ~result (fcall Ok result)
+{/fn: hex_decode}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      377

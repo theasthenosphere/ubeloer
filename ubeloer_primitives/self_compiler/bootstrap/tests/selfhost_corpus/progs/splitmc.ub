@@ -1,0 +1,5 @@
+// batch24: MULTICHAR split delimiter. Substring "::" matches the whole 2-byte
+// delimiter (not the char-set {':'}). "a::b::c".split("::") -> ["a","b","c"] = 3.
+// Before the fix this over-split on the single byte ':' -> 5 (a,"",b,"",c).
+// Pins canon == stage2 == 3.
+fn main() -> i32 { let s = String::from("a::b::c"); let mut n = 0; for _p in s.split("::") { n = n + 1; } n }

@@ -1,0 +1,14 @@
+// println! {} of a String struct FIELD via an INDEX receiver (`v[i].name`).
+// fmt_expr_is_str's Field arm now resolves a non-Path (Index) receiver via
+// fmt_field_ty_of_recv, so a stringy field of a Vec element renders. "hello"/7.
+// STDOUT "name=hello price=7\n", exit 0. Sidecar-checked (fmtidxstr.out).
+struct Item {
+    name: String,
+    price: i64,
+}
+fn main() -> i32 {
+    let mut v: Vec<Item> = Vec::new();
+    v.push(Item { name: String::from("hello"), price: 7 });
+    println!("name={} price={}", v[0].name, v[0].price);
+    0
+}

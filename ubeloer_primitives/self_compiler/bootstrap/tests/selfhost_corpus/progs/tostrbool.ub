@@ -1,0 +1,15 @@
+// TWIN: bool.to_string() was garbage-length (len 1) -- it never rendered "true"/"false".
+// Now routes through the fixed Display path: true -> "true" (4 bytes 116,114,117,101),
+// false -> "false" (5 bytes 102,97,108,115,101). Baseline: silent-wrong scalar to_string.
+fn main() -> i32 {
+    let t = true.to_string();
+    let tb = t.as_bytes();
+    let f = false.to_string();
+    let fb = f.as_bytes();
+    if t.len() == 4 && tb[0] == 116 && tb[1] == 114 && tb[2] == 117 && tb[3] == 101
+        && f.len() == 5 && fb[0] == 102 && fb[1] == 97 && fb[2] == 108 && fb[3] == 115 && fb[4] == 101 {
+        45
+    } else {
+        1
+    }
+}

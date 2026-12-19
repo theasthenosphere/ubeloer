@@ -1,0 +1,14 @@
+// Gap 2: Expr::Continue in OPERAND position (inline-if-operand then branch is `continue`).
+fn f() -> i64 {
+    let mut sum: i64 = 0;
+    let mut i: i64 = 0;
+    while i < 5 {
+        i = i + 1;
+        let v: i64 = if i == 3 { continue } else { i };
+        sum = sum + v;
+    }
+    sum
+}
+fn main() -> i32 {
+    f() as i32
+}

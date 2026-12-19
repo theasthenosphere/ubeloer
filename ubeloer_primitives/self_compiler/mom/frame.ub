@@ -1,0 +1,274 @@
+// frame.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: FrameLayout, adjust_mop_for_wrap, get_label, callee_saved_canonical_order, cs_layout_has_idx, FrameEmitter, (+6 methods)
+// Depends on: stdlib, mom::microop
+
+{use: crate::stdlib::{String, Vec, Option}}
+{use: crate::self_compiler::mom::microop::{Microop, MicroopKind, MopOperand, PhysReg, RegClass, RAX, RBP, RSP, RBX, R12, R13, R14, R15}}
+pub {struct: FrameLayout}
+  @spill_slots :: usize :
+  @locals_size :: usize :
+  @callee_saved :: Vec<PhysReg> :
+  @frame_size :: usize :
+  @alignment :: usize :
+{/struct: FrameLayout}
+{impl: FrameLayout}
+  pub {fn: new}
+    {params}
+      @spill_slots :: usize :
+      @locals_size :: usize :
+      @callee_saved :: Vec<PhysReg> :
+    {/params}
+    @ret :: FrameLayout :
+    ~result (new FrameLayout spill_slots spill_slots locals_size locals_size callee_saved callee_saved frame_size 0 alignment 16)
+  {/fn: new}
+  pub {fn: compute_frame_size}
+    {params}
+      @self :: refmutself :
+    {/params}
+    @ret :: usize :
+    @callee_save_size (mul (call (field self callee_saved) len) 8)
+    @spill_size (mul (field self spill_slots) 8)
+    @raw_size (add (add callee_save_size spill_size) (field self locals_size))
+    !set (field self frame_size) : (mul (div (add raw_size 15) 16) 16)
+    ~result (field self frame_size)
+  {/fn: compute_frame_size}
+{/impl: FrameLayout}
+{fn: adjust_mop_for_wrap}
+  {params}
+    @mop :: &Microop :
+    @prologue_len :: usize :
+    @epilogue_start :: usize :
+  {/params}
+  @ret :: Microop :
+  {flow: result}
+    !kind : match
+    !scrut : (field mop kind)
+    {arm}
+      !pat : MicroopKind::Ret
+      ~body : (fcall Microop::with_comment MicroopKind::Br (mac vec (fcall MopOperand::Label epilogue_start)) (fcall String::from "return -> epilogue"))
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Br
+      {body}
+        @old_target (fcall get_label (ref (index (field mop operands) 0)))
+        ~result (fcall Microop::with_comment MicroopKind::Br (mac vec (fcall MopOperand::Label (add old_target prologue_len))) (call (field mop comment) clone))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MicroopKind::BrIf
+      {body}
+        @old_target (fcall get_label (ref (index (field mop operands) 0)))
+        ~result (fcall Microop::with_comment MicroopKind::BrIf (mac vec (fcall MopOperand::Label (add old_target prologue_len)) (call (index (field mop operands) 1) clone)) (call (field mop comment) clone))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (call mop clone)
+    {/arm}
+  {/flow: result}
+{/fn: adjust_mop_for_wrap}
+{fn: get_label}
+  {params}
+    @op :: &MopOperand :
+  {/params}
+  @ret :: usize :
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : MopOperand::Label(v)
+      ~body : (deref v)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (mac panic "frame::get_label: expected Label operand")
+    {/arm}
+  {/flow: result}
+{/fn: get_label}
+{fn: callee_saved_canonical_order}
+  @ret :: Vec<PhysReg> :
+  @order :: Vec<PhysReg> : (fcall Vec::new)
+  !do : (call order push RBX)
+  !do : (call order push R12)
+  !do : (call order push R13)
+  !do : (call order push R14)
+  !do : (call order push R15)
+  ~result order
+{/fn: callee_saved_canonical_order}
+{fn: cs_layout_has_idx}
+  {params}
+    @layout :: &FrameLayout :
+    @idx :: usize :
+  {/params}
+  @ret :: bool :
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call (field layout callee_saved) len))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (eq (field (index (field layout callee_saved) i) idx) idx)
+        {then}
+          !return : true
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result false
+{/fn: cs_layout_has_idx}
+pub {struct: FrameEmitter}
+{/struct: FrameEmitter}
+{impl: FrameEmitter}
+  pub {fn: new}
+    @ret :: FrameEmitter :
+    ~result FrameEmitter
+  {/fn: new}
+  pub {fn: emit_prologue}
+    {params}
+      @self :: refself :
+      @layout :: &FrameLayout :
+    {/params}
+    @ret :: Vec<Microop> :
+    @prologue :: Vec<Microop> : (fcall Vec::new)
+    !do : (call prologue push (fcall Microop::with_comment MicroopKind::PushR (mac vec (fcall MopOperand::Reg RBP)) (fcall String::from "prologue: save old RBP")))
+    !do : (call prologue push (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg RBP) (fcall MopOperand::Reg RSP)) (fcall String::from "prologue: RBP = RSP")))
+    {flow: stmt}
+      !kind : if
+      !cond : (gt (field layout frame_size) 0)
+      {then}
+        !do : (call prologue push (fcall Microop::with_comment MicroopKind::SubR (mac vec (fcall MopOperand::Reg RSP) (fcall MopOperand::Imm (cast (field layout frame_size) i64))) (fcall String::from "prologue: alloc frame")))
+      {/then}
+    {/flow: stmt}
+    @cs_order (fcall callee_saved_canonical_order)
+    @frame_slots :: usize : (div (field layout frame_size) 8)
+    @ci :: usize : 0
+    @si :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt ci (call cs_order len))
+      {body}
+        @reg (call (index cs_order ci) clone)
+        {flow: stmt}
+          !kind : if
+          !cond : (fcall cs_layout_has_idx layout (field reg idx))
+          {then}
+            {flow: stmt}
+              !kind : if
+              !cond : (gt frame_slots si)
+              {then}
+                !do : (call prologue push (fcall Microop::with_comment MicroopKind::StoreLocal (mac vec (fcall MopOperand::Imm (cast (sub (sub frame_slots 1) si) i64)) (fcall MopOperand::Reg (call reg clone))) (fcall String::from "prologue: save callee-saved to bottom-of-frame slot")))
+                !set si : (add si 1)
+              {/then}
+            {/flow: stmt}
+          {/then}
+        {/flow: stmt}
+        !set ci : (add ci 1)
+      {/body}
+    {/flow: stmt}
+    ~result prologue
+  {/fn: emit_prologue}
+  pub {fn: emit_epilogue}
+    {params}
+      @self :: refself :
+      @layout :: &FrameLayout :
+    {/params}
+    @ret :: Vec<Microop> :
+    @epilogue :: Vec<Microop> : (fcall Vec::new)
+    @cs_order (fcall callee_saved_canonical_order)
+    @frame_slots :: usize : (div (field layout frame_size) 8)
+    @ei :: usize : 0
+    @si :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt ei (call cs_order len))
+      {body}
+        @reg (call (index cs_order ei) clone)
+        {flow: stmt}
+          !kind : if
+          !cond : (fcall cs_layout_has_idx layout (field reg idx))
+          {then}
+            {flow: stmt}
+              !kind : if
+              !cond : (gt frame_slots si)
+              {then}
+                !do : (call epilogue push (fcall Microop::with_comment MicroopKind::LoadLocal (mac vec (fcall MopOperand::Reg (call reg clone)) (fcall MopOperand::Imm (cast (sub (sub frame_slots 1) si) i64))) (fcall String::from "epilogue: restore callee-saved from bottom-of-frame slot")))
+                !set si : (add si 1)
+              {/then}
+            {/flow: stmt}
+          {/then}
+        {/flow: stmt}
+        !set ei : (add ei 1)
+      {/body}
+    {/flow: stmt}
+    !do : (call epilogue push (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg RSP) (fcall MopOperand::Reg RBP)) (fcall String::from "epilogue: RSP = RBP")))
+    !do : (call epilogue push (fcall Microop::with_comment MicroopKind::PopR (mac vec (fcall MopOperand::Reg RBP)) (fcall String::from "epilogue: restore RBP")))
+    !do : (call epilogue push (fcall Microop::with_comment MicroopKind::Ret (fcall Vec::new) (fcall String::from "epilogue: ret")))
+    ~result epilogue
+  {/fn: emit_epilogue}
+  pub {fn: wrap_function}
+    {params}
+      @self :: refself :
+      @body_microops :: &Vec<Microop> :
+      @layout :: &FrameLayout :
+    {/params}
+    @ret :: Vec<Microop> :
+    @prologue (call self emit_prologue layout)
+    @epilogue (call self emit_epilogue layout)
+    @prologue_len (call prologue len)
+    @body_len (call body_microops len)
+    @epilogue_start (add prologue_len body_len)
+    @adjusted_body :: Vec<Microop> : (fcall Vec::new)
+    {flow: stmt}
+      !kind : for
+      !pat : mop
+      !iter : body_microops
+      {body}
+        !do : (call adjusted_body push (fcall adjust_mop_for_wrap mop prologue_len epilogue_start))
+      {/body}
+    {/flow: stmt}
+    @result :: Vec<Microop> : (fcall Vec::new)
+    {flow: stmt}
+      !kind : for
+      !pat : mop
+      !iter : (ref prologue)
+      {body}
+        !do : (call result push (call mop clone))
+      {/body}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : for
+      !pat : mop
+      !iter : (ref adjusted_body)
+      {body}
+        !do : (call result push (call mop clone))
+      {/body}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : for
+      !pat : mop
+      !iter : (ref epilogue)
+      {body}
+        !do : (call result push (call mop clone))
+      {/body}
+    {/flow: stmt}
+    ~result result
+  {/fn: wrap_function}
+{/impl: FrameEmitter}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      255

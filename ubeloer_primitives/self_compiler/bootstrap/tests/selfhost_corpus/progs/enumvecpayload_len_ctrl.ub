@@ -1,0 +1,13 @@
+// R244 item LL CONTROL: a Vec<i64> enum payload's `.len()` MUST stay routed to
+// __ubeloer_vec_len (which reads the length header at [ptr+8]) -- that IS correct
+// for a Vec. ev_field_string is 0 for the Vec field, so the String override does
+// NOT fire and .len() stays vec_len. vec![10,20,30].len() == 3. If the override
+// were too broad and forced String here, this would break.
+enum E { A(Vec<i64>), B }
+fn main() -> i32 {
+    let e = E::A(vec![10, 20, 30]);
+    match e {
+        E::A(s) => s.len() as i32,
+        E::B => 0,
+    }
+}

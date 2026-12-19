@@ -1,0 +1,18 @@
+// FIXPOINT BLOCKER #4 demonstrator: a STRUCT-payload enum variant matched, then a
+// METHOD called on the bound struct payload (`match e { E::W(p) => p.get() }`). Before
+// the BLK3 name-carrying shadow, resolve_variant_payload_ty DROPPED the struct Ty in
+// native stage2 (the same Trap-2 channel as #3), so `p` lost its "Point" name ->
+// lower_method_call resolved the receiver type_name != "Point" -> WRONG method dispatch
+// (canon=42, buggy stage2=208 SILENT WRONG VALUE). ev_field_ty_name now carries "Point"
+// native-safely so `p` types as Point and `p.get()` dispatches to Point::get -> 42.
+struct Point { v: i64 }
+impl Point {
+    fn get(&self) -> i64 { self.v }
+}
+enum E { W(Point) }
+fn main() -> i32 {
+    let e = E::W(Point { v: 42 });
+    match e {
+        E::W(p) => p.get() as i32,
+    }
+}

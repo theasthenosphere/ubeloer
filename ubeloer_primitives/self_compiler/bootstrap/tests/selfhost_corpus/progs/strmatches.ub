@@ -1,0 +1,6 @@
+// @loud-sink: `for m in s.matches(pat)` -- a byte scan over the str content that YIELDS a
+// 1-char str_slice(str, i, i+1) at each position where the byte equals the 1-char pattern
+// (the matches, not the gaps). Mirrors lower_for_str_split but yields the matched char.
+// Uses the proven str-pointer idiom (load_byte at str+4+i). "axbxc".matches('x') yields
+// "x" twice -> n = 2. Pins canon == stage2 == 2.
+fn main() -> i32 { let mut n = 0; for _x in "axbxc".matches('x') { n = n + 1; } n }

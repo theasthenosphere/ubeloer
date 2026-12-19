@@ -1,0 +1,4 @@
+{fn: main}
+  @ret :: i32 :
+  ~result :: i32 : (NegR (SubR 3 8))
+{/fn: main}

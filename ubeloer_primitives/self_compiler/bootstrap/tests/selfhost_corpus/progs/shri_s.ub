@@ -1,0 +1,5 @@
+// INTEGER signed shift-right (arithmetic SAR) regression guard. Pins the
+// legitimate i32 `>>` path the R173 float-bitwise rejection MUST leave intact.
+// -16 >> 2 = -4 (sign-extending SAR, not a logical SHR). The process exit byte
+// is 256-4 = 252. Pins canon == stage2 == 252.
+fn main() -> i32 { let a: i32 = -16; let b: i32 = 2; a >> b }

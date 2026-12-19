@@ -1,0 +1,1 @@
+fn main() -> i32 { let mut v: Vec<i64>=Vec::new(); v.push(41); v.push(1); return (v[0]+v[1]) as i32; }

@@ -1,0 +1,1 @@
+fn main() -> i32 { match 250u8.checked_add(10u8) { Some(v) => 1, None => 102 } }

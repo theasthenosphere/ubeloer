@@ -1,0 +1,9 @@
+// R239 P1: index a LOCAL `let xs: &[i64] = &arr` slice binding (array source). Before R239
+// xs was bound to the bare array block (no descriptor) so xs[1] double-derefed arr[0] as a
+// data_ptr -> SIGSEGV. The let-init descriptor synth makes xs a real {data_ptr,len} slice.
+// Oracle: arr[1] = 20.
+fn main() -> i32 {
+    let arr = [10, 20, 30];
+    let xs: &[i64] = &arr;
+    xs[1] as i32
+}

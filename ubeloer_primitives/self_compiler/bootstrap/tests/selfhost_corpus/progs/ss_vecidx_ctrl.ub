@@ -1,0 +1,23 @@
+// item SS CONTROL -- the INDEX-base arm's GUARD must not over-reach. Three
+// Vec-index neighbors of the fixed shape, fused: (a) i64 tuple element `a[0].1`
+// on Vec<(String,i64)> = 9 -- numeric slot the String override must leave alone;
+// (b) Vec tuple element `b[0].0.len()` on Vec<(Vec<i64>,i64)> = 5 -- MUST stay
+// __ubeloer_vec_len; the SS Index arm resolves element 0 to "Vec" so the callsite
+// override does NOT fire; (c) Vec<struct> field String `c[0].name.len()` on
+// Vec<VS{name:String}> = 2 -- a String FIELD reached through a Vec index (non-
+// numeric field, so the SS numeric-index gate is not entered; the field's own
+// dispatch handles it). All three UNCHANGED pre AND post item SS. Encoded so any
+// single regression shifts the exit: 9*20 + 5*5 + 2 = 207.
+struct VS { name: String }
+fn main() -> i32 {
+    let mut a: Vec<(String, i64)> = Vec::new();
+    a.push((String::from("zzz"), 9i64));
+    let x = (a[0].1 & 0xff) as i32;
+    let mut b: Vec<(Vec<i64>, i64)> = Vec::new();
+    b.push((vec![1, 2, 3, 4, 5], 0i64));
+    let y = b[0].0.len() as i32;
+    let mut c: Vec<VS> = Vec::new();
+    c.push(VS { name: String::from("hi") });
+    let z = c[0].name.len() as i32;
+    x * 20 + y * 5 + z
+}

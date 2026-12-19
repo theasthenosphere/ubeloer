@@ -1,0 +1,18 @@
+// GATE-3 slice-operand-extras twin (sigil) -- exercises the new (rangeinc lo hi) operand
+// form as a for-iter. `(rangeinc 2 4)` routes through parse_sigil_operand ->
+// parse_sigil_range(true) -> Expr::Range(Some(2), Some(4), inclusive:true) -- the SAME node
+// the Rust `2..=4` builds. BYTE-IDENTICAL to crangeinc.ub -> identical ELF.
+// sum = 2+3+4 = 9; exit = 9.
+{fn: main}
+  @ret :: i32 :
+  @sum :: i32 : 0
+  {flow: stmt}
+    !kind : for
+    !pat : i
+    !iter : (rangeinc 2 4)
+    {body}
+      !set sum : add sum i
+    {/body}
+  {/flow: stmt}
+  ~result :: i32 : sum
+{/fn: main}

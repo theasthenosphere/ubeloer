@@ -1,0 +1,2 @@
+struct P { name: String, val: i64 }
+fn main() -> i32 { let mut v: Vec<P> = Vec::new(); v.push(P { name: String::from("x"), val: 9 }); let t = String::from("x"); if v[0].name == t { return 9; } else { return 0; } }

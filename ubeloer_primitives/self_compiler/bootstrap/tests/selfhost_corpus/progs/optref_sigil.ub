@@ -1,0 +1,29 @@
+// REGRESSION PIN: Option<&V> deref from Vec::get / Vec::last.
+//
+// WHY THIS EXISTS. vecget.ub's header records "R140 regression: Vec::get / last return
+// Option<elem> via direct-MIR build (value payload), SIDESTEPPING the stage2
+// Option<&V>-deref miscompile. get -> noop/None, last -> SIGSEGV before the fix."
+// So vecget.ub pins the VALUE-payload path and deliberately does NOT exercise the
+// REFERENCE-payload path that was broken. The corpus therefore had no coverage of
+// Option<&V> deref at all -- the exact shape that once SIGSEGV'd.
+//
+// RE-MEASURED 2026-07-26 on BOTH producers: it works. `v.last()` and `v.get(0)` yield
+// Some(&x), dereference correctly, and sum to 16 under canon AND stage2. So the
+// sidestep is stale; the capability is restored and was, until this file, untested.
+//
+// WHAT THIS PINS. v = [7, 9]. `last()` -> Some(&9) -> *x = 9. `get(0)` -> Some(&7) ->
+// *x = 7. Exit 16. If the Option<&V> deref path regresses, this either returns the
+// wrong sum or SIGSEGVs -- both trip the oracle. Deterministic: no input, no clock.
+//
+// NOTE ON SCOPE: this pins the DEREF of a reference payload, which is the part that
+// broke. It is deliberately small; a wider Option<&V> surface (nested, through
+// iterators, across calls) is not covered here and would need its own programs.
+
+fn main() -> i32 {
+    let mut v: Vec<i32> = Vec::new();
+    v.push(7);
+    v.push(9);
+    let l = match v.last() { Some(x) => *x, None => 0 };
+    let g = match v.get(0) { Some(x) => *x, None => 0 };
+    l + g
+}

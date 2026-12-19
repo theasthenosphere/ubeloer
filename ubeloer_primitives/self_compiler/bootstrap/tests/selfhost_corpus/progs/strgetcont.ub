@@ -1,0 +1,15 @@
+// str.get(Range) CONTENT check (not just length): the Some payload is the real
+// sliced bytes, not a wild pointer. 1..3 of "hello" -> "el": len 2 (+1), byte[0]
+// 'e'=101 (+1), byte[1] 'l'=108 (+1). Hand-oracle: 3.
+fn main() -> i32 {
+    let mut ok: i32 = 0;
+    match "hello".get(1..3) {
+        Some(t) => {
+            if t.len() == 2 { ok = ok + 1; }
+            if t.as_bytes()[0] == 101 { ok = ok + 1; }
+            if t.as_bytes()[1] == 108 { ok = ok + 1; }
+        }
+        None => { ok = 99; }
+    }
+    ok
+}

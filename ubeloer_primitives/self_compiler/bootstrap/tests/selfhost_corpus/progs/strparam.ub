@@ -1,0 +1,2 @@
+fn f(t: &str) -> i32 { let n = t.len(); n as i32 }
+fn main() -> i32 { f("abcdef") }

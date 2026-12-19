@@ -1,0 +1,14 @@
+// BUG-D regression: the f64 enum payload flows into an UNANNOTATED rebind
+// `let y = x` inside the arm, then `y as i64`. This chains the BUG-D binding-type
+// fix (x must be Float) with the BUG-E unannotated-let float propagation (y inherits
+// x's Float via expr_resolves_float / local_ty_at). ex(V::F(145.0)) -> 145.
+enum V { I(i64), F(f64) }
+fn ex(v: V) -> i64 {
+    match v {
+        V::I(x) => x,
+        V::F(x) => { let y = x; y as i64 }
+    }
+}
+fn main() -> i32 {
+    ex(V::F(145.0)) as i32
+}

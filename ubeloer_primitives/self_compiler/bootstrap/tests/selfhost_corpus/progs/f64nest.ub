@@ -1,0 +1,8 @@
+// G1 regression: a FULLY-NESTED f64 binary `(a+b)*(c-d)` where BOTH operands are
+// non-Path Binary exprs. lower_binary's old Path-only float detection fell back to
+// infer_binary (which the .py oracle miscompiles into canon as non-Float), skipped
+// the __ubeloer_fXXX Call path, and emitted an integer x86 imul on two f64
+// bit-patterns -> 0. The recursive expr_resolves_float helper walks Paren/Binary/
+// Unary down to the Path/float-literal leaves via local_ty_at (never infer_binary),
+// so a nested operand resolves Float iff a leaf is float. (1+2)*(4-1)=3*3=9.
+fn main() -> i32 { let a: f64 = 1 as f64; let b: f64 = 2 as f64; let c: f64 = 4 as f64; let d: f64 = 1 as f64; let r: f64 = (a + b) * (c - d); r as i32 }

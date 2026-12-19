@@ -1,0 +1,8 @@
+// INVALID: `r.a = 42` writes a field through `r: &P`, a SHARED reference.
+struct P { a: i32 }
+fn main() -> i32 {
+    let mut p = P { a: 1 };
+    let r = &p;
+    r.a = 42;
+    p.a
+}

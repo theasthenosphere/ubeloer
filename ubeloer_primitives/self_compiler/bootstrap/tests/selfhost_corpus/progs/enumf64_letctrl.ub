@@ -1,0 +1,8 @@
+enum V { I(i64), F(f64) }
+fn ex(v: V) -> i64 {
+    match v {
+        V::I(x) => x,
+        V::F(x) => { let y = x; y as i64 }
+    }
+}
+fn main() -> i32 { ex(V::F(8.0)) as i32 }

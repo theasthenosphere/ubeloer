@@ -1,0 +1,23 @@
+// Integer matrix multiply (inference-engine primitive). A=[[1,2],[3,4]] B=[[5,6],[7,8]]
+// A*B = [[19,22],[43,50]]. Tests 2D array literals, nested indexing a[i][k], 2D assignment c[i][j]=.
+fn main() -> i32 {
+    let a: [[i32; 2]; 2] = [[1, 2], [3, 4]];
+    let b: [[i32; 2]; 2] = [[5, 6], [7, 8]];
+    let mut c: [[i32; 2]; 2] = [[0, 0], [0, 0]];
+    let mut i: usize = 0;
+    while i < 2 {
+        let mut j: usize = 0;
+        while j < 2 {
+            let mut sum: i32 = 0;
+            let mut kk: usize = 0;
+            while kk < 2 {
+                sum += a[i][kk] * b[kk][j];
+                kk += 1;
+            }
+            c[i][j] = sum;
+            j += 1;
+        }
+        i += 1;
+    }
+    if c[0][0] == 19 && c[0][1] == 22 && c[1][0] == 43 && c[1][1] == 50 { 42 } else { 1 }
+}

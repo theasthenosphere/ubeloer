@@ -1,0 +1,4 @@
+// batch24: MULTICHAR split STRONG DISCRIMINATOR. Single delimiter-chars appear
+// alone: "a:b::c:d".split("::") -> ["a:b","c:d"] = 2 (substring), whereas the old
+// char-set bug over-split on every ':' -> 5. Pins canon == stage2 == 2.
+fn main() -> i32 { let s = String::from("a:b::c:d"); let mut n = 0; for _p in s.split("::") { n = n + 1; } n }

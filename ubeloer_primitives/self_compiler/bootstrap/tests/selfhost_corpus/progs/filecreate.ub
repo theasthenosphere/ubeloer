@@ -1,0 +1,15 @@
+// REGRESSION TWIN: std::fs::File::create + f.write (write handle, sibling of File::open).
+// The fs injector's impl File gained create(path) -> Result<File> (O_WRONLY|O_CREAT|O_TRUNC)
+// and write(&self, &str) -> Result<i32>; rewriter maps std::fs::File::create -> File::create.
+// Self-contained roundtrip: create, write 12 bytes, close, File::open, read_to_string, check
+// both the write count and read length == 12. Returns 42 iff the write+read roundtrip is correct.
+fn run() -> Result<i32, i32> {
+    let w = std::fs::File::create("/tmp/ubeloer_filecreate_twin.txt")?;
+    let nw = w.write("abcdefghijkl")?;
+    w.close();
+    let r = std::fs::File::open("/tmp/ubeloer_filecreate_twin.txt")?;
+    let s = r.read_to_string()?;
+    r.close();
+    if nw == 12 { if s.len() == 12 { Ok(42) } else { Ok(1) } } else { Ok(2) }
+}
+fn main() -> i32 { match run() { Ok(v) => v, Err(e) => 100 + e } }

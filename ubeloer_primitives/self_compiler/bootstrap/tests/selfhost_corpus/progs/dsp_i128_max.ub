@@ -1,0 +1,8 @@
+// {} Display of i128 = i128::MAX = 2^127-1 (lo word >= 2^63). Routes through the
+// full {lo,hi} decimal renderer (i128 Display re-enabled after the desugar fix).
+// STDOUT "170141183460469231731687303715884105727\n".
+fn main() -> i32 {
+    let x: i128 = 170141183460469231731687303715884105727;
+    println!("{}", x);
+    0
+}

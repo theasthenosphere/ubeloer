@@ -1,0 +1,23 @@
+// P2/Gap-B (FULLY-sigil twin): the SAME discarded-push program as bdo_rust.ub, using the new
+// `!do : (call v push N)` head for the DISCARDED expression-statements (`v.push(3);`) -- the one
+// op-line shape the other `!`-heads (!set names a place, !break/!return exit, a weight-dest
+// op-line always BINDS) could not express. Also the first sigil twin with an ARG-BEARING
+// (call v push N) method call. Byte-identical AST to bdo_rust.ub -> identical ELF.
+// v=[10,20] + push 3 + push 0 -> sum 33. Hand-oracle: exit == 33.
+{fn: main}
+  @ret :: i32 :
+  @v :: Vec<i64> : (mac vec 10 20)
+  !do : (call v push 3)
+  !do : (call v push 0)
+  @sum :: i64 : 0
+  @i :: i64 : 0
+  {flow: stmt}
+    !kind : while
+    !cond : lt i (call v len)
+    {body}
+      !set sum : add sum (index v i)
+      !set i : add i 1
+    {/body}
+  {/flow: stmt}
+  ~result :: i32 : (cast sum i32)
+{/fn: main}

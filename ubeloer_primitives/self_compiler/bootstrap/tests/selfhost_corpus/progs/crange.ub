@@ -1,0 +1,10 @@
+// GATE-3 slice-operand-extras twin (Rust dialect): a bounded EXCLUSIVE range as a for-iter.
+// `2..5` is Expr::Range(Some(2), Some(5), inclusive:false). sum = 2+3+4 = 9 (5 excluded).
+// main returns i32; exit = 9.
+fn main() -> i32 {
+    let mut sum: i32 = 0;
+    for i in 2..5 {
+        sum = sum + i;
+    }
+    sum
+}

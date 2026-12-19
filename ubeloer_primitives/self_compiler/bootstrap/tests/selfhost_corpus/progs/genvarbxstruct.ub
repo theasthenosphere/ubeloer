@@ -1,0 +1,1 @@
+struct Bx<T>{v:T} impl<T> Bx<T>{ fn getr(&self)->T{ self.v } } fn main()->i32{ let b:Bx<i32>=Bx{v:42}; b.getr() }

@@ -1,0 +1,15 @@
+// REGRESSION TWIN: generic fn called with an EXPRESSION (Binary) argument. Before the fix,
+// mono_arg_type_name (zzz_mono_dispatch.ub) had no Binary arm -> a compound-expression arg
+// like id(3+4) resolved to "" -> the generic callee was never specialized -> compile-refuse (91).
+// Now the Binary arm resolves arithmetic to the operand type (recurse lhs) and comparisons to bool.
+// Returns 42 iff id(3+4)==7, id(6*7)==42, id(10-5)==5 all specialize correctly.
+fn id<T>(x: T) -> T { x }
+fn main() -> i32 {
+    let a = id(3 + 4);
+    let b = id(6 * 7);
+    let c = id(10 - 5);
+    if a == 7 { if b == 42 { if c == 5 {
+        return 42;
+    } } }
+    1
+}

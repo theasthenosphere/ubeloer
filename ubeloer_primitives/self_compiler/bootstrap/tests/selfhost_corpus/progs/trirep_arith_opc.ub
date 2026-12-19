@@ -1,0 +1,4 @@
+{fn: main}
+  @ret :: i32 :
+  ~result :: i32 : (AddR 2 (MulR 3 4))
+{/fn: main}

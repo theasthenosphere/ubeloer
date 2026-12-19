@@ -1,0 +1,14 @@
+// GATE-4 Finding B twin -- UNANNOTATED `let cs = out[0]` on a Vec<i64>. Before the fix the
+// Vec element type did NOT propagate to the binding, so is_integer_local(cs)=false and
+// `println!("{}", cs)` SILENTLY NOOPED (0 output, exit 0). Finding B (mir/lower.ub item G4B)
+// propagates the element type via vec_source_elem_type -> cs/mf: i64 -> the int print-path
+// fires. Ties to gate-4 fannkuch (228 checksum, 16 maxflips). STDOUT "228\n16\n", exit 0.
+// STDOUT sidecar-checked (vecidxlet_print.out).
+fn main() -> i32 {
+    let out: Vec<i64> = vec![228, 16];
+    let cs = out[0];
+    let mf = out[1];
+    println!("{}", cs);
+    println!("{}", mf);
+    0
+}

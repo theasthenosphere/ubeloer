@@ -1,0 +1,19 @@
+// STRUCT value-shape arm (R248/OO sibling) regression -- THE bug capture, FUSED form.
+// A struct-VALUED HashMap get-bind `let v = m.get(&k).unwrap()` (HashMap<String,SvmR>)
+// then a USER METHOD dispatch `v.sum()`. Pre-fix `v` kept its Trap-2-lost Infer type:
+// field access resolves via infer in-scope, but METHOD dispatch reads the RECORDED local
+// type through the local_ty_at fallback -> Infer -> "" -> qualified_name collapses to the
+// bare "sum" -> no body match -> the noop stub returns 0 (SHARED canon==stage2). The struct
+// arm of the R236 let-typing corrector rebuilds v: &SvmR (== an explicit annotation) so
+// SvmR::sum dispatches. 13 + 29 = 42.
+struct SvmR { a: i64, b: i64 }
+impl SvmR {
+    fn sum(&self) -> i64 { self.a + self.b }
+}
+fn main() -> i32 {
+    let mut m: HashMap<String, SvmR> = HashMap::new();
+    m.insert(String::from("k"), SvmR { a: 13, b: 29 });
+    let key = String::from("k");
+    let v = m.get(&key).unwrap();
+    v.sum() as i32
+}

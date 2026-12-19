@@ -1,0 +1,25 @@
+// TWIN (REFUSE control, RECURSIVE, RETARGETED): a nested struct whose INNER struct
+// has a STILL-DEFERRED non-scalar field must NOT render. As of the Vec<scalar>-field
+// derive-Debug feature a Vec<SCALAR> field DOES render (fmtdbgvec), so this recursive
+// control is retargeted from the old Vec<i32> field to a Vec<STRUCT> field (Vec<Cell>)
+// one level down: Inner's `w: Vec<Cell>` is rejected by fmt_ty_is_debug_vec (element
+// Cell is not scalar) -> Inner is not a debug-struct -> Outer's `inner: Inner` field
+// is non-renderable -> Outer refused -> fmt_build_string all_ok -> None -> safe empty
+// String (len 0). Asserts the recursive refuse propagates UP through nesting and
+// guards that the recursive container-field render does not over-reach into Vec<struct>
+// buried one level down. Stable exit 47.
+// UPDATED (LOUD None arm): the refuse fallback is no longer an EMPTY String -- it is
+// now the <UBELOER:UNPRINTABLE-FMT-ARG> sentinel. The REFUSE assertion this twin exists
+// to make (recursive refuse propagates UP through nesting) is UNCHANGED;
+// only the spelling of "refused" changed, and asserting the exact sentinel bytes is a
+// stronger oracle than the old length-0 check. Exit code deliberately unchanged.
+struct Cell { a: i32 }
+struct Inner { a: i32, w: Vec<Cell> }
+struct Outer { x: i32, inner: Inner }
+fn main() -> i32 {
+    let mut xs: Vec<Cell> = Vec::new();
+    xs.push(Cell { a: 3 });
+    let o = Outer { x: 1, inner: Inner { a: 2, w: xs } };
+    let out = format!("{:?}", o);
+    if out == "<UBELOER:UNPRINTABLE-FMT-ARG>" { 47 } else { 1 }
+}

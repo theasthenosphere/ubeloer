@@ -1,0 +1,20 @@
+// F2 regression: an irrefutable guarded arm that PRECEDES a range arm. The guard
+// must be tested BEFORE the range pre-dispatch (source order); a guarded arm may not
+// short-circuit the range/literal dispatch as an unconditional catch-all.
+//   x<0    -> 1     (guard true)
+//   0..=9  -> 2     (guard false, then range hit)
+//   _      -> 3     (guard false, range miss, wildcard)
+// cls(-5)=1, cls(5)=2, cls(50)=3 -> 1*100 + 2*10 + 3 = 123.
+fn cls(n: i32) -> i32 {
+    match n {
+        x if x < 0 => 1,
+        0..=9 => 2,
+        _ => 3,
+    }
+}
+fn main() -> i32 {
+    let a = cls(-5);
+    let b = cls(5);
+    let c = cls(50);
+    a * 100 + b * 10 + c
+}

@@ -1,0 +1,2 @@
+enum E { A, B }
+fn main() -> i32 { let e = E::C; 0 }

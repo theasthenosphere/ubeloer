@@ -1,0 +1,23 @@
+// TWIN (REFUSE control, RETARGETED): a struct with a STILL-DEFERRED non-scalar
+// field must NOT render. As of the Vec<scalar>-field derive-Debug feature a
+// Vec<SCALAR> field DOES render (see fmtdbgvec), so this control is retargeted from
+// the old Vec<i32> field to a Vec<STRUCT> field (Vec<Cell>) -- a DEFERRED container
+// -- which fmt_ty_is_debug_vec rejects (element type Cell is not scalar) -> Bag is
+// not a debug-struct -> fmt_build_string's all_ok rejects -> None -> safe empty
+// String (len 0). Asserts the SAFE fallthrough survives (no crash, empty result) and
+// guards that the container-field extension did NOT over-reach into Vec<struct>.
+// UPDATED (LOUD None arm): the refuse fallback is no longer an EMPTY String -- it is
+// now the <UBELOER:UNPRINTABLE-FMT-ARG> sentinel. The REFUSE assertion this twin exists
+// to make (Vec<struct> field stays DEFERRED) is UNCHANGED;
+// only the spelling of "refused" changed, and asserting the exact sentinel bytes is a
+// stronger oracle than the old length-0 check. Exit code deliberately unchanged.
+// Stable exit 46 -- was the OLD Vec<i32> refuse-anchor, now the DEFERRED Vec<struct> one.
+struct Cell { a: i32 }
+struct Bag { v: Vec<Cell>, n: i32 }
+fn main() -> i32 {
+    let mut xs: Vec<Cell> = Vec::new();
+    xs.push(Cell { a: 1 });
+    let g = Bag { v: xs, n: 9 };
+    let out = format!("{:?}", g);
+    if out == "<UBELOER:UNPRINTABLE-FMT-ARG>" { 46 } else { 1 }
+}

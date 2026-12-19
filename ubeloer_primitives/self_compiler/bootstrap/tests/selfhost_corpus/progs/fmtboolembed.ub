@@ -1,0 +1,29 @@
+// TWIN: a computed bool in an EMBEDDED hole, in MULTIPLE holes, and under the
+// {:?} Debug spec. The bare-`{}` shape has its own fast path in lower_call, so
+// these forms exercise the general fmt_build_string desugar instead -- they were
+// silently empty pre-fix for the same reason (unclassified bool rvalue).
+// Rust Debug of a bool == its Display, so {:?} renders "true", NOT "\"true\"".
+// n = 5:
+//   format!("x={}y", n > 3)        -> "x=truey"    = 120 61 116 114 117 101 121  (7)
+//   format!("{} {}", n > 3, n < 3) -> "true false" = 4 + 1 + 5                   (10)
+//   format!("{:?}", n == 5)        -> "true"                                     (4)
+// STDOUT "x=truey\ntrue false\ntrue\n", exit 45. Sidecar-checked (fmtboolembed.out).
+fn main() -> i32 {
+    let n: i64 = 5;
+    let a = format!("x={}y", n > 3);
+    let b = format!("{} {}", n > 3, n < 3);
+    let c = format!("{:?}", n == 5);
+    println!("{}", a);
+    println!("{}", b);
+    println!("{}", c);
+    let ab = a.as_bytes();
+    let bb = b.as_bytes();
+    let cb = c.as_bytes();
+    if a.len() == 7 && ab[0] == 120 && ab[1] == 61 && ab[2] == 116 && ab[6] == 121
+        && b.len() == 10 && bb[0] == 116 && bb[4] == 32 && bb[5] == 102 && bb[9] == 101
+        && c.len() == 4 && cb[0] == 116 && cb[1] == 114 && cb[2] == 117 && cb[3] == 101 {
+        45
+    } else {
+        1
+    }
+}

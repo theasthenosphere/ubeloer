@@ -1,0 +1,12 @@
+// item KK (R243) CONTROL -- a BY-VALUE enum-payload cast `match e { E::A(x) => x as i32 }`
+// (no `&e`, no deref). x binds f64 BY VALUE, so it lowers via the working Path arm, NOT the
+// new Unary(Deref) arm. Guards against the KK fix perturbing the by-value payload path.
+// {20.0} -> 20 before AND after.
+enum E { A(f64), B }
+fn main() -> i32 {
+    let e = E::A(20.0);
+    match e {
+        E::A(x) => x as i32,
+        E::B => 0,
+    }
+}

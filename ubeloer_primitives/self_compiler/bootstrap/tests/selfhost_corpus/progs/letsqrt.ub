@@ -1,0 +1,1 @@
+fn main() -> i32 { let x: f64 = 25.0; let r = x.sqrt(); return r as i32; }

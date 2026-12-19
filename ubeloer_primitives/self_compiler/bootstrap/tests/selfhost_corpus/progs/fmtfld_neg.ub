@@ -1,0 +1,13 @@
+// format! {} of a SIGNED struct field holding a NEGATIVE value. Signedness is
+// carried from the field's declared Ty via fmt_expr_is_signed_int(fmt_arg_int_ty),
+// so a signed field renders with a '-' sign. i64 neg field -5 -> "-5".
+// STDOUT "-5\n", exit 0. Sidecar-checked (fmtfld_neg.out).
+struct P {
+    neg: i64,
+}
+fn main() -> i32 {
+    let p = P { neg: -5 };
+    let s: String = format!("{}", p.neg);
+    println!("{}", s);
+    0
+}

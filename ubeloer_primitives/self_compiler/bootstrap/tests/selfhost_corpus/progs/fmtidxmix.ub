@@ -1,0 +1,15 @@
+// format! mixing an index-receiver field (`v[i].price`), a plain literal, and a
+// second index-receiver field carrying a width spec ({:03}) -- exercises the
+// classifier + the width/pad render path on an Index-receiver field arg.
+// STDOUT "a=5 lit=42 b=009\n", exit 0. Sidecar-checked (fmtidxmix.out).
+struct Item {
+    price: i64,
+}
+fn main() -> i32 {
+    let mut v: Vec<Item> = Vec::new();
+    v.push(Item { price: 5 });
+    v.push(Item { price: 9 });
+    let s: String = format!("a={} lit={} b={:03}", v[0].price, 42, v[1].price);
+    println!("{}", s);
+    0
+}

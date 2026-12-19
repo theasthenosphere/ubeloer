@@ -1,0 +1,25 @@
+// Allocator size-header fix (realloc growth). Growing a Vec across ~8 doublings
+// drives __ubeloer_realloc repeatedly; with the per-allocation 16-byte header the
+// realloc copies min(old_size, new_size) using the header-stored size (no over-read)
+// and must preserve the original bytes exactly. Push 3 sentinels, grow to 303
+// elems, then verify sentinels + interior + last + implied length via 6
+// all-or-nothing checks. Hand-oracle: canon == stage2 == 6.
+fn main() -> i32 {
+    let mut v: Vec<i32> = Vec::new();
+    v.push(101);
+    v.push(102);
+    v.push(103);
+    let mut i: i32 = 0;
+    while i < 300 {
+        v.push(i);
+        i = i + 1;
+    }
+    let mut ok: i32 = 0;
+    if v[0] == 101 { ok = ok + 1; }
+    if v[1] == 102 { ok = ok + 1; }
+    if v[2] == 103 { ok = ok + 1; }
+    if v[3] == 0 { ok = ok + 1; }
+    if v[102] == 99 { ok = ok + 1; }
+    if v[302] == 299 { ok = ok + 1; }
+    ok
+}

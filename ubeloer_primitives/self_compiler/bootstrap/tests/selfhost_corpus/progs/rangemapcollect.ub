@@ -1,0 +1,15 @@
+// REGRESSION TWIN: (a..b).map(f).collect() — was panic 101. The map+collect desugar
+// (parser.ub desugar_map_collect) Ref-wrapped the iterable; a parenthesized range
+// receiver `(0..b)` is Expr::Paren(Range), so it hit the `bare` arm -> `for x in &(0..b)`
+// which the range-for-loop (matches BARE Range) can't handle -> OOB panic. Fix: unwrap
+// Expr::Paren from the iter source before matching, then keep a bare Range bare (mirror
+// try_desugar_collect). Self-host-safe: the compiler uses no range-value .map().collect().
+fn main() -> i32 {
+    let v: Vec<i32> = (0..5).map(|x| x*x).collect();   // [0,1,4,9,16]
+    let mut s = 0;
+    for x in &v { s = s + *x; }                          // 30
+    let a = if v.len() == 5 { 1 } else { 0 };
+    let b = if s == 30 { 2 } else { 0 };
+    let c = if v[3] == 9 { 4 } else { 0 };
+    a + b + c                                            // 7
+}

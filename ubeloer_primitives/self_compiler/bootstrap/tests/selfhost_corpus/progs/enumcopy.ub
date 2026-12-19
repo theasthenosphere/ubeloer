@@ -1,0 +1,12 @@
+// R221 EXTEND CONTROL -- enum copy `let f = e` (already green pre-R221). Confirms the
+// generalized Path-copy is IDEMPOTENT for an enum source -> match f == E::B -> 2 on BOTH.
+enum E { A, B, C }
+fn main() -> i32 {
+    let e = E::B;
+    let f = e;
+    match f {
+        E::A => 1,
+        E::B => 2,
+        E::C => 3,
+    }
+}

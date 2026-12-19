@@ -1,0 +1,53 @@
+// HAZARD (the classic): a RECURSIVE String render whose recursion guard is
+// `n.len() > 0` on an UNTYPED binding returned from a String-returning fn. That is
+// the exact shape where dual_len misread a String with <=3 chars of content
+// (byte[7]==0 -> Vec-layout guess -> len 0 -> guard false -> whole subtree DROPPED,
+// silently). Names here are 1,2,3 chars (a / bc / def = the buggy region) and
+// 4..8 chars (the working region), so a length-dependent collapse names itself.
+//
+// DERIVATION (hand-executed, KNOWN-CORRECT, written BEFORE running):
+//   rend(0) = "."
+//   rend(1) = "a("   + rend(0) + ")" = "a(.)"                       len 4
+//   rend(2) = "bc("  + rend(1) + ")" = "bc(a(.))"                   len 8
+//   rend(3) = "def(" + rend(2) + ")" = "def(bc(a(.)))"              len 13
+//   rend(4) = "ghij("+ rend(3) + ")" = "ghij(def(bc(a(.))))"        len 19
+//   rend(5) = "klmno("+rend(4) + ")" = "klmno(ghij(def(bc(a(.)))))" len 26
+//   rend(6) = "pqrstu("+rend(5)+ ")" = "pqrstu(klmno(ghij(def(bc(a(.))))))"        len 34
+//   rend(7) = "vwxyzAB("+rend(6)+")" = "vwxyzAB(pqrstu(klmno(ghij(def(bc(a(.)))))))" len 43
+//   rend(8) = "CDEFGHIJ("+rend(7)+")"= "CDEFGHIJ(vwxyzAB(pqrstu(klmno(ghij(def(bc(a(.))))))))" len 53
+// Expected stdout = the 8 lines "R1=".."R8=" with the above; exit = rend(8).len() = 53.
+fn nm(k: i32) -> String {
+    if k == 1 { return String::from("a"); }
+    if k == 2 { return String::from("bc"); }
+    if k == 3 { return String::from("def"); }
+    if k == 4 { return String::from("ghij"); }
+    if k == 5 { return String::from("klmno"); }
+    if k == 6 { return String::from("pqrstu"); }
+    if k == 7 { return String::from("vwxyzAB"); }
+    return String::from("CDEFGHIJ");
+}
+fn rend(k: i32) -> String {
+    if k <= 0 { return String::from("."); }
+    let n = nm(k);
+    let mut out = String::from("");
+    if n.len() > 0 {
+        out.push_str(&n);
+        out.push_str("(");
+        let inner = rend(k - 1);
+        out.push_str(&inner);
+        out.push_str(")");
+    }
+    return out;
+}
+fn main() -> i32 {
+    println!("R1={}", rend(1));
+    println!("R2={}", rend(2));
+    println!("R3={}", rend(3));
+    println!("R4={}", rend(4));
+    println!("R5={}", rend(5));
+    println!("R6={}", rend(6));
+    println!("R7={}", rend(7));
+    println!("R8={}", rend(8));
+    let f = rend(8);
+    f.len() as i32
+}

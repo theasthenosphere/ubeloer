@@ -1,0 +1,7 @@
+// FEATURE TWIN: str.parse::<f64>() float FromStr (composed from int-parse + int->f64
+// cast + fraction scale). "3.5" must parse to 3.5 (was Err pre-feature). Value-checked
+// via a tolerance range so a wrong magnitude (0.0 / 3.0 / 35.0) fails. Returns 111.
+fn main() -> i32 {
+    let x: f64 = "3.5".parse::<f64>().unwrap();
+    if "3.5".parse::<f64>().is_ok() && x > 3.49 && x < 3.51 { 111 } else { 0 }
+}

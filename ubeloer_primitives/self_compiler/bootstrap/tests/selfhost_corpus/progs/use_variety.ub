@@ -1,0 +1,11 @@
+use crate::ra::{Thing as Ren, Other as Alt};
+use crate::rb::sub::{Foo as F, Bar as B, Baz};
+use crate::aa::bb::cc::dd::ee::ff::{Deep as D};
+use crate::gg::hh::ii::jj::kk::{X as XX, Y as YY, Z};
+use crate::nn::{inner::{Leaf as L, Twig}, Top};
+use crate::mm::{a::{b::{Deepest as DD}}, Sib};
+use crate::solo::single::path::here::{One as Uno, Two as Dos};
+use crate::pp::qq::rr::{RR as R1, SS as S1, TT as T1, UU as U1};
+use crate::glob_mod::stuff::*;
+fn helper(x: i32) -> i32 { x * 2 }
+fn main() -> i32 { helper(16) + 1 }

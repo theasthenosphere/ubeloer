@@ -1,0 +1,52 @@
+// P2 whole-program twin (Rust dialect) — a nontrivial shape-catalog scorer that
+// exercises MANY constructs at once: a trait with a method, two structs that impl
+// it (reading self fields), a generic fn over the trait bound, a payload enum +
+// match with binding, a Vec (vec!/index/len/for+while iteration), a Result/`?`
+// helper, an early `return` with logical &&/||, arithmetic, and a main that
+// composes them into a deterministic exit. Byte-identical to whole_sigil.ub.
+//   scaled(Rect{3,4},2)=24, scaled(Square{5},3)=75 -> items=[24,75,bonus10]
+//   while-sum: 24+75+(10*2)=119 ; for-count(>20): 2 ; discount(121)=121-12=109
+//   score(109)=Ok(110) -> exit 110.
+trait Area { fn area(&self) -> i64; }
+struct Rect { w: i64, h: i64 }
+struct Square { s: i64 }
+impl Area for Rect { fn area(&self) -> i64 { self.w * self.h } }
+impl Area for Square { fn area(&self) -> i64 { self.s * self.s } }
+fn scaled<T: Area>(shape: T, k: i64) -> i64 { shape.area() * k }
+enum Item { Shape(i64), Bonus(i64) }
+fn positive(x: i64) -> Result<i64, i64> { if x > 0 { Ok(x) } else { Err(x) } }
+fn score(x: i64) -> Result<i64, i64> { let v: i64 = positive(x)?; Ok(v + 1) }
+fn discount(total: i64) -> i64 {
+    if total > 100 && total < 1000 { return total - total / 10; }
+    if total <= 0 || total >= 1000 { return 0; }
+    total
+}
+fn main() -> i32 {
+    let a1: i64 = scaled(Rect { w: 3, h: 4 }, 2);
+    let a2: i64 = scaled(Square { s: 5 }, 3);
+    let mut items: Vec<Item> = vec![Item::Shape(a1), Item::Shape(a2), Item::Bonus(10)];
+    let mut total: i64 = 0;
+    let mut i: i64 = 0;
+    while i < items.len() {
+        let v = match items[i] {
+            Item::Shape(x) => x,
+            Item::Bonus(b) => b * 2,
+        };
+        total = total + v;
+        i = i + 1;
+    }
+    let mut big: i64 = 0;
+    for j in 0..items.len() {
+        let w = match items[j] {
+            Item::Shape(x) => x,
+            Item::Bonus(b) => b,
+        };
+        if w > 20 { big = big + 1; }
+    }
+    let d: i64 = discount(total + big);
+    let s = match score(d) {
+        Ok(v) => v,
+        Err(e) => e,
+    };
+    s as i32
+}

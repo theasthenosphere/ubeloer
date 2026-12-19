@@ -1,0 +1,166 @@
+// P2 whole-program twin (100% SIGIL) — the SAME nontrivial shape-catalog scorer as
+// whole_rust.ub, written ENTIRELY in Block-31 sigil (every declaration AND body):
+// {trait:}/{struct:}/{impl: Tr for T} with (field self F) receiver reads, a generic
+// {fn: scaled<T: Area>} dispatching (call shape area), {enum:} + match arms with
+// binding, a Vec via (mac vec ..) with (index)/(call items len)/for+while, Result +
+// (try ..), an early !return with and/or, arithmetic, and a composed main. ZERO
+// Rust-surface tokens. Byte-identical to whole_rust.ub -> identical ELF, exit 110.
+{trait: Area}
+  {fn: area}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: i64 :
+  {/fn: area}
+{/trait: Area}
+{struct: Rect}
+  @w :: i64 :
+  @h :: i64 :
+{/struct: Rect}
+{struct: Square}
+  @s :: i64 :
+{/struct: Square}
+{impl: Area for Rect}
+  {fn: area}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: i64 :
+    ~result :: i64 : (mul (field self w) (field self h))
+  {/fn: area}
+{/impl: Area}
+{impl: Area for Square}
+  {fn: area}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: i64 :
+    ~result :: i64 : (mul (field self s) (field self s))
+  {/fn: area}
+{/impl: Area}
+{fn: scaled<T: Area>}
+  {params}
+    @shape :: T :
+    @k :: i64 :
+  {/params}
+  @ret :: i64 :
+  ~result :: i64 : (mul (call shape area) k)
+{/fn: scaled}
+{enum: Item}
+  @Shape(i64) :
+  @Bonus(i64) :
+{/enum: Item}
+{fn: positive}
+  {params}
+    @x :: i64 :
+  {/params}
+  @ret :: Result<i64, i64> :
+  {flow: result}
+    !kind : if
+    !cond : gt x 0
+    {then}
+      ~result :: Result<i64, i64> : (fcall Ok x)
+    {/then}
+    {else}
+      ~result :: Result<i64, i64> : (fcall Err x)
+    {/else}
+  {/flow: result}
+{/fn: positive}
+{fn: score}
+  {params}
+    @x :: i64 :
+  {/params}
+  @ret :: Result<i64, i64> :
+  @v :: i64 : (try (fcall positive x))
+  ~result :: Result<i64, i64> : (fcall Ok (add v 1))
+{/fn: score}
+{fn: discount}
+  {params}
+    @total :: i64 :
+  {/params}
+  @ret :: i64 :
+  {flow: stmt}
+    !kind : if
+    !cond : and (gt total 100) (lt total 1000)
+    {then}
+      !return : sub total (div total 10)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : or (le total 0) (ge total 1000)
+    {then}
+      !return : 0
+    {/then}
+  {/flow: stmt}
+  ~result :: i64 : total
+{/fn: discount}
+{fn: main}
+  @ret :: i32 :
+  @a1 :: i64 : (fcall scaled (new Rect w 3 h 4) 2)
+  @a2 :: i64 : (fcall scaled (new Square s 5) 3)
+  @items :: Vec<Item> : (mac vec (fcall Item::Shape a1) (fcall Item::Shape a2) (fcall Item::Bonus 10))
+  @total :: i64 : 0
+  @i :: i64 : 0
+  {flow: stmt}
+    !kind : while
+    !cond : lt i (call items len)
+    {body}
+      {flow: v}
+        !kind : match
+        !scrut : (index items i)
+        {arm}
+          !pat : Item::Shape(x)
+          ~body : x
+        {/arm}
+        {arm}
+          !pat : Item::Bonus(b)
+          ~body : (mul b 2)
+        {/arm}
+      {/flow: v}
+      !set total : add total v
+      !set i : add i 1
+    {/body}
+  {/flow: stmt}
+  @big :: i64 : 0
+  {flow: stmt}
+    !kind : for
+    !pat : j
+    !iter : range 0 (call items len)
+    {body}
+      {flow: w}
+        !kind : match
+        !scrut : (index items j)
+        {arm}
+          !pat : Item::Shape(x)
+          ~body : x
+        {/arm}
+        {arm}
+          !pat : Item::Bonus(b)
+          ~body : b
+        {/arm}
+      {/flow: w}
+      {flow: result}
+        !kind : if
+        !cond : gt w 20
+        {then}
+          !set big : add big 1
+        {/then}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  @d :: i64 : (fcall discount (add total big))
+  {flow: s}
+    !kind : match
+    !scrut : (fcall score d)
+    {arm}
+      !pat : Ok(v)
+      ~body : v
+    {/arm}
+    {arm}
+      !pat : Err(e)
+      ~body : e
+    {/arm}
+  {/flow: s}
+  ~result :: i32 : (cast s i32)
+{/fn: main}

@@ -1,0 +1,11 @@
+// REGRESSION GUARD (R180): OUT-OF-DECLARATION-ORDER struct field init, 3 fields. The
+// literal `S { c: 3, a: 1, b: 2 }` initializes fields out of declaration order; each
+// must land at its DECLARED slot so the reads (resolve by decl index) see a=1,b=2,c=3.
+// Distinct weights (36/6/1) make the sum order-sensitive: any field swap changes it.
+// TRUE Rust value: a*36 + b*6 + c = 36 + 12 + 3 = 51. Pre-R180 stage2/canon returned
+// 116 (mis-ordered). The corpus harness compares the 8-bit exit code, so the weights
+// keep the sum < 256 (the task's illustrative a=11,b=22,c=33 -> 1123 exceeds a byte and
+// also tripped a SEPARATE, pre-existing multiply-chain bug; out of scope here). Pins
+// canon == stage2 == 51.
+struct S { a: i64, b: i64, c: i64 }
+fn main() -> i32 { let s = S { c: 3, a: 1, b: 2 }; (s.a * 36 + s.b * 6 + s.c) as i32 }

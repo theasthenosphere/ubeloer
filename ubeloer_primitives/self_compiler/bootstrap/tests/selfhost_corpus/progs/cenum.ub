@@ -1,0 +1,5 @@
+// GATE-3 slice-4' twin (Rust dialect): an enum with a unit + a tuple-payload variant,
+// constructed + matched. Proves the DECL AST reaches codegen (discriminant + payload
+// layout). E::B(7) -> match binds n=7 -> 7.
+enum E { A, B(i64) }
+fn main() -> i32 { let e = E::B(7); match e { E::A => 1, E::B(n) => n as i32 } }

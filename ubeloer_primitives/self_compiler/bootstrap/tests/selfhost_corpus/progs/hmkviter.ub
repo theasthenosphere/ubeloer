@@ -1,0 +1,17 @@
+// HashMap iteration ROOT twin: `for (k,v) in &m` must bind the REAL (unboxed)
+// scalar key AND value, not the raw boxed-pointer slots. Closes the corpus blind
+// spot where kv-iteration compiled to garbage (176/128) on canon==stage2.
+// keys {1,2,3} sum=6, values {10,20,30} sum=60 -> 66.
+fn main() -> i32 {
+    let mut m: HashMap<i32, i32> = HashMap::new();
+    m.insert(1, 10);
+    m.insert(2, 20);
+    m.insert(3, 30);
+    let mut sk: i32 = 0;
+    let mut sv: i32 = 0;
+    for (k, v) in &m {
+        sk += *k;
+        sv += *v;
+    }
+    sk + sv
+}

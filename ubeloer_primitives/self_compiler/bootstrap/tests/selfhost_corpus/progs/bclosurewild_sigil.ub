@@ -1,0 +1,5 @@
+{fn: main}
+  @ret :: i32 :
+  @f (closure _::i32 : 7)
+  ~result (fcall f 99)
+{/fn: main}

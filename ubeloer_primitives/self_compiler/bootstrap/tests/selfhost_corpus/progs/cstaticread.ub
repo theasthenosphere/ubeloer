@@ -1,0 +1,10 @@
+// Regression: an IMMUTABLE top-level `static` and a `const` read BY VALUE, both
+// used in arithmetic expressions, read inside a helper fn AND in main. Before the
+// fix, an unregistered static fell through to an unresolved-placeholder temp and
+// read GARBAGE (a stray register; observed 1) -- a SILENT MISCOMPILE. const was
+// already inlined correctly; static now inlines the same way (immutable only).
+// scale(2) = 2*8 = 16; 16 + K(5) + S(8) = 29.  Data-dependent exit = 29.
+static S: i64 = 8;
+const K: i64 = 5;
+fn scale(x: i64) -> i64 { x * S }
+fn main() -> i32 { (scale(2) + K + S) as i32 }

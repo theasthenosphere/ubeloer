@@ -1,0 +1,31 @@
+// TWIN (LOUDNESS, CONTROL): the sentinel must fire ONLY on the unclassifiable path.
+// Every arg kind fmt_build_string DOES classify must render exactly as before, so this
+// twin pins the four classifiable kinds -- int literal, bool literal, bound local, &str
+// -- individually AND combined in one multi-hole string with interleaved literal text
+// (the case the blast radius would have eaten). Each control contributes a distinct bit
+// to the exit code, so a regression names WHICH kind broke instead of just failing.
+// ORACLE: real rustc 1.98.0-nightly, not this compiler's own output -- the equivalent
+// Rust program prints these exact five lines and exits 31.
+// stdout is byte-checked against the .out sidecar. Expect 31.
+fn main() -> i32 {
+    let n = 7;
+    let s = "hi";
+    let b = true;
+    let f1 = format!("{}", 42);
+    let f2 = format!("{}", true);
+    let f3 = format!("n={}", n);
+    let f4 = format!("{}", s);
+    let f5 = format!("a={} b={} c={} d={}", 42, b, n, s);
+    println!("{}", f1);
+    println!("{}", f2);
+    println!("{}", f3);
+    println!("{}", f4);
+    println!("{}", f5);
+    let mut rc = 0;
+    if f1 == "42" { rc = rc + 1; }
+    if f2 == "true" { rc = rc + 2; }
+    if f3 == "n=7" { rc = rc + 4; }
+    if f4 == "hi" { rc = rc + 8; }
+    if f5 == "a=42 b=true c=7 d=hi" { rc = rc + 16; }
+    rc
+}

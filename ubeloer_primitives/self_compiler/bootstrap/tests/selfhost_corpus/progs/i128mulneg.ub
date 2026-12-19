@@ -1,0 +1,17 @@
+// ORACLE NOTE: success value is 7, deliberately NOT 0. Every likely miscompile
+// degrades to 0 (a ~result 0 sink, an uninitialised temp, an unlowered path), so a
+// 0-expecting negative control passes under the exact failure it exists to catch.
+// i128/u128 {lo,hi} carrier — wide MUL, SIGNED negative * positive. a = -(2^40)
+// (built by SUB: 0 - 2^40, hi=-1); b = 2^40. a*b = -(2^80), whose true i128 value
+// has lo=0 and a NEGATIVE high word (0xFFFF..0000). Two's complement makes the
+// low-128 unsigned limb computation correct for the signed product. Read back by
+// signed COMPARE: -(2^80) < 0. Baseline single-word gives 0 (product mod 2^64) so
+// 0<0 is false -> exit 1; the carrier keeps the negative high word -> exit 0.
+// Hand-oracle: 0.
+fn main() -> i32 {
+    let t: i128 = 1099511627776;
+    let a: i128 = 0 - t;
+    let b: i128 = t;
+    let c: i128 = a * b;
+    if c < 0 { 7 } else { 1 }
+}

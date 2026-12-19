@@ -1,0 +1,15 @@
+fn equal(a: &Vec<u8>, b: &Vec<u8>) -> bool {
+    if a.len() != b.len() { return false; }
+    let mut diff: u8 = 0; let mut i: usize = 0;
+    while i < a.len() { diff = diff | (a[i] ^ b[i]); i = i + 1; }
+    diff == 0
+}
+fn main() -> i32 {
+    let mut a: Vec<u8> = Vec::new(); let mut b: Vec<u8> = Vec::new();
+    let mut i: usize = 0;
+    while i < 16 { a.push(i as u8); b.push(i as u8); i = i + 1; }
+    if !equal(&a, &b) { return 1; }
+    b[15] = 0;
+    if equal(&a, &b) { return 2; }
+    0
+}

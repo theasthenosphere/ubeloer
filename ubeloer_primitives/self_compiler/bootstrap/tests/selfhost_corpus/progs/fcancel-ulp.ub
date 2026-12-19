@@ -1,0 +1,15 @@
+// f64-literal adversarial: catastrophic-cancellation oracle that BOTH producers
+// can get wrong identically (the dangerous shared-bug class that passes parity).
+// 1e16 + 1.0 - 1e16 == 0.0 because 1.0 is BELOW the ulp of 1e16 (the +1.0 is
+// rounded away), while 1e15 + 1.0 - 1e15 == 1.0 because 1.0 is AT/above the ulp
+// of 1e15 and survives. A codegen that mishandles large-magnitude float-literal
+// addition (e.g. routing fadd through an integer path, or a pow10 that builds
+// 1e16 imprecisely) would make BOTH the 0.0 and 1.0 checks come out the same
+// wrong way on canon AND stage2, looking clean under differential parity. The
+// IEEE oracle 11 pins both arms: cancellation must vanish at 1e16 yet persist at
+// 1e15.
+fn main() -> i32 {
+    let x: i32 = if 1e16 + 1.0 - 1e16 == 0.0 { 1 } else { 0 };
+    let y: i32 = if 1e15 + 1.0 - 1e15 == 1.0 { 1 } else { 0 };
+    x * 10 + y
+}

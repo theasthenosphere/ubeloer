@@ -1,0 +1,1 @@
+fn main() -> i32 { if 0u8.wrapping_sub(1u8) == 255u8 {1} else {0} }

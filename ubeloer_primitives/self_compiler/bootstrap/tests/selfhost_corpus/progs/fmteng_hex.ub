@@ -1,0 +1,7 @@
+// Format engine -- {:x} lowercase hex radix. 255 -> "ff". STDOUT "ff\n", exit 0.
+// Sidecar-checked (fmteng_hex.out).
+fn main() -> i32 {
+    let n: i64 = 255;
+    println!("{:x}", n);
+    0
+}

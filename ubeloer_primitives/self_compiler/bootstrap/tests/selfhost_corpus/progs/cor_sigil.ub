@@ -1,0 +1,20 @@
+// GATE-3 cf-extra twin (sigil): an OR-PATTERN match arm in PURE sigil, BYTE-IDENTICAL
+// to cor.ub -> identical ELF. The new `!pat : E::A | E::B` collects Pattern::Or exactly
+// as parse_match_expr does (parse a pattern, then while `|` parse more). e=E::B -> 1.
+enum E { A, B, C }
+{fn: main}
+  @ret :: i32 :
+  @e :: E : E::B
+  {flow: result}
+    !kind : match
+    !scrut : e
+    {arm}
+      !pat : E::A | E::B
+      ~body : 1
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : 0
+    {/arm}
+  {/flow: result}
+{/fn: main}

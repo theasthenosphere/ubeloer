@@ -1,0 +1,15 @@
+fn main() -> i32 {
+    let a: f64 = 1.0;
+    println!("{}", a);
+    let b: f64 = 2.0;
+    println!("{}", b);
+    let c: f64 = 0.5;
+    println!("{}", c);
+    let d: f64 = 0.25;
+    println!("{}", d);
+    let e: f64 = 0.125;
+    println!("{}", e);
+    let f: f64 = 3.25;
+    println!("{}", f);
+    0
+}

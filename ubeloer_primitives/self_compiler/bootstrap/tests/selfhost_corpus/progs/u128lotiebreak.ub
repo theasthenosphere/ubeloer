@@ -1,0 +1,16 @@
+// ORACLE NOTE: success value is 7, deliberately NOT 0. Every likely miscompile
+// degrades to 0 (a ~result 0 sink, an uninitialised temp, an unlowered path), so a
+// 0-expecting negative control passes under the exact failure it exists to catch.
+// i128/u128 {lo,hi} carrier Slice-1 twin: UNSIGNED low-word tie-break when the
+// HIGH words are EQUAL. x = {hi=1, lo=2^64-1}, y = {hi=1, lo=1}. The high words
+// tie, so the result is decided by the low word, which MUST be compared UNSIGNED
+// (0xFFFF..F > 1). A signed low compare would read 0xFFFF..F as -1 < 1 and give
+// the WRONG answer. Hand-oracle: 0.
+fn main() -> i32 {
+    let a: u128 = 18446744073709551615;
+    let one: u128 = 1;
+    let base: u128 = a + one;
+    let x: u128 = base + a;
+    let y: u128 = base + one;
+    if x > y { 7 } else { 1 }
+}

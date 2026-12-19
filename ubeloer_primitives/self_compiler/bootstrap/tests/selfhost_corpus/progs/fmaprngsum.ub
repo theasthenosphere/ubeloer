@@ -1,0 +1,5 @@
+// (a..b).filter_map(f).sum(): (1..7), keep even -> *10 -> 20+40+60 = 120. Pins canon == stage2 == 120.
+fn main() -> i32 {
+    let s: i32 = (1..7).filter_map(|x| if x % 2 == 0 { Some(x * 10) } else { None }).sum();
+    s
+}

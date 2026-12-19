@@ -1,0 +1,11 @@
+// format! EMBEDDED hole with a computed signed negative (subtraction) through the
+// multi-segment builder. Regression from 966586a: rendered empty. Fixed: renders the
+// computed negative in context. 3 - 10 -> "v=-7!".
+// STDOUT "v=-7!\n", exit 0. Sidecar-checked (fmtf_cnegemb.out).
+fn main() -> i32 {
+    let a: i64 = 3;
+    let b: i64 = 10;
+    let s: String = format!("v={}!", a - b);
+    println!("{}", s);
+    0
+}

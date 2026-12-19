@@ -1,0 +1,17 @@
+// R-vecu8fix: for-loop over a struct-FIELD Vec<u8>. The field-receiver local is NOT in
+// the bytepacked_vec_locals registry -> pre-fix word-stride-8 read + OOB past the alloc
+// (the loop elided bounds via trusted=true). Fix keys iter_stride on the resolved
+// ELEMENT TYPE (u8 -> stride 1) + trusted=false. bytes 10,20,30 -> sum 60 (<=255).
+// == KNOWN-CORRECT oracle. (fieldvecu8loop covers the direct-INDEX field path; this
+//  covers the for-LOOP field path the corpus previously missed.)
+struct Buf { data: Vec<u8>, n: i64 }
+fn main() -> i32 {
+    let mut a: Vec<u8> = Vec::new();
+    a.push(10);
+    a.push(20);
+    a.push(30);
+    let bf = Buf { data: a, n: 3 };
+    let mut s: i64 = 0;
+    for b in &bf.data { s = s + (*b as i64); }
+    (s & 0xff) as i32
+}

@@ -1,0 +1,186 @@
+// rex.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: encode_rex, needs_rex, rex_for_reg_rm, rex_for_opext_rm, rex_for_plus_rd, rex_for_mem, rex_for_mem_no_index
+// Depends on: mom::microop::PhysReg, emit::x86_64::modrm::reg_ext
+
+{use: crate::mom::microop::PhysReg}
+{use: crate::emit::x86_64::modrm::reg_ext}
+pub {fn: encode_rex}
+  {params}
+    @w :: bool :
+    @r :: bool :
+    @x :: bool :
+    @b :: bool :
+  {/params}
+  @ret :: u8 :
+  @rex :: u8 : 64
+  {flow: stmt}
+    !kind : if
+    !cond : w
+    {then}
+      !set rex : (bitor rex 8)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : r
+    {then}
+      !set rex : (bitor rex 4)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : x
+    {then}
+      !set rex : (bitor rex 2)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : b
+    {then}
+      !set rex : (bitor rex 1)
+    {/then}
+  {/flow: stmt}
+  ~result rex
+{/fn: encode_rex}
+pub {fn: needs_rex}
+  {params}
+    @w :: bool :
+    @reg :: Option<&PhysReg> :
+    @rm :: Option<&PhysReg> :
+    @index :: Option<&PhysReg> :
+  {/params}
+  @ret :: bool :
+  {flow: stmt}
+    !kind : if
+    !cond : w
+    {then}
+      !return : true
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : match
+    !scrut : reg
+    {arm}
+      !pat : Some(r)
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (fcall reg_ext r)
+          {then}
+            !return : true
+          {/then}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : None
+      {body}
+      {/body}
+    {/arm}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : match
+    !scrut : rm
+    {arm}
+      !pat : Some(r)
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (fcall reg_ext r)
+          {then}
+            !return : true
+          {/then}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : None
+      {body}
+      {/body}
+    {/arm}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : match
+    !scrut : index
+    {arm}
+      !pat : Some(r)
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (fcall reg_ext r)
+          {then}
+            !return : true
+          {/then}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : None
+      {body}
+      {/body}
+    {/arm}
+  {/flow: stmt}
+  ~result false
+{/fn: needs_rex}
+pub {fn: rex_for_reg_rm}
+  {params}
+    @w :: bool :
+    @reg :: &PhysReg :
+    @rm :: &PhysReg :
+  {/params}
+  @ret :: u8 :
+  ~result (fcall encode_rex w (fcall reg_ext reg) false (fcall reg_ext rm))
+{/fn: rex_for_reg_rm}
+pub {fn: rex_for_opext_rm}
+  {params}
+    @w :: bool :
+    @rm :: &PhysReg :
+  {/params}
+  @ret :: u8 :
+  ~result (fcall encode_rex w false false (fcall reg_ext rm))
+{/fn: rex_for_opext_rm}
+pub {fn: rex_for_plus_rd}
+  {params}
+    @w :: bool :
+    @reg :: &PhysReg :
+  {/params}
+  @ret :: u8 :
+  ~result (fcall encode_rex w false false (fcall reg_ext reg))
+{/fn: rex_for_plus_rd}
+pub {fn: rex_for_mem}
+  {params}
+    @w :: bool :
+    @reg :: &PhysReg :
+    @base :: &PhysReg :
+    @index :: Option<&PhysReg> :
+  {/params}
+  @ret :: u8 :
+  @x_bit :: bool : (match index (arm Some(idx) (fcall reg_ext idx)) (arm None false))
+  ~result (fcall encode_rex w (fcall reg_ext reg) x_bit (fcall reg_ext base))
+{/fn: rex_for_mem}
+pub {fn: rex_for_mem_no_index}
+  {params}
+    @w :: bool :
+    @reg :: &PhysReg :
+    @base :: &PhysReg :
+  {/params}
+  @ret :: u8 :
+  ~result (fcall rex_for_mem w reg base None)
+{/fn: rex_for_mem_no_index}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      167

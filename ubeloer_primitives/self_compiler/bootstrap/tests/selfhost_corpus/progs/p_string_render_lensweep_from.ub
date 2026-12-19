@@ -1,0 +1,26 @@
+// HAZARD: same 0..8 length sweep but built via String::from (heap/const-table route,
+// where the emit_string const serializer + dual_len String-vs-Vec layout guess live).
+// DERIVATION (hand, BEFORE running): each line is "F<N>=[" + N-char string + "]".
+//   F0=[]  F1=[a]  F2=[ab]  F3=[abc]  F4=[abcd]  F5=[abcde]  F6=[abcdef]
+//   F7=[abcdefg]  F8=[abcdefgh]      exit 0
+fn main() -> i32 {
+    let s0 = String::from("");
+    let s1 = String::from("a");
+    let s2 = String::from("ab");
+    let s3 = String::from("abc");
+    let s4 = String::from("abcd");
+    let s5 = String::from("abcde");
+    let s6 = String::from("abcdef");
+    let s7 = String::from("abcdefg");
+    let s8 = String::from("abcdefgh");
+    println!("F0=[{}]", s0);
+    println!("F1=[{}]", s1);
+    println!("F2=[{}]", s2);
+    println!("F3=[{}]", s3);
+    println!("F4=[{}]", s4);
+    println!("F5=[{}]", s5);
+    println!("F6=[{}]", s6);
+    println!("F7=[{}]", s7);
+    println!("F8=[{}]", s8);
+    0
+}

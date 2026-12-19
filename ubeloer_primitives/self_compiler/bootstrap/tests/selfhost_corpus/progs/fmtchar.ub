@@ -1,0 +1,18 @@
+// TWIN: format! renders a char arg for {} Display (raw char) and {:?} Debug (single-quoted).
+// format!("{}", 'A') -> "A" (1 byte: 'A'=65) via String::push of the char byte.
+// format!("{:?}", 'A') -> "'A'" (3 bytes: '\''=39 'A'=65 '\''=39): push_str "'" + push char + push_str "'".
+// Baseline @c191b95: char is neither int nor &str -> fmt_build_string bails -> safe empty
+// String -> len 0 != 1 -> exit 1. Fixed: renders both -> 64. (Non-ASCII chars need UTF-8
+// encoding and are a follow-on; String::push appends the char's low byte.)
+fn main() -> i32 {
+    let a = format!("{}", 'A');
+    let ab = a.as_bytes();
+    let b = format!("{:?}", 'A');
+    let bb = b.as_bytes();
+    if a.len() == 1 && ab[0] == 65
+        && b.len() == 3 && bb[0] == 39 && bb[1] == 65 && bb[2] == 39 {
+        64
+    } else {
+        1
+    }
+}

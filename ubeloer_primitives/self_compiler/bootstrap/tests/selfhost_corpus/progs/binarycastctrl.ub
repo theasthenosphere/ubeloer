@@ -1,0 +1,4 @@
+// item JJ (R240) CONTROL -- R150 Binary-inner float cast must be UNCHANGED. `(a * b) as i32`
+// is a Binary inner handled by the Binary arm (bl/br float detect), not the new MethodCall
+// arm. 2.0 * 3.0 = 6.0. Pins canon == stage2 == 6.
+fn main() -> i32 { let a: f64 = 2.0; let b: f64 = 3.0; (a * b) as i32 }

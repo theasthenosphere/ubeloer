@@ -1,0 +1,2 @@
+struct W { v: f64 }
+fn main() -> i32 { let w = W { v: 9.0 }; let c = w.v; return c as i32; }

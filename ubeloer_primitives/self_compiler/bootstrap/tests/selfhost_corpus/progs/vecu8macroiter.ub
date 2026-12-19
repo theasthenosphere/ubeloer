@@ -1,0 +1,19 @@
+// vecu8macroiter -- `for x in &v` over a MACRO-built byte-packed Vec<u8> must stride by 1.
+// A `vec![1u8,2u8,3u8]` literal lowers via push_byte (byte-packed, 1 byte/elem) -- indexing
+// v[0]/v[1]/v[2] is byte-aware (=1/2/3) -- but the vec! macro bound its byte-packed storage
+// mark to the RESULT TEMP, not to the `let v` binding local, so the storage-mode registry
+// (bytepacked_vec_locals) never saw `v` and `for x in &v` word-strode 8 over the 3-byte
+// payload: baseline @3c020f1 exit = 1 (WRONG). Fix: bytepacked_propagate_binding carries the
+// temp's mark onto the let-bound local during lower_let_pattern (the same conservative marking
+// the .push path does via lookup_local), so lower_for_vec strides 1. The len==3 guard is
+// header-stored (byte-aware even at baseline) so it does not perturb the baseline-1 signal.
+// Correct 1 + 2 + 3 = 6. Pins canon == stage2 == 6 (was 1 pre-fix).
+fn main() -> i32 {
+    let v: Vec<u8> = vec![1u8, 2u8, 3u8];
+    if (v.len() as i32) != 3 { return -1; }
+    let mut s: i32 = 0;
+    for x in &v {
+        s = s + (*x as i32);
+    }
+    s
+}

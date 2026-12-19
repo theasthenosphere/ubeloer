@@ -1,0 +1,32 @@
+{enum: Shape}
+  @Dot :
+  @Line( i64, i64 ) :
+  @Rect { @w :: i64 : @h :: i64 : } :
+{/enum: Shape}
+{fn: area}
+  {params}
+    @s :: Shape :
+  {/params}
+  @ret :: i64 :
+  {flow: result}
+    !kind : match
+    !scrut : s
+    {arm}
+      !pat : Shape::Dot
+      ~body : 0
+    {/arm}
+    {arm}
+      !pat : Shape::Line(a, b)
+      ~body : (add a b)
+    {/arm}
+    {arm}
+      !pat : Shape::Rect{ w h }
+      ~body : (mul w h)
+    {/arm}
+  {/flow: result}
+{/fn: area}
+{fn: main}
+  @ret :: i32 :
+  @r (fcall area (new Shape::Rect h 5 w 15))
+  ~result (cast r i32)
+{/fn: main}

@@ -1,0 +1,28 @@
+// REGRESSION TWIN: f32 LITERAL with type annotation. Was SILENT-WRONG — `let x: f32 = <lit>`
+// kept full f64 precision because lower_lit infers a bare float literal as F64 (no expected-type
+// context reached it), so the annotated single precision was never applied. Fix (expected-type
+// threading, minimal slice): at the let-lowering site, when the annotation resolves to f32 AND the
+// RHS (paren-stripped) is a float literal, round the lowered f64 place to true single via the
+// already-emitted __ubeloer_round_f32 helper (same mechanism as the f32-cast rounding, fix 16).
+// Self-host-safe: the compiler's own source has no `: f32` annotation, so this only affects user
+// programs that use the feature (refuse-today rule).
+//
+// Discriminator: 2^24 + 1 = 16777217 rounds to 2^24 = 16777216.0 in true single (24-bit mantissa)
+// but stays 16777217.0 in double. The reference `r` is RUNTIME-derived (identi defeats the
+// const-folder; `n as f32` rounds through lower_as, fix 16) so `x == r` is a runtime comparison.
+//   bare literal must round   -> +32
+//   paren-wrapped must round  -> +16
+//   exactly-representable ctrl -> +7 (equal either way; proves the fix never breaks exact literals)
+// Fixed exit: 32 + 16 + 7 = 55.  Buggy today: 0 + 0 + 7 = 7.
+fn identi(x: i32) -> i32 { x }
+fn main() -> i32 {
+    let n: i32 = identi(16777217);          // runtime 2^24 + 1
+    let r: f32 = n as f32;                   // i32 -> f32 : rounds to 2^24 (fix 16)
+    let x: f32 = 16777217.0;                 // bare literal : must round to 2^24
+    let xp: f32 = (16777217.0);              // paren-wrapped literal : must round to 2^24
+    let e: f32 = 16777216.0;                 // exact control : equals r either way
+    let bare_ok = if x == r { 32 } else { 0 };
+    let paren_ok = if xp == r { 16 } else { 0 };
+    let ctrl_ok = if e == r { 7 } else { 0 };
+    bare_ok + paren_ok + ctrl_ok             // fixed: 55 ; buggy: 7
+}

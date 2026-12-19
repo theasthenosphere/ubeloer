@@ -1,0 +1,9 @@
+// GATE-3 slice-5' twin (Rust dialect): struct FIELD reads inside a helper fn.
+// sumf reads p.x + p.y (two Expr::Field under Binary::Add); main builds P (struct
+// literal stays Rust — not yet a sigil form) and casts the i64 sum to i32. x=7,y=9 -> 16.
+struct P { x: i64, y: i64 }
+fn sumf(p: &P) -> i64 { p.x + p.y }
+fn main() -> i32 {
+    let p = P { x: 7, y: 9 };
+    sumf(&p) as i32
+}

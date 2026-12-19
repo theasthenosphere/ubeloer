@@ -1,0 +1,16 @@
+// REGRESSION-TWIN: a wide integer literal (>2^64) in EXPRESSION position — here a
+// COMPARISON operand — inside a fn that also declares a struct. Pre-fix this was
+// SILENT-WRONG: parse-error recovery swallowed the reject, the marked {lo,hi}
+// literal reached lowering MID-EXPRESSION and corrupted the whole fn's block
+// structure, so BOTH println!s were swallowed and main returned 0 instead of 16.
+// Fix: the literal is hoisted to a synthetic `let __wl_N: u128 = <{lo,hi} ctor>;`
+// before the enclosing statement and replaced by a reference. Oracle: 16 + prints.
+struct X { v: i64 }
+fn main() -> i32 {
+    println!("BEFORE");
+    let big: u128 = 18446744073709551616;
+    let mut r: i32 = 0;
+    if big * 3 == 55340232221128654848 { r = r + 16; }
+    println!("AFTER");
+    r
+}

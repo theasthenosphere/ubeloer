@@ -1,0 +1,12 @@
+// R220 regression (array-index general): `.len()` on a SCALAR array-INDEX &str
+// receiver `a[i].len()`. resolve_vec_elem_type has no Array arm, so the branch
+// overrides with array_elem_ty_of_recv when array_len_of_recv confirms an owned
+// [T;N] base. "ab"=2 + "cde"=3 + "f"=1 -> 6.
+fn main() -> i32 {
+    let a: [&str; 3] = ["ab", "cde", "f"];
+    let mut acc: i32 = 0;
+    acc += a[0].len() as i32;
+    acc += a[1].len() as i32;
+    acc += a[2].len() as i32;
+    acc
+}

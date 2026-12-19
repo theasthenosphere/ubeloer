@@ -1,0 +1,5 @@
+// str.get(Range) OUT OF BOUNDS -> None (NOT a crash, NOT a wrong slice). end 99 >
+// len 5, so the `end <= len` guard yields None. Hand-oracle: 7.
+fn main() -> i32 {
+    match "hello".get(1..99) { Some(_t) => 1, None => 7 }
+}

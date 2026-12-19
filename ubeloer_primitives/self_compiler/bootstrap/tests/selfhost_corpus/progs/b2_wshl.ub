@@ -1,0 +1,1 @@
+fn main() -> i32 { let a: u32 = 1; a.wrapping_shl(4) as i32 }

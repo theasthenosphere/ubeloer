@@ -1,0 +1,11 @@
+// R221 -- inferred ref into a Vec INDEX (`let r = &v[0]`, an inferred &String from a
+// container element) deref-compared. v[0] == t == "hi" -> *r == t true -> 1 on BOTH
+// producers. Guards the index-pointee inferred-ref form alongside the Path form.
+fn main() -> i32 {
+    let mut v: Vec<String> = Vec::new();
+    v.push(String::from("hi"));
+    v.push(String::from("yo"));
+    let t = String::from("hi");
+    let r = &v[0];
+    if *r == t { 1 } else { 0 }
+}

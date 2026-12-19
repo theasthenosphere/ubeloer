@@ -1,0 +1,3 @@
+// iterator `.skip(n).sum()` over Vec::iter -- index-gated (i>=n) fused desugar.
+// skip(2) of {1,2,3,4,5} yields {3,4,5}, sum = 12. Additive; was refuse-91.
+fn main() -> i32 { let v: Vec<i64> = vec![1, 2, 3, 4, 5]; v.iter().skip(2).sum::<i64>() as i32 }

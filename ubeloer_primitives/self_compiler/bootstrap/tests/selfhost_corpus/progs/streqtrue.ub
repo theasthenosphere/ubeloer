@@ -1,0 +1,5 @@
+// #354 -- native String == String CONTENT compare. Two DISTINCT String::from("hi")
+// allocations (String::from is identity -> distinct .rodata occurrences) must compare
+// EQUAL by content, not by data pointer. Direct Call==Call exercises infer_expr-based
+// stringy detection. -> 1.
+fn main() -> i32 { if String::from("hi") == String::from("hi") { 1 } else { 0 } }

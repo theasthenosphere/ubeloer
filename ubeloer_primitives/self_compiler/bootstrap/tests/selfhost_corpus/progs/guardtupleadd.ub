@@ -1,0 +1,8 @@
+// F2 regression: guard-FALSE on a tuple arm whose fall-through body uses BOTH
+// bindings. match (7,3): guard x<y (7<3) FALSE -> second arm x+y = 10.
+fn main() -> i32 {
+    match (7, 3) {
+        (x, y) if x < y => 99,
+        (x, y) => x + y,
+    }
+}

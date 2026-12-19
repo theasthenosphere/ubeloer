@@ -1,0 +1,7 @@
+// Format engine -- {:b} binary radix. 10 -> "1010". STDOUT "1010\n", exit 0.
+// Sidecar-checked (fmteng_bin.out).
+fn main() -> i32 {
+    let n: i64 = 10;
+    println!("{:b}", n);
+    0
+}

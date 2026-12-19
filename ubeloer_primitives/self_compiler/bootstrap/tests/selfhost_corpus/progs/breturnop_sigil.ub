@@ -1,0 +1,18 @@
+{fn: add1}
+  {params}
+    @n :: i64 :
+  {/params}
+  @ret :: i64 :
+  ~result (add n 1)
+{/fn: add1}
+{fn: f}
+  {params}
+    @c :: bool :
+  {/params}
+  @ret :: i64 :
+  ~result (fcall add1 (if c 10 (return 99)))
+{/fn: f}
+{fn: main}
+  @ret :: i32 :
+  ~result (cast (add (fcall f true) (fcall f false)) i32)
+{/fn: main}

@@ -1,0 +1,8 @@
+// R249 CONTROL: an R241 LOCAL `&[u8]` slice binding (`let xs:&[u8]=&arr`) indexed in the SAME
+// function MUST stay UNCHANGED by the R249 call-site byte-pack (the local-binding synth and
+// its qword-stride index are a distinct site). Oracle: arr[1] = 20.
+fn main() -> i32 {
+    let a: [u8; 3] = [10, 20, 30];
+    let xs: &[u8] = &a;
+    xs[1] as i32
+}

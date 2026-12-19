@@ -1,0 +1,1 @@
+fn main() -> i32 { if 'x'.is_alphanumeric() && '5'.is_alphanumeric() && !' '.is_alphanumeric() { 1 } else { 0 } }

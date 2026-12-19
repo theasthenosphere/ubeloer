@@ -1,0 +1,6 @@
+// COMPUTED float expr (positive) with precision {:.2}. 1.0 + 0.5 -> "1.50".
+// STDOUT "1.50\n", exit 0. Sidecar-checked.
+fn main() -> i32 {
+    println!("{}", format!("{:.2}", 1.0 + 0.5));
+    0
+}

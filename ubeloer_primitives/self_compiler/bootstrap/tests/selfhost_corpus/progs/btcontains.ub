@@ -1,0 +1,9 @@
+// BTreeMap::contains_key(&k): present -> true, absent -> false.
+fn main() -> i32 {
+    let mut m: BTreeMap<i32, i32> = BTreeMap::new();
+    m.insert(4, 40);
+    let mut r: i32 = 0;
+    if m.contains_key(&4) { r += 5; }
+    if m.contains_key(&5) { r += 100; }
+    r
+}

@@ -1,0 +1,11 @@
+// println! {} of a struct field via an INDEX into a fixed ARRAY (`a[i].price`).
+// fmt_recv_struct_name also resolves a `[Struct; N]` element (not just Vec).
+// STDOUT "11 22\n", exit 0. Sidecar-checked (fmtidxarr.out).
+struct Item {
+    price: i64,
+}
+fn main() -> i32 {
+    let a: [Item; 2] = [Item { price: 11 }, Item { price: 22 }];
+    println!("{} {}", a[0].price, a[1].price);
+    0
+}

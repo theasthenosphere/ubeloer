@@ -1,0 +1,4 @@
+// V control: `for w in s.split(' ')` -- a CHAR-literal delimiter (LitKind::Char) lowers to
+// a byte via lower_expr (the proven strsplit path), UNCHANGED by the V string-delim fix.
+// "a b c d" split ' ' -> 4 words. Pins canon == stage2 == 4.
+fn main() -> i32 { let s = String::from("a b c d"); let mut n = 0; for _w in s.split(' ') { n = n + 1; } n }

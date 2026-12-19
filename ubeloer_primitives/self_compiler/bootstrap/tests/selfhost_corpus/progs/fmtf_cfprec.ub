@@ -1,0 +1,6 @@
+// COMPUTED float expr with precision {:.2} — precision inherited the classifier gap.
+// 0.0 - 2.5 -> "-2.50". STDOUT "-2.50\n", exit 0. Sidecar-checked.
+fn main() -> i32 {
+    println!("{}", format!("{:.2}", 0.0 - 2.5));
+    0
+}

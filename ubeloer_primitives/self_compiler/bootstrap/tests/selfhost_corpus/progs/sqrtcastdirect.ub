@@ -1,0 +1,10 @@
+// item JJ (R240) regression -- direct (unbound) `(<f64-method>()) as <int>` cast.
+// `(16.0.sqrt()) as i32` parses to Cast(Paren(MethodCall(..sqrt..)), i32). Pre-fix
+// lower_as's src_is_float chain had NO MethodCall arm, so a MethodCall inner fell to
+// the final `else` -> infer_expr(MethodCall) resolves NON-float natively -> src_is_float
+// =false -> CastKind::Misc -> Mov (no cvttsd2si) -> the f64 bits truncate to 0 on BOTH
+// producers (sqrt itself works, returning 4.0; only the cast-detection was missing). The
+// fix adds a CALL-FREE `else if let MethodCall` arm (str_eq_ub(mname,"sqrt")), mirroring
+// expr_resolves_float's arm; .py lockstep in _lower_as. sqrt(16.0)=4.0 as i32 = 4.
+// Pins canon == stage2 == 4.
+fn main() -> i32 { (16.0.sqrt()) as i32 }

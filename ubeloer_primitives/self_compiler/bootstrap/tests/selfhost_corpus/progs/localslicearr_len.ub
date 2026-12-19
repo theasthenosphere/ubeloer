@@ -1,0 +1,7 @@
+// R239 P1: `.len()` on a LOCAL `&[i64]` slice binding. Before R239, xs.len() read [block+8]
+// = arr[1] = 20 (garbage). With the descriptor, len reads [desc+8] = N. Oracle: 3.
+fn main() -> i32 {
+    let arr = [10, 20, 30];
+    let xs: &[i64] = &arr;
+    xs.len() as i32
+}

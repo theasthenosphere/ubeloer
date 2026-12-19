@@ -1,0 +1,8 @@
+// format! {:0Nx} zero-pad COMBINED with hex radix. 255 in width 8 -> "000000ff".
+// STDOUT "000000ff\n", exit 0. Sidecar-checked (fmtf_whex.out).
+fn main() -> i32 {
+    let h: i64 = 255;
+    let s: String = format!("{:08x}", h);
+    println!("{}", s);
+    0
+}

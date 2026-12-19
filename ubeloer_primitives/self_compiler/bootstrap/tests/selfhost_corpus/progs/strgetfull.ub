@@ -1,0 +1,5 @@
+// str.get(Range) full-span in-bounds: 0..5 of "hello" -> Some("hello"), len 5.
+// Hand-oracle: 5.
+fn main() -> i32 {
+    match "hello".get(0..5) { Some(t) => t.len() as i32, None => 99 }
+}

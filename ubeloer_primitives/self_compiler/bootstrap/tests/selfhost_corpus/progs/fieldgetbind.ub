@@ -1,0 +1,20 @@
+// item FF (R236) regression (min_ff shape): a let-bound get on a scalar-valued HashMap
+// FIELD `let sv = vm.vars.get(&k).unwrap(); let val = *sv;`. The get-receiver `vm.vars` is
+// an Expr::Field (not a Path local), so the BB scalar let-typing corrector's Path-only
+// resolver hashmap_get_value_scalar_ty returned Ty::Unit -> sv kept its Trap-2-lost
+// non-ref type -> `*sv` FAILED lower_deref's is_ref guard -> the unbox load was ELIDED and
+// the box POINTER was stored as the value (low byte of the ptr, not 88); the ptr differs
+// between producers so canon != stage2. The FF Field arm resolves V via field_decl_ty and
+// rebuilds sv = &i64 so `*sv` emits the unbox load. HashMap<String,i64> {x:88} -> 88.
+struct Vm {
+    vars: HashMap<String, i64>,
+    last: i64,
+}
+fn main() -> i32 {
+    let mut vm = Vm { vars: HashMap::new(), last: 0 };
+    vm.vars.insert(String::from("x"), 88);
+    let k = String::from("x");
+    let sv = vm.vars.get(&k).unwrap();
+    let val = *sv;
+    (val & 0xff) as i32
+}

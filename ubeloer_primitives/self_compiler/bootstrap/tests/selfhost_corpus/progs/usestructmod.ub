@@ -1,0 +1,6 @@
+// use-import (struct) coexistence: `use m::S;` for a module struct. Module
+// structs are hoisted BARE, so `S { .. }` already resolves unqualified; this pins
+// that the fn use-alias feature leaves that path unchanged (additive). -> 42.
+mod m { pub struct S { x: i32 } }
+use m::S;
+fn main() -> i32 { let s = S { x: 42 }; s.x }

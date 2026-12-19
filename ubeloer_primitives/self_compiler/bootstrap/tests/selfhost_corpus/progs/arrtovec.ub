@@ -1,0 +1,5 @@
+// @loud-sink: [T; N].to_vec() builds a fresh heap Vec (Vec::new) and pushes each inline
+// array element a[i] (i in 0..N) via emit_array_elem_load + bare "push" -- the vec!
+// desugar shape. Previously bare "to_vec" hit the noop sink (a zero/garbage Vec).
+// [5,6,7].to_vec(): len 3 + v[0] 5 -> 8. Pins canon == stage2 == 8.
+fn main() -> i32 { let arr: [i32;3] = [5,6,7]; let v = arr.to_vec(); (v.len() as i32) + v[0] }

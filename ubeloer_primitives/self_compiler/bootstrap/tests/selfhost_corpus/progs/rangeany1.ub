@@ -1,0 +1,3 @@
+// REGRESSION TWIN: (a..b).any(pred) TRUE case. any starts false; set true + break on the
+// first matching element. 4 and 5 of 1..6 are > 3 -> true -> 1.
+fn main() -> i32 { if (1..6).any(|x| x > 3) { 1 } else { 0 } }

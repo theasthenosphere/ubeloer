@@ -1,0 +1,6 @@
+// EXPANSION-a twin (Rust dialect): the five BITWISE ops -- shift + and/or/xor.
+// x = 0xF0 (240). (x >> 4) = 15 ; (x & 0x0F) = 0 ; 15 | 0 = 15 ; (1 << 0) = 1 ; 15 ^ 1 = 14.
+// Exercises >> & | ^ << in ONE fully-parenthesized expr. Byte-identical to
+// cbitwise_sigil.ub (same Expr::Binary tree; Paren lowers transparently in mir/lower.ub)
+// -> identical ELF. KNOWN-CORRECT exit 14.
+fn main() -> i32 { let x: i32 = 0xF0; ((x >> 4) | (x & 0x0F)) ^ (1 << 0) }

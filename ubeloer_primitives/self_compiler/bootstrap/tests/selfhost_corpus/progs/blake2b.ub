@@ -1,0 +1,134 @@
+// CP58 — BLAKE2b (RFC 7693) in pure UBELoER (2026-12-12).
+// Ground truth via Python hashlib.blake2b:
+//   "" (64B):     w0=0x03590142f7026a78, w7=0xcee29bfe1a706fd5
+//   "abc" (64B):  w0=0x0d4d1c983fa580ba, w7=0x239900d4ed8623b9
+//   "abc" (32B):  w0=0x723942633c81ddbd, w3=0x1923d568c0c86272
+//   "A"*150(32B): w0=0xf53996a6ba5b0a0c, w3=0x7c8dcab38524fc84
+// Exit 42 on exact match across all 4 vectors; 1..4 on mismatch.
+
+fn rotr64(x: u64, n: usize) -> u64 {
+  ((x >> n) | (x << (64usize - n)))
+}
+
+fn b2_g(v: &mut Vec<u64>, a: usize, b: usize, c: usize, d: usize, x: u64, y: u64) {
+  v[a] = v[a].wrapping_add(v[b]).wrapping_add(x);
+  v[d] = rotr64(v[d] ^ v[a], 32usize);
+  v[c] = v[c].wrapping_add(v[d]);
+  v[b] = rotr64(v[b] ^ v[c], 24usize);
+  v[a] = v[a].wrapping_add(v[b]).wrapping_add(y);
+  v[d] = rotr64(v[d] ^ v[a], 16usize);
+  v[c] = v[c].wrapping_add(v[d]);
+  v[b] = rotr64(v[b] ^ v[c], 63usize);
+}
+
+fn b2_compress(h: &mut Vec<u64>, m: &Vec<u64>, t: u64, is_last: bool) {
+  let iv0: u64 = 0x6a09e667f3bcc908u64;
+  let iv1: u64 = 0xbb67ae8584caa73bu64;
+  let iv2: u64 = 0x3c6ef372fe94f82bu64;
+  let iv3: u64 = 0xa54ff53a5f1d36f1u64;
+  let iv4: u64 = 0x510e527fade682d1u64;
+  let iv5: u64 = 0x9b05688c2b3e6c1fu64;
+  let iv6: u64 = 0x1f83d9abfb41bd6bu64;
+  let iv7: u64 = 0x5be0cd19137e2179u64;
+
+  let mut v: Vec<u64> = Vec::new();
+  v.push(h[0]); v.push(h[1]); v.push(h[2]); v.push(h[3]);
+  v.push(h[4]); v.push(h[5]); v.push(h[6]); v.push(h[7]);
+  v.push(iv0); v.push(iv1); v.push(iv2); v.push(iv3);
+  v.push(iv4 ^ t);
+  v.push(iv5);
+  if is_last { v.push(iv6 ^ 0xFFFFFFFFFFFFFFFFu64); } else { v.push(iv6); }
+  v.push(iv7);
+
+  let sigma: [usize; 160] = [
+     0,  1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11, 12, 13, 14, 15,
+    14, 10,  4,  8,  9, 15, 13,  6,  1, 12,  0,  2, 11,  7,  5,  3,
+    11,  8, 12,  0,  5,  2, 15, 13, 10, 14,  3,  6,  7,  1,  9,  4,
+     7,  9,  3,  1, 13, 12, 11, 14,  2,  6,  5, 10,  4,  0, 15,  8,
+     9,  0,  5,  7,  2,  4, 10, 15, 14,  1, 11, 12,  6,  8,  3, 13,
+     2, 12,  6, 10,  0, 11,  8,  3,  4, 13,  7,  5, 15, 14,  1,  9,
+    12,  5,  1, 15, 14, 13,  4, 10,  0,  7,  6,  3,  9,  2,  8, 11,
+    13, 11,  7, 14, 12,  1,  3,  9,  5,  0, 15,  4,  8,  6,  2, 10,
+     6, 15, 14,  9, 11,  3,  0,  8, 12,  2, 13,  7,  1,  4, 10,  5,
+    10,  2,  8,  4,  7,  6,  1,  5, 15, 11,  9, 14,  3, 12, 13,  0
+  ];
+
+  let mut r: usize = 0usize;
+  while r < 12usize {
+    let srow: usize = (r % 10usize) * 16usize;
+    b2_g(&mut v, 0usize, 4usize,  8usize, 12usize, m[sigma[srow + 0usize]],  m[sigma[srow + 1usize]]);
+    b2_g(&mut v, 1usize, 5usize,  9usize, 13usize, m[sigma[srow + 2usize]],  m[sigma[srow + 3usize]]);
+    b2_g(&mut v, 2usize, 6usize, 10usize, 14usize, m[sigma[srow + 4usize]],  m[sigma[srow + 5usize]]);
+    b2_g(&mut v, 3usize, 7usize, 11usize, 15usize, m[sigma[srow + 6usize]],  m[sigma[srow + 7usize]]);
+    b2_g(&mut v, 0usize, 5usize, 10usize, 15usize, m[sigma[srow + 8usize]],  m[sigma[srow + 9usize]]);
+    b2_g(&mut v, 1usize, 6usize, 11usize, 12usize, m[sigma[srow + 10usize]], m[sigma[srow + 11usize]]);
+    b2_g(&mut v, 2usize, 7usize,  8usize, 13usize, m[sigma[srow + 12usize]], m[sigma[srow + 13usize]]);
+    b2_g(&mut v, 3usize, 4usize,  9usize, 14usize, m[sigma[srow + 14usize]], m[sigma[srow + 15usize]]);
+    r = r + 1usize;
+  }
+
+  let mut i: usize = 0usize;
+  while i < 8usize {
+    h[i] = h[i] ^ v[i] ^ v[i + 8usize];
+    i = i + 1usize;
+  }
+}
+
+fn blake2b_words(data: &Vec<u8>, digest_len: usize) -> Vec<u64> {
+  let mut h: Vec<u64> = Vec::new();
+  h.push(0x6a09e667f3bcc908u64 ^ 0x01010000u64 ^ (digest_len as u64));
+  h.push(0xbb67ae8584caa73bu64);
+  h.push(0x3c6ef372fe94f82bu64);
+  h.push(0xa54ff53a5f1d36f1u64);
+  h.push(0x510e527fade682d1u64);
+  h.push(0x9b05688c2b3e6c1fu64);
+  h.push(0x1f83d9abfb41bd6bu64);
+  h.push(0x5be0cd19137e2179u64);
+
+  let n: usize = data.len();
+  let mut pos: usize = 0usize;
+  loop {
+    let mut m: Vec<u64> = Vec::new();
+    let mut w: usize = 0usize;
+    while w < 16usize { m.push(0u64); w = w + 1usize; }
+
+    let rem: usize = n - pos;
+    let chunk: usize = if rem > 128usize { 128usize } else { rem };
+    let mut j: usize = 0usize;
+    while j < chunk {
+      let wi: usize = j / 8usize;
+      let bi: usize = (j % 8usize) * 8usize;
+      m[wi] = m[wi] | ((data[pos + j] as u64) << bi);
+      j = j + 1usize;
+    }
+
+    let next_pos: usize = pos + chunk;
+    let is_last: bool = next_pos >= n;
+    b2_compress(&mut h, &m, next_pos as u64, is_last);
+    if is_last { break; }
+    pos = next_pos;
+  }
+  h
+}
+
+fn main() -> i32 {
+  let empty: Vec<u8> = Vec::new();
+  let h0 = blake2b_words(&empty, 64usize);
+  if h0[0] != 0x03590142f7026a78u64 || h0[7] != 0xcee29bfe1a706fd5u64 { return 1; }
+
+  let mut abc: Vec<u8> = Vec::new();
+  abc.push(97u8); abc.push(98u8); abc.push(99u8);
+  let h1 = blake2b_words(&abc, 64usize);
+  if h1[0] != 0x0d4d1c983fa580bau64 || h1[7] != 0x239900d4ed8623b9u64 { return 2; }
+
+  let h2 = blake2b_words(&abc, 32usize);
+  if h2[0] != 0x723942633c81ddbdu64 || h2[3] != 0x1923d568c0c86272u64 { return 3; }
+
+  let mut big: Vec<u8> = Vec::new();
+  let mut k: usize = 0usize;
+  while k < 150usize { big.push(65u8); k = k + 1usize; }
+  let h3 = blake2b_words(&big, 32usize);
+  if h3[0] != 0xf53996a6ba5b0a0cu64 || h3[3] != 0x7c8dcab38524fc84u64 { return 4; }
+
+  42
+}

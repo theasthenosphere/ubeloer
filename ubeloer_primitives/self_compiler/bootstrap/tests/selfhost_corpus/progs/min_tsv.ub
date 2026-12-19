@@ -1,0 +1,16 @@
+// MINIMAL REPRO (gate2r7): `for x in <&[T]>.iter()` over a SLICE parameter.
+// lower_for (mir/lower.ub:7945) has detectors for Range/Vec/HashMap/str/
+// &vec[lo..hi]/fixed-array[T;N] -- but NONE for a bare slice &[T].iter(). All
+// detectors return None -> generic fallthrough (8062-8100) emits
+// Terminator::Call(Const::Unevaluated("Iterator::next")) -> linker noop-stubs
+// it (xor eax,eax;ret -> 0) -> Rvalue::Discriminant reads [0] -> SIGSEGV.
+// Oracle: 5+7+9 = 21. Actual: exit 139 (SIGSEGV). No enum/f64/Vec involved.
+fn sum(xs: &[i64]) -> i64 {
+    let mut s = 0;
+    for x in xs.iter() { s = s + *x; }
+    s
+}
+fn main() -> i32 {
+    let a: [i64; 3] = [5, 7, 9];
+    sum(&a) as i32
+}

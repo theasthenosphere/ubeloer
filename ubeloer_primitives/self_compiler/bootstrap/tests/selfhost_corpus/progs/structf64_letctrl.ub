@@ -1,0 +1,7 @@
+struct S { fa: f64, fb: f64 }
+fn main() -> i32 {
+    let s = S { fa: 5.0, fb: 3.0 };
+    let x = s.fa;
+    let y = s.fb;
+    return (x + y) as i32;
+}

@@ -1,0 +1,18 @@
+// EXPANSION (b) real-programs twin (Rust dialect): Result<T,E> + the `?` operator + Ok/Err
+// construction + Ok(v)/Err(e) match -- the ERROR-HANDLING milestone for USER programs. No
+// compiler change: Result is a builtin, Ok/Err are enum ctors (Expr::Call), `?` lowers via
+// mir::lower_try (Downcast(0)+Field(0) on the Ok arm, propagate-the-aggregate + Return on the
+// Err arm). BYTE-IDENTICAL AST to cresult_sigil.ub -> identical ELF, proving the fully-sigil
+// error-handling path builds the same codegen as Rust.
+//   f(x): x>0 -> Ok(x*2), else Err(x+100)          -- a Result-returning fn
+//   g(x): let v: i32 = f(x)?; Ok(v+1)              -- `?` propagates Err, unwraps Ok
+//   a = g(3): f(3)=Ok(6) -> ?-unwrap v=6 -> Ok(7) -> match Ok -> a=7   (the ? OK path)
+//   b = g(0): f(0)=Err(100) -> ?-propagate -> match Err -> b=100        (the ? ERR path)
+//   b - a = 100 - 7 = 93. Both the Ok AND Err `?` paths are exercised. Exit = 93.
+fn f(x: i32) -> Result<i32, i32> { if x > 0 { Ok(x * 2) } else { Err(x + 100) } }
+fn g(x: i32) -> Result<i32, i32> { let v: i32 = f(x)?; Ok(v + 1) }
+fn main() -> i32 {
+    let a = match g(3) { Ok(v) => v, Err(e) => e };
+    let b = match g(0) { Ok(v) => v, Err(e) => e };
+    b - a
+}

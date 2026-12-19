@@ -1,0 +1,4 @@
+// R224 P2: bare `for x in xs` (no .iter()) over a &[i64] param, array-literal source.
+// Oracle: 5+7+9 = 21.
+fn sum(xs: &[i64]) -> i64 { let mut s = 0; for x in xs { s = s + *x; } s }
+fn main() -> i32 { sum(&[5, 7, 9]) as i32 }

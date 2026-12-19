@@ -1,0 +1,23 @@
+// GATE-3 slice-match twin (sigil): a LITERAL-pattern match in PURE sigil, BYTE-IDENTICAL
+// to cmatchlit.ub -> identical ELF. Exercises parse_sigil_pattern's int-literal + wildcard
+// arms and the {flow kind=match} block routed as the fn tail. n=2 -> `2 => 20` = 20.
+{fn: main}
+  @ret :: i32 :
+  @n :: i32 : 2
+  {flow: result}
+    !kind : match
+    !scrut : n
+    {arm}
+      !pat : 1
+      ~body : 10
+    {/arm}
+    {arm}
+      !pat : 2
+      ~body : 20
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : 0
+    {/arm}
+  {/flow: result}
+{/fn: main}

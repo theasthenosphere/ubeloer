@@ -1,0 +1,13 @@
+// BUG-D control: the i64 payload arm `V::I(x) => x` must be UNAFFECTED by the fix.
+// ev_field_float is 0 for the i64 field, so no Float override fires and the binding
+// stays i64. ex(V::I(77)) -> 77. If the override were too broad this would corrupt.
+enum V { I(i64), F(f64) }
+fn ex(v: V) -> i64 {
+    match v {
+        V::I(x) => x,
+        V::F(x) => x as i64,
+    }
+}
+fn main() -> i32 {
+    ex(V::I(77)) as i32
+}

@@ -1,0 +1,1 @@
+fn main() -> i32 { match 10000000000u64.checked_add(20000000000u64) { Some(v) => if v == 30000000000u64 { 106 } else { 1 }, None => 2 } }

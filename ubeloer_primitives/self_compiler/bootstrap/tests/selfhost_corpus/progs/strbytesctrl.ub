@@ -1,0 +1,7 @@
+// R227 CONTROL -- `for b in s.bytes()` (yields u8 directly; body uses `b`, no deref) must
+// STILL work after the .as_bytes() extension. Same lower_for_str_bytes path, on a &String
+// param receiver (like the min repro), same result. Pins that adding the as_bytes/.iter()
+// arms did NOT disturb the pre-existing .bytes() form.
+// "ABC" bytes 65+66+67 = 198. Pins canon == stage2 == 198.
+fn cs(s: &String) -> i64 { let mut c: i64 = 0; for b in s.bytes() { c = c + (b as i64); } c }
+fn main() -> i32 { let s = String::from("ABC"); cs(&s) as i32 }

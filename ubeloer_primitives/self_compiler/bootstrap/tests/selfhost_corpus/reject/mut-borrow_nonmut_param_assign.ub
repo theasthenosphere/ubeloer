@@ -1,0 +1,6 @@
+// INVALID: assignment to non-mut function parameter `a`.
+fn f(a: i32) -> i32 {
+    a = 42;
+    a
+}
+fn main() -> i32 { f(1) }

@@ -1,0 +1,21 @@
+// f64 `%` (truncated remainder) regression guard. Before the fix, float Rem had
+// NO __ubeloer_frem helper and the is_arith float-fork EXCLUDED Rem, so f64 `%`
+// fell through to the INTEGER Rem path (Opcode::Mod -> IDIV) on raw f64 bit
+// patterns -> silent garbage (returned 0). Rust truncated-remainder takes the
+// SIGN OF THE DIVIDEND: 5.5 % 2.0 = 1.5; -5.5 % 2.0 = -1.5; 5.5 % -2.0 = 1.5.
+// Pack three cases into one exit code so a miscompile of ANY of them flips it:
+//   p = 5.5 % 2.0   = 1.5  -> *10 -> 15   (positive)
+//   n = -5.5 % 2.0  = -1.5 -> *10 -> -15  (sign of dividend, negative)
+//   r = 5.5 % -2.0  = 1.5  -> *10 -> 15   (negative divisor, sign of dividend)
+// 15 + (-15) + 15 = 15. An int-path fall-through (all 0) or a wrong-sign result
+// would not land on 15.
+fn main() -> i32 {
+    let a: f64 = 5.5;
+    let b: f64 = 2.0;
+    let c: f64 = -5.5;
+    let d: f64 = -2.0;
+    let p: i32 = ((a % b) * 10.0) as i32;
+    let n: i32 = ((c % b) * 10.0) as i32;
+    let r: i32 = ((a % d) * 10.0) as i32;
+    p + n + r
+}

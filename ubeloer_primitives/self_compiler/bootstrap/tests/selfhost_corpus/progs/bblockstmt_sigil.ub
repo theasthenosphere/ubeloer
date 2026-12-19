@@ -1,0 +1,13 @@
+{fn: g}
+  @ret :: i64 :
+  @x :: i64 : 0
+  {body}
+    @y :: i64 : 3
+    !set x : (add x y)
+  {/body}
+  ~result x
+{/fn: g}
+{fn: main}
+  @ret :: i32 :
+  ~result (cast (fcall g) i32)
+{/fn: main}

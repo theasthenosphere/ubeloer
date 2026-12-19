@@ -1,0 +1,2 @@
+// Deref an Rc inside a larger arithmetic expression.
+fn main() -> i32 { let a = Rc::new(10); let b = Rc::new(4); (*a * 2) + *b }

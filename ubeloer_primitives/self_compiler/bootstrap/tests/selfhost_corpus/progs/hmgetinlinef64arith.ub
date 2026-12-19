@@ -1,0 +1,10 @@
+// item CC (R234) coverage: the inline f64-map deref INSIDE a binop, then cast --
+// `(*m.get(&k).unwrap() * 2.0) as i32`. The binop's float-ness comes from the `2.0`
+// literal (lower_as Binary arm), and the inline deref unboxes the f64 via the chain-site
+// F4 path -- both pre-existing; this pins the combined form. {k:21.0}, 21.0*2.0 -> 42.
+fn main() -> i32 {
+    let mut m: HashMap<String, f64> = HashMap::new();
+    m.insert(String::from("k"), 21.0);
+    let key = String::from("k");
+    (*m.get(&key).unwrap() * 2.0) as i32
+}

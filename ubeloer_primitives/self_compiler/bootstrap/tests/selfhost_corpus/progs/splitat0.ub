@@ -1,0 +1,6 @@
+// str.split_at(0): empty first slice, whole string second. a.len()=0, b.len()=5.
+// Hand-oracle: 0*10 + 5 = 5.
+fn main() -> i32 {
+    let (a, b) = "hello".split_at(0);
+    (a.len() * 10 + b.len()) as i32
+}

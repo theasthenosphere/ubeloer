@@ -1,0 +1,8 @@
+// format! {:0N} zero-pad of a NEGATIVE: sign FIRST, then zeros. -42 in width 5 -> "-0042".
+// STDOUT "-0042\n", exit 0. Sidecar-checked (fmtf_wzneg.out).
+fn main() -> i32 {
+    let n: i64 = -42;
+    let s: String = format!("{:05}", n);
+    println!("{}", s);
+    0
+}

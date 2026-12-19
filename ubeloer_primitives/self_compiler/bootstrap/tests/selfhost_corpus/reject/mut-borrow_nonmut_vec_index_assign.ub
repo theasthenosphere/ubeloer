@@ -1,0 +1,6 @@
+// INVALID: indexed assignment through a non-mut Vec binding `v`.
+fn main() -> i32 {
+    let v: Vec<i32> = vec![1, 2, 3];
+    v[0] = 42;
+    v[0]
+}

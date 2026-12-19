@@ -1,0 +1,12 @@
+// String-keyed map: values() iteration extracts the scalar values correctly
+// (keys are String pointers, not unboxed). values {5,7} sum = 12.
+fn main() -> i32 {
+    let mut m: HashMap<String, i32> = HashMap::new();
+    m.insert(String::from("aa"), 5);
+    m.insert(String::from("bb"), 7);
+    let mut s: i32 = 0;
+    for v in m.values() {
+        s += *v;
+    }
+    s
+}

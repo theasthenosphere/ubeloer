@@ -1,0 +1,11 @@
+// SCALAR value CONTROL (R233) -- the struct arm is nested UNDER the scalar arm (which fires
+// first via hashmap_get_value_scalar_ty), so scalar values must stay UNTOUCHED. A scalar-
+// VALUED get-bind `let v = m.get(&k).unwrap()` (HashMap<String,i64>, boxed on insert) then
+// `*v` (unbox load, rebuilt &scalar by R233). *v = 37.
+fn main() -> i32 {
+    let mut m: HashMap<String, i64> = HashMap::new();
+    m.insert(String::from("k"), 37);
+    let key = String::from("k");
+    let v = m.get(&key).unwrap();
+    (*v) as i32
+}

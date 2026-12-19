@@ -1,0 +1,4 @@
+// B8: dedup() removes consecutive-equal elements in place. [1,1,2,2,2,3] ->
+// [1,2,3], len 3. Was a silent no-op (absent from the mutator if-chain AND the
+// dispatch whitelist). Pins canon == stage2 == 3.
+fn main() -> i32 { let mut v: Vec<i32> = vec![1, 1, 2, 2, 2, 3]; v.dedup(); v.len() as i32 }

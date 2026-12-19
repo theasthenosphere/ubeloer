@@ -1,0 +1,10 @@
+// R221 -- item M min_parity: an UNANNOTATED (inferred) `let r = &s` deref-compared
+// (`*r == t`). The whole point is the INFERRED form -- every prior deref-eq prog
+// ANNOTATES/params the ref (`let r: &String`), which masked the canon Ty::Ref-drop.
+// s == t == "hi" -> *r == t true -> 1 on BOTH producers (canon was 0 pre-R221).
+fn main() -> i32 {
+    let s = String::from("hi");
+    let t = String::from("hi");
+    let r = &s;
+    if *r == t { 1 } else { 0 }
+}

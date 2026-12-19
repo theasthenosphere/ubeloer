@@ -1,0 +1,24 @@
+// M7 twin (sigil): the `!continue` body arm builds Stmt::Semi(Expr::Continue(None))
+// BYTE-IDENTICAL to mcontinue.ub's Rust `continue;` -> identical ELF. i==5 -> continue
+// skips the add, sum = 50.
+{fn: main}
+  @ret :: i32 :
+  @sum :: i32 : 0
+  @i :: i32 : 0
+  {flow: stmt}
+    !kind : while
+    !cond : lt i 10
+    {body}
+      !set i : add i 1
+      {flow: stmt}
+        !kind : if
+        !cond : eq i 5
+        {then}
+          !continue
+        {/then}
+      {/flow: stmt}
+      !set sum : add sum i
+    {/body}
+  {/flow: stmt}
+  ~result :: i32 : sum
+{/fn: main}

@@ -1,0 +1,20 @@
+// HAZARD: an ACCUMULATOR crossing every length 0..8 via push_str, printed after each
+// push. If any length is silently mis-rendered the sweep pins exactly which one.
+// DERIVATION (hand, BEFORE running): s starts "" and gains one letter per push, so the
+// printed value at step N is the first N letters of "abcdefgh":
+//   P0=[]  P1=[a]  P2=[ab]  P3=[abc]  P4=[abcd]  P5=[abcde]  P6=[abcdef]
+//   P7=[abcdefg]  P8=[abcdefgh]
+// Final s.len()==8, main returns it -> exit 8.
+fn main() -> i32 {
+    let mut s = String::from("");
+    println!("P0=[{}]", s);
+    s.push_str("a"); println!("P1=[{}]", s);
+    s.push_str("b"); println!("P2=[{}]", s);
+    s.push_str("c"); println!("P3=[{}]", s);
+    s.push_str("d"); println!("P4=[{}]", s);
+    s.push_str("e"); println!("P5=[{}]", s);
+    s.push_str("f"); println!("P6=[{}]", s);
+    s.push_str("g"); println!("P7=[{}]", s);
+    s.push_str("h"); println!("P8=[{}]", s);
+    s.len() as i32
+}

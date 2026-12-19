@@ -1,0 +1,2 @@
+// B5-phase1: inferred open-ended-to slice `s[..4]` bound to a `let` -> &str.
+fn main() -> i32 { let s = String::from("hello world"); let sub = s[..4]; sub.len() as i32 }

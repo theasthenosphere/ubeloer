@@ -1,0 +1,1 @@
+fn main() -> i32 { let x:u32=305419896u32; println!("{}", x.rotate_left(0u32)); 0 }

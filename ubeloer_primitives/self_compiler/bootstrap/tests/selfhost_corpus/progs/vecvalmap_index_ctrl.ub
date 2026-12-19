@@ -1,0 +1,14 @@
+// item OO (R248) CONTROL -- a get-bound Vec's index `got[0]` MUST stay correct after the Vec
+// arm retypes `got` to &Vec<i64>. Pre-fix index worked via the type-agnostic VEC_GET (stride
+// 8); post-fix &Vec<i64> still lowers `got[0]` to VEC_GET. Guards that rebuilding &Vec<T>
+// does NOT switch the index to a wrong stride / byte load. got[0] == 7.
+fn main() -> i32 {
+    let mut m: HashMap<String, Vec<i64>> = HashMap::new();
+    let mut v: Vec<i64> = Vec::new();
+    v.push(7);
+    v.push(9);
+    m.insert(String::from("k"), v);
+    let key = String::from("k");
+    let got = m.get(&key).unwrap();
+    got[0] as i32
+}

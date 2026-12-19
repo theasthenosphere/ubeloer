@@ -1,0 +1,11 @@
+// R218 (item J): push_str on a struct-FIELD receiver must mutate the field
+// (not a dead value-copy temp). Build a field String by two push_str calls,
+// then read its length via the FIELD .len() channel (struct-field .len works;
+// only Vec-index .len is independently broken). "ab"+"cde" = "abcde" -> len 5.
+struct S { out: String }
+fn main() -> i32 {
+    let mut s = S { out: String::from("") };
+    s.out.push_str("ab");
+    s.out.push_str("cde");
+    return s.out.len() as i32;
+}

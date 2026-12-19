@@ -1,0 +1,15 @@
+// FAILING-panic twin, sigil `(mac panic ...)` form -- the shape all 11 in-tree panic
+// sites use. Why this file exists: `panic` was on crate_to_elf.ub's
+// is_selfhost_noop_allowed, so it bound to __ubeloer_loud_sink_noop (xor eax,eax; ret)
+// and every `mac panic` in the compiler was DECORATION -- nm put `panic` and the noop
+// stub at the same address, and `(mac panic "x")` then `~result 7` exited 7 with an
+// empty stderr. Here the panic is reached UNCONDITIONALLY, so it MUST abort: eprintln
+// the message, then __panic_abort -> exit_group(101). The `~result 7` tail must NEVER
+// be reached; an exit of 7 means panic did nothing. 101 is derived from what is CORRECT
+// (the panic-abort convention already used by __panic_oob, __panic_assert and
+// panic_runtime.ub's PANIC_EXIT_CODE), not captured from current output. -> 101.
+{fn: main}
+  @ret :: i32 :
+  @_u :: () : (mac panic "boom from sigil panic")
+  ~result :: i32 : 7
+{/fn: main}

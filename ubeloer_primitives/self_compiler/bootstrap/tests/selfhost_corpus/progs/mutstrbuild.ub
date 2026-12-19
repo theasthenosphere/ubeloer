@@ -1,0 +1,12 @@
+// R222 (item I) regression: build a String across several `&mut String` helper
+// calls (roman/base64 accumulator shape). Each add() appends its part THROUGH the
+// &mut ref; out accumulates "AB"+"CDE"+"F" = "ABCDEF" (len 6). Exercises multiple
+// sequential mutations of the same caller String. Expected exit = 6.
+fn add(s: &mut String, part: &str) { s.push_str(part); }
+fn main() -> i32 {
+    let mut out = String::from("");
+    add(&mut out, "AB");
+    add(&mut out, "CDE");
+    add(&mut out, "F");
+    out.len() as i32
+}

@@ -1,0 +1,23 @@
+// R216 regression: byte-literal OR-pattern members (site 3 + resolve_or via 6).
+// g also places an OR-pattern arm before a byte-lit range arm.
+fn f(c: u8) -> i64 {
+    match c {
+        b'a' | b'b' => 1,
+        b'x' | b'y' | b'z' => 2,
+        _ => 0,
+    }
+}
+fn g(c: u8) -> i64 {
+    match c {
+        b'a' | b'b' => 5,
+        b'0'..=b'9' => 7,
+        _ => 0,
+    }
+}
+fn main() -> i32 {
+    // a->1 b->1 x->2 z->2 c->0  => s = 6
+    let s = f(b'a') + f(b'b') + f(b'x') + f(b'z') + f(b'c');
+    // a->5 b->5 '3'->7 z->0  => t = 17
+    let t = g(b'a') + g(b'b') + g(b'3') + g(b'z');
+    (s + t) as i32   // 6 + 17 = 23
+}

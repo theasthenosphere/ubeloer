@@ -1,0 +1,7 @@
+// COMPUTED-WIDE-ARG-TWIN: a u128 ADD used DIRECTLY as a {} format arg (b+b,
+// b=2^64 -> 2^65 = 36893488147419103232). Guards the wide-both-operands add path.
+fn main() -> i32 {
+    let b: u128 = 18446744073709551616;
+    println!("{}", b + b);
+    0
+}

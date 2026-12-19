@@ -1,0 +1,11 @@
+// format! {} of a COMPUTED signed negative (unary neg of a local). Regression from
+// 966586a: signedness was read from the lowered temp type, which is unreliable for a
+// computed operand, so -x rendered unsigned (18446744073709551611). Fixed: signedness
+// is inferred from the arg EXPRESSION (same as println!). -x with x=5 -> "-5".
+// STDOUT "-5\n", exit 0. Sidecar-checked (fmtf_negexpr.out).
+fn main() -> i32 {
+    let x: i64 = 5;
+    let s: String = format!("{}", -x);
+    println!("{}", s);
+    0
+}

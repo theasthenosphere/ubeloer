@@ -1,0 +1,6 @@
+// CLOSURE CAPTURE twin (batch 29, Phase 1): a capturing closure `|x:i32| x + n` that
+// captures the enclosing Copy-scalar `let n`, bound to `f`, called once `f(5)`.
+// Baseline SIGSEGV'd (inert empty Closure aggregate -> CallIndirect into a data ptr).
+// Phase 1 lowers it to a heap env {n} + a lifted __closure_N(n, x) called DIRECTLY with
+// the env fields threaded as leading args. Single Copy-scalar capture. -> 10 + 5 = 15.
+fn main() -> i32 { let n = 10; let f = |x: i32| x + n; f(5) }

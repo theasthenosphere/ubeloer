@@ -1,0 +1,8 @@
+// Mutation THROUGH a &mut range-slice local: `let s=&mut v[1..4]; s[0]=99`. Writes v[1].
+// Oracle: v[1] == 99.
+fn main() -> i32 {
+    let mut v = vec![10, 20, 30, 40, 50];
+    let s = &mut v[1..4];
+    s[0] = 99;
+    v[1] as i32
+}

@@ -1,0 +1,9 @@
+// REGRESSION TWIN (edge): NESTED direct-chain `?`-method — an inner `?`-chain used as an ARGUMENT to
+// an outer `?`-chain's method. The desugar binds a fixed synthetic local `__try_chain`; this guards
+// that nesting is scope-safe (inner block's `let __try_chain` shadows within its own block, no clobber
+// of the outer). `mk(true,30)?.add(mk(true,12)?.rd())` = 30 + 12 = 42.
+struct Bx { v: i32 }
+impl Bx { fn add(&self, k: i32) -> i32 { self.v + k } fn rd(&self) -> i32 { self.v } }
+fn mk(ok: bool, n: i32) -> Result<Bx, i32> { if ok { Ok(Bx { v: n }) } else { Err(1) } }
+fn run() -> Result<i32, i32> { let a = mk(true, 30)?.add(mk(true, 12)?.rd()); Ok(a) }
+fn main() -> i32 { match run() { Ok(v) => v, Err(e) => 100 + e } }

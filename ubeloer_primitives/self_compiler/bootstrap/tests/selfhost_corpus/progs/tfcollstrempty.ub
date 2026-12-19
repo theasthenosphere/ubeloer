@@ -1,0 +1,11 @@
+// ORACLE NOTE: this test's natural answer IS 0 (an emptied/none/zero-count case), which is
+// also what every likely miscompile returns -- a ~result 0 sink, an uninitialised temp, an
+// unlowered path. `main` therefore offsets the probe by 7 so "correctly 0" is distinguishable
+// from "defaulted to 0". The tested logic below is UNCHANGED.
+// Empty source: turbofish `.collect::<String>()` yields an empty (len 0) String.
+// Hand-oracle: 0.
+fn probe() -> i32 {
+    let s = "".chars().collect::<String>();
+    s.len() as i32
+}
+fn main() -> i32 { probe() + 7 }

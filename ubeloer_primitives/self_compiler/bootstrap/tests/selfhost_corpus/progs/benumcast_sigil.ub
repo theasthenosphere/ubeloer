@@ -1,0 +1,24 @@
+{enum: Color}
+  @Red :
+  @Green :
+  @Blue :
+{/enum: Color}
+{enum: E}
+  @A = 5 :
+  @B = 10 :
+{/enum: E}
+{enum: P}
+  @X :
+  @Y( i32 ) :
+  @Z :
+{/enum: P}
+{fn: main}
+  @ret :: i32 :
+  @g (cast Color::Green i32)
+  @bl Color::Blue
+  @blv (cast bl i32)
+  @ea (cast E::A i32)
+  @eb (cast E::B i32)
+  @pz (cast P::Z i32)
+  ~result (add (add (add (add (mul g 1) (mul blv 2)) (mul ea 3)) (mul eb 4)) (mul pz 5))
+{/fn: main}

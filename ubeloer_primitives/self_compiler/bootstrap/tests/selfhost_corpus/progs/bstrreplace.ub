@@ -1,0 +1,7 @@
+// b06d -- `<str>.replace(single_char, repl) -> String` (was identity/wrong). "aaa"
+// replace "a"->"bb" = "bbbbbb"(6); "a_b" replace "_"->"" = "ab"(2). 6+2 = 8. Pins 8.
+fn main() -> i32 {
+    let r = "aaa".replace("a", "bb");
+    let clean = "a_b".replace("_", "");
+    (r.len() + clean.len()) as i32
+}

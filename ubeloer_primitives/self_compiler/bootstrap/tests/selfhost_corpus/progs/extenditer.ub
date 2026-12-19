@@ -1,0 +1,4 @@
+// Vec::extend(w.iter()) drains the STRIPPED by-value receiver: v=[1] + w.iter()=[2,3] ->
+// v=[1,2,3]. Sum via v.iter() = 6. Baseline (broken): the .iter() arg lowered to a reference
+// place, vec_len_into read 0, extend silently no-oped -> v stayed [1], sum 1. Pins canon==stage2==6.
+fn main() -> i32 { let mut v: Vec<i64> = vec![1]; let w: Vec<i64> = vec![2, 3]; v.extend(w.iter()); let mut s: i64 = 0; for x in v.iter() { s += *x; } s as i32 }

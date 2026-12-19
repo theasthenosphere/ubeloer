@@ -1,0 +1,1 @@
+fn main() -> i32 { if is_upper('A') && is_lower('a') && !is_upper('a') && !is_lower('A') { 1 } else { 0 } }

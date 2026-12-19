@@ -1,0 +1,19 @@
+// GATE-3 slice-operand-extras twin (sigil) -- exercises the new PARENTHESIZED (range lo hi)
+// operand form as a for-iter. Unlike cfor_sigil (which uses the bare keyword `range 0 3`
+// recognised on the flow surface), this routes `(range 2 5)` through parse_sigil_operand ->
+// parse_sigil_range(false) -> Expr::Range(Some(2), Some(5), false) -- the SAME node the
+// keyword form and the Rust `2..5` build. BYTE-IDENTICAL to crange.ub -> identical ELF.
+// sum = 2+3+4 = 9; exit = 9.
+{fn: main}
+  @ret :: i32 :
+  @sum :: i32 : 0
+  {flow: stmt}
+    !kind : for
+    !pat : i
+    !iter : (range 2 5)
+    {body}
+      !set sum : add sum i
+    {/body}
+  {/flow: stmt}
+  ~result :: i32 : sum
+{/fn: main}

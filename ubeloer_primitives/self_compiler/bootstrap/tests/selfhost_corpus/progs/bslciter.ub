@@ -1,0 +1,10 @@
+// Range-slice bound to a local, then ITERATED (bare for): `let s=&v[1..4]; for x in s`.
+// Pre-fix this panicked. The descriptor local now iterates via len([desc+8]) + VecGet.
+// Oracle: 20+30+40 = 90.
+fn main() -> i32 {
+    let v = vec![10, 20, 30, 40, 50];
+    let s = &v[1..4];
+    let mut t = 0;
+    for x in s { t += *x; }
+    t as i32
+}

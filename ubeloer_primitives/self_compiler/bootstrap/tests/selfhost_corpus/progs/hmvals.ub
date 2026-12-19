@@ -1,0 +1,13 @@
+// `for v in m.values()` single-projection iteration (was: index-out-of-bounds panic).
+// values {10,20,30} sum = 60.
+fn main() -> i32 {
+    let mut m: HashMap<i32, i32> = HashMap::new();
+    m.insert(1, 10);
+    m.insert(2, 20);
+    m.insert(3, 30);
+    let mut s: i32 = 0;
+    for v in m.values() {
+        s += *v;
+    }
+    s
+}

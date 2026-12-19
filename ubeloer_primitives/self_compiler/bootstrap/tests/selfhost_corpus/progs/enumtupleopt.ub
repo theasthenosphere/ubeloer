@@ -1,0 +1,2 @@
+fn g(k: i64) -> Option<i64> { if k > 0 { Some(k) } else { None } }
+fn main() -> i32 { let r = match (g(3), g(4)) { (Some(x), Some(y)) => x + y, (_, _) => 0 }; r as i32 }

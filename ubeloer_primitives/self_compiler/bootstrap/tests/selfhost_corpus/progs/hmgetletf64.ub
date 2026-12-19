@@ -1,0 +1,11 @@
+// item BB (R233) regression: a let-bound get on a SCALAR (f64) map loses sv's &f64 type
+// so a later `*sv` is ELIDED -> the box POINTER is used as the value (a constant like 64).
+// FACET 1 rebuilds sv:&f64 so `*sv` passes lower_deref's is_ref guard and emits the unbox
+// load; FACET 2 makes `(*sv) as i32` emit cvttsd2si. HashMap<String,f64> {k:42.0} -> 42.
+fn main() -> i32 {
+    let mut m: HashMap<String, f64> = HashMap::new();
+    m.insert(String::from("k"), 42.0);
+    let k = String::from("k");
+    let sv = m.get(&k).unwrap();
+    (*sv) as i32
+}

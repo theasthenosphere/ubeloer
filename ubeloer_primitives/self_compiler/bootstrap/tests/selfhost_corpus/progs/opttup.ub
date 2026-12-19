@@ -1,0 +1,4 @@
+// REGRESSION GUARD (R171): the Some-payload tuple-destructure path (Option<(T,T)>), the
+// other half of the neighbour-miscompile class the batch-5 threshold bug exposed. Exercises
+// `Some((a,b))` extraction + None arm. Some((3,7)) -> a*10+b = 37. Pins canon == stage2 == 37.
+fn main() -> i32 { let o: Option<(i32, i32)> = Some((3, 7)); match o { Some((a, b)) => a * 10 + b, None => 0 } }

@@ -1,0 +1,8 @@
+// M5 twin (sigil DECL): the {const: K} block with the `@ :: TYPE : VALUE` line must
+// build an Item::Const BYTE-IDENTICAL to mconstexpr.ub's Rust `const K: i64 = 42;` ->
+// identical ELF. main stays Rust-dialect (const-in-expr + cast exercise the DECL through
+// real codegen), matching the cstruct_sigil precedent. K=42 -> 43.
+{const: K}
+  @ :: i64 : 42
+{/const: K}
+fn main() -> i32 { (K + 1) as i32 }

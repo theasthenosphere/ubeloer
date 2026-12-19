@@ -1,0 +1,24 @@
+// Allocator size-header fix (realloc COPY fallback). Grow v1 a little, allocate
+// and grow v2 (so v1 is no longer the most-recent allocation), then grow v1 again
+// -- this forces __ubeloer_realloc's alloc-new + copy path rather than in-place
+// growth. The copy must move exactly min(old_size,new_size) bytes from the header,
+// preserving v1's original data. Verify v1 sentinels + tail + v2 tail: 5 checks.
+// Hand-oracle: canon == stage2 == 5.
+fn main() -> i32 {
+    let mut v1: Vec<i32> = Vec::new();
+    v1.push(7);
+    v1.push(8);
+    v1.push(9);
+    let mut v2: Vec<i32> = Vec::new();
+    let mut i: i32 = 0;
+    while i < 50 { v2.push(i); i = i + 1; }
+    let mut j: i32 = 0;
+    while j < 50 { v1.push(100 + j); j = j + 1; }
+    let mut ok: i32 = 0;
+    if v1[0] == 7 { ok = ok + 1; }
+    if v1[1] == 8 { ok = ok + 1; }
+    if v1[2] == 9 { ok = ok + 1; }
+    if v1[52] == 149 { ok = ok + 1; }
+    if v2[49] == 49 { ok = ok + 1; }
+    ok
+}

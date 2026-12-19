@@ -1,0 +1,10 @@
+// BTreeMap::len()/is_empty(): 3 distinct keys -> len 3; empty before insert.
+fn main() -> i32 {
+    let mut m: BTreeMap<i32, i32> = BTreeMap::new();
+    let mut r: i32 = 0;
+    if m.is_empty() { r += 100; }
+    m.insert(5, 1);
+    m.insert(3, 1);
+    m.insert(9, 1);
+    r + (m.len() as i32)
+}

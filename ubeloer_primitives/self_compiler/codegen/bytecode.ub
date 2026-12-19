@@ -1,0 +1,201 @@
+// bytecode.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: Opcode, Instruction, ConstKind, ConstEntry, Import, Export, BytecodeFn, BytecodeModule, BytecodeCrate
+// Depends on: (none)
+
+pub {enum: Opcode}
+  @Nop = 0 :
+  @Load = 1 :
+  @Store = 2 :
+  @LoadMem = 3 :
+  @LoadConstRef = 4 :
+  @Add = 16 :
+  @Sub = 17 :
+  @Mul = 18 :
+  @Div = 19 :
+  @Mod = 20 :
+  @Inc = 21 :
+  @Dec = 22 :
+  @Neg = 23 :
+  @UDiv = 24 :
+  @UMod = 25 :
+  @AddImm = 26 :
+  @SubImm = 27 :
+  @Jmp = 48 :
+  @Jz = 49 :
+  @Jnz = 50 :
+  @Jg = 51 :
+  @Jl = 52 :
+  @Jge = 53 :
+  @Jle = 54 :
+  @Call = 64 :
+  @Return = 65 :
+  @Def = 66 :
+  @Tail = 67 :
+  @ClosureCreate = 68 :
+  @ClosureInvoke = 69 :
+  @ClosureEnvLoad = 70 :
+  @CallIndirect = 71 :
+  @Push = 80 :
+  @Pop = 81 :
+  @Cmp = 96 :
+  @Mov = 97 :
+  @Test = 98 :
+  @Eq = 99 :
+  @Ne = 100 :
+  @Gt = 101 :
+  @Lt = 102 :
+  @Ge = 103 :
+  @Le = 104 :
+  @UGt = 105 :
+  @ULt = 106 :
+  @UGe = 107 :
+  @ULe = 108 :
+  @Syscall = 111 :
+  @Fload = 112 :
+  @Fstore = 113 :
+  @Fadd = 114 :
+  @Fsub = 115 :
+  @Fmul = 116 :
+  @Fdiv = 117 :
+  @Fneg = 118 :
+  @Flt = 119 :
+  @Fgt = 120 :
+  @Fle = 121 :
+  @Fge = 122 :
+  @Feq = 123 :
+  @Fne = 124 :
+  @FcvtI2f = 125 :
+  @FcvtF2i = 126 :
+  @Alloc = 131 :
+  @Free = 132 :
+  @AllocHeap = 133 :
+  @FreeHeap = 134 :
+  @ReallocHeap = 135 :
+  @StoreByteMem = 136 :
+  @LeaField = 137 :
+  @LeaLocal = 138 :
+  @LoadByteMem = 139 :
+  @LoadExtern = 140 :
+  @StoreExtern = 141 :
+  @And = 144 :
+  @Or = 145 :
+  @Xor = 146 :
+  @Not = 147 :
+  @Shl = 148 :
+  @Shr = 149 :
+  @Sar = 150 :
+  @BitNot = 151 :
+  @ShlImm = 152 :
+  @SarImm = 153 :
+  @AndImm = 154 :
+  @OrImm = 155 :
+  @XorImm = 156 :
+  @Print = 187 :
+  @Puts = 188 :
+  @Eprint = 189 :
+  @Eputs = 190 :
+  @Exit = 192 :
+  @ModLoad = 208 :
+  @ModResolve = 209 :
+  @Panic = 217 :
+  @AllocString = 256 :
+  @FreeString = 257 :
+  @StringLen = 258 :
+  @StringConcat = 259 :
+  @StringPushStr = 260 :
+  @VecNew = 272 :
+  @VecPush = 273 :
+  @VecGet = 274 :
+  @VecSet = 275 :
+  @VecLen = 276 :
+  @VecFree = 277 :
+  @VecGetByte = 278 :
+  @VecSetByte = 280 :
+  @StrSlice = 279 :
+  @AggregateNew = 288 :
+  @FieldGet = 289 :
+  @FieldSet = 290 :
+  @EnumNew = 291 :
+  @TagGet = 292 :
+  @EnumFieldGet = 293 :
+  @EnumFieldSet = 294 :
+  @Ref = 304 :
+  @Deref = 305 :
+{/enum: Opcode}
+pub {struct: Instruction}
+  @opcode :: Opcode :
+  @operands :: Vec<i64> :
+{/struct: Instruction}
+pub {enum: ConstKind}
+  @Int :
+  @Float :
+  @Bool :
+  @String :
+  @Unit :
+  @Char :
+{/enum: ConstKind}
+pub {struct: ConstEntry}
+  @kind :: ConstKind :
+  @value :: i64 :
+  @type_tag :: String :
+{/struct: ConstEntry}
+pub {struct: Import}
+  @module_name :: String :
+  @item_name :: String :
+  @kind :: String :
+{/struct: Import}
+pub {struct: Export}
+  @item_name :: String :
+  @kind :: String :
+  @fn_id :: Option<u32> :
+{/struct: Export}
+pub {struct: BytecodeFn}
+  @name :: String :
+  @locals_count :: u32 :
+  @regs_count :: u32 :
+  @param_count :: u32 :
+  // What: whether `param_count` above is a REAL answer or just its zero default.
+  // Why:  ABSENT MUST BE DISTINGUISHABLE FROM ZERO. `param_count: u32 = 0` was
+  //       both "this function takes no arguments" and "nobody told me the arity",
+  //       and the MOM adapter's `if param_count > 0` test read the second meaning
+  //       into the first. Every genuinely NULLARY function therefore fell through
+  //       to the `infer_param_count` heuristic -- a forward linear scan with no
+  //       loop awareness, which over-reports. That is the direct cause of the
+  //       startup OOB: a zero-argument function emitting hundreds of "load stack
+  //       arg" microops reading kilobytes ABOVE rbp. The 6-arg clamp bounded that
+  //       damage; this removes the cause for anything lowered from MIR.
+  //       Set ONLY by the MIR->bytecode lowerer, which knows `body.arg_count`.
+  @param_count_known :: bool :
+  @instructions :: Vec<Instruction> :
+  @is_generic :: bool :
+{/struct: BytecodeFn}
+pub {struct: BytecodeModule}
+  @name :: String :
+  @functions :: Vec<BytecodeFn> :
+  @consts :: Vec<ConstEntry> :
+  @imports :: Vec<Import> :
+  @exports :: Vec<Export> :
+{/struct: BytecodeModule}
+pub {struct: BytecodeCrate}
+  @name :: String :
+  @modules :: Vec<BytecodeModule> :
+  @version :: String :
+  @target_triple :: String :
+  @enum_variants :: Vec<(String, Vec<String>)> :
+{/struct: BytecodeCrate}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      170

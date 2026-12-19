@@ -1,0 +1,2 @@
+fn g(k: i64) -> Result<i64, i64> { if k > 0 { Ok(k) } else { Err(k) } }
+fn main() -> i32 { let r = match (g(3), g(4)) { (Ok(x), Ok(y)) => x + y, (_, _) => 0 }; r as i32 }

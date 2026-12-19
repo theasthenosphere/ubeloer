@@ -1,0 +1,15 @@
+// REGRESSION TWIN: BTreeMap<String,_> ordered iteration with MULTI-char keys (exercises the
+// lexicographic byte-loop of __ubeloer_str_lt, complementing btstriter's single-char c/a/b).
+// Keys inserted out of order (banana=2, apple=1, cherry=3); iteration MUST yield ascending
+// lexicographic order apple(1) < banana(2) < cherry(3) => acc = 123. Self-host-safe.
+fn main() -> i32 {
+    let mut m: BTreeMap<String, i32> = BTreeMap::new();
+    m.insert(String::from("banana"), 2);
+    m.insert(String::from("apple"), 1);
+    m.insert(String::from("cherry"), 3);
+    let mut acc: i32 = 0;
+    for (k, v) in &m {
+        acc = acc * 10 + *v;
+    }
+    acc
+}

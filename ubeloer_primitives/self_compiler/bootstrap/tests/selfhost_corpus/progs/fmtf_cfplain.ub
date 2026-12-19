@@ -1,0 +1,7 @@
+// COMPUTED float expr as a DIRECT println! arg — was <UBELOER:UNPRINTABLE-FMT-ARG>
+// (float classifier didn't recognise Binary exprs). 0.0 - 1.5 -> "-1.5".
+// STDOUT "-1.5\n", exit 0. Sidecar-checked (fmtf_cfplain.out).
+fn main() -> i32 {
+    println!("{}", 0.0 - 1.5);
+    0
+}

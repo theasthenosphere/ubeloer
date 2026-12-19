@@ -1,0 +1,45 @@
+// Experimental fixed-difficulty block headers. The caller supplies the
+// network's trusted target and expected parent/height. No peer consensus.
+fn block_u64(out: &mut Vec<u8>, value: u64) {
+    let mut i: usize = 0;
+    while i < 8 { out.push(((value >> ((7 - i) * 8)) & 255) as u8); i = i + 1; }
+}
+
+pub fn block_header_hash(chain_id: u64, height: u64, parent: &[u32; 8],
+                         root: &[u32; 8], timestamp: u64, nonce: u64) -> [u32; 8] {
+    let mut data: Vec<u8> = Vec::new();
+    // ASCII "UBEL-BLOCK-v1" followed by a zero separator.
+    data.push(85); data.push(66); data.push(69); data.push(76); data.push(45);
+    data.push(66); data.push(76); data.push(79); data.push(67); data.push(75);
+    data.push(45); data.push(118); data.push(49); data.push(0);
+    block_u64(&mut data, chain_id); block_u64(&mut data, height);
+    let p = native_ledger::ledger_digest_bytes(parent);
+    let r = native_ledger::ledger_digest_bytes(root);
+    let mut i: usize = 0;
+    while i < 32 { data.push(p[i]); i = i + 1; }
+    let mut j: usize = 0;
+    while j < 32 { data.push(r[j]); j = j + 1; }
+    block_u64(&mut data, timestamp); block_u64(&mut data, nonce);
+    native_ledger::sha256(&data)
+}
+
+// Hash words are in network order. Equality meets the target.
+pub fn block_meets_target(hash: &[u32; 8], target: &[u32; 8]) -> bool {
+    let mut i: usize = 0;
+    while i < 8 {
+        if hash[i] < target[i] { return true; }
+        if hash[i] > target[i] { return false; }
+        i = i + 1;
+    }
+    true
+}
+
+pub fn block_validate(chain_id: u64, height: u64, parent: &[u32; 8], root: &[u32; 8],
+                      timestamp: u64, nonce: u64, expected_height: u64,
+                      expected_parent: &[u32; 8], target: &[u32; 8]) -> bool {
+    if height != expected_height || !native_ledger::ledger_equal(parent, expected_parent) {
+        return false;
+    }
+    let hash = block_header_hash(chain_id, height, parent, root, timestamp, nonce);
+    block_meets_target(&hash, target)
+}

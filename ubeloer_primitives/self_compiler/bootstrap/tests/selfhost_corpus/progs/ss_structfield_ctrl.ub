@@ -1,0 +1,23 @@
+// item SS CONTROL -- the FIELD-base arm's GUARD must not over-reach. Three
+// struct-field neighbors of the fixed shape, fused: (a) i64 tuple element
+// `a.t.1` on (String,i64) = 7 -- a numeric slot the String override must leave
+// alone; (b) Vec tuple element `b.t.0.len()` on (Vec<i64>,i64) = 4 -- MUST stay
+// __ubeloer_vec_len (reads the length header at [ptr+8]); the SS Field arm
+// resolves element 0 to "Vec" so the callsite String override does NOT fire; a
+// too-broad guard would force String::len here and misread; (c) DIRECT struct-
+// field String `c.name.len()` = 3 -- a String FIELD, not a tuple element (non-
+// numeric field, so tuple_field_recv_name returns "" and the field's own dispatch
+// path handles it). All three are UNCHANGED pre AND post item SS. Encoded so any
+// single regression shifts the exit: 7*20 + 4*5 + 3 = 163.
+struct FI { t: (String, i64) }
+struct FV { t: (Vec<i64>, i64) }
+struct FS { name: String }
+fn main() -> i32 {
+    let a = FI { t: (String::from("zzz"), 7i64) };
+    let x = (a.t.1 & 0xff) as i32;
+    let b = FV { t: (vec![1, 2, 3, 4], 0i64) };
+    let y = b.t.0.len() as i32;
+    let c = FS { name: String::from("cat") };
+    let z = c.name.len() as i32;
+    x * 20 + y * 5 + z
+}

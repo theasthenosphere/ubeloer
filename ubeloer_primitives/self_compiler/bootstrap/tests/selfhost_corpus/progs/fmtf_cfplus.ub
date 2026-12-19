@@ -1,0 +1,6 @@
+// COMPUTED float expr (positive, Add) via format! {} — was empty String.
+// 1.0 + 0.5 -> "1.5". STDOUT "1.5\n", exit 0. Sidecar-checked.
+fn main() -> i32 {
+    println!("{}", format!("{}", 1.0 + 0.5));
+    0
+}

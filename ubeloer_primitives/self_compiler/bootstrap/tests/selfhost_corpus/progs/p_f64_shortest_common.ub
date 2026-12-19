@@ -1,0 +1,20 @@
+// NEW TWIN (shortest-round-trip f64 Display): the everyday values, including the
+// exact case the old truncating dtoa got WRONG. 5e-7 needs 7 fractional digits and
+// the old renderer carried 6, so it printed "0"; Rust prints "0.0000005". 0.1 is
+// the canonical shortest-round-trip case (the stored double is
+// 0.1000000000000000055511151231257827..., and the SHORTEST decimal that
+// round-trips to it is exactly "0.1" -- a truncating renderer cannot know that).
+// Expectations derived from real rustc, never from this compiler.
+fn main() -> i32 {
+    let a: f64 = 5e-7;
+    println!("{}", a);
+    let b: f64 = 0.1;
+    println!("{}", b);
+    let c: f64 = 1.0;
+    println!("{}", c);
+    let d: f64 = 0.3;
+    println!("{}", d);
+    let e: f64 = 1e-7;
+    println!("{}", e);
+    105
+}

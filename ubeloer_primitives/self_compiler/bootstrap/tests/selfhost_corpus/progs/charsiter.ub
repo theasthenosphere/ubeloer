@@ -1,0 +1,6 @@
+// W: `for c in s.chars()` had NO for-loop detector -> fell to the R217 __panic_oob loud
+// stub (exit 101), exactly as .as_bytes() did before R227. detect_str_chars_source now
+// routes .chars() to the SAME str+4+i byte scan, binding `c` typed Ty::Char (ASCII char
+// == byte value), so `c as i64` yields the codepoint. 'a'+'b'+'c' = 97+98+99 = 294;
+// 294 & 0xff = 38. Pins canon == stage2 == 38.
+fn main() -> i32 { let s = String::from("abc"); let mut n: i64 = 0; for c in s.chars() { n = n + (c as i64); } n as i32 }

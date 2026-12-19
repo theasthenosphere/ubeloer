@@ -1,0 +1,59 @@
+{fn: tick}
+  {params}
+    @n :: i32 :
+  {/params}
+  @ret :: bool :
+  @_u :: () : (mac println "{}" n)
+  ~result :: bool : (ne n 6)
+{/fn: tick}
+{fn: main}
+  @ret :: i32 :
+  @acc :: i32 : 0
+  {flow: stmt}
+    !kind : if
+    !cond : (and false (fcall tick 1))
+    {then}
+    {/then}
+    {else}
+      !set acc : add acc 1
+    {/else}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (or true (fcall tick 2))
+    {then}
+      !set acc : add acc 2
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (and true (fcall tick 3))
+    {then}
+      !set acc : add acc 4
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (or false (fcall tick 4))
+    {then}
+      !set acc : add acc 8
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (and (fcall tick 5) (or (fcall tick 6) (fcall tick 7)))
+    {then}
+      !set acc : add acc 16
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (or (and (fcall tick 8) false) (and false (fcall tick 9)))
+    {then}
+    {/then}
+    {else}
+      !set acc : add acc 32
+    {/else}
+  {/flow: stmt}
+  ~result :: i32 : acc
+{/fn: main}

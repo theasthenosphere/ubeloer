@@ -1,0 +1,4 @@
+// Stage 3 bounds-check guard (str-byte READ): in-bounds held-local as_bytes index.
+// `let b = s.as_bytes(); b[1]` routes through the as_bytes fat-ptr {data@0,len@8} and
+// the Stage-2-checked VEC_GET_BYTE; b[1] is in bounds (len 3) -> byte 'b' = 98.
+fn main() -> i32 { let s = "abc"; let b = s.as_bytes(); (b[1]) as i32 }

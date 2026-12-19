@@ -1,0 +1,15 @@
+// item KK (R243) regression -- a DIRECT deref cast `(*x) as i64` where x is a match-bound
+// enum-payload &f64 (from `match &e { E::A(x) => ... }`). Pre-fix lower_as's src_is_float
+// had NO Unary(Deref) arm and the BB/CC deref_cast_float path only covers HashMap get-chains
+// / scalar_get_float_locals -- NOT a match-bound payload -> infer(*x) Trap-2 non-float ->
+// CastKind::Misc -> Mov of the raw f64 bits (20.0's low dword = 0) -> canon==stage2==0.
+// The fix routes the Unary(Deref) inner through expr_resolves_float (Deref -> Path ->
+// local_is_float_or_ref_float peels the &f64) -> cvttsd2si -> 20. {20.0} -> 20 & 0xff = 20.
+enum E { A(f64), B }
+fn main() -> i32 {
+    let e = E::A(20.0);
+    match &e {
+        E::A(x) => (*x as i64 & 0xff) as i32,
+        E::B => 0,
+    }
+}

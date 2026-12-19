@@ -1,0 +1,462 @@
+// microop.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: Target, RegClass, PhysReg, RAX, RCX, RDX, RBX, RSP, RBP, RSI, RDI, R8, … (+39 more)
+// Depends on: stdlib
+
+{use: crate::stdlib::{String, Vec, HashMap, Option, Result, Box}}
+pub {enum: Target}
+  @X86_64Linux :
+  @ARM64Linux :
+  @RiscV64Linux :
+{/enum: Target}
+pub {enum: RegClass}
+  @GPR :
+  @XMM :
+  @STACK :
+  @FLAGS :
+{/enum: RegClass}
+pub {struct: PhysReg}
+  @cls :: RegClass :
+  @idx :: usize :
+{/struct: PhysReg}
+{impl: PhysReg}
+  pub {fn: new}
+    {params}
+      @cls :: RegClass :
+      @idx :: usize :
+    {/params}
+    @ret :: PhysReg :
+    ~result (new PhysReg cls cls idx idx)
+  {/fn: new}
+  pub {fn: gpr}
+    {params}
+      @idx :: usize :
+    {/params}
+    @ret :: PhysReg :
+    ~result (new PhysReg cls RegClass::GPR idx idx)
+  {/fn: gpr}
+  pub {fn: xmm}
+    {params}
+      @idx :: usize :
+    {/params}
+    @ret :: PhysReg :
+    ~result (new PhysReg cls RegClass::XMM idx idx)
+  {/fn: xmm}
+  pub {fn: stack}
+    {params}
+      @idx :: usize :
+    {/params}
+    @ret :: PhysReg :
+    ~result (new PhysReg cls RegClass::STACK idx idx)
+  {/fn: stack}
+{/impl: PhysReg}
+pub {const: RAX}
+  @ :: PhysReg : (new PhysReg cls RegClass::GPR idx 0)
+{/const: RAX}
+pub {const: RCX}
+  @ :: PhysReg : (new PhysReg cls RegClass::GPR idx 1)
+{/const: RCX}
+pub {const: RDX}
+  @ :: PhysReg : (new PhysReg cls RegClass::GPR idx 2)
+{/const: RDX}
+pub {const: RBX}
+  @ :: PhysReg : (new PhysReg cls RegClass::GPR idx 3)
+{/const: RBX}
+pub {const: RSP}
+  @ :: PhysReg : (new PhysReg cls RegClass::GPR idx 4)
+{/const: RSP}
+pub {const: RBP}
+  @ :: PhysReg : (new PhysReg cls RegClass::GPR idx 5)
+{/const: RBP}
+pub {const: RSI}
+  @ :: PhysReg : (new PhysReg cls RegClass::GPR idx 6)
+{/const: RSI}
+pub {const: RDI}
+  @ :: PhysReg : (new PhysReg cls RegClass::GPR idx 7)
+{/const: RDI}
+pub {const: R8}
+  @ :: PhysReg : (new PhysReg cls RegClass::GPR idx 8)
+{/const: R8}
+pub {const: R9}
+  @ :: PhysReg : (new PhysReg cls RegClass::GPR idx 9)
+{/const: R9}
+pub {const: R10}
+  @ :: PhysReg : (new PhysReg cls RegClass::GPR idx 10)
+{/const: R10}
+pub {const: R11}
+  @ :: PhysReg : (new PhysReg cls RegClass::GPR idx 11)
+{/const: R11}
+pub {const: R12}
+  @ :: PhysReg : (new PhysReg cls RegClass::GPR idx 12)
+{/const: R12}
+pub {const: R13}
+  @ :: PhysReg : (new PhysReg cls RegClass::GPR idx 13)
+{/const: R13}
+pub {const: R14}
+  @ :: PhysReg : (new PhysReg cls RegClass::GPR idx 14)
+{/const: R14}
+pub {const: R15}
+  @ :: PhysReg : (new PhysReg cls RegClass::GPR idx 15)
+{/const: R15}
+pub {const: XMM0}
+  @ :: PhysReg : (new PhysReg cls RegClass::XMM idx 0)
+{/const: XMM0}
+pub {const: XMM1}
+  @ :: PhysReg : (new PhysReg cls RegClass::XMM idx 1)
+{/const: XMM1}
+pub {enum: MicroopKind}
+  @LoadR :
+  @StoreR :
+  @StoreByteR :
+  @LoadByteR :
+  @LoadImm :
+  @LoadConstRef :
+  @Lea :
+  @LeaLocal :
+  @LoadExtern :
+  @StoreExtern :
+  @AddR :
+  @SubR :
+  @MulR :
+  @DivR :
+  @ModR :
+  @NegR :
+  @IncR :
+  @DecR :
+  @MovR :
+  @Fadd :
+  @Fsub :
+  @Fmul :
+  @Fdiv :
+  @Fneg :
+  @Fsqrt :
+  @Fcmp :
+  @Fmov :
+  @Fload :
+  @Fstore :
+  @FcvtI2f :
+  @FcvtF2i :
+  @AndR :
+  @OrR :
+  @XorR :
+  @NotR :
+  @ShlR :
+  @ShrR :
+  @SarR :
+  @Br :
+  @BrIf :
+  @BrTable :
+  @CmpR :
+  @TestR :
+  @CallDirect :
+  @CallIndirect :
+  @Ret :
+  @PushR :
+  @PopR :
+  @Alloca :
+  @StoreLocal :
+  @LoadLocal :
+  @AtomicLoad :
+  @AtomicStore :
+  @AtomicCas :
+  @AtomicFadd :
+  @Vload :
+  @Vstore :
+  @Vadd :
+  @Vsub :
+  @Vmul :
+  @Vfma :
+  @Vreduce :
+  @Syscall :
+  @Trap :
+  @Brk :
+  @Nop :
+  @UDivR :
+  @UModR :
+  @BitNotR :
+  @MovqToXmm :
+  @MovqFromXmm :
+  @LeaSym :
+  @LoadRIdx :
+  @LeaIdx :
+{/enum: MicroopKind}
+pub {const: CC_EQ}
+  @ :: usize : 0
+{/const: CC_EQ}
+pub {const: CC_NE}
+  @ :: usize : 1
+{/const: CC_NE}
+pub {const: CC_LT}
+  @ :: usize : 2
+{/const: CC_LT}
+pub {const: CC_GT}
+  @ :: usize : 3
+{/const: CC_GT}
+pub {const: CC_LE}
+  @ :: usize : 4
+{/const: CC_LE}
+pub {const: CC_GE}
+  @ :: usize : 5
+{/const: CC_GE}
+pub {const: CC_Z}
+  @ :: usize : 6
+{/const: CC_Z}
+pub {const: CC_NZ}
+  @ :: usize : 7
+{/const: CC_NZ}
+pub {const: CC_UGT}
+  @ :: usize : 8
+{/const: CC_UGT}
+pub {const: CC_ULT}
+  @ :: usize : 9
+{/const: CC_ULT}
+pub {const: CC_UGE}
+  @ :: usize : 10
+{/const: CC_UGE}
+pub {const: CC_ULE}
+  @ :: usize : 11
+{/const: CC_ULE}
+pub {const: CC_P}
+  @ :: usize : 12
+{/const: CC_P}
+pub {const: CC_NP}
+  @ :: usize : 13
+{/const: CC_NP}
+pub {const: ALLOC_HEAP_FN_ID}
+  @ :: usize : 60000
+{/const: ALLOC_HEAP_FN_ID}
+pub {enum: MopOperand}
+  @Reg( PhysReg ) :
+  @Imm( i64 ) :
+  @Label( usize ) :
+  @FnRef( usize ) :
+  @Mem( PhysReg, i64 ) :
+  @Cond( usize ) :
+  @DataRef( usize ) :
+  @SymRef( String ) :
+{/enum: MopOperand}
+pub {struct: Microop}
+  @kind :: MicroopKind :
+  @operands :: Vec<MopOperand> :
+  @comment :: String :
+{/struct: Microop}
+{impl: Microop}
+  pub {fn: new}
+    {params}
+      @kind :: MicroopKind :
+      @operands :: Vec<MopOperand> :
+    {/params}
+    @ret :: Microop :
+    ~result (new Microop kind kind operands operands comment (fcall String::new))
+  {/fn: new}
+  pub {fn: with_comment}
+    {params}
+      @kind :: MicroopKind :
+      @operands :: Vec<MopOperand> :
+      @comment :: String :
+    {/params}
+    @ret :: Microop :
+    ~result (new Microop kind kind operands operands comment comment)
+  {/fn: with_comment}
+{/impl: Microop}
+pub {struct: MicroopFn}
+  @name :: String :
+  @microops :: Vec<Microop> :
+  @register_count :: usize :
+  @const_refs :: Vec<usize> :
+  @frame_size :: usize :
+  @prologue_len :: usize :
+  @epilogue_start :: usize :
+{/struct: MicroopFn}
+{impl: MicroopFn}
+  pub {fn: new}
+    {params}
+      @name :: String :
+    {/params}
+    @ret :: MicroopFn :
+    ~result (new MicroopFn name name microops (fcall Vec::new) register_count 0 const_refs (fcall Vec::new) frame_size 0 prologue_len 0 epilogue_start 0)
+  {/fn: new}
+  pub {fn: microop_count}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: usize :
+    ~result (call (field self microops) len)
+  {/fn: microop_count}
+  pub {fn: emit}
+    {params}
+      @self :: refmutself :
+      @mop :: Microop :
+    {/params}
+    @ret :: usize :
+    @idx (call (field self microops) len)
+    !do : (call (field self microops) push mop)
+    ~result idx
+  {/fn: emit}
+{/impl: MicroopFn}
+pub {struct: DataSegment}
+  @data :: Vec<u8> :
+  @entries :: Vec<(usize, usize)> :
+{/struct: DataSegment}
+{impl: DataSegment}
+  pub {fn: new}
+    @ret :: DataSegment :
+    ~result (new DataSegment data (fcall Vec::new) entries (fcall Vec::new))
+  {/fn: new}
+  pub {fn: total_size}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: usize :
+    ~result (call (field self data) len)
+  {/fn: total_size}
+{/impl: DataSegment}
+pub {struct: Relocation}
+  @microop_fn_idx :: usize :
+  @microop_idx :: usize :
+  @operand_idx :: usize :
+  @target_fn_name :: String :
+  @kind :: String :
+{/struct: Relocation}
+pub {struct: MicroopModule}
+  @name :: String :
+  @functions :: Vec<MicroopFn> :
+  @data_segment :: DataSegment :
+  @relocations :: Vec<Relocation> :
+  // Linker symbol names of the same-file statics this module DEFINES, so the
+  // ELF emitter can give each one real storage. Mirrors canon
+  // mom/microop.py:472 `bss_symbols: List[str]`, populated by the adapter from
+  // the bytecode const table (mom/adapter.py:1009-1013). Empty for a module
+  // that declares no static; a name here is a DEFINITION, never a mere
+  // reference to something another object file provides.
+  @bss_symbols :: Vec<String> :
+  // Initializer VALUES for the statics named in bss_symbols, index-aligned with
+  // it. Kept as a PARALLEL field rather than changing bss_symbols to a Vec of
+  // pairs: every consumer indexes bss_symbols as a Vec<String> directly, and the
+  // `new MicroopModule ...` constructor is positional, so widening the element
+  // type would touch every one of those sites for no gain.
+  //
+  // A name with initializer 0 and a name with NO initializer are deliberately the
+  // same thing here (both zero the slot) -- the two are only distinguished
+  // further upstream, at codegen, where a non-foldable initializer is REFUSED
+  // rather than silently zeroed.
+  @bss_inits :: Vec<i64> :
+{/struct: MicroopModule}
+{impl: MicroopModule}
+  pub {fn: new}
+    {params}
+      @name :: String :
+    {/params}
+    @ret :: MicroopModule :
+    ~result (new MicroopModule name name functions (fcall Vec::new) data_segment (fcall DataSegment::new) relocations (fcall Vec::new) bss_symbols (fcall Vec::new) bss_inits (fcall Vec::new))
+  {/fn: new}
+  pub {fn: function_count}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: usize :
+    ~result (call (field self functions) len)
+  {/fn: function_count}
+  pub {fn: total_microop_count}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: usize :
+    @total :: usize : 0
+    {flow: stmt}
+      !kind : for
+      !pat : f
+      !iter : (ref (field self functions))
+      {body}
+        !set total : (add total (call f microop_count))
+      {/body}
+    {/flow: stmt}
+    ~result total
+  {/fn: total_microop_count}
+{/impl: MicroopModule}
+pub {struct: MicroopCrate}
+  @name :: String :
+  @modules :: Vec<MicroopModule> :
+  @target :: Target :
+  @version :: String :
+  @enum_variants :: Vec<(String, Vec<String>)> :
+{/struct: MicroopCrate}
+{impl: MicroopCrate}
+  pub {fn: new}
+    {params}
+      @name :: String :
+      @target :: Target :
+    {/params}
+    @ret :: MicroopCrate :
+    ~result (new MicroopCrate name name modules (fcall Vec::new) target target version (fcall String::from "0.1.0") enum_variants (fcall Vec::new))
+  {/fn: new}
+  pub {fn: total_functions}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: usize :
+    @total :: usize : 0
+    {flow: stmt}
+      !kind : for
+      !pat : m
+      !iter : (ref (field self modules))
+      {body}
+        !set total : (add total (call m function_count))
+      {/body}
+    {/flow: stmt}
+    ~result total
+  {/fn: total_functions}
+  pub {fn: total_microops}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: usize :
+    @total :: usize : 0
+    {flow: stmt}
+      !kind : for
+      !pat : m
+      !iter : (ref (field self modules))
+      {body}
+        !set total : (add total (call m total_microop_count))
+      {/body}
+    {/flow: stmt}
+    ~result total
+  {/fn: total_microops}
+  pub {fn: module_by_name}
+    {params}
+      @self :: refself :
+      @name :: &str :
+    {/params}
+    @ret :: Option<&MicroopModule> :
+    {flow: stmt}
+      !kind : for
+      !pat : m
+      !iter : (ref (field self modules))
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (eq (field m name) name)
+          {then}
+            !return : (fcall Some m)
+          {/then}
+        {/flow: result}
+      {/body}
+    {/flow: stmt}
+    ~result None
+  {/fn: module_by_name}
+{/impl: MicroopCrate}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      443

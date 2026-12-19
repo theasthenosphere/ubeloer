@@ -1,0 +1,7 @@
+// GATE-3 slice-6' twin (Rust dialect): a struct LITERAL constructed then field-read
+// entirely inside main. `P { x: 7, y: 9 }` is Expr::Struct(Path(P), [x:7, y:9], None);
+// `p.x + p.y` two Expr::Field under Binary::Add. i32 fields => the i32 return needs NO
+// `as` cast (there is no sigil cast form yet), keeping the sigil twin fully self-contained.
+// x=7,y=9 -> 16.
+struct P { x: i32, y: i32 }
+fn main() -> i32 { let p: P = P { x: 7, y: 9 }; p.x + p.y }

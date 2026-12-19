@@ -1,0 +1,8 @@
+// b14 regression: an out-of-range fixed-array READ must PANIC (exit 101), not silently
+// read past the inline block (a controlled OOB-read primitive). a[7] on [i64;4] -> idx
+// 7 >= 4 -> __panic_oob -> exit_group(101). Unfixed: silent OOB read -> exit 0.
+fn main() -> i32 {
+    let a = [1, 2, 3, 4];
+    let i = 7;
+    a[i]
+}

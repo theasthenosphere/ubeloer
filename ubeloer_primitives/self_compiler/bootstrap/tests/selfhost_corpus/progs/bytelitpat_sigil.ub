@@ -1,0 +1,54 @@
+{fn: classify}
+  {params}
+    @c :: u8 :
+  {/params}
+  @ret :: i64 :
+  {flow: result}
+    !kind : match
+    !scrut : c
+    {arm}
+      !pat : b'#'
+      ~body : 1
+    {/arm}
+    {arm}
+      !pat : b'-'
+      ~body : 2
+    {/arm}
+    {arm}
+      !pat : b'>'
+      ~body : 4
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : 8
+    {/arm}
+  {/flow: result}
+{/fn: classify}
+{fn: digit_or_hash}
+  {params}
+    @c :: u8 :
+  {/params}
+  @ret :: i64 :
+  {flow: result}
+    !kind : match
+    !scrut : c
+    {arm}
+      !pat : b'#'
+      ~body : 100
+    {/arm}
+    {arm}
+      !pat : rangeinc(b'0' b'9')
+      ~body : 3
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : 0
+    {/arm}
+  {/flow: result}
+{/fn: digit_or_hash}
+{fn: main}
+  @ret :: i32 :
+  @a (add (add (add (fcall classify b'#') (fcall classify b'-')) (fcall classify b'>')) (fcall classify b'z'))
+  @b (add (add (fcall digit_or_hash b'#') (fcall digit_or_hash b'5')) (fcall digit_or_hash b'x'))
+  ~result (cast (add a b) i32)
+{/fn: main}

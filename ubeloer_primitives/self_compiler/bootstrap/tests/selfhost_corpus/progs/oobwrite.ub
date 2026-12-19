@@ -1,0 +1,9 @@
+// STAGE-1 bounds-check guard: OOB Vec WRITE must PANIC (exit 101), not silently
+// write past the buffer (the confirmed controlled-OOB-WRITE gadget). v[5]=99 with
+// len 2 -> idx 5 >= len -> __panic_oob -> exit_group(101).
+fn main() -> i32 {
+    let mut v: Vec<i32> = Vec::new();
+    v.push(1); v.push(2);
+    v[5] = 99;
+    v[0]
+}

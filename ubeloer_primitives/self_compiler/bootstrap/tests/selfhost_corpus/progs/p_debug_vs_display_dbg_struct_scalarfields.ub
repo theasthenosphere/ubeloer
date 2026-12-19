@@ -1,0 +1,6 @@
+struct R { c: char, b: bool, u: u8, s: &str }
+fn main() -> i32 {
+    let r = R { c: 'A', b: false, u: 65, s: "hi" };
+    println!("{:?}", r);
+    0
+}

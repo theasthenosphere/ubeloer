@@ -1,0 +1,5 @@
+// enum-explicit-discriminant: VARIABLE cast reads the runtime tag, which
+// construction now stores as the explicit disc. e = E::C; e as i32 -> 9
+// (was 2 = ordinal before the fix: the key case this batch repairs).
+enum E { A = 1, B = 5, C = 9 }
+fn main() -> i32 { let e: E = E::C; e as i32 }

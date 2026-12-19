@@ -1,0 +1,45 @@
+// item FF (R236) regression -- the bytecode-interpreter shape: a struct-FIELD map
+// get-bind-deref inside a while-loop over a Vec<enum>, accumulating the deref'd values.
+// This is exactly the Instr::Get arm of the min_ff bytecode interpreter: `match &prog[i] {
+// Instr::Get(name) => { let sv = vm.vars.get(name).unwrap(); let val = *sv; ... } }` where
+// `name` is a match-bound &String enum payload and `vm.vars` is a HashMap FIELD. Pre-fix
+// the `*sv` unbox was elided (Field-receiver resolver gap) so every accumulate added a box
+// pointer, not the stored value -> canon != stage2. acc = 10 + 20 + 10 = 40 -> 40.
+enum Instr {
+    Set(String),
+    Get(String),
+}
+struct Vm {
+    vars: HashMap<String, i64>,
+    acc: i64,
+}
+fn run(vm: &mut Vm, prog: &Vec<Instr>) {
+    let n = prog.len();
+    let mut i: usize = 0;
+    let mut counter: i64 = 0;
+    while i < n {
+        match &prog[i] {
+            Instr::Set(name) => {
+                counter = counter + 10;
+                vm.vars.insert(name.clone(), counter);
+            }
+            Instr::Get(name) => {
+                let sv = vm.vars.get(name).unwrap();
+                let val = *sv;
+                vm.acc = vm.acc + val;
+            }
+        }
+        i = i + 1;
+    }
+}
+fn main() -> i32 {
+    let mut prog: Vec<Instr> = Vec::new();
+    prog.push(Instr::Set(String::from("a")));
+    prog.push(Instr::Set(String::from("b")));
+    prog.push(Instr::Get(String::from("a")));
+    prog.push(Instr::Get(String::from("b")));
+    prog.push(Instr::Get(String::from("a")));
+    let mut vm = Vm { vars: HashMap::new(), acc: 0 };
+    run(&mut vm, &prog);
+    (vm.acc & 0xff) as i32
+}

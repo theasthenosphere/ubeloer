@@ -1,0 +1,12 @@
+// CONTROL (unregressed): a BARE u8 (NO `as char` cast) must still render the NUMBER,
+// not a char. The As-cast detection must fire ONLY on Expr::As, never on a plain int
+// literal. format!("{}", 65u8) -> "65" (len 2, bytes '6'=54, '5'=53), NOT "A". Exit 42.
+fn main() -> i32 {
+    let s = format!("{}", 65u8);
+    let b = s.as_bytes();
+    if s.len() == 2 && b[0] == 54 && b[1] == 53 {
+        42
+    } else {
+        1
+    }
+}

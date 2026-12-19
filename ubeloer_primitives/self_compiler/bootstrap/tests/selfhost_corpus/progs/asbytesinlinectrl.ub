@@ -1,0 +1,12 @@
+// R235 (item DD) CONTROL -- the INLINE `for b in s.as_bytes().iter()` form (R227) must stay
+// UNCHANGED: it routes through detect_str_bytes_source (peel .iter() -> `.as_bytes()`
+// MethodCall receiver) to lower_for_str_bytes, a path the R235 detect_slice_local_iter arm
+// never touches (the inline receiver is a MethodCall, not a Path local, so it never reaches
+// the as_bytes_locals membership test). Distinct string from the let-bound progs: "AZ"
+// bytes 65+90 = 155. Pins canon == stage2 == 155.
+fn main() -> i32 {
+    let s = String::from("AZ");
+    let mut cnt: i64 = 0;
+    for b in s.as_bytes().iter() { cnt = cnt + (*b as i64); }
+    cnt as i32
+}

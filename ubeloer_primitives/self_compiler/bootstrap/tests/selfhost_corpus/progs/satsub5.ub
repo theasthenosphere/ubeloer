@@ -1,0 +1,1 @@
+fn main() -> i32 { if 5u64.saturating_sub(9u64) == 0u64 { 31 } else { 0 } }

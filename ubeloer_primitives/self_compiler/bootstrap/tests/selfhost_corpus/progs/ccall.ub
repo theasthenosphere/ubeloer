@@ -1,0 +1,2 @@
+fn helper() -> i32 { 3 }
+fn main() -> i32 { helper() }

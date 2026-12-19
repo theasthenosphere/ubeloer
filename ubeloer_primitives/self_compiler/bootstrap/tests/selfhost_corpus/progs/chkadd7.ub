@@ -1,0 +1,1 @@
+fn main() -> i32 { match 18446744073709551615u64.checked_add(1u64) { Some(v) => 1, None => 107 } }

@@ -1,0 +1,1 @@
+fn main() -> i32 { if 255u8.wrapping_add(2u8) == 1u8 { if 200u8.saturating_add(100u8) == 255u8 { if 6i32 * 7i32 == 42i32 { 123 } else { 3 } } else { 2 } } else { 1 } }

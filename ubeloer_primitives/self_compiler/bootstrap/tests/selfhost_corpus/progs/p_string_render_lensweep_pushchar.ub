@@ -1,0 +1,20 @@
+// HAZARD: the .push(char) build route across lengths 0..8 (distinct codegen from
+// push_str: single-byte append + realloc write-back). Printed at every length.
+// DERIVATION (hand, BEFORE running): c starts "" ; pushes 'a'..'h' one per step, so
+// step N prints the first N letters of "abcdefgh":
+//   C0=[]  C1=[a]  C2=[ab]  C3=[abc]  C4=[abcd]  C5=[abcde]  C6=[abcdef]
+//   C7=[abcdefg]  C8=[abcdefgh]
+// Final len 8 -> exit 8.
+fn main() -> i32 {
+    let mut c = String::from("");
+    println!("C0=[{}]", c);
+    c.push('a'); println!("C1=[{}]", c);
+    c.push('b'); println!("C2=[{}]", c);
+    c.push('c'); println!("C3=[{}]", c);
+    c.push('d'); println!("C4=[{}]", c);
+    c.push('e'); println!("C5=[{}]", c);
+    c.push('f'); println!("C6=[{}]", c);
+    c.push('g'); println!("C7=[{}]", c);
+    c.push('h'); println!("C8=[{}]", c);
+    c.len() as i32
+}

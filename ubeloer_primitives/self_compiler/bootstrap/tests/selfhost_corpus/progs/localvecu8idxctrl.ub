@@ -1,0 +1,10 @@
+// item HH (R237) CONTROL -- a LOCAL Vec<u8> index (R80, base_decl_is_vec_u8 Path
+// channel) must be UNCHANGED by the Field-base fix. a[i]=i+1; a[3]=4, a[9]=10 -> 14.
+fn main() -> i32 {
+    let mut a: Vec<u8> = Vec::new();
+    let mut i: i64 = 0;
+    while i < 20 { a.push((i + 1) as u8); i = i + 1; }
+    let x = a[3] as i64;
+    let y = a[9] as i64;
+    ((x + y) & 0xff) as i32
+}

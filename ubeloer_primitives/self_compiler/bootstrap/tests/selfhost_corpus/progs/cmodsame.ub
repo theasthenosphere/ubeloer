@@ -1,0 +1,5 @@
+// user mod (adversarial): the SAME fn name `f` in two modules must NOT collide --
+// `m::f` and `n::f` resolve to distinct fns. -> 10 + 20 = 30
+mod m { pub fn f() -> i32 { 10 } }
+mod n { pub fn f() -> i32 { 20 } }
+fn main() -> i32 { m::f() + n::f() }

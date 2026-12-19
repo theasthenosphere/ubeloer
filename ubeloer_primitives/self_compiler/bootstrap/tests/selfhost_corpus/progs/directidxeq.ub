@@ -1,0 +1,27 @@
+// R228 CONTROL: the direct `words[j] == words[i]` index-index compare (NO clone)
+// already routes __ubeloer_str_eq via the both-stringy index detector, and must
+// STAY correct -- proves the R228 clone corrector did not disturb the working
+// direct-index-eq path. distinct(["the","cat","the"]) = 2. Expected exit = 2.
+fn count_distinct(words: &Vec<String>) -> i64 {
+    let mut d: i64 = 0;
+    let n = words.len();
+    let mut i = 0;
+    while i < n {
+        let mut seen = false;
+        let mut j = 0;
+        while j < i {
+            if words[j] == words[i] { seen = true; }
+            j = j + 1;
+        }
+        if !seen { d = d + 1; }
+        i = i + 1;
+    }
+    d
+}
+fn main() -> i32 {
+    let mut words: Vec<String> = Vec::new();
+    words.push(String::from("the"));
+    words.push(String::from("cat"));
+    words.push(String::from("the"));
+    count_distinct(&words) as i32
+}

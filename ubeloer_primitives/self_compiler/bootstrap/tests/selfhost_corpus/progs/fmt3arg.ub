@@ -1,0 +1,5 @@
+// format! general desugar -- 4 holes (>=3 args), mixed literal separators. Expect 37.
+fn main() -> i32 {
+    let a = format!("{}.{}.{}.{}", 1, 2, 3, 4);
+    if a == String::from("1.2.3.4") && a.len() == 7 { 37 } else { 1 }
+}

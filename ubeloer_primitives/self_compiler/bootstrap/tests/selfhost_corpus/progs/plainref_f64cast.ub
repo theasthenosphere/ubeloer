@@ -1,0 +1,10 @@
+// item KK (R243) regression -- the related PLAIN annotated-&f64 cell. `let x: &f64 = &v;
+// (*x as i64 & 0xff)` is the non-enum sibling: x is an explicitly-typed &f64 local (not a
+// match payload) whose deref cast must also emit cvttsd2si. expr_resolves_float's Path arm
+// peels the declared &f64 -> Float. Pre-fix the Unary(Deref) inner was missed -> Mov -> 0.
+// {20.0} -> 20.
+fn main() -> i32 {
+    let v = 20.0;
+    let x: &f64 = &v;
+    (*x as i64 & 0xff) as i32
+}

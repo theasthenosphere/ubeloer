@@ -1,0 +1,6 @@
+// Closure Stage 0 -- a fn-value called MORE THAN ONCE (two indirect calls through the
+// same reified code address). Exercises that the fn-value vreg holds a stable real
+// .text address across uses (LeaSym), not a one-shot placeholder. Pins canon ==
+// stage2 == 20  (dbl(7)=14, dbl(3)=6, 14+6=20).
+fn dbl(x: i64) -> i64 { x * 2 }
+fn main() -> i32 { let f = dbl; (f(7) + f(3)) as i32 }

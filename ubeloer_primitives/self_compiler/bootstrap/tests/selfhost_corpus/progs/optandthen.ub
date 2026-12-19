@@ -1,0 +1,4 @@
+// Option::and_then with a CLOSURE returning Option (was refuse-91). desugar_option_and_then
+// rewrites RECV.and_then(|x| EXPR) => match RECV { Some(x) => EXPR, None => None }; the closure
+// already yields an Option so the Some-arm is NOT re-wrapped. Some(5)->Some(10)->unwrap 10.
+fn main() -> i32 { Some(5i64).and_then(|x| Some(x * 2)).unwrap() as i32 }

@@ -1,0 +1,8 @@
+// {} Display of u128 = 2^64 via the format! path (not direct println!). STDOUT
+// "18446744073709551616\n".
+fn main() -> i32 {
+    let x: u128 = 18446744073709551616;
+    let s: String = format!("{}", x);
+    println!("{}", s);
+    0
+}

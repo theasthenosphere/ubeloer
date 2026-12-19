@@ -1,0 +1,1 @@
+fn main() -> i32 { struct Inner { tag: i64, body: i64 } struct Outer { inner: Inner, body: i64 } let o = Outer { inner: Inner { tag: 100, body: 30 }, body: 7 }; (o.inner.body) as i32 }

@@ -1,0 +1,3 @@
+// B7 D2: Option::unwrap_or_else with a NAMED nullary fn (None path).
+fn deflt() -> i32 { 99 }
+fn main() -> i32 { let o: Option<i32> = None; o.unwrap_or_else(deflt) }

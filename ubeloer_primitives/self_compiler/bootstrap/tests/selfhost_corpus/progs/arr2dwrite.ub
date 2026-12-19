@@ -1,0 +1,4 @@
+// B6-phase1: chained 2D array WRITE a[1][0]=9. lower_index_place base_is_array_w
+// gate now sees the a[1] temp's corrected array-like type -> Path A stride-8
+// store instead of Path B -> no SIGSEGV.
+fn main() -> i32 { let mut a: [[i32; 2]; 2] = [[1, 2], [3, 4]]; a[1][0] = 9; a[1][0] }

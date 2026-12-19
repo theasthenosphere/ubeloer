@@ -1,0 +1,29 @@
+// ADVERSARIAL TWIN (NON-Debug): proves the dual_len String-dispatch fix reaches the
+// whole .len()/.is_empty() CLASS, not just nested {:?}. A recursive method calls
+// .len() and .is_empty() on `s`, a 2-char String obtained from the associated call
+// `Self::nm()`. `Self::assoc_fn()` is the exact gap: infer_call resolves the callee to
+// the concrete Self PATH type (self_type_name shadow), not a Fn sig, so `s` is left
+// UNTYPED and .len()/.is_empty() route to __ubeloer_dual_len. For a <=3-char String
+// (content "xy", byte[7]==0) dual_len guesses the Vec layout -> len read from offset 8
+// = garbage (!= 2) and is_empty misread. WITHOUT the fix each level scores 0 -> exit 0
+// (or some garbage != 6). WITH the fix .len()==2 (+1) and !is_empty() (+1) per level,
+// over 3 recursion levels (depth 2,1,0) -> exit 6. (A FREE fn or Type::fn() call would
+// already resolve via the Fn-sig arm and NOT trigger the bug -- only Self:: does.)
+struct S { x: i32 }
+impl S {
+    fn nm() -> String { String::from("xy") }
+    fn rec(&self, depth: i32) -> i32 {
+        let s = Self::nm();
+        let l = s.len();
+        let e = s.is_empty();
+        let mut acc = 0;
+        if l == 2 { acc = acc + 1; }
+        if e == false { acc = acc + 1; }
+        if depth > 0 { acc = acc + self.rec(depth - 1); }
+        acc
+    }
+}
+fn main() -> i32 {
+    let s = S { x: 0 };
+    s.rec(2)
+}

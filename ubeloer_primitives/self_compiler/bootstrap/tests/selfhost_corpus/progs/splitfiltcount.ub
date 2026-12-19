@@ -1,0 +1,4 @@
+// REGRESSION TWIN: `str.split(d).filter(p).count()` — filter+count over split. filter_reduce
+// (parser.ub) now accepts a split source in its s3, fusing `for p in SRC {if pred {n+=1}}`.
+// "x,yy,z" pieces with len>1: only "yy" -> 1. Pins canon == stage2 == 1.
+fn main() -> i32 { "x,yy,z".split(',').filter(|p| p.len() > 1).count() as i32 }

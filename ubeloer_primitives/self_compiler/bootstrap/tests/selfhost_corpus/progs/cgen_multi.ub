@@ -1,0 +1,12 @@
+// EXPANSION-c1 twin (Rust dialect): PER-INSTANTIATION dispatch. One generic `call<T: Show>`
+// is specialized TWICE from main -- call(A) -> call__A (A::show = 5), call(B) -> call__B
+// (B::show = 25) -- proving the pass mints a distinct concrete body + resolves the correct
+// impl for each type argument (not a single collapsed target). 5 + 25 = 30. KNOWN-CORRECT
+// exit 30. Byte-identical to cgen_multi_sigil.ub.
+trait Show { fn show(&self) -> i32; }
+struct A;
+struct B;
+impl Show for A { fn show(&self) -> i32 { 5 } }
+impl Show for B { fn show(&self) -> i32 { 25 } }
+fn call<T: Show>(x: T) -> i32 { x.show() }
+fn main() -> i32 { call(A) + call(B) }

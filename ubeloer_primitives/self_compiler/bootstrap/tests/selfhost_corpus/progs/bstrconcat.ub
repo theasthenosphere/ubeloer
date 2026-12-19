@@ -1,0 +1,8 @@
+// b02 -- `String + &String` concat operator (was SIGSEGV; integer-add of two string
+// pointers). "foo"+"bar" = "foobar", len 6. Pins canon == stage2 == 6.
+fn main() -> i32 {
+    let a = String::from("foo");
+    let b = String::from("bar");
+    let c = a + &b;
+    c.len() as i32
+}

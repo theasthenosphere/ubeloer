@@ -1,0 +1,4 @@
+// @loud-sink: `v.iter().any(...)` FALSE-case guard. The corpus had only the true case
+// (iterany=1); this pins the short-circuit's negative path. v=[1,2], any(*x > 4) is
+// false -> 0. Pins canon == stage2 == 0.
+fn main() -> i32 { let mut v: Vec<i32> = Vec::new(); v.push(1); v.push(2); if v.iter().any(|x| *x > 4) { 1 } else { 0 } }

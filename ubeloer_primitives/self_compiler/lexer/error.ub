@@ -1,0 +1,134 @@
+// error.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: LexErrorKind, LexError, Display for LexError, Debug for LexError, Error for LexError, (+4 methods)
+// Depends on: lexer::token::Span
+
+{use: crate::self_compiler::lexer::token::Span}
+pub {enum: LexErrorKind}
+  @UnexpectedChar( char ) :
+  @UnterminatedString :
+  @UnterminatedBlockComment :
+  @UnterminatedCharLiteral :
+  @UnterminatedByteString :
+  @UnterminatedRawString :
+  @InvalidEscape( char ) :
+  @InvalidUnicodeEscape( String ) :
+  @InvalidNumber( String ) :
+  @InvalidLifetime( String ) :
+  @InvalidByteLiteral( String ) :
+  @EmptyCharLiteral :
+  @MultiCharCharLiteral :
+{/enum: LexErrorKind}
+pub {struct: LexError}
+  @kind :: LexErrorKind :
+  @span :: Span :
+{/struct: LexError}
+{impl: LexError}
+  pub {fn: new}
+    {params}
+      @kind :: LexErrorKind :
+      @span :: Span :
+    {/params}
+    @ret :: LexError :
+    ~result (new LexError kind kind span span)
+  {/fn: new}
+{/impl: LexError}
+{impl: Display for LexError}
+  {fn: fmt}
+    {params}
+      @self :: refself :
+      @f :: &mut Formatter :
+    {/params}
+    @ret :: FmtResult :
+    {flow: result}
+      !kind : match
+      !scrut : (ref (field self kind))
+      {arm}
+        !pat : LexErrorKind::UnexpectedChar(c)
+        ~body : (mac write f "unexpected character '{}' at {}:{}" c (field (field self span) line) (field (field self span) col))
+      {/arm}
+      {arm}
+        !pat : LexErrorKind::UnterminatedString
+        ~body : (mac write f "unterminated string literal at {}:{}" (field (field self span) line) (field (field self span) col))
+      {/arm}
+      {arm}
+        !pat : LexErrorKind::UnterminatedBlockComment
+        ~body : (mac write f "unterminated block comment at {}:{}" (field (field self span) line) (field (field self span) col))
+      {/arm}
+      {arm}
+        !pat : LexErrorKind::UnterminatedCharLiteral
+        ~body : (mac write f "unterminated character literal at {}:{}" (field (field self span) line) (field (field self span) col))
+      {/arm}
+      {arm}
+        !pat : LexErrorKind::UnterminatedByteString
+        ~body : (mac write f "unterminated byte string at {}:{}" (field (field self span) line) (field (field self span) col))
+      {/arm}
+      {arm}
+        !pat : LexErrorKind::UnterminatedRawString
+        ~body : (mac write f "unterminated raw string at {}:{}" (field (field self span) line) (field (field self span) col))
+      {/arm}
+      {arm}
+        !pat : LexErrorKind::InvalidEscape(c)
+        ~body : (mac write f "invalid escape sequence '\\{}' at {}:{}" c (field (field self span) line) (field (field self span) col))
+      {/arm}
+      {arm}
+        !pat : LexErrorKind::InvalidUnicodeEscape(s)
+        ~body : (mac write f "invalid unicode escape '{}' at {}:{}" s (field (field self span) line) (field (field self span) col))
+      {/arm}
+      {arm}
+        !pat : LexErrorKind::InvalidNumber(s)
+        ~body : (mac write f "invalid number literal '{}' at {}:{}" s (field (field self span) line) (field (field self span) col))
+      {/arm}
+      {arm}
+        !pat : LexErrorKind::InvalidLifetime(s)
+        ~body : (mac write f "invalid lifetime '{}' at {}:{}" s (field (field self span) line) (field (field self span) col))
+      {/arm}
+      {arm}
+        !pat : LexErrorKind::InvalidByteLiteral(s)
+        ~body : (mac write f "invalid byte literal '{}' at {}:{}" s (field (field self span) line) (field (field self span) col))
+      {/arm}
+      {arm}
+        !pat : LexErrorKind::EmptyCharLiteral
+        ~body : (mac write f "empty character literal at {}:{}" (field (field self span) line) (field (field self span) col))
+      {/arm}
+      {arm}
+        !pat : LexErrorKind::MultiCharCharLiteral
+        ~body : (mac write f "multi-character character literal at {}:{}" (field (field self span) line) (field (field self span) col))
+      {/arm}
+    {/flow: result}
+  {/fn: fmt}
+{/impl: Display}
+{impl: Debug for LexError}
+  {fn: fmt}
+    {params}
+      @self :: refself :
+      @f :: &mut Formatter :
+    {/params}
+    @ret :: FmtResult :
+    ~result (mac write f "LexError({:?} @ {:?})" (field self kind) (field self span))
+  {/fn: fmt}
+{/impl: Debug}
+{impl: Error for LexError}
+  {fn: source}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: Option<&dyn Error> :
+    ~result None
+  {/fn: source}
+{/impl: Error}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      115

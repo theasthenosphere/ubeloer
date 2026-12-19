@@ -1,0 +1,5 @@
+// R224 P1: array LITERAL passed to a `&[T]` param. `f(&[5,7,9])` must synthesize a
+// {data_ptr, len=3} descriptor at the call site so xs.len() reads the header (3), not
+// the array block's element[1] (7). Oracle: 3.
+fn f(xs: &[i64]) -> i64 { xs.len() as i64 }
+fn main() -> i32 { f(&[5, 7, 9]) as i32 }

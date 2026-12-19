@@ -1,0 +1,4 @@
+// Stage 3 bounds-check guard (DIRECT str-byte READ, RUNTIME check): str-literal receiver
+// with a DYNAMIC index reads len via __ubeloer_str_len and checks `idx < len`. i=10 on a
+// len-3 str -> __panic_oob -> exit 101 (pins the runtime str_len-routing fix).
+fn main() -> i32 { let i = 10; ("abc".as_bytes()[i]) as i32 }

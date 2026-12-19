@@ -1,0 +1,5 @@
+// GATE-3 slice-7' twin (Rust dialect): an `as`-cast. x is i64=300; `x as i32` is
+// Expr::As(Path(x), Type i32) -- a CLEAN widening/narrowing cast (no bitand needed, since
+// bitand is not a sigil op). main returns i32; 300 as i32 = 300, and the process exit code
+// is the low 8 bits: 300 & 0xff = 44.
+fn main() -> i32 { let x: i64 = 300; x as i32 }

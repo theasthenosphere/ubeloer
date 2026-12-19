@@ -1,0 +1,2 @@
+fn f(v: &Vec<f64>) -> f64 { v[0] * v[1] }
+fn main() -> i32 { let mut a: Vec<f64> = Vec::new(); a.push(3.0); a.push(2.0); return (f(&a) as i64 & 0xff) as i32; }

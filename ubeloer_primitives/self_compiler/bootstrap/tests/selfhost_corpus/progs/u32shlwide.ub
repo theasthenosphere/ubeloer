@@ -1,0 +1,15 @@
+// ORACLE NOTE: success value is 7, deliberately NOT 0. Every likely miscompile
+// degrades to 0 (a ~result 0 sink, an uninitialised temp, an unlowered path), so a
+// 0-expecting negative control passes under the exact failure it exists to catch.
+// SHIFT-COUNT WIDTH (wide): a u128 shift by a u32 variable count must match the
+// same shift by a u64 count. `1u128 << n` with n:u32=70 crosses the word boundary
+// (2^70); the wide-shift path copies the count to i64 so it was already immune to
+// the sub-int truncation, but this pins that coverage. Hand-oracle: 0.
+fn main() -> i32 {
+    let one: u128 = 1;
+    let n32: u32 = 70;
+    let n64: u64 = 70;
+    let a: u128 = one << n32;
+    let b: u128 = one << n64;
+    if a == b { 7 } else { 1 }
+}

@@ -1,0 +1,13 @@
+// std::env::args (2026-09-15): CRT0 stashes argc/argv into __ubeloer_argc/__ubeloer_argv;
+// the driver (sample_compiler.ub) injects ub_env_inject when the source carries the
+// `env::` marker. The returned Vec<String> is pathwise correct; we assert only the
+// path-independent facts: count >= 1 (argv[0] always present) and a bogus env var is
+// absent (its optional-no-`Some)` unstables).
+fn main() -> i32 {
+    let args = std::env::args();
+    let many: bool = args.len() >= 1;
+    match std::env::var("__UBELOER_DEFINITELY_ABSENT__") {
+        Some(_) => 0,
+        None => if many { 34 } else { 0 },
+    }
+}

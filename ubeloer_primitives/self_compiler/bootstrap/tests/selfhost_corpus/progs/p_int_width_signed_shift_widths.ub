@@ -1,0 +1,28 @@
+// HAZARD: >> must be LOGICAL for u-types and ARITHMETIC for i-types, and << must
+// not leak bits above the declared width.
+fn main() {
+    let a: u8 = 255;
+    println!("{}", a >> 4);
+    let b: i8 = -128;
+    println!("{}", b >> 7);
+    let c: i8 = -128;
+    println!("{}", c >> 1);
+    let d: u8 = 128;
+    println!("{}", d >> 1);
+    let e: u32 = 4294967295;
+    println!("{}", e >> 31);
+    let f: i32 = -2147483648;
+    println!("{}", f >> 31);
+    let g: u16 = 65535;
+    println!("{}", g >> 8);
+    let h: i16 = -32768;
+    println!("{}", h >> 15);
+    let i: u64 = 18446744073709551615;
+    println!("{}", i >> 63);
+    let j: i64 = -9223372036854775808;
+    println!("{}", j >> 63);
+    let k: u8 = 1;
+    println!("{}", k << 7);
+    let l: i8 = 1;
+    println!("{}", l << 6);
+}

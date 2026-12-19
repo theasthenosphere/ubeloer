@@ -1,0 +1,1 @@
+struct Foo {} impl Foo { fn make<T>(x: T) -> T { x } } fn main() -> i32 { Foo::make::<i64>(9) as i32 }

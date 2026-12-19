@@ -1,0 +1,14 @@
+// ORACLE NOTE: success value is 7, deliberately NOT 0. Every likely miscompile
+// degrades to 0 (a ~result 0 sink, an uninitialised temp, an unlowered path), so a
+// 0-expecting negative control passes under the exact failure it exists to catch.
+// i128/u128 {lo,hi} carrier — SHR by 0 (identity edge). a = 2^64 (lo=0, hi=1);
+// a >> 0 == a. The n==0 case must not do an undefined 64-bit sub-shift: the cross
+// term (a_hi<<1)<<(63-0=63) must vanish so no high bits leak into the low word.
+// Read back by exact COMPARE. Hand-oracle: 0.
+fn main() -> i32 {
+    let m: u64 = 18446744073709551615;
+    let a: u128 = (m as u128) + 1;
+    let z: u32 = 0;
+    let x: u128 = a >> z;
+    if x == a { 7 } else { 1 }
+}

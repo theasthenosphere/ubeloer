@@ -1,0 +1,25 @@
+// TWIN (B10a): {} Display of the NON-FINITE values and of -0.0.
+// Pre-fix fmt_emit_float had NO non-finite guard: NaN, +inf and -inf all fell
+// into the unguarded `arg*1e6 as i64` cast, which returns the indefinite
+// i64::MIN, and the signed Div/Rem then emitted ASCII PUNCTUATION where digits
+// belong -- all three collapsed to the SAME ~28-byte garbage string. -0.0 lost
+// its sign because `neg` was read off the already-cast INTEGER (integer zero has
+// no sign). Fixed: NaN is checked first (Rust prints "NaN" for -NaN too, never
+// signed), the sign is taken from the FLOAT via a reciprocal probe (1/-0.0=-inf
+// vs 1/+0.0=+inf, since -0.0 == +0.0 compares EQUAL), and infinity is checked
+// AFTER the sign so -inf renders "-inf".
+// Rust oracle (rustc 1.98.0-nightly): "NaN\ninf\n-inf\n-0\n".
+fn main() -> i32 {
+    let z: f64 = 0.0;
+    let one: f64 = 1.0;
+    let nan: f64 = z / z;
+    let inf: f64 = one / z;
+    let negone: f64 = 0.0 - one;
+    let ninf: f64 = negone / z;
+    let nz: f64 = -z;
+    println!("{}", nan);
+    println!("{}", inf);
+    println!("{}", ninf);
+    println!("{}", nz);
+    0
+}

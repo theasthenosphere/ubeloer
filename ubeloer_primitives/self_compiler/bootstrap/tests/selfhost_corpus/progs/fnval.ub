@@ -1,0 +1,7 @@
+// Closure Stage 0 -- fn-as-value reification. `let f = add1` in VALUE position
+// reifies the named fn to its real .text code address (LeaSym = lea reg,[rip+disp32]
+// + R_X86_64_PC32 reloc against the add1 symbol), instead of the old placeholder const
+// that made `f(5)` do `call *garbage` (SIGSEGV). The indirect call through the
+// fn-value (map_call_indirect) then lands at add1's entry. Pins canon == stage2 == 6.
+fn add1(x: i64) -> i64 { x + 1 }
+fn main() -> i32 { let f = add1; f(5) as i32 }

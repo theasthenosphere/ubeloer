@@ -1,0 +1,13 @@
+// BUG-D regression: the f64 enum payload is used AS a float (arithmetic `x * 2.0`)
+// before the cast, so x must be typed Ty::Float or the multiply lowers as an integer
+// op. ex(V::F(50.0)) -> (50.0 * 2.0) as i64 = 100.
+enum V { I(i64), F(f64) }
+fn ex(v: V) -> i64 {
+    match v {
+        V::I(x) => x,
+        V::F(x) => (x * 2.0) as i64,
+    }
+}
+fn main() -> i32 {
+    ex(V::F(50.0)) as i32
+}

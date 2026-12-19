@@ -1,0 +1,18 @@
+// P3.0 Gap-C (FULLY-sigil twin of btuple_rust.ub): tuple CONSTRUCTION via the new `(tuple ..)`
+// operand head — flat `(tuple 3 7)` and nested `(tuple (tuple 1 2) 10)` — plus tuple field
+// access `(field p 0)` / nested `(field (field nested 0) 0)` (already-supported IntLit field).
+// Byte-identical AST to btuple_rust.ub -> identical ELF. Hand-oracle: exit == 23.
+{fn: sum2}
+  {params}
+    @p :: (i64, i64) :
+  {/params}
+  @ret :: i64 :
+  ~result (add (field p 0) (field p 1))
+{/fn: sum2}
+{fn: main}
+  @ret :: i32 :
+  @t (tuple 3 7)
+  @n (fcall sum2 t)
+  @nested (tuple (tuple 1 2) 10)
+  ~result (cast (add (add (add n (field (field nested 0) 0)) (field (field nested 0) 1)) (field nested 1)) i32)
+{/fn: main}

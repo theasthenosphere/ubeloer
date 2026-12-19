@@ -1,0 +1,13 @@
+// EXPANSION-c4 REGRESSION GUARD (Rust dialect): SINGLE-implementor `&dyn Show`. With
+// exactly one impl (P::show->3), lookup_trait_impl("Show") resolves the sole concrete
+// type, so `d.show()` monomorphizes statically to P::show via the EXISTING sole-impl
+// path (lower.ub:6868) -- the c4 multi-impl enum mechanism is GATED OFF (needs >=2
+// impls). This pins that c4 leaves single-impl dyn UNTOUCHED. KNOWN-CORRECT exit 3.
+trait Show { fn show(&self) -> i32; }
+struct P;
+impl Show for P { fn show(&self) -> i32 { 3 } }
+fn main() -> i32 {
+    let p = P;
+    let d: &dyn Show = &p;
+    d.show()
+}

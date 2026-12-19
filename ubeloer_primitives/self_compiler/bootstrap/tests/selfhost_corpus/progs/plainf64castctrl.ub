@@ -1,0 +1,8 @@
+// item CC (R234) CONTROL: a PLAIN f64-local cast `let x: f64 = 7.9; (x as i64) as i32` must
+// be UNAFFECTED -- item CC's new arm is a deref of a float-map get-chain, not a bare local,
+// so deref_hashmap_float_f4 returns false and this stays on the existing Path/local_ty_at
+// float-cast path. 7.9 truncates toward zero -> 7.
+fn main() -> i32 {
+    let x: f64 = 7.9;
+    (x as i64) as i32
+}

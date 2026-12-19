@@ -1,0 +1,22 @@
+// TWIN (LOUDNESS, primary): proves the format! fall-through is now RUNTIME-VISIBLE.
+// When fmt_build_string cannot classify an arg (here: the still-unsupported {:e}
+// scientific spec, the same trigger fmtfall uses) the None arm used to hand back an
+// EMPTY String -- rc 0, no output, nothing to notice. It now yields the
+// <UBELOER:UNPRINTABLE-FMT-ARG> sentinel, the SAME text the println! path already
+// emits for this identical condition, so the two macros finally agree.
+// `a` also DOCUMENTS THE BLAST RADIUS honestly: a format string with surrounding
+// literal text ("before " / " after") collapses to the sentinel ALONE -- the literal
+// text really is dropped along with the hole. That was always true; it used to be
+// invisible (you got ""), and it is now announced. Asserting that explicitly means a
+// future change to partial-render behavior CANNOT slip through unnoticed.
+// stdout is byte-checked against the .out sidecar. Expect 51.
+fn main() -> i32 {
+    let a = format!("before {:e} after", 5);
+    let b = format!("{:e}", 5);
+    println!("{}", a);
+    println!("{}", b);
+    let mut rc = 0;
+    if a == "<UBELOER:UNPRINTABLE-FMT-ARG>" { rc = rc + 17; }
+    if b == "<UBELOER:UNPRINTABLE-FMT-ARG>" { rc = rc + 34; }
+    rc
+}

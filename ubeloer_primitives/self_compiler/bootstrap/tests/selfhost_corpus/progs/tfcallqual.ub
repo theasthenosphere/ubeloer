@@ -1,0 +1,1 @@
+mod m { pub fn f(x: i64) -> i64 { x + 1 } } fn main() -> i32 { m::f(5) as i32 }

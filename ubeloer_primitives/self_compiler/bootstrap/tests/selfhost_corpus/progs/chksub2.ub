@@ -1,0 +1,1 @@
+fn main() -> i32 { match 3u8.checked_sub(10u8) { Some(v) => 1, None => 110 } }

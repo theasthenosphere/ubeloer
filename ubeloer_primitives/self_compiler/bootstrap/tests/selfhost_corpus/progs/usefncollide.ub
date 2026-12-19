@@ -1,0 +1,9 @@
+// use-import (fn) additive-safety: a free `fn f` and a `use m::f;` share the bare
+// name `f`. The import is a COLLISION, so it is IGNORED (full collision-refuse is
+// deferred) and the bare call `f()` keeps binding to the pre-existing FREE fn --
+// exactly as it did before the feature. No existing resolution is redirected.
+// free f() = 42 (module m::f = 100 is unused here). -> 42.
+mod m { pub fn f() -> i32 { 100 } }
+fn f() -> i32 { 42 }
+use m::f;
+fn main() -> i32 { f() }

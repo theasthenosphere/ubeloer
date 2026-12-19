@@ -1,0 +1,13 @@
+// BTreeMap.values() yields values in ASCENDING KEY order: insert (3,4),(1,2),(2,3)
+// -> values by key 2,3,4 -> 234.
+fn main() -> i32 {
+    let mut m: BTreeMap<i32, i32> = BTreeMap::new();
+    m.insert(3, 4);
+    m.insert(1, 2);
+    m.insert(2, 3);
+    let mut acc: i32 = 0;
+    for v in m.values() {
+        acc = acc * 10 + *v;
+    }
+    acc
+}

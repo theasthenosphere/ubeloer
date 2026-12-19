@@ -1,0 +1,63 @@
+// REGRESSION (byte-cmpfix, FULLY-sigil-block twin): the SAME byte-load comparison guard as
+// cmp_regpressure.ub, written ENTIRELY in {fn}/{params}/op-line sigil. Scans an mmap page for
+// the first SP (32); the CORRECT first-SP index is 3. The pre-fix canon miscompiled the
+// while-cond `ne cur 32` over the memory-loaded `cur` (wide LoadR pulled the '/'=0x2f neighbor
+// into the high bits) and skipped index 3, stopping at index 9 -> exit 9. Fixed (LoadByteMem /
+// movzbl) -> exit 3.
+//
+//   @cur :: usize : (cast (fcall load_byte (add base i)) usize) == `let cur: usize = load_byte(base + i) as usize;`
+//   {flow}!kind:while !cond:ne cur 32 {body} .. {/body}{/flow}     == `while cur != 32 { .. }`
+// BYTE-IDENTICAL AST to cmp_regpressure.ub -> identical ELF. Hand-oracle: exit == 3.
+
+{fn: store_byte}
+  {params}
+    @addr :: usize :
+    @val :: u8 :
+  {/params}
+  @ret :: usize :
+  @ptr :: &mut u8 : (cast addr &mut u8)
+  !set (deref ptr) : val
+  ~result :: usize : (add addr 1)
+{/fn: store_byte}
+
+{fn: load_byte}
+  {params}
+    @addr :: usize :
+  {/params}
+  @ret :: u8 :
+  @ptr :: &u8 : (cast addr &u8)
+  ~result :: u8 : (deref ptr)
+{/fn: load_byte}
+
+{fn: sys_mmap}
+  @ret :: usize :
+  ~result :: usize : (cast (fcall __ubeloer_syscall6 9 0 4096 3 34 (sub 0 1) 0) usize)
+{/fn: sys_mmap}
+
+{fn: main}
+  @ret :: i32 :
+  @base :: usize : (fcall sys_mmap)
+  @p :: usize : base
+  !set p : (fcall store_byte p 71)
+  !set p : (fcall store_byte p 69)
+  !set p : (fcall store_byte p 84)
+  !set p : (fcall store_byte p 32)
+  !set p : (fcall store_byte p 47)
+  !set p : (fcall store_byte p 112)
+  !set p : (fcall store_byte p 97)
+  !set p : (fcall store_byte p 116)
+  !set p : (fcall store_byte p 104)
+  !set p : (fcall store_byte p 32)
+  @i :: usize : 0
+  @cur :: usize : 0
+  !set cur : (cast (fcall load_byte (add base i)) usize)
+  {flow: stmt}
+    !kind : while
+    !cond : ne cur 32
+    {body}
+      !set i : (add i 1)
+      !set cur : (cast (fcall load_byte (add base i)) usize)
+    {/body}
+  {/flow: stmt}
+  ~result :: i32 : (cast i i32)
+{/fn: main}

@@ -1,0 +1,13 @@
+// ORACLE NOTE: success value is 7, deliberately NOT 0. Every likely miscompile
+// degrades to 0 (a ~result 0 sink, an uninitialised temp, an unlowered path), so a
+// 0-expecting negative control passes under the exact failure it exists to catch.
+// i128/u128 {lo,hi} carrier — CAST MATRIX: u64 as i128 must ZERO-extend the high
+// word (source is UNSIGNED), so u64::MAX as i128 = +18446744073709551615 (hi=0),
+// a POSITIVE value — not -1. Before the fix the default-hi keyed on the i128
+// DESTINATION sign-extended the low word (0xFFFF..F -> hi=-1) and read it as -1.
+// Read back by signed COMPARE > 0. Hand-oracle: 0.
+fn main() -> i32 {
+    let m: u64 = 18446744073709551615;
+    let a: i128 = m as i128;
+    if a > 0 { 7 } else { 1 }
+}

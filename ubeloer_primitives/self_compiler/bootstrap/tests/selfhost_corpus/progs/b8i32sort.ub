@@ -1,0 +1,4 @@
+// B8 regression: the byte-stride fix must NOT break word (8-byte) vecs. The
+// compiler's own vecs are all 8-byte; slice_index_elem_size returns 8 for i32.
+// sort [3,1,2] -> [1,2,3]; 1*100+2*10+3 = 123. Pins canon == stage2 == 123.
+fn main() -> i32 { let mut v: Vec<i32> = vec![3, 1, 2]; v.sort(); v[0] * 100 + v[1] * 10 + v[2] }

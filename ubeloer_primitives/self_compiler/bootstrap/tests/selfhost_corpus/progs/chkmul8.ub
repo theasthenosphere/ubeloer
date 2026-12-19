@@ -1,0 +1,1 @@
+fn main() -> i32 { match 46340i32.checked_mul(46340i32) { Some(v) => if v == 2147395600i32 { 121 } else { 1 }, None => 2 } }

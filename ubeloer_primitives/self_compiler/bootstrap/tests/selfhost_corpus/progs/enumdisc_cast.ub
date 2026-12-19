@@ -1,0 +1,4 @@
+// enum-explicit-discriminant: direct literal cast honors the explicit disc.
+// E::C as i32 -> 9 (already worked via try_lower_enum_disc_cast; regression guard).
+enum E { A = 1, B = 5, C = 9 }
+fn main() -> i32 { E::C as i32 }

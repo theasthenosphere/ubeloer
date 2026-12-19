@@ -1,0 +1,97 @@
+// E1 real-programs (Rust dialect): a self-contained OS FILE-I/O round-trip via raw
+// syscalls -- ZERO compiler change, ZERO extern decl. The __ubeloer_syscallN symbols are
+// routed to the embedded syscall bodies (crate_to_elf.ub emit_syscall_bodies +
+// syscall_stub_index name-route), so a user prog reaches open/write/read/close directly.
+//
+// FLOW: mmap a scratch page -> build a NUL-terminated path "/tmp/ub_e1_fileio_a876e49.bin"
+// byte-by-byte (a .ub string literal is [u32 len][bytes] with NO NUL, so the path is
+// assembled with store_byte + a trailing 0) -> open(O_WRONLY|O_CREAT|O_TRUNC=577, 0644=420)
+// -> write 3 known bytes {7,11,24} -> close -> open(O_RDONLY=0) -> read 3 bytes -> close ->
+// exit = byte-sum 7+11+24 = 42. Branchless (deterministic success in a writable /tmp), so
+// no spill-branch-target pressure. O_TRUNC + a distinctive fixed name keep it safe under the
+// SEQUENTIAL corpus runner. BUFFERS: a single mmap'd usize page is carved into path (buf+0),
+// write-data (buf+64), read-back (buf+128); a raw usize address IS the syscall pointer arg
+// (store_byte casts addr to &mut u8 and derefs; load_byte casts to &u8 and derefs).
+//
+// TWIN: byte-identical to e1_fileio_sigil.ub (FULLY-sigil-block, same AST) -> identical ELF.
+
+fn store_byte(addr: usize, val: u8) -> usize {
+    let mut ptr: &mut u8 = addr as &mut u8;
+    *ptr = val;
+    addr + 1
+}
+
+fn load_byte(addr: usize) -> u8 {
+    let ptr: &u8 = addr as &u8;
+    *ptr
+}
+
+fn sys_mmap() -> usize {
+    __ubeloer_syscall6(9, 0, 4096, 3, 34, 0 - 1, 0) as usize
+}
+
+fn sys_open(path: usize, flags: usize, mode: usize) -> i32 {
+    __ubeloer_syscall3(2, path, flags, mode) as i32
+}
+
+fn sys_write(fd: i32, buf: usize, n: usize) -> isize {
+    __ubeloer_syscall3(1, fd as usize, buf, n)
+}
+
+fn sys_read(fd: i32, buf: usize, n: usize) -> isize {
+    __ubeloer_syscall3(0, fd as usize, buf, n)
+}
+
+fn sys_close(fd: i32) -> i32 {
+    __ubeloer_syscall1(3, fd as usize) as i32
+}
+
+fn main() -> i32 {
+    let buf: usize = sys_mmap();
+    let mut p: usize = buf;
+    p = store_byte(p, 47);
+    p = store_byte(p, 116);
+    p = store_byte(p, 109);
+    p = store_byte(p, 112);
+    p = store_byte(p, 47);
+    p = store_byte(p, 117);
+    p = store_byte(p, 98);
+    p = store_byte(p, 95);
+    p = store_byte(p, 101);
+    p = store_byte(p, 49);
+    p = store_byte(p, 95);
+    p = store_byte(p, 102);
+    p = store_byte(p, 105);
+    p = store_byte(p, 108);
+    p = store_byte(p, 101);
+    p = store_byte(p, 105);
+    p = store_byte(p, 111);
+    p = store_byte(p, 95);
+    p = store_byte(p, 97);
+    p = store_byte(p, 56);
+    p = store_byte(p, 55);
+    p = store_byte(p, 54);
+    p = store_byte(p, 101);
+    p = store_byte(p, 52);
+    p = store_byte(p, 57);
+    p = store_byte(p, 46);
+    p = store_byte(p, 98);
+    p = store_byte(p, 105);
+    p = store_byte(p, 110);
+    p = store_byte(p, 0);
+    let mut d: usize = buf + 64;
+    d = store_byte(d, 7);
+    d = store_byte(d, 11);
+    d = store_byte(d, 24);
+    let fdw: i32 = sys_open(buf, 577, 420);
+    let w: isize = sys_write(fdw, buf + 64, 3);
+    let cw: i32 = sys_close(fdw);
+    let fdr: i32 = sys_open(buf, 0, 0);
+    let r: isize = sys_read(fdr, buf + 128, 3);
+    let cr: i32 = sys_close(fdr);
+    let s0: i64 = load_byte(buf + 128) as i64;
+    let s1: i64 = load_byte(buf + 129) as i64;
+    let s2: i64 = load_byte(buf + 130) as i64;
+    let sum: i64 = s0 + s1 + s2;
+    sum as i32
+}

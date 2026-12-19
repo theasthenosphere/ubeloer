@@ -1,0 +1,12 @@
+// TWIN (REFUSE control): any() over a STRING split-family source is UNSUPPORTED and
+// must REFUSE the compile LOUDLY (crate_to_elf link-errors on the undefined
+// "any_over_split_unsupported" symbol -> compile exit 91), exactly like all()/fold()/
+// find() over a split source already do. BEFORE the fix, any()-over-split fell through
+// to a generic Call("any"); because "any" is is_selfhost_noop_allowed it shipped as a
+// return-0 noop stub, so this program COMPILED and returned a stuck-FALSE 0 (the lone
+// silent-wrong slip-through of the split-terminal class -- "ccc" has len 3 so any() is
+// TRUE and it should have returned 1). The corpus records the compile refuse as run
+// exit 127 (no ELF emitted), matching the cmodcollide loud-abort convention.
+fn main() -> i32 {
+    if "a,bb,ccc".split(',').any(|p| p.len() > 2) { 1 } else { 0 }
+}

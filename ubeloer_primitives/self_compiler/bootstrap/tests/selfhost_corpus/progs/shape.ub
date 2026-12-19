@@ -1,0 +1,19 @@
+enum Expr { Num(i64), }
+struct ItemFn {
+    name: i64,
+    g: i64,
+    p: i64,
+    ret: i64,
+    body: Option<Box<Expr>>,
+}
+struct Arm { pat: i64, guard: i64, body: i64, }
+fn lower(item_fn: &ItemFn) -> i32 {
+    if let Some(b) = item_fn.body.as_deref() {
+        match b { Expr::Num(n) => { return *n as i32; } }
+    }
+    return 0;
+}
+fn main() -> i32 {
+    let f = ItemFn { name: 1, g: 2, p: 3, ret: 4, body: Some(Box::new(Expr::Num(77))) };
+    lower(&f)
+}

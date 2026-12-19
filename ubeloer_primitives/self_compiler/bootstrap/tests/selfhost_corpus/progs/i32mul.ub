@@ -1,0 +1,1 @@
+fn main() -> i32 { let a: i32 = 100000; let b: i32 = 100000; let c: i32 = a * b; c >> 28 }

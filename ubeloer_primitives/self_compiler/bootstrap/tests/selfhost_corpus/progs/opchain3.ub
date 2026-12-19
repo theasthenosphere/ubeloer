@@ -1,0 +1,5 @@
+// B9-phase1 3-deep anonymous chain: `a+b+b` parses left-assoc as (a+b)+b, where
+// the outer LHS is itself an op-result EXPRESSION (not a let-binding). infer_binary
+// must type the inner (a+b) as P so the outer + gate fires. a=(2,3) b=(4,1) ->
+// a+b=(6,4) -> (a+b)+b=(10,5) -> 15.
+struct P{x:i32,y:i32} impl Add for P{ fn add(self,o:P)->P{ P{x:self.x+o.x,y:self.y+o.y} } } fn main()->i32{ let a=P{x:2,y:3}; let b=P{x:4,y:1}; let d=a+b+b; d.x+d.y }

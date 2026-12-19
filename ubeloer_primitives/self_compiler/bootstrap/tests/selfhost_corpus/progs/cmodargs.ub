@@ -1,0 +1,3 @@
+// user mod: a module fn taking arguments, called via a qualified path. -> 42
+mod m { pub fn add(a: i32, b: i32) -> i32 { a + b } }
+fn main() -> i32 { m::add(30, 12) }

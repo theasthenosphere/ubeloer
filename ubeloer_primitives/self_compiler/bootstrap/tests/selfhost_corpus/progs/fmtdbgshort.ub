@@ -1,0 +1,24 @@
+// ADVERSARIAL TWIN: format! {:?} on a nest whose INNER struct name is 1 char ("A").
+// This is the minimal reproducer for the dual_len String-dispatch bug and is
+// exit-code robust (byte-checked in-program, no .out sidecar). The recursion guard
+// `fsub_name.len() > 0` calls .len() on the untyped String from Self::fmt_struct_name_
+// of_ty("A"). "A" content is 1 byte -> byte[7]==0 -> WITHOUT the fix dual_len picks the
+// Vec layout and reads len 0 -> guard false -> the inner `A { n: 5 }` is dropped ->
+// `B { a: , k: 9 }` (len 15, != 25) -> exit 1. WITH the fix .len()==1 -> guard true ->
+// full render `B { a: A { n: 5 }, k: 9 }` (25 bytes) -> exit 25.
+// Expected string (hand-computed, KNOWN-CORRECT, non-circular): `B { a: A { n: 5 }, k: 9 }`
+struct A { n: i32 }
+struct B { a: A, k: i32 }
+fn main() -> i32 {
+    let b = B { a: A { n: 5 }, k: 9 };
+    let out = format!("{:?}", b);
+    let by = out.as_bytes();
+    let exp: [u8; 25] = [66,32,123,32,97,58,32,65,32,123,32,110,58,32,53,32,125,44,32,107,58,32,57,32,125];
+    let mut ok = out.len() == 25;
+    let mut i = 0;
+    while i < 25 {
+        if ok && by[i] != exp[i] { ok = false; }
+        i = i + 1;
+    }
+    if ok { 25 } else { 1 }
+}

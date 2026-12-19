@@ -1,0 +1,17 @@
+// REGRESSION TWIN: method call on a `?`-unwrapped Result value (the File::open idiom).
+// The ? inference (type_inference.ub Try arm) AND lowering (lower.ub lower_try result_ok_ty)
+// both defaulted the ?-result to fresh_infer, so `let f = open()?; f.method()` couldn't
+// resolve the receiver -> compile-refuse (91). Now both extract the Ok payload T from
+// Result<T,E> (Result-only; Option kept as-is). Returns 42 iff Result ?-then-method works.
+struct File { fd: i32 }
+impl File {
+    fn open(ok: bool) -> Result<File, i32> { if ok { Ok(File { fd: 20 }) } else { Err(1) } }
+    fn rd(&self) -> i32 { self.fd }
+}
+fn run() -> Result<i32, i32> {
+    let f = File::open(true)?;
+    let a = f.rd();
+    let g = File::open(true)?;
+    Ok(a + g.rd() + 2)
+}
+fn main() -> i32 { match run() { Ok(v) => v, Err(e) => 100 + e } }

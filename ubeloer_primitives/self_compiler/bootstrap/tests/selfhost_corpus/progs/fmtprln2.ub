@@ -1,0 +1,5 @@
+// REGRESSION -- println! multi-hole interleaving must still print. STDOUT "3-4\n".
+fn main() -> i32 {
+    println!("{}-{}", 3, 4);
+    0
+}

@@ -1,0 +1,3 @@
+// B5-phase1: an inferred string slice used as a `{}` format arg prints its bytes
+// (was `<UBELOER:UNPRINTABLE-FMT-ARG>` because the inferred type was unknown).
+fn main() -> i32 { let s = String::from("hello world"); let sub = s[0..5]; println!("{}", sub); 0 }

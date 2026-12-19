@@ -1,0 +1,12 @@
+// REGRESSION TWIN (sibling of hmindex): BTreeMap m[&k] index operator. Same lower_index desugar
+// path — `receiver_is_hashmap` returns true for both "HashMap" and "BTreeMap", so `m[&k]` on a
+// BTreeMap desugars to `*m.get(&k).unwrap()` identically. Guards that the receiver-type gate
+// covers BTreeMap and did not regress its ordered lookup. Returns 42.
+use std::collections::BTreeMap;
+fn main() -> i32 {
+    let mut m: BTreeMap<i32, i32> = BTreeMap::new();
+    m.insert(10, 30);
+    m.insert(20, 12);
+    let k = 20;
+    m[&k] + m[&10]
+}

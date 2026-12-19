@@ -1,0 +1,1 @@
+fn main() -> i32 { match 1000i16.checked_sub(500i16) { Some(v) => if v == 500i16 { 112 } else { 1 }, None => 2 } }

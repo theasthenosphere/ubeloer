@@ -1,0 +1,5 @@
+static mut BUMP: *mut u8 = 0 as *mut u8;
+fn main() -> i32 {
+    BUMP = 8 as *mut u8;
+    (BUMP as usize) as i32
+}

@@ -1,0 +1,3 @@
+// iterator `.skip(n).count()` over Vec::iter -- count terminal on the index-gated
+// skip desugar. skip(2) of a 5-element Vec counts the remaining 3. Was refuse-91.
+fn main() -> i32 { let v: Vec<i64> = vec![1, 2, 3, 4, 5]; v.iter().skip(2).count() as i32 }

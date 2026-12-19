@@ -1,0 +1,7 @@
+// CLOSURE CAPTURE twin (batch 29, Phase 2 regression): a NON-capturing closure
+// `|x:i32| x + 1` bound to a local and PASSED as a fn(i32)->i32 arg to `apply`.
+// A non-capturing closure's value is a bare code pointer (no env), so the escape is
+// already correct and MUST NOT be caught by the Phase 2 capturing-closure trap
+// (the trap fires only for locals registered in cap_var_locals). -> 5 + 1 = 6.
+fn apply(f: fn(i32) -> i32, x: i32) -> i32 { f(x) }
+fn main() -> i32 { let g = |x: i32| x + 1; apply(g, 5) }

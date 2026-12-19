@@ -1,0 +1,7 @@
+// Format engine -- char Display in {} (ASCII byte via Puts). STDOUT "Q\n", exit 0.
+// Sidecar-checked (fmteng_char.out).
+fn main() -> i32 {
+    let c: char = 'Q';
+    println!("{}", c);
+    0
+}

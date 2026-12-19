@@ -1,0 +1,11 @@
+// format! {} Display of i64::MIN — the abs/negate overflow case. The magnitude is
+// computed as 0 - MIN which WRAPS to the bit pattern 0x8000000000000000; i64::to_string
+// reads it as unsigned, giving exactly |i64::MIN| = 9223372036854775808 (no overflow
+// trap). -9223372036854775808 -> "-9223372036854775808".
+// STDOUT "-9223372036854775808\n", exit 0. Sidecar-checked (fmtf_imin.out).
+fn main() -> i32 {
+    let n: i64 = -9223372036854775808;
+    let s: String = format!("{}", n);
+    println!("{}", s);
+    0
+}

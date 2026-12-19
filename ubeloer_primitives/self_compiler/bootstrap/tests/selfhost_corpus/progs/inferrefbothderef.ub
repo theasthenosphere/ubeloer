@@ -1,0 +1,16 @@
+// R221 -- inferred both-sides deref (`*ra == *rb`) with UNANNOTATED refs. Closes the
+// h1 shallow-prefix false-EQUAL the inferred form reintroduced: "abcde" vs "abcdX"
+// share len(5)+first 4 bytes but differ at byte 5 -> must be NOT equal (no +100);
+// "abcde" vs "abcde" -> +7. Result 7 on BOTH producers (full str_eq content compare).
+fn main() -> i32 {
+    let a = String::from("abcde");
+    let b = String::from("abcdX");
+    let c = String::from("abcde");
+    let ra = &a;
+    let rb = &b;
+    let rc = &c;
+    let mut r: i32 = 0;
+    if *ra == *rb { r = r + 100; }
+    if *ra == *rc { r = r + 7; }
+    r
+}

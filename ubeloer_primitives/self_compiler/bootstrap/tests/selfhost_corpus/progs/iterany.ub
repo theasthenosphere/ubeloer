@@ -1,0 +1,7 @@
+// @loud-sink: `v.iter().any(|x| x OP lit) -> bool` -- the predicate is inlined STRUCTURALLY
+// (parse the body as `<param> OP <int lit>`, emit `elem OP lit` per element) over a counted
+// Vec loop; result starts false, set true on the first matching element. No re-entrant
+// closure-body lowering (that bloated the helper past a self-host codegen threshold and
+// miscompiled the tuple-binding neighbour). v=[1,5,2], any(*x > 4) is true -> 1.
+// Pins canon == stage2 == 1.
+fn main() -> i32 { let mut v: Vec<i32> = Vec::new(); v.push(1); v.push(5); v.push(2); if v.iter().any(|x| *x > 4) { 1 } else { 0 } }

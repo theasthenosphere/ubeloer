@@ -1,0 +1,9 @@
+// @loud-sink regression: str.contains(needle) -> bool. Previously stuck-at-false
+// (type_inference types it Bool but there was NO lowering, so it hit the noop stub).
+// mir/lower.ub now qualifies a String/str receiver's contains() to "String::contains";
+// emit/elf/crate_to_elf.ub emits the real __ubeloer_str_contains byte-scan body (any
+// offset 0..=len(hay)-len(needle) where all needle bytes match the [u32 len][content]
+// inline String) and routes the qualified name to it. The same shared helper family
+// also wires starts_with / ends_with. "hello".contains("ell") = true. Pins canon ==
+// stage2 == 1.
+fn main() -> i32 { let s = "hello"; if s.contains("ell") { 1 } else { 0 } }

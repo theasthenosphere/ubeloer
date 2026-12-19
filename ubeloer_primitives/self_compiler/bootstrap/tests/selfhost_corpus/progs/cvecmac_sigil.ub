@@ -1,0 +1,10 @@
+// GATE-3 slice-macro twin (sigil) -- exercises the new (mac ...) macro-invocation form.
+// `(mac vec 10 20 12)` -> Expr::Call(Path(vec), [10,20,12]), BYTE-IDENTICAL to cvecmac.ub's
+// `vec![10,20,12]` -> identical ELF (a macro call and a plain call share Expr::Call at the
+// AST level; the backend desugars the vec Call to a heap Vec identically for both dialects).
+// (index v k) == v[k]; left-assoc add chain; (cast .. i32) == `.. as i32`. v[0]+v[1]+v[2]=42.
+{fn: main}
+  @ret :: i32 :
+  @v :: Vec<i64> : (mac vec 10 20 12)
+  ~result :: i32 : (cast (add (add (index v 0) (index v 1)) (index v 2)) i32)
+{/fn: main}

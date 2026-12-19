@@ -1,0 +1,15 @@
+// item N (R223) regression: `.len()` DIRECTLY on a get-CHAIN String receiver
+// `m.get(&k).unwrap().len()` (HashMap<String,String>). The get-chain SIBLING of R220's
+// scalar-Index branch. Native infer_expr on the `.unwrap()` MethodCall receiver is empty
+// (Trap 2), so type_name stayed "" -> the ->String::len redirect never fired -> bare "len"
+// -> __ubeloer_dual_len (Vec layout, reads [base+8]) on a native String [u32 len @0]
+// [content @4] -> 111 (the 'o' of "hello", the last content byte) on BOTH canon AND stage2
+// (shared codegen bug, not a parity split). The R223 get-chain receiver-recovery branch
+// resolves the HashMap VALUE type via hashmap_get_value_type_name (item K's native-safe
+// channel) and sets type_name="String" -> String::len reads the u32 length @0. "hello"=5.
+fn main() -> i32 {
+    let mut m: HashMap<String, String> = HashMap::new();
+    m.insert(String::from("k"), String::from("hello"));
+    let k = String::from("k");
+    m.get(&k).unwrap().len() as i32
+}

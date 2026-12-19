@@ -1,0 +1,16 @@
+// MINIMAL REPRO of the avl_ish bounds-panic (UBELoER codegen bug).
+// Trigger: a field NAME shared by two structs ('height' here, like Node/Stats
+// in avl_ish) makes `vec[i].height` resolve its field offset by NAME through the
+// AMBIGUOUS global fallback in resolve_field_index (mir/lower.ub:5816-5848),
+// which returns field index 0 on a cross-struct name collision. So a[0].height
+// reads field 0 (`child`=5) instead of field 2 (`height`=0).
+// Expected (rustc): a[0].height==0 -> a[0].val -> exit 7.
+// UBELoER: h=5 -> a[5] on a len-1 Vec -> __panic_oob -> exit 101.
+struct Node { child: i64, val: i64, height: i64 }
+struct Other { height: i64 }
+fn main() -> i32 {
+    let mut a: Vec<Node> = Vec::new();
+    a.push(Node { child: 5, val: 7, height: 0 });
+    let h = a[0].height;
+    return a[h as usize].val as i32;
+}

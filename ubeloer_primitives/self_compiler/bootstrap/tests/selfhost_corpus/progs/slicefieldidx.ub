@@ -1,0 +1,8 @@
+// R229 (item X) -- `xs[i].field` with a VARIABLE index on a multi-element `&[T]` slice.
+// Oracle: element[2].c = 9.
+struct T { a: i64, b: i64, c: i64 }
+fn getc(xs: &[T], i: usize) -> i64 { xs[i].c }
+fn main() -> i32 {
+    let a: [T; 3] = [T{a:1,b:2,c:3}, T{a:4,b:5,c:6}, T{a:7,b:8,c:9}];
+    getc(&a, 2) as i32
+}

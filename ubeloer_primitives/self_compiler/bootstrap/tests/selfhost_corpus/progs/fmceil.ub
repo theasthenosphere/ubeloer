@@ -1,0 +1,2 @@
+// B3 float method: f64 .ceil() -> __ubeloer_fceil (ROUNDSD mode 2). ceil(3.2) = 4.
+fn main() -> i32 { let x: f64 = 3.2; x.ceil() as i32 }

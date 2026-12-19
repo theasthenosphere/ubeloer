@@ -1,0 +1,36 @@
+// ADVERSARIAL TWIN: println! {:?} on nested structs whose INNER (recursed) struct
+// names are 1, 2, 3, 4, 5 chars long AND a 3-LEVEL deep nest with short names. This
+// is the load-bearing oracle for the dual_len String-dispatch fix: the recursion
+// guard `fsub_name.len() > 0` in fmt_emit_struct_named calls .len() on an UNTYPED
+// SSA binding from `Self::fmt_struct_name_of_ty(..)` (returns String). Without the
+// inference fix that .len() routes to __ubeloer_dual_len, which misreads a String
+// whose CONTENT is <=3 chars (byte[7]==0 -> Vec-layout guess -> len 0) -> the guard
+// is false -> the inner struct is SKIPPED entirely (empty), e.g. `Top { a: , ... }`.
+// The existing fmtdbgnest twin uses "Inner"/"Outer" (>=4 chars) so it PASSES even
+// with the bug -- only inner names <=3 chars expose it. Names below: A=1, Bc=2,
+// Def=3 (all <=3, the buggy region), Wxyz=4, Vowxy=5 (the working region), plus a
+// 3-level nest Toplvl->Mid(3)->Lf(2). Expected stdout is hand-computed below (the
+// KNOWN-CORRECT answer, independent of compiler output); byte-exact vs the .out
+// sidecar. WITHOUT the fix the <=3-char inner structs render empty -> sidecar
+// mismatch (twin fires). WITH the fix every level renders. exit 0.
+//
+// Expected line 1:
+//   Top { a: A { n: 1 }, b: Bc { m: 2 }, c: Def { p: 3 }, d: Wxyz { q: 4 }, e: Vowxy { r: 5 }, k: 9 }
+// Expected line 2:
+//   Toplvl { mid: Mid { leaf: Lf { v: 1 }, w: 2 }, z: 3 }
+struct A { n: i32 }
+struct Bc { m: i32 }
+struct Def { p: i32 }
+struct Wxyz { q: i32 }
+struct Vowxy { r: i32 }
+struct Top { a: A, b: Bc, c: Def, d: Wxyz, e: Vowxy, k: i32 }
+struct Lf { v: i32 }
+struct Mid { leaf: Lf, w: i32 }
+struct Toplvl { mid: Mid, z: i32 }
+fn main() -> i32 {
+    let t = Top { a: A { n: 1 }, b: Bc { m: 2 }, c: Def { p: 3 }, d: Wxyz { q: 4 }, e: Vowxy { r: 5 }, k: 9 };
+    println!("{:?}", t);
+    let d = Toplvl { mid: Mid { leaf: Lf { v: 1 }, w: 2 }, z: 3 };
+    println!("{:?}", d);
+    0
+}

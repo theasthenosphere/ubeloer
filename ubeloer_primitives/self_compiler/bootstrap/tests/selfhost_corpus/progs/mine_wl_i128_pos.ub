@@ -1,0 +1,11 @@
+// ORACLE NOTE: success value is 7, deliberately NOT 0. Every likely miscompile
+// degrades to 0 (a ~result 0 sink, an uninitialised temp, an unlowered path), so a
+// 0-expecting negative control passes under the exact failure it exists to catch.
+fn main() -> i32 {
+    let x: i128 = 55340232221128654855;
+    let three: i128 = 3;
+    let sh: u32 = 64;
+    let hi: i128 = three << sh;
+    let full: i128 = hi + 7;
+    if x == full { 7 } else { 1 }
+}

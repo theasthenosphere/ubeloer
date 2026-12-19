@@ -1,0 +1,2 @@
+// B5-phase1 regression: IMMEDIATE method use `s[6..].len()` already worked; must stay correct.
+fn main() -> i32 { let s = String::from("hello world"); s[6..].len() as i32 }

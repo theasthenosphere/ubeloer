@@ -1,0 +1,8 @@
+// `<vec-literal>.iter().map(|x| *x*2).collect()` -- map collect over a vec! literal
+// (literal source materialized). 1*2 + 2*2 + 3*2 = 2+4+6 = 12.
+fn main() -> i32 {
+    let v: Vec<i32> = vec![1, 2, 3].iter().map(|x| *x * 2).collect();
+    let mut s: i32 = 0;
+    for e in v.iter() { s += *e; }
+    s
+}

@@ -1,0 +1,6 @@
+// i128/u128 {lo,hi} REM: small/small fall-through. 100 % 7 == 2. Hand-oracle: 2.
+fn main() -> i32 {
+    let a: u128 = 100;
+    let b: u128 = 7;
+    (a % b) as i32
+}

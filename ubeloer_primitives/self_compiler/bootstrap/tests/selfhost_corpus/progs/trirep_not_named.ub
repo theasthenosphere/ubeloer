@@ -1,0 +1,4 @@
+{fn: main}
+  @ret :: bool :
+  ~result :: bool : (not (lt 5 3))
+{/fn: main}

@@ -1,0 +1,7 @@
+// V: `for w in s.split(" ")` -- a single-char STRING-literal delimiter. lower_expr lowers
+// " " to a String POINTER (not a byte), so the delimiter byte-compare never matched and the
+// scan yielded ONE piece (count 1). lower_for_str_split now constant-folds a single-char
+// String-literal delimiter to its first content byte. "a b c d" split " " -> 4 words.
+// The char-literal delimiter path (.split(',')) is unchanged (strsplit still 6).
+// Pins canon == stage2 == 4.
+fn main() -> i32 { let s = String::from("a b c d"); let mut n = 0; for _w in s.split(" ") { n = n + 1; } n }

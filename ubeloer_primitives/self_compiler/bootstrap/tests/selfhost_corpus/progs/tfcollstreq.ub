@@ -1,0 +1,14 @@
+// Byte-identity anchor: the String built by turbofish `.collect::<String>()` is
+// byte-for-byte identical to a known-good String::from("abc"). The STRONG oracle
+// (compare against a KNOWN-correct real String, not just a plausible length).
+// Hand-oracle: 4.
+fn main() -> i32 {
+    let s = "abc".chars().collect::<String>();
+    let t: String = String::from("abc");
+    let mut ok: i32 = 0;
+    if s.len() == t.len() { ok = ok + 1; }
+    if s.as_bytes()[0] == t.as_bytes()[0] { ok = ok + 1; }
+    if s.as_bytes()[1] == t.as_bytes()[1] { ok = ok + 1; }
+    if s.as_bytes()[2] == t.as_bytes()[2] { ok = ok + 1; }
+    ok
+}

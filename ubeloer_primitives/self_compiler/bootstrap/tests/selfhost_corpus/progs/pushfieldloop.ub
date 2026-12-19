@@ -1,0 +1,16 @@
+// R218 (item J): the realistic base64/roman shape -- accumulate into a struct
+// field via push_str INSIDE a loop. Each iteration appends one piece; the field
+// must retain all prior appends. "a"+"b"+"c"+"d"+"e" = "abcde" -> len 5.
+struct Buf { out: String }
+fn main() -> i32 {
+    let mut b = Buf { out: String::from("") };
+    let mut i: i64 = 0;
+    while i < 5 {
+        let piece = match i {
+            0 => "a", 1 => "b", 2 => "c", 3 => "d", _ => "e",
+        };
+        b.out.push_str(piece);
+        i = i + 1;
+    }
+    if b.out == "abcde" { return b.out.len() as i32; } else { return 0; }
+}

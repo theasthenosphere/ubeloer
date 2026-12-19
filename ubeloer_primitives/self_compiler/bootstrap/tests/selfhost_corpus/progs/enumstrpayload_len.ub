@@ -1,0 +1,15 @@
+// R244 item LL regression: a match-bound enum String payload's `.len()` must
+// keep its String type under self-host so lower_method_call routes .len() to
+// String::len, NOT the bare "len" -> __ubeloer_vec_len (which reads [ptr+8] =
+// garbage on a String: 111 for "hello", not 5). Pre-fix: canon=5 (correct) but
+// canon-compiled stage2=111 -- the String Ty is DROPPED by resolve_variant_payload_ty's
+// Trap-2 HashMap read. The fix reads the native-safe ev_field_string scalar column.
+// "hello".len() == 5. (Verified canon == Python oracle == 5.)
+enum E { A(String), B }
+fn main() -> i32 {
+    let e = E::A(String::from("hello"));
+    match e {
+        E::A(s) => s.len() as i32,
+        E::B => 0,
+    }
+}

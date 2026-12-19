@@ -1,0 +1,20 @@
+// R-vecu8fix RESIDUAL: for (i,b) over a &Vec<u8> PARAM via .iter().enumerate(). The
+// param local is NOT in bytepacked_vec_locals, so pre-fix lower_for_vec_enumerate read
+// the element at word-stride 8 over a byte-packed alloc -> every-8th-byte read AND ran
+// off the end of the alloc (trusted=true elided the bound == OOB heap read): the SAME
+// silent-wrong + disclosure class the landed for-vec fix closed, but on the enumerate
+// lowering that was NOT wired to the helper. Now consults the shared vec_iter_stride
+// (declared u8 param -> stride 1). The byte sum tests the element stride; the index i
+// is the counter (0,1,2). bytes 10,20,30 -> sum 60 (<=255). == KNOWN-CORRECT.
+fn sumbytes(v: &Vec<u8>) -> i64 {
+    let mut s: i64 = 0;
+    for (i, b) in v.iter().enumerate() { s = s + (*b as i64); }
+    s
+}
+fn main() -> i32 {
+    let mut a: Vec<u8> = Vec::new();
+    a.push(10);
+    a.push(20);
+    a.push(30);
+    (sumbytes(&a) & 0xff) as i32
+}

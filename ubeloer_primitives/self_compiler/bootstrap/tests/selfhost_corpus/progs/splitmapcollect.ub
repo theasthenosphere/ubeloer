@@ -1,0 +1,10 @@
+// REGRESSION TWIN: `str.split(d).map(f).collect()` — map-then-collect over split. Was a crash
+// (desugar_map_collect wrapped the split source in `&`, breaking the for-loop split detect);
+// now iterates `for p in SRC` directly. "1,2,3" parsed -> [1,2,3]; len 3 + sum 6 -> 9.
+// Verifies the collected pieces are USABLE. Pins canon == stage2 == 9.
+fn main() -> i32 {
+    let v: Vec<i64> = "1,2,3".split(',').map(|p| p.parse::<i64>().unwrap()).collect();
+    let mut s: i64 = 0;
+    for x in v.iter() { s = s + x; }
+    ((v.len() as i64) + s) as i32
+}

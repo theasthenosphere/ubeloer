@@ -1,0 +1,9 @@
+// iterator .filter_map(f).collect() over Vec: [1..6], keep even -> *10 -> [20,40,60].
+// Additive path (canon uses no .filter_map); pins canon == stage2 == 123.
+// len 3 + 20+40+60 = 123.
+fn main() -> i32 {
+    let mut v: Vec<i32> = Vec::new();
+    v.push(1); v.push(2); v.push(3); v.push(4); v.push(5); v.push(6);
+    let ys: Vec<i32> = v.iter().filter_map(|x| if x % 2 == 0 { Some(x * 10) } else { None }).collect();
+    (ys.len() as i32) + ys[0] + ys[1] + ys[2]
+}

@@ -1,0 +1,20 @@
+// REGRESSION TWIN: `[[v;N];M]` array-repeat-of-array must NOT alias (each outer slot a distinct
+// inner array). Was a SILENT-WRONG: [[0;2];2] shared ONE inner array (m[0][0]=5 also set m[1][0]).
+// Fixed in mir/lower.ub lower_repeat: non-scalar (Ty::Array) element repeat lowers as an Aggregate
+// of N distinct element-lowerings (like the array literal), not a shared-pointer Rvalue::Repeat.
+// Scalar repeat [v;N] and array literals unchanged. Returns 42.
+fn main() -> i32 {
+    let mut m = [[0; 3]; 3];
+    m[0][0] = 1;
+    m[1][1] = 2;
+    m[2][2] = 3;
+    // no aliasing: off-diagonal must stay 0; diagonal = 1,2,3
+    let diag_ok = m[0][0]==1 && m[1][1]==2 && m[2][2]==3;
+    let off_ok = m[0][1]==0 && m[0][2]==0 && m[1][0]==0 && m[1][2]==0 && m[2][0]==0 && m[2][1]==0;
+    let mut a = [[0; 2]; 2];
+    a[0][0] = 7;
+    let a_ok = a[0][0]==7 && a[1][0]==0;   // row 1 independent of row 0
+    let scalar = [0; 4];
+    let s_ok = scalar[0]==0 && scalar[3]==0;
+    if diag_ok && off_ok && a_ok && s_ok { 42 } else { 1 }
+}

@@ -1,0 +1,2 @@
+struct S { w: String }
+fn main() -> i32 { let s = S { w: 5 }; s.w.len() as i32 }

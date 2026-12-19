@@ -1,0 +1,4 @@
+// CONTROL (must NOT change): a genuine ITERATOR .iter().filter(pred).count() must STILL route
+// to the iterator terminal desugar after Option::filter was added — recv_is_iter_source(.iter())
+// blocks the Option-filter rewrite. v=[1,2,3], keep >1 -> {2,3} -> 2.
+fn main() -> i32 { let mut v: Vec<i64> = Vec::new(); v.push(1); v.push(2); v.push(3); v.iter().filter(|x| **x > 1).count() as i32 }

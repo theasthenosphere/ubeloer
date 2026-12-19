@@ -1,0 +1,10 @@
+// ORACLE NOTE: this test's natural answer IS 0 (an emptied/none/zero-count case), which is
+// also what every likely miscompile returns -- a ~result 0 sink, an uninitialised temp, an
+// unlowered path. `main` therefore offsets the probe by 7 so "correctly 0" is distinguishable
+// from "defaulted to 0". The tested logic below is UNCHANGED.
+// @loud-sink: Vec::clear() sets the header len@8 to 0 (the buffer/cap survive, so the
+// Vec is reusable -- push appends from 0). Previously bare "clear" hit the noop sink and
+// len was unchanged. clear then push 9 then push 5 -> len 2; first elem 9 -> exit 0 below
+// is a different prog; here clear-then-len must be 0. Pins canon == stage2 == 0.
+fn probe() -> i32 { let mut v: Vec<i32> = Vec::new(); v.push(1); v.push(2); v.push(3); v.clear(); v.len() as i32 }
+fn main() -> i32 { probe() + 7 }

@@ -1,0 +1,13 @@
+// item BB (R233) regression: let-bound f64 get, deref into a local, then float arith+cast.
+// `let s = *sv; (s * 2.0) as i32`. FACET 1 types sv:&f64; FACET 2's ref-peel then types
+// s:f64 (so `let s = *sv` records f64 and `s*2.0` runs the float path). Pre-fix s kept a
+// non-float type -> integer arith on raw f64 bits -> wrong. HashMap<String,f64> {k:5.0} ->
+// (5.0*2.0) as i32 = 10.
+fn main() -> i32 {
+    let mut m: HashMap<String, f64> = HashMap::new();
+    m.insert(String::from("k"), 5.0);
+    let k = String::from("k");
+    let sv = m.get(&k).unwrap();
+    let s = *sv;
+    (s * 2.0) as i32
+}

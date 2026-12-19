@@ -1,0 +1,19 @@
+// POSITIVE CONTROL for refpatbind_rust.ub -- byte-identical except the arm is
+// `q => *q` (bind the reference, deref in the body) instead of `&q => q`
+// (destructure through the reference).
+//
+// This form ALWAYS worked, including before the Ref-pattern fix. It is a twin
+// rather than a comment because the fix touches BOTH halves of the same match
+// machinery -- lower_pattern_binding (the Ref arm) AND pattern_is_irrefutable
+// (Ref is irrefutable iff its inner is) -- and the irrefutability change moves
+// `&q` arms off the arm-block path onto the straight-line path this control
+// already uses. A regression that broke the deref-in-body form while keeping
+// `&q` working would otherwise pass unnoticed.
+//
+// Expected exit derived from rustc (11), never captured from current output.
+fn main() -> i32 {
+    let x: i64 = 11;
+    let r: &i64 = &x;
+    let t: i64 = match r { q => *q };
+    t as i32
+}

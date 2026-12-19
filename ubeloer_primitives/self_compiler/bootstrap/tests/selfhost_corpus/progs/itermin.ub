@@ -1,0 +1,4 @@
+// Vec iterator reducer: v.iter().min() -> Option<&T> (try_lower_iter_minmax, the
+// is_max=false sibling of itermax: folds with `elem < best`). Some(min) on a
+// non-empty vec; `*m` elides on the scalar payload. Oracle: min[3,7,2] = 2.
+fn main() -> i32 { let v: Vec<i32> = vec![3, 7, 2]; match v.iter().min() { Some(m) => *m, None => 0 } }

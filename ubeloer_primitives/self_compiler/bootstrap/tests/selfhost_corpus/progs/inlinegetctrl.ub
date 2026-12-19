@@ -1,0 +1,11 @@
+// R238 CONTROL -- inline `match m.get(&k) { Some(sv) => *sv }` (no intermediate let-bind)
+// must stay correct. The scrutinee get() is typed Option<&i64> at lowering, so this path
+// already worked pre-fix; FACET A/B only touch let-BOUND inits and must not regress it.
+// {k:33} -> 33.
+fn main() -> i32 {
+    let mut m: HashMap<String, i64> = HashMap::new();
+    m.insert(String::from("k"), 33);
+    let k = String::from("k");
+    let r = match m.get(&k) { Some(sv) => *sv, None => 0 };
+    (r & 0xff) as i32
+}

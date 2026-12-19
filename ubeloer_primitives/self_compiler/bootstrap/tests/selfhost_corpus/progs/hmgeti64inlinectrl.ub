@@ -1,0 +1,10 @@
+// item CC (R234) CONTROL: the INLINE form on an i64 (scalar, NON-float) map --
+// `(*m.get(&k).unwrap()) as i32`. deref_hashmap_float_f4 is FLOAT-only, so item CC's arm does
+// NOT fire; the i64 value unboxes at the chain site (scalar box) and the cast is a plain
+// int->int move. Confirms the fix is float-scoped and i64 inline is unaffected. {k:88} -> 88.
+fn main() -> i32 {
+    let mut m: HashMap<String, i64> = HashMap::new();
+    m.insert(String::from("k"), 88);
+    let key = String::from("k");
+    (*m.get(&key).unwrap()) as i32
+}

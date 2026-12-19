@@ -1,0 +1,4 @@
+// INTEGER bitwise-AND regression guard. Pins the legitimate i32 `&` path that
+// the R173 float-bitwise rejection MUST leave untouched. 12 & 10 = 0b1100 &
+// 0b1010 = 0b1000 = 8. Pins canon == stage2 == 8.
+fn main() -> i32 { let a: i32 = 12; let b: i32 = 10; a & b }

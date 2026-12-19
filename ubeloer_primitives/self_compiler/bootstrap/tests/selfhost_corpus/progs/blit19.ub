@@ -1,0 +1,9 @@
+// b11 regression: a 19-digit i64 literal must keep ALL of its digits. The
+// lexer's float-mantissa 18-significant-digit cap (legitimate for f64 mantissas)
+// used to leak into the INTEGER literal path in scan_number, so digits past the
+// 18th were routed to an int_dropped bucket and thrown away. i64 holds 19 digits
+// (i64::MAX = 9223372036854775807), so 1234567890123456789 lexed as ...678 with
+// its 19th digit (9) lost. `x % 100` exposes the low two digits: the correct
+// value is 89; the pre-fix (digit-dropped) value was 78. Fails-on-unfixed,
+// passes-on-fixed. Pins canon == stage2 == 89.
+fn main() -> i32 { let x: i64 = 1234567890123456789; (x % 100) as i32 }

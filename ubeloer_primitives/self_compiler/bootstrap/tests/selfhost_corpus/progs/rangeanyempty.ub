@@ -1,0 +1,6 @@
+// ORACLE NOTE: success value is 7, deliberately NOT 0. Every likely miscompile
+// degrades to 0 (a ~result 0 sink, an uninitialised temp, an unlowered path), so a
+// 0-expecting negative control passes under the exact failure it exists to catch.
+// REGRESSION TWIN: (a..a).any(pred) over an EMPTY range — vacuously FALSE (loop body
+// never runs; acc stays false). (5..5) is empty -> 0.
+fn main() -> i32 { if (5..5).any(|x| x > 0) { 1 } else { 7 } }

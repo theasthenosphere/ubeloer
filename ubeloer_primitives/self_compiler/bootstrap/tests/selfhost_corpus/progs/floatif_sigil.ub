@@ -1,0 +1,45 @@
+// REGRESSION PIN: the INLINE float-valued if-expression, and comparison-driven argmax.
+//
+// WHY THIS EXISTS. mlp.ub's header says it uses "the safe annotated-float pattern
+// (fn-return ReLU, float accumulators, index argmax) so it sidesteps the float-if-cast
+// cluster". So the corpus was STEERED AROUND that cluster: mlp.ub wraps ReLU in a
+// function specifically to avoid writing the inline form. A construct the corpus avoids
+// cannot be seen to regress -- and cannot be seen to have been FIXED.
+//
+// RE-MEASURED 2026-07-26 against canon: the cluster DOES NOT REPRODUCE. All correct:
+//   - float compare in an `if` feeding int branches
+//   - a cast INSIDE an if-branch on a float-derived value
+//   - the INLINE float-valued if-expression (this file's subject)
+//   - a comparison-driven argmax loop over a float array
+// Some intervening fix closed it. mlp.ub's note is therefore STALE, and its guidance
+// would steer future work away from a construct that works.
+//
+// WHY IT MATTERS BEYOND TIDINESS: mlp.ub is the inference-engine-shaped corpus program,
+// and `if x > 0.0 { x } else { 0.0 }` inline IS the natural way to write ReLU. That is
+// on the critical path for the assembly-level inference engine north star. It works
+// today and, until this file, nothing tested it.
+//
+// WHAT THIS PINS. relu(2.5)=2.5 and relu(-1.0)=0.0 written INLINE (no helper fn), summed
+// to 2.5, scaled to 10.0, cast to i32; plus an argmax over [1.0, 0.5] that must select
+// index 0. Exit 10 iff both hold. Deterministic: no input, no clock.
+
+fn main() -> i32 {
+    // INLINE float-valued if-expression -- the shape mlp.ub avoids by wrapping in a fn.
+    let a: f64 = 2.5;
+    let b: f64 = -1.0;
+    let ra: f64 = if a > 0.0 { a } else { 0.0 };
+    let rb: f64 = if b > 0.0 { b } else { 0.0 };
+    let s: f64 = ra + rb;
+
+    // Comparison-driven argmax over a float array -- the other half of the cluster.
+    let out: [f64; 2] = [1.0, 0.5];
+    let mut best: usize = 0;
+    let mut bv: f64 = out[0];
+    let mut i: usize = 1;
+    while i < 2 {
+        if out[i] > bv { bv = out[i]; best = i; }
+        i += 1;
+    }
+
+    if best == 0 { (s * 4.0) as i32 } else { 0 }
+}

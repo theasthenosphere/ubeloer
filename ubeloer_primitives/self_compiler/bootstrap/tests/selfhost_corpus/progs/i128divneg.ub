@@ -1,0 +1,14 @@
+// ORACLE NOTE: success value is 7, deliberately NOT 0. Every likely miscompile
+// degrades to 0 (a ~result 0 sink, an uninitialised temp, an unlowered path), so a
+// 0-expecting negative control passes under the exact failure it exists to catch.
+// i128 signed DIV: truncate toward zero. (-100)/7 == -14. The dividend is built by
+// a wide sub (0 - 100, companion), so the signed long-division fires: divide
+// magnitudes (100/7=14), quotient sign = sign(a)^sign(b) = negative. Hand-oracle: 0.
+fn main() -> i32 {
+    let z: i128 = 0;
+    let h: i128 = 100;
+    let a: i128 = z - h;
+    let q: i128 = a / 7;
+    let e: i128 = 0 - 14;
+    if q == e { 7 } else { 1 }
+}

@@ -1,0 +1,14 @@
+// b01 REGRESSION: `-> impl Trait` return then a method call must dispatch concretely.
+// Pre-fix parse_type had NO `impl` arm, so `fn make() -> impl Shape { .. }` FAILED to
+// parse and the whole (Rust-dialect) fn was silently synchronize-dropped; `make()` call
+// sites then bound to a noop stub -> `make().area()` silently exited 0. The fix parses
+// `impl Trait` and REWRITES the return type to the body's CONCRETE type (Sq), so the
+// method call resolves to Sq::area exactly like a `-> Sq` return does.
+//   make().area() = 6 * 6 = 36.
+// On the UNFIXED compiler make() is dropped -> exit 0 (fails loud); FIXED -> exit 36.
+// Sibling of cgen_datacarry.ub (the data-carrying-generic twin, also 36). KNOWN-CORRECT 36.
+trait Shape { fn area(&self) -> i32; }
+struct Sq { s: i32 }
+impl Shape for Sq { fn area(&self) -> i32 { self.s * self.s } }
+fn make() -> impl Shape { Sq { s: 6 } }
+fn main() -> i32 { make().area() }

@@ -1,0 +1,3 @@
+// INVALID: variant E::B declares 1 payload field; constructed with 2.
+enum E { A, B(i64) }
+fn main() -> i32 { let e: E = E::B(1, 2); match e { E::A => 0, E::B(v) => v as i32 } }

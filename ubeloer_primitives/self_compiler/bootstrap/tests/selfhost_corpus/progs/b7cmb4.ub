@@ -1,0 +1,4 @@
+// B7 D2: Result::map_err with a NAMED fn (generic path was a no-op identity).
+fn bump(e: i32) -> i32 { e + 100 }
+fn f(x: i32) -> Result<i32, i32> { if x > 0 { Ok(x) } else { Err(x) } }
+fn main() -> i32 { match f(-5).map_err(bump) { Ok(v) => v, Err(e) => e } }

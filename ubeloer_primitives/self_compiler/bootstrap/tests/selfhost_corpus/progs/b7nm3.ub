@@ -1,0 +1,7 @@
+// B7 D1: three same-outer-tag arms; inner C must reach arm 3.
+enum I { A, B, C }
+enum O { X(I) }
+fn main() -> i32 {
+    let v = O::X(I::C);
+    match v { O::X(I::A) => 1, O::X(I::B) => 2, O::X(I::C) => 3 }
+}

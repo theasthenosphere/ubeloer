@@ -1,0 +1,1 @@
+fn main() -> i32 { char::from_u32(66).unwrap() as i32 }

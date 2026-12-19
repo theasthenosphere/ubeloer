@@ -1,0 +1,13 @@
+// format! {:0N} zero-pad width applied to a NEGATIVE struct field: sign FIRST,
+// then zero-pad the magnitude. Exercises the width path's fmt_expr_is_signed_int
+// on a Field arg. i64 field -42 in width 5 -> "-0042".
+// STDOUT "-0042\n", exit 0. Sidecar-checked (fmtfld_wid.out).
+struct P {
+    n: i64,
+}
+fn main() -> i32 {
+    let p = P { n: -42 };
+    let s: String = format!("{:05}", p.n);
+    println!("{}", s);
+    0
+}

@@ -1,0 +1,10 @@
+// REGRESSION TWIN: range `.max()`/`.min()` (operator-flagged gap — was loud-refuse 91).
+// try_lower_iter_minmax now handles a Range receiver (Paren-stripped) via a closed-form AST
+// desugar: (a..b).max() -> { let __mmlo=a; let __mmhi=b; if __mmlo<__mmhi {Some(__mmhi-1)} else {None} }
+// (inclusive a..=b uses <= and Some(__mmhi); .min() -> Some(__mmlo)). Types inferred by the compiler;
+// no hand-rolled MIR. Vec .iter().max()/.min() left untouched (Range branch is separate). Returns 42.
+fn main() -> i32 {
+    let a = (10..=20).max().unwrap();  // inclusive max = 20
+    let b = (0..23).max().unwrap();    // exclusive max = 22
+    a + b
+}

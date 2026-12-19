@@ -1,0 +1,50 @@
+{fn: f}
+  {params}
+    @c :: u8 :
+  {/params}
+  @ret :: i64 :
+  {flow: result}
+    !kind : match
+    !scrut : c
+    {arm}
+      !pat : b'a' | b'b'
+      ~body : 1
+    {/arm}
+    {arm}
+      !pat : b'x' | b'y' | b'z'
+      ~body : 2
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : 0
+    {/arm}
+  {/flow: result}
+{/fn: f}
+{fn: g}
+  {params}
+    @c :: u8 :
+  {/params}
+  @ret :: i64 :
+  {flow: result}
+    !kind : match
+    !scrut : c
+    {arm}
+      !pat : b'a' | b'b'
+      ~body : 5
+    {/arm}
+    {arm}
+      !pat : rangeinc(b'0' b'9')
+      ~body : 7
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : 0
+    {/arm}
+  {/flow: result}
+{/fn: g}
+{fn: main}
+  @ret :: i32 :
+  @s (add (add (add (add (fcall f b'a') (fcall f b'b')) (fcall f b'x')) (fcall f b'z')) (fcall f b'c'))
+  @t (add (add (add (fcall g b'a') (fcall g b'b')) (fcall g b'3')) (fcall g b'z'))
+  ~result (cast (add s t) i32)
+{/fn: main}

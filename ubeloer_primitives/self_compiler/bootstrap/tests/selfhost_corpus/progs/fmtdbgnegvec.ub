@@ -1,0 +1,17 @@
+// TWIN: {:?} Debug of a Vec<i64> struct field with NEGATIVE elements renders each
+// element signed. The Vec-field renderer routes each element through the same
+// fmt_emit_scalar_by_ty helper, so the signed-Debug fix applies per element:
+// struct Vecn { xs: Vec<i64> } xs=[-1,-2,-3] -> "Vecn { xs: [-1, -2, -3] }" (25 bytes).
+// Expected bytes hand-computed below (NON-circular). Baseline @9cdb8dc: elements
+// rendered unsigned (each -> 1844...) -> len/byte mismatch -> exit 1. Fixed -> 81.
+struct Vecn { xs: Vec<i64> }
+fn main() -> i32 {
+    let v = Vecn { xs: vec![-1, -2, -3] };
+    let out = format!("{:?}", v);
+    let by = out.as_bytes();
+    let exp: [u8; 25] = [86,101,99,110,32,123,32,120,115,58,32,91,45,49,44,32,45,50,44,32,45,51,93,32,125];
+    let mut ok = out.len() == 25;
+    let mut i = 0;
+    while i < 25 { if ok && by[i] != exp[i] { ok = false; } i = i + 1; }
+    if ok { 81 } else { 1 }
+}

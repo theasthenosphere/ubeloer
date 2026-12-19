@@ -1,0 +1,22 @@
+// item K (R219) regression: HashMap<String,String>.get() + terminal `*`. A String VALUE is a
+// POINTER type stored RAW (F4/R204 boxes ONLY scalars), so __ubeloer_hashmap_get's Option
+// payload IS the &String value. builtin_container_ret_ty types get as Option<&V>, so lower_deref
+// saw a Ty::Ref and emitted a REAL machine deref -> read the first heap word of the String =
+// GARBAGE. deref_hashmap_ptrval now ELIDES that deref (returns the &V place AS-IS), so
+// `*get().unwrap() == literal` (str_eq) is correct: +20. The got value's length is read via a
+// fn(&String) param (the localization-proof path -- reads THROUGH the &String): +3 -> 23.
+// Buggy canon AND stage2 mis-compared the garbage: shared codegen bug, not a parity split.
+fn slen(s: &String) -> i64 {
+    s.len() as i64
+}
+fn main() -> i32 {
+    let mut m: HashMap<String, String> = HashMap::new();
+    m.insert(String::from("name"), String::from("Bob"));
+    let k = String::from("name");
+    let mut acc: i64 = 0;
+    if *m.get(&k).unwrap() == String::from("Bob") {
+        acc += 20;
+    }
+    acc += slen(m.get(&k).unwrap());
+    acc as i32
+}

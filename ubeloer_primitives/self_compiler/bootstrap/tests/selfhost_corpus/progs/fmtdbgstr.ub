@@ -1,0 +1,11 @@
+// TWIN: format! {:?} Debug renders a &str arg WITH surrounding double-quotes. Debug of a string
+// wraps it in `"`...`"`, so format!("{:?}", "hi") -> "\"hi\"" (4 bytes: '"'=34 'h'=104 'i'=105
+// '"'=34). Baseline @81ea59f: the {:?} spec is REJECTED -> safe empty String -> len 0 != 4 ->
+// exit 1. Fixed: the {:?} &str hole quote-wraps the push_str'd content -> len 4 + byte content
+// -> 62. (Escaping of control chars in Debug is a follow-on.)
+fn main() -> i32 {
+    let s: &str = "hi";
+    let b = format!("{:?}", s);
+    let by = b.as_bytes();
+    if b.len() == 4 && by[0] == 34 && by[1] == 104 && by[2] == 105 && by[3] == 34 { 62 } else { 1 }
+}

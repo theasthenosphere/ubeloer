@@ -1,0 +1,13 @@
+// format! {} of a String struct field used DIRECTLY. fmt_expr_is_str gained a
+// Field arm (field_decl_ty + ty_is_stringy, Path receiver) so `p.name` is
+// recognised as a stringy arg and rendered. String field "hi" -> "hi".
+// STDOUT "hi\n", exit 0. Sidecar-checked (fmtfld_str.out).
+struct P {
+    name: String,
+}
+fn main() -> i32 {
+    let p = P { name: String::from("hi") };
+    let s: String = format!("{}", p.name);
+    println!("{}", s);
+    0
+}

@@ -1,0 +1,13 @@
+// EXPANSION c3 twin (sigil): main's body is the flat-SSA op-line form, BYTE-IDENTICAL
+// to cgen_default.ub's `let p = P; p.greet()` -> identical ELF. `@p P` == `let p = P`
+// (untyped Let, RHS Path(P)); `(call p greet)` == `p.greet()` (Expr::MethodCall, empty
+// args). trait/struct/impl stay Rust (shared). c3 materializes P::greet from the default
+// body. base=40 -> greet=41.
+trait X { fn base(&self) -> i32; fn greet(&self) -> i32 { self.base() + 1 } }
+struct P;
+impl X for P { fn base(&self) -> i32 { 40 } }
+{fn: main}
+  @ret :: i32 :
+  @p P
+  ~result :: i32 : (call p greet)
+{/fn: main}

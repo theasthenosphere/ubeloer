@@ -1,0 +1,10 @@
+// R147 regression: Vec::remove + truncate (in-place mutators that shrink the length).
+// They had no native runtime stub -> compiled to a noop (length never changed). Built
+// from VEC_GET/VEC_SET/len + a len-field store (no new opcode).
+fn main() -> i32 {
+    let mut v: Vec<i32> = Vec::new();
+    v.push(10); v.push(20); v.push(30); v.push(40);
+    v.remove(1);       // -> [10, 30, 40], len 3
+    v.truncate(2);     // -> [10, 30], len 2
+    (v.len() as i32) * 100 + v[0] + v[1]
+}

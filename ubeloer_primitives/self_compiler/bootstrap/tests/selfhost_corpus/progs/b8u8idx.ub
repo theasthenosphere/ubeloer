@@ -1,0 +1,4 @@
+// B8 regression: plain Vec<u8> push + byte index must stay correct (stride-1).
+// push 9,8 -> v[0]*10+v[1] = 98. (push-built; vec![u8] literal is a separate
+// upstream suffix-drop bug.) Pins canon == stage2 == 98.
+fn main() -> i32 { let mut v: Vec<u8> = Vec::new(); v.push(9u8); v.push(8u8); v[0] as i32 * 10 + v[1] as i32 }

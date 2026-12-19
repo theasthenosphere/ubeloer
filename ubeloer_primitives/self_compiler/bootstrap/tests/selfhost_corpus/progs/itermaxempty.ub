@@ -1,0 +1,4 @@
+// Vec iterator reducer EMPTY case: v.iter().max() on an empty vec must be a clean
+// None (found stays false through 0 loop iterations), NOT a SIGSEGV or a garbage
+// Some. The None arm fires. Oracle: max[] = None -> 99.
+fn main() -> i32 { let v: Vec<i32> = vec![]; match v.iter().max() { Some(m) => *m, None => 99 } }

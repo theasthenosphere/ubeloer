@@ -1,0 +1,9 @@
+fn main() -> i32 {
+    let mn: i64 = -9223372036854775808;
+    let mx: i64 = 9223372036854775807;
+    println!("{}", format!("{}", mn));
+    println!("{}", format!("{:?}", mn));
+    println!("{}", format!("{}", mx));
+    println!("{}", format!("{:?}", mx));
+    0
+}

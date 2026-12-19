@@ -1,0 +1,8 @@
+// GATE-3 slice-5' twin (sigil): main's body uses the new (fcall ...) operand form,
+// BYTE-IDENTICAL to cfcall.ub's `addk(3, 4)` -> identical ELF. `fcall addk 3 4` builds
+// Expr::Call(Path(addk), [3, 4]) from `(fcall addk 3 4)`. No {params} — main param-less. -> 7.
+fn addk(a: i32, b: i32) -> i32 { a + b }
+{fn: main}
+  @ret :: i32 :
+  ~result :: i32 : (fcall addk 3 4)
+{/fn: main}

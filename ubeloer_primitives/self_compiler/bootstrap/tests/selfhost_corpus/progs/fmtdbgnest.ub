@@ -1,0 +1,25 @@
+// TWIN: format! {:?} renders a 2-LEVEL NESTED struct in single-line derive(Debug)
+// form -- the recursive-derive extension. struct Inner { a: i32, b: bool };
+// struct Outer { x: i32, inner: Inner, s: &str }; format!("{:?}", o) MUST build the
+// exact 55 bytes `Outer { x: 1, inner: Inner { a: 2, b: true }, s: "hi" }`: scalar
+// fields render as before (i32 decimal, &str Debug-quoted), the struct-typed field
+// `inner` RECURSES into `Inner { a: 2, b: true }` inline. Expected bytes hand-computed
+// below (non-circular: they encode the RIGHT answer, independent of compiler output).
+// Baseline @7c1454f: the classifier fmt_ty_is_flat_scalar_struct rejects Outer (the
+// `inner: Inner` field is non-scalar) -> fmt_build_string all_ok gate -> None -> safe
+// empty String (len 0 != 55) -> exit 1. Fixed: full recursive render -> exit 55.
+struct Inner { a: i32, b: bool }
+struct Outer { x: i32, inner: Inner, s: &str }
+fn main() -> i32 {
+    let o = Outer { x: 1, inner: Inner { a: 2, b: true }, s: "hi" };
+    let out = format!("{:?}", o);
+    let by = out.as_bytes();
+    let exp: [u8; 55] = [79,117,116,101,114,32,123,32,120,58,32,49,44,32,105,110,110,101,114,58,32,73,110,110,101,114,32,123,32,97,58,32,50,44,32,98,58,32,116,114,117,101,32,125,44,32,115,58,32,34,104,105,34,32,125];
+    let mut ok = out.len() == 55;
+    let mut i = 0;
+    while i < 55 {
+        if ok && by[i] != exp[i] { ok = false; }
+        i = i + 1;
+    }
+    if ok { 55 } else { 1 }
+}

@@ -1,0 +1,5 @@
+// W: `for ch in s.v.chars()` -- a STRUCT-FIELD str receiver. expr_is_str (the R227b
+// native-safe queen) resolves the Field type via the sf_ flat shadow, so canon and
+// stage2 AGREE on detection. "ABC" -> 65+66+67 = 198. Pins canon == stage2 == 198.
+struct S { v: String }
+fn main() -> i32 { let s = S { v: String::from("ABC") }; let mut c: i64 = 0; for ch in s.v.chars() { c = c + (ch as i64); } c as i32 }

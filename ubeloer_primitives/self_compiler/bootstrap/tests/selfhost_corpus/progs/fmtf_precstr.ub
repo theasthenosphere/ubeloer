@@ -1,0 +1,6 @@
+// {:.N} STRING precision -> truncate to N chars. "hello" {:.3} -> "hel".
+// STDOUT "hel\n", exit 0. Sidecar-checked (fmtf_precstr.out).
+fn main() -> i32 {
+    println!("{}", format!("{:.3}", "hello"));
+    0
+}

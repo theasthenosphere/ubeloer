@@ -1,0 +1,4 @@
+// EXTERMINATE(string-method ==) -- `.replace(a,b)` returns a heap String; == against
+// String::from must CONTENT-compare. replace has ARGS (so the no-arg guard must not
+// apply to it). "aXb".replace("X","-") == "a-b" -> 1.
+fn main() -> i32 { let s = String::from("aXb"); if s.replace("X", "-") == String::from("a-b") { 1 } else { 0 } }

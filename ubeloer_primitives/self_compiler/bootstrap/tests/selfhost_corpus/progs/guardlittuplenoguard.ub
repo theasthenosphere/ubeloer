@@ -1,0 +1,12 @@
+// R205 regression: a NO-guard literal-tuple arm `(9, _)` inside a GUARDED match must
+// still be tested (the whole match uses the decision list because arm 0 is guarded).
+// c=9,t=0: (0,x) mismatches (9!=0) -> (9,_) matches -> 55. (arm-skipped bug -> 9.)
+fn main() -> i32 {
+    let c = 9;
+    let t = 0;
+    match (c, t) {
+        (0, x) if x >= 3 => 1,
+        (9, _) => 55,
+        (x, _) => x,
+    }
+}

@@ -1,0 +1,69 @@
+// What: LOOP LABELS in SIGIL syntax -- `!label : outer` on the loop head, plus
+//       `!continue outer` and `!break outer` targeting it from a nested loop.
+// Why:  TRI-REPRESENTATIONAL PARITY PIN. Until 2026-07-26 labelled loops worked in
+//       Rust-like syntax (`'outer: for ... continue 'outer;`) and could not be
+//       expressed in sigil at all. parse_labeled_loop is keyed on a LIFETIME token
+//       and feeds parse_loop_after_label, which handles only the Rust-like loop
+//       forms -- there was no path from it into a sigil {flow:} block, and all
+//       three sigil loop tails hardcoded `None` into the AST's label slot.
+//       `!label : outer` is the spelling LANGUAGE_REFERENCE already documented; it
+//       had simply never been implemented, so the manual taught a form that did
+//       not parse.
+//
+// ⚠ THIS PIN EXISTS BECAUSE A PASSING MANUAL CHECK MISSED THE GAP. The Gotchas
+//   section recorded "Loop labels are now SUPPORTED (re-measured 2026-07-25)" --
+//   that re-measurement used the RUST-LIKE form and certified a construct the
+//   sigil surface could not express. Only a PER-SYNTAX check catches that, which
+//   is exactly what this program is.
+//
+// ORACLE: 31, and it is chosen to distinguish a REAL fix from a label that parses
+//   and is then silently IGNORED -- the failure mode that matters here, since an
+//   ignored label still compiles and still runs.
+//     part 1  `!continue outer` from the inner loop: each outer iteration runs the
+//             inner body exactly ONCE, so t = 3. If the label were ignored, the
+//             continue would target the INNER loop and t would be 9.
+//     part 2  `!break outer2` from the inner loop: leaves BOTH loops on the first
+//             pass, so u = 1. If ignored, break would exit only the inner loop and
+//             u would be 3.
+//   result = t*10 + u = 31 correct, 93 if labels are dropped. A smoke test that
+//   only checked "it compiles" would pass in both worlds.
+{fn: main}
+  @ret :: i32 :
+  @t :: i32 : 0
+  {flow: stmt}
+    !kind : for
+    !label : outer
+    !pat : i
+    !iter : (range 0 3)
+    {body}
+      {flow: stmt}
+        !kind : for
+        !pat : j
+        !iter : (range 0 3)
+        {body}
+          !set t : (add t 1)
+          !continue outer
+        {/body}
+      {/flow: stmt}
+    {/body}
+  {/flow: stmt}
+  @u :: i32 : 0
+  {flow: stmt}
+    !kind : for
+    !label : outer2
+    !pat : a
+    !iter : (range 0 3)
+    {body}
+      {flow: stmt}
+        !kind : for
+        !pat : b
+        !iter : (range 0 3)
+        {body}
+          !set u : (add u 1)
+          !break outer2
+        {/body}
+      {/flow: stmt}
+    {/body}
+  {/flow: stmt}
+  ~result (add (mul t 10) u)
+{/fn: main}

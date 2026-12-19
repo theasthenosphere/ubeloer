@@ -1,0 +1,4 @@
+// enum-explicit-discriminant: running counter after a gap. A=0 (default), B=5
+// (explicit), C=6 (continues from B). e = E::C; e as i32 -> 6.
+enum E { A, B = 5, C }
+fn main() -> i32 { let e: E = E::C; e as i32 }

@@ -1,0 +1,10 @@
+// i128/u128 {lo,hi} carrier — CAST MATRIX: i64 as i128 (SIGNED source) still
+// SIGN-extends: i64::MIN as i128 = -(2^63), a NEGATIVE value. This is the matching
+// case (dest-keyed default hi=Sar is correct) and must be preserved by the fix
+// (the fix must not zero-extend a signed source). Read back by signed COMPARE < 0.
+// Hand-oracle: 0.
+fn main() -> i32 {
+    let n: i64 = -9223372036854775808;
+    let a: i128 = n as i128;
+    if a < 0 { 0 } else { 1 }
+}

@@ -1,0 +1,4 @@
+// enum-explicit-discriminant: variable cast of the middle variant. e = E::B;
+// e as i32 -> 5 (explicit disc, not ordinal 1).
+enum E { A = 1, B = 5, C = 9 }
+fn main() -> i32 { let e: E = E::B; e as i32 }

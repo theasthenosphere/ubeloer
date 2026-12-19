@@ -1,0 +1,6 @@
+// Non-exhaustive integer match whose scrutinee is a FUNCTION PARAMETER.
+// Identical in meaning to match-exhaust_nonexh_int, which is let-bound; this shape
+// bypassed the refusal because it gated on infer_expr resolving the scrutinee's type,
+// and a bare parameter reference does not resolve. It compiled and returned 0.
+fn pick(n: i32) -> i32 { match n { 0 => 0, 1 => 1 } }
+fn main() -> i32 { pick(9) }

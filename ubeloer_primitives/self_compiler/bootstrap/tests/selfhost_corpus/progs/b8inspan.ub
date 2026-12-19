@@ -1,0 +1,5 @@
+// B8: insert(idx > len) must PANIC (exit 101), not silently clamp+append. Rust
+// panics; the old arm clamped i_idx to len and appended. idx==len stays legal.
+// insert(5, 99) into a len-2 vec -> checked read at n_local trips index-OOB ->
+// exit 101. Pins canon == stage2 == 101 (exit-code oracle).
+fn main() -> i32 { let mut v: Vec<i32> = vec![10, 20]; v.insert(5, 99); v.len() as i32 }

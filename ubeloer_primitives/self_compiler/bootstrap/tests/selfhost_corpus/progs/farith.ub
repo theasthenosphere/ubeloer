@@ -1,0 +1,8 @@
+// R150 regression: f64 ARITHMETIC inside a parenthesized cast inner, i.e.
+// `(a * b) as i32`. The cast's inner is Paren(Binary(..)); lower_as must strip
+// the Paren and detect float-ness from the Binary's operands via the proven
+// AST-Path -> lookup_local -> local_ty_at idiom (NOT the .py-miscompiled
+// infer_binary). Pre-fix canon picked CastKind::Misc -> Mov (copies the low 32
+// bits of the f64 -> 0) while stage2 picked FloatToInt -> FcvtF2i -> 42. This
+// program pins canon == stage2 == 42.
+fn main() -> i32 { let a: f64 = 6 as f64; let b: f64 = 7 as f64; (a * b) as i32 }

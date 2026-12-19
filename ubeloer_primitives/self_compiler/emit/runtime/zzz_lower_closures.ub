@@ -1,0 +1,441 @@
+// zzz_lower_closures.ub — closure lowering — rewrite closure expressions into named fns + explicit capture envs.
+//
+// cap_collect_captures walks the body gathering captured locals (cap_ty_is_copy_scalar
+// decides by-value vs by-ref), closure_is_noncapturing skips the trivial case,
+// closure_synth_name + cl_lower_closure emit the lifted fn. Consumed by mir lowering.
+
+// Naming: the `zzz_` prefix is DELIBERATE — tools/bundle_sources.py globs
+//       emit/runtime/*.ub sorted, and these passes must parse after the
+//       modules they reference. Not migration scaffold: they are live passes,
+//       called from mir/lower.ub (see queue postmortem 2026-09-29: moving them
+//       out breaks the bundle with unresolved mono/inline symbols).
+//
+// Owns: next_closure_id, cl_walk_expr, cap_ty_is_copy_scalar, cap_vec_contains, cap_collect_captures, closure_is_noncapturing, closure_synth_name, cl_lower_closure
+// Depends on: stdlib, parser::ast, mir::mir
+
+{use: crate::stdlib::{String, Vec, Option, Box}}
+{use: crate::self_compiler::parser::ast}
+{use: crate::self_compiler::mir::mir::{Statement, Place, Rvalue, Operand, Ty, Const, AggregateKind, GenericArgs}}
+{static mut: __UB_CLOSURE_ID}
+  @ :: usize : 0
+{/static: __UB_CLOSURE_ID}
+{fn: next_closure_id}
+  {params}
+  {/params}
+  @ret :: usize :
+  @cid :: usize : __UB_CLOSURE_ID
+  !set __UB_CLOSURE_ID : (add cid 1)
+  ~result cid
+{/fn: next_closure_id}
+{fn: cl_walk_expr}
+  {params}
+    @expr :: &ast::Expr :
+    @free :: &mut Vec<String> :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : expr
+    {arm}
+      !pat : ast::Expr::Lit(_)
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Path(path)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (eq (call (field path segments) len) 1)
+          {then}
+            !do : (call free push (call (field (index (field path segments) 0) ident) clone))
+          {/then}
+        {/flow: stmt}
+        ~result true
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Binary(_op, l, r)
+      ~body : (and (fcall cl_walk_expr l free) (fcall cl_walk_expr r free))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Unary(_op, e)
+      ~body : (fcall cl_walk_expr e free)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Deref(e)
+      ~body : (fcall cl_walk_expr e free)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Paren(e)
+      ~body : (fcall cl_walk_expr e free)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: cl_walk_expr}
+{fn: cap_ty_is_copy_scalar}
+  {params}
+    @ty :: &Ty :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : ty
+    {arm}
+      !pat : Ty::Int(_)
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : Ty::UInt(_)
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : Ty::Float(_)
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : Ty::Bool
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : Ty::Char
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: cap_ty_is_copy_scalar}
+{fn: cap_vec_contains}
+  {params}
+    @v :: &Vec<String> :
+    @nm :: &str :
+  {/params}
+  @ret :: bool :
+  @n :: usize : (call v len)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i n)
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall str_eq_ub (call (index v i) as_str) nm)
+        {then}
+          !return : true
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result false
+{/fn: cap_vec_contains}
+{fn: cap_collect_captures}
+  {params}
+    @lowerer :: &FnLowerer :
+    @params :: &Vec<ast::Param> :
+    @body :: &ast::Expr :
+    @out :: &mut Vec<String> :
+  {/params}
+  @ret :: bool :
+  @free :: Vec<String> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : if
+    !cond : (not (fcall cl_walk_expr body (refmut free)))
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  @fc :: usize : (call free len)
+  @fi :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt fi fc)
+    {body}
+      @nm :: &str : (call (index free fi) as_str)
+      @is_param :: bool : false
+      @np :: usize : (call params len)
+      @pj :: usize : 0
+      {flow: stmt}
+        !kind : while
+        !cond : (lt pj np)
+        {body}
+          {flow: stmt}
+            !kind : if
+            !cond : (fcall str_eq_ub (call (field (index params pj) name) as_str) nm)
+            {then}
+              !set is_param : true
+            {/then}
+          {/flow: stmt}
+          !set pj : (add pj 1)
+        {/body}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (not is_param)
+        {then}
+          @resolved :: bool : false
+          {flow: stmt}
+            !kind : if
+            !cond : (call (field lowerer type_ctx) is_known_fn nm)
+            {then}
+              !set resolved : true
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : (not resolved)
+            {then}
+              @cn :: usize : (call (field (field lowerer type_ctx) const_names) len)
+              @cci :: usize : 0
+              {flow: stmt}
+                !kind : while
+                !cond : (lt cci cn)
+                {body}
+                  {flow: stmt}
+                    !kind : if
+                    !cond : (fcall str_eq_ub (call (index (field (field lowerer type_ctx) const_names) cci) as_str) nm)
+                    {then}
+                      !set resolved : true
+                    {/then}
+                  {/flow: stmt}
+                  !set cci : (add cci 1)
+                {/body}
+              {/flow: stmt}
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : (and (not resolved) (or (or (fcall str_eq_ub nm "None") (fcall str_eq_ub nm "true")) (fcall str_eq_ub nm "false")))
+            {then}
+              !set resolved : true
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : (not resolved)
+            {then}
+              @clid :: i64 : (call lowerer lookup_local nm)
+              {flow: stmt}
+                !kind : if
+                !cond : (lt clid 0)
+                {then}
+                  !return : false
+                {/then}
+              {/flow: stmt}
+              @cty :: Ty : (call lowerer local_ty_at (cast clid usize))
+              {flow: stmt}
+                !kind : if
+                !cond : (not (fcall cap_ty_is_copy_scalar (ref cty)))
+                {then}
+                  !return : false
+                {/then}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : if
+                !cond : (not (fcall cap_vec_contains out nm))
+                {then}
+                  !do : (call out push (call (index free fi) clone))
+                {/then}
+              {/flow: stmt}
+            {/then}
+          {/flow: stmt}
+        {/then}
+      {/flow: stmt}
+      !set fi : (add fi 1)
+    {/body}
+  {/flow: stmt}
+  ~result true
+{/fn: cap_collect_captures}
+{fn: closure_is_noncapturing}
+  {params}
+    @params :: &Vec<ast::Param> :
+    @body :: &ast::Expr :
+    @lowerer :: &FnLowerer :
+  {/params}
+  @ret :: bool :
+  @free :: Vec<String> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : if
+    !cond : (not (fcall cl_walk_expr body (refmut free)))
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  @fc :: usize : (call free len)
+  @fi :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt fi fc)
+    {body}
+      @nm :: &str : (call (index free fi) as_str)
+      @ok :: bool : false
+      @np :: usize : (call params len)
+      @pj :: usize : 0
+      {flow: stmt}
+        !kind : while
+        !cond : (lt pj np)
+        {body}
+          {flow: stmt}
+            !kind : if
+            !cond : (fcall str_eq_ub (call (field (index params pj) name) as_str) nm)
+            {then}
+              !set ok : true
+            {/then}
+          {/flow: stmt}
+          !set pj : (add pj 1)
+        {/body}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (not ok)
+        {then}
+          {flow: result}
+            !kind : if
+            !cond : (call (field lowerer type_ctx) is_known_fn nm)
+            {then}
+              !set ok : true
+            {/then}
+          {/flow: result}
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (not ok)
+        {then}
+          @cn :: usize : (call (field (field lowerer type_ctx) const_names) len)
+          @ci :: usize : 0
+          {flow: result}
+            !kind : while
+            !cond : (lt ci cn)
+            {body}
+              {flow: stmt}
+                !kind : if
+                !cond : (fcall str_eq_ub (call (index (field (field lowerer type_ctx) const_names) ci) as_str) nm)
+                {then}
+                  !set ok : true
+                {/then}
+              {/flow: stmt}
+              !set ci : (add ci 1)
+            {/body}
+          {/flow: result}
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (not ok)
+        {then}
+          {flow: stmt}
+            !kind : if
+            !cond : (fcall str_eq_ub nm "None")
+            {then}
+              !set ok : true
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : (fcall str_eq_ub nm "true")
+            {then}
+              !set ok : true
+            {/then}
+          {/flow: stmt}
+          {flow: result}
+            !kind : if
+            !cond : (fcall str_eq_ub nm "false")
+            {then}
+              !set ok : true
+            {/then}
+          {/flow: result}
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (not ok)
+        {then}
+          !return : false
+        {/then}
+      {/flow: stmt}
+      !set fi : (add fi 1)
+    {/body}
+  {/flow: stmt}
+  ~result true
+{/fn: closure_is_noncapturing}
+{fn: closure_synth_name}
+  {params}
+    @n :: usize :
+  {/params}
+  @ret :: String :
+  @s :: String : (fcall String::new)
+  !do : (call s push_str "__closure_")
+  {flow: stmt}
+    !kind : if
+    !cond : (eq n 0)
+    {then}
+      !do : (call s push '0')
+      !return : s
+    {/then}
+  {/flow: stmt}
+  @digits :: Vec<u8> : (fcall Vec::new)
+  @v :: usize : n
+  {flow: stmt}
+    !kind : while
+    !cond : (gt v 0)
+    {body}
+      !do : (call digits push (cast (rem v 10) u8))
+      !set v : (div v 10)
+    {/body}
+  {/flow: stmt}
+  @k :: usize : (call digits len)
+  {flow: stmt}
+    !kind : while
+    !cond : (gt k 0)
+    {body}
+      !set k : (sub k 1)
+      @dch :: u8 : (add 48 (index digits k))
+      !do : (call s push (cast dch char))
+    {/body}
+  {/flow: stmt}
+  ~result s
+{/fn: closure_synth_name}
+{fn: cl_lower_closure}
+  {params}
+    @lowerer :: &mut FnLowerer :
+    @params :: &Vec<ast::Param> :
+    @ret_ty :: Option<&ast::Type> :
+    @body :: &ast::Expr :
+  {/params}
+  @ret :: Place :
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall closure_is_noncapturing params body lowerer)
+    {then}
+      @cid :: usize : __UB_CLOSURE_ID
+      !set __UB_CLOSURE_ID : (add cid 1)
+      @cname :: String : (fcall closure_synth_name cid)
+      @ret_box :: Option<Box<ast::Type>> : (match ret_ty (arm Some(t) (fcall Some (fcall Box::new (call t clone)))) (arm None None))
+      @synth :: ast::ItemFn : (new ast::ItemFn name (call cname clone) generics (new ast::Generic type_params (fcall Vec::new) lifetime_params (fcall Vec::new) const_params (fcall Vec::new) where_predicates (fcall Vec::new) span None) params (call params clone) ret_type ret_box body (fcall Some (fcall Box::new (call body clone))) vis (new ast::Visibility is_pub false span None) is_async false span None)
+      !do : (call (field lowerer closure_queue) push synth)
+      @result (call lowerer new_temp (fcall Ty::Path (call "usize" to_string) (new GenericArgs args (fcall Vec::new))))
+      @cb (field lowerer current_block)
+      !do : (call lowerer push_stmt cb (fcall Statement::Assign (new Place local result projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Constant (fcall Const::Unevaluated cname)))))
+      !return : (new Place local result projection (fcall Vec::new))
+    {/then}
+  {/flow: stmt}
+  ~result (call lowerer cap_lower_capturing_closure params ret_ty body)
+{/fn: cl_lower_closure}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      414

@@ -1,0 +1,8 @@
+// Integer-literal overflow guard, POSITIVE twin: u64::MAX must still lex
+// correctly as an unsigned 64-bit literal. The lexer.ub scan_number overflow
+// guard rejects a decimal/hex accumulation that exceeds u64::MAX; the boundary
+// value u64::MAX (18446744073709551615) itself is exactly representable and MUST
+// pass. If the guard's threshold were i64::MAX (wrong) or the value silently
+// wrapped to the i64 bit pattern (-1), `x % 250` would be 255 (signed -1 % 250),
+// not 115. This pins the guard threshold at u64::MAX and unsigned modulo.
+fn main() -> i32 { let x: u64 = 18446744073709551615; (x % 250) as i32 }

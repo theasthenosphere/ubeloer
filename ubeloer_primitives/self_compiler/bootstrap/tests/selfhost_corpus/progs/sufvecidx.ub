@@ -1,0 +1,1 @@
+fn main() -> i32 { let v: Vec<u8> = vec![3u8, 1u8, 2u8]; v[0] as i32 * 100 + v[1] as i32 * 10 + v[2] as i32 }

@@ -1,0 +1,10 @@
+// format! MIXED width specs in ONE string: space-width, zero-width, zero-width-hex,
+// separated by literal text. (42,42,255) -> "   42|00042|000000ff".
+// STDOUT "   42|00042|000000ff\n", exit 0. Sidecar (fmtf_wmix.out).
+fn main() -> i32 {
+    let a: i64 = 42;
+    let h: i64 = 255;
+    let s: String = format!("{:5}|{:05}|{:08x}", a, a, h);
+    println!("{}", s);
+    0
+}

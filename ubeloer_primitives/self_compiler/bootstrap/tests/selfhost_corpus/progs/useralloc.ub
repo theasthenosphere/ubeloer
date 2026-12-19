@@ -1,0 +1,28 @@
+// BUG F regression: a user `fn alloc` + `fn free` must NOT collide with the
+// runtime allocator. Approach A renames the runtime bump-allocator to the
+// prefixed symbols __ubeloer_alloc / __ubeloer_realloc / __ubeloer_free, so the
+// BARE `alloc`/`free` names are free for user functions. The Vec + struct use
+// exercise the runtime allocator (aggregate ALLOC + Vec grow) under its prefixed
+// name, while `alloc(v[0])` and `free(v[1])` bind to the USER fns. Pre-fix the
+// user `fn alloc` was orphaned and `alloc(v[0])` bound to the runtime allocator
+// (huge arg0 -> OOM ud2 -> SIGILL). Pins canon == stage2 == 42.
+struct Point {
+    x: i64,
+    y: i64,
+}
+fn alloc(a: i64) -> i64 {
+    return a + 1;
+}
+fn free(p: i64) -> i64 {
+    return p - 1;
+}
+fn main() -> i32 {
+    let mut v: Vec<i64> = Vec::new();
+    v.push(10);
+    v.push(20);
+    let pt = Point { x: 5, y: 7 };
+    let a = alloc(v[0]);
+    let f = free(v[1]);
+    let r = a + f + pt.x + pt.y;
+    return r as i32;
+}

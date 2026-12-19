@@ -1,0 +1,10 @@
+// REGRESSION-TWIN: wide literal in an ARITHMETIC expression (27670116110564327424
+// * 2 == 55340232221128654848). Both wide literals are hoisted to u128 temps; the
+// multiply is a wide op. BEFORE/AFTER prints prove no control-flow corruption.
+fn main() -> i32 {
+    println!("BEFORE");
+    let mut r: i32 = 0;
+    if 27670116110564327424 * 2 == 55340232221128654848 { r = r + 7; }
+    println!("AFTER");
+    r
+}

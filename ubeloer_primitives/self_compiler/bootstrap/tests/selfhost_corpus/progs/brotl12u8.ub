@@ -1,0 +1,1 @@
+fn main() -> i32 { let x:u8=18u8; x.rotate_left(4u8) as i32 }

@@ -1,0 +1,8 @@
+// Format engine -- method-return int (String::len) recognized as printable via the
+// codegen call-result trace. "hello".len() = 5. STDOUT "5\n", exit 0.
+// Sidecar-checked (fmteng_len.out).
+fn main() -> i32 {
+    let s: String = String::from("hello");
+    println!("{}", s.len());
+    0
+}

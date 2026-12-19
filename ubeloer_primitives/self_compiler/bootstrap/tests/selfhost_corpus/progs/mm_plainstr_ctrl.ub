@@ -1,0 +1,8 @@
+// item MM (R246) CONTROL: a plain local String's `.len()` (no tuple, no struct).
+// This route never touches tuple_field_recv_name, so it is correct before AND
+// after MM -- pins the fix does not disturb the ordinary String::len path.
+// "hello".len() == 5.
+fn main() -> i32 {
+    let s = String::from("hello");
+    s.len() as i32
+}

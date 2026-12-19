@@ -1,0 +1,29 @@
+{fn: f}
+  {params}
+    @sel :: i64 :
+  {/params}
+  @ret :: i64 :
+  @op :: i64 : 0
+  {flow: stmt}
+    !kind : match
+    !scrut : sel
+    {arm}
+      !pat : 1
+      ~body : (assign op 10)
+    {/arm}
+    {arm}
+      !pat : 2
+      ~body : (assign op 20)
+    {/arm}
+    {arm}
+      !pat : _
+      {body}
+      {/body}
+    {/arm}
+  {/flow: stmt}
+  ~result op
+{/fn: f}
+{fn: main}
+  @ret :: i32 :
+  ~result (cast (add (add (fcall f 1) (fcall f 2)) (fcall f 9)) i32)
+{/fn: main}

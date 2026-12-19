@@ -1,0 +1,11 @@
+// item BB (R233) regression: a let-bound get on a bool (scalar) map, `*sv` used in an if.
+// FACET 1 types sv:&bool so `*sv` UNBOXES to the stored `true` (1) -> the if-branch fires.
+// Pre-fix `*sv` was elided -> the box POINTER (a large address != 1) was the switch value ->
+// it routed to the ELSE branch (3). Correct unboxing yields 1 -> the true branch -> 7.
+fn main() -> i32 {
+    let mut m: HashMap<String, bool> = HashMap::new();
+    m.insert(String::from("k"), true);
+    let k = String::from("k");
+    let sv = m.get(&k).unwrap();
+    if *sv { 7 } else { 3 }
+}

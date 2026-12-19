@@ -1,0 +1,2 @@
+// Rc::clone(&r) associated-fn form shares the same value as the method form.
+fn main() -> i32 { let a = Rc::new(21); let b = Rc::clone(&a); *b }

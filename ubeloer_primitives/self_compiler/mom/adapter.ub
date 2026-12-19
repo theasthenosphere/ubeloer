@@ -1,0 +1,4265 @@
+// adapter.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: dbg_load_byte, dbg_flush, dbg_dump_enabled, dbg_prefix_byte, dbg_putint, dbg_putstr, dbg_putop, dbg_regclass_id, dbg_kind_id, dbg_dump_microops, dbg_op_hex, dbg_dump_bytecode, … (+31 more)
+// Depends on: stdlib, codegen::bytecode, mom::microop, mom::opcode_to_microop, mom::regalloc_lower, mom::const_emit::ConstEmitter, mom::frame, mom::source_map::MicroopSourceMap
+
+{use: crate::stdlib::{String, Vec, HashMap, HashSet, Option, Result, Box}}
+{use: crate::self_compiler::codegen::bytecode::{BytecodeCrate, BytecodeModule, BytecodeFn, Instruction, Opcode, ConstKind}}
+{use: crate::self_compiler::mom::microop::{Microop, MicroopKind, MopOperand, MicroopFn, MicroopModule, MicroopCrate, DataSegment, Relocation, Target, ALLOC_HEAP_FN_ID, PhysReg, RegClass, R11, CC_EQ, CC_NE, CC_LT, CC_GT, CC_LE, CC_GE, CC_UGT, CC_ULT, CC_UGE, CC_ULE}}
+{use: crate::self_compiler::mom::opcode_to_microop::{OpcodeMapContext, map_instruction}}
+{use: crate::self_compiler::mom::regalloc_lower::{PhysRegAllocator, PhysRegAllocResult, regfile_for_target}}
+{use: crate::self_compiler::mom::const_emit::ConstEmitter}
+{use: crate::self_compiler::mom::frame::{FrameEmitter, FrameLayout}}
+{use: crate::self_compiler::mom::source_map::MicroopSourceMap}
+{extern: fn __ubeloer_syscall3}
+  {params}
+    @n :: usize :
+    @a :: usize :
+    @b :: usize :
+    @c :: usize :
+  {/params}
+  @ret :: isize :
+{/extern: __ubeloer_syscall3}
+{extern: static __ubeloer_envp}
+  @ :: usize :
+{/extern: __ubeloer_envp}
+{extern: fn __ubeloer_load_ptr}
+  {params}
+    @addr :: usize :
+  {/params}
+  @ret :: usize :
+{/extern: __ubeloer_load_ptr}
+{extern: fn __ubeloer_load_byte}
+  {params}
+    @addr :: usize :
+  {/params}
+  @ret :: usize :
+{/extern: __ubeloer_load_byte}
+{fn: dbg_load_byte}
+  {params}
+    @addr :: usize :
+  {/params}
+  @ret :: usize :
+  ~result (fcall __ubeloer_load_byte addr)
+{/fn: dbg_load_byte}
+{fn: dbg_flush}
+  {params}
+    @buf :: &Vec<u8> :
+  {/params}
+  @vaddr :: usize : (cast buf usize)
+  @data_ptr :: usize : (fcall __ubeloer_load_ptr (add vaddr 0))
+  @n :: usize : (fcall __ubeloer_load_ptr (add vaddr 8))
+  {flow: stmt}
+    !kind : if
+    !cond : (eq data_ptr 0)
+    {then}
+      !return
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq n 0)
+    {then}
+      !return
+    {/then}
+  {/flow: stmt}
+  !do : (fcall __ubeloer_syscall3 1 2 data_ptr n)
+{/fn: dbg_flush}
+{fn: dbg_dump_enabled}
+  @ret :: usize :
+  @base :: usize : __ubeloer_envp
+  @result :: usize : 0
+  @done :: usize : 0
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : if
+    !cond : (eq base 0)
+    {then}
+      !set done : 1
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : while
+    !cond : (eq done 0)
+    {body}
+      @entry :: usize : (fcall __ubeloer_load_ptr (add base (mul i 8)))
+      {flow: stmt}
+        !kind : if
+        !cond : (eq entry 0)
+        {then}
+          !set done : 1
+        {/then}
+        {else}
+          @k :: usize : 0
+          @matched :: usize : 1
+          {flow: stmt}
+            !kind : while
+            !cond : (lt k 18)
+            {body}
+              @c :: usize : (fcall dbg_load_byte (add entry k))
+              @want :: usize : (fcall dbg_prefix_byte k)
+              {flow: stmt}
+                !kind : if
+                !cond : (ne c want)
+                {then}
+                  !set matched : 0
+                {/then}
+              {/flow: stmt}
+              !set k : (add k 1)
+            {/body}
+          {/flow: stmt}
+          {flow: result}
+            !kind : if
+            !cond : (eq matched 1)
+            {then}
+              !set result : 1
+              !set done : 1
+            {/then}
+          {/flow: result}
+        {/else}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result result
+{/fn: dbg_dump_enabled}
+{fn: dbg_prefix_byte}
+  {params}
+    @k :: usize :
+  {/params}
+  @ret :: usize :
+  @v :: usize : 0
+  {flow: stmt}
+    !kind : if
+    !cond : (eq k 0)
+    {then}
+      !set v : 65
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq k 1)
+    {then}
+      !set v : 83
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq k 2)
+    {then}
+      !set v : 84
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq k 3)
+    {then}
+      !set v : 72
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq k 4)
+    {then}
+      !set v : 69
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq k 5)
+    {then}
+      !set v : 78
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq k 6)
+    {then}
+      !set v : 79
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq k 7)
+    {then}
+      !set v : 83
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq k 8)
+    {then}
+      !set v : 95
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq k 9)
+    {then}
+      !set v : 68
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq k 10)
+    {then}
+      !set v : 85
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq k 11)
+    {then}
+      !set v : 77
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq k 12)
+    {then}
+      !set v : 80
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq k 13)
+    {then}
+      !set v : 95
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq k 14)
+    {then}
+      !set v : 77
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq k 15)
+    {then}
+      !set v : 79
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq k 16)
+    {then}
+      !set v : 80
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq k 17)
+    {then}
+      !set v : 83
+    {/then}
+  {/flow: stmt}
+  ~result v
+{/fn: dbg_prefix_byte}
+{fn: dbg_putint}
+  {params}
+    @buf :: &mut Vec<u8> :
+    @val :: i64 :
+    @trail :: u8 :
+  {/params}
+  @n :: usize : 0
+  {flow: stmt}
+    !kind : if
+    !cond : (lt val 0)
+    {then}
+      !do : (call buf push 45)
+      !set n : (cast (sub 0 val) usize)
+    {/then}
+    {else}
+      !set n : (cast val usize)
+    {/else}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq n 0)
+    {then}
+      !do : (call buf push 48)
+    {/then}
+    {else}
+      @rev :: Vec<u8> : (fcall Vec::new)
+      {flow: stmt}
+        !kind : while
+        !cond : (gt n 0)
+        {body}
+          @d :: usize : (rem n 10)
+          !do : (call rev push (cast (add 48 d) u8))
+          !set n : (div n 10)
+        {/body}
+      {/flow: stmt}
+      @j :: usize : (call rev len)
+      {flow: result}
+        !kind : while
+        !cond : (gt j 0)
+        {body}
+          !set j : (sub j 1)
+          !do : (call buf push (index rev j))
+        {/body}
+      {/flow: result}
+    {/else}
+  {/flow: stmt}
+  !do : (call buf push trail)
+{/fn: dbg_putint}
+{fn: dbg_putstr}
+  {params}
+    @buf :: &mut Vec<u8> :
+    @s :: &String :
+  {/params}
+  @sp :: usize : (cast s usize)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq sp 0)
+    {then}
+      !return
+    {/then}
+  {/flow: stmt}
+  @b0 :: usize : (fcall dbg_load_byte (add sp 0))
+  @b1 :: usize : (fcall dbg_load_byte (add sp 1))
+  @b2 :: usize : (fcall dbg_load_byte (add sp 2))
+  @b3 :: usize : (fcall dbg_load_byte (add sp 3))
+  @len :: usize : (add (add (add b0 (mul b1 256)) (mul b2 65536)) (mul b3 16777216))
+  @i :: usize : 0
+  {flow: result}
+    !kind : while
+    !cond : (lt i len)
+    {body}
+      @c :: usize : (fcall dbg_load_byte (add (add sp 4) i))
+      !do : (call buf push (cast c u8))
+      !set i : (add i 1)
+    {/body}
+  {/flow: result}
+{/fn: dbg_putstr}
+{fn: dbg_putop}
+  {params}
+    @buf :: &mut Vec<u8> :
+    @op :: &MopOperand :
+  {/params}
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : MopOperand::Reg(r)
+      {body}
+        !do : (fcall dbg_putint buf 0 32)
+        @clsid :: i64 : (cast (fcall dbg_regclass_id (ref (field r cls))) i64)
+        !do : (fcall dbg_putint buf (add (mul clsid 16) (cast (field r idx) i64)) 32)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MopOperand::Imm(v)
+      {body}
+        !do : (fcall dbg_putint buf 1 32)
+        !do : (fcall dbg_putint buf (deref v) 32)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MopOperand::Label(v)
+      {body}
+        !do : (fcall dbg_putint buf 2 32)
+        !do : (fcall dbg_putint buf (cast (deref v) i64) 32)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MopOperand::FnRef(v)
+      {body}
+        !do : (fcall dbg_putint buf 3 32)
+        !do : (fcall dbg_putint buf (cast (deref v) i64) 32)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MopOperand::Mem(r, off)
+      {body}
+        !do : (fcall dbg_putint buf 4 32)
+        @clsid :: i64 : (cast (fcall dbg_regclass_id (ref (field r cls))) i64)
+        !do : (fcall dbg_putint buf (add (mul clsid 16) (cast (field r idx) i64)) 32)
+        !do : (fcall dbg_putint buf (deref off) 32)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MopOperand::Cond(v)
+      {body}
+        !do : (fcall dbg_putint buf 5 32)
+        !do : (fcall dbg_putint buf (cast (deref v) i64) 32)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MopOperand::DataRef(v)
+      {body}
+        !do : (fcall dbg_putint buf 6 32)
+        !do : (fcall dbg_putint buf (cast (deref v) i64) 32)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : MopOperand::SymRef(s)
+      {body}
+        !do : (fcall dbg_putint buf 7 32)
+        !do : (fcall dbg_putint buf 0 32)
+      {/body}
+    {/arm}
+  {/flow: result}
+{/fn: dbg_putop}
+{fn: dbg_regclass_id}
+  {params}
+    @c :: &RegClass :
+  {/params}
+  @ret :: usize :
+  {flow: result}
+    !kind : match
+    !scrut : c
+    {arm}
+      !pat : RegClass::GPR
+      ~body : 0
+    {/arm}
+    {arm}
+      !pat : RegClass::XMM
+      ~body : 1
+    {/arm}
+    {arm}
+      !pat : RegClass::STACK
+      ~body : 2
+    {/arm}
+    {arm}
+      !pat : RegClass::FLAGS
+      ~body : 3
+    {/arm}
+  {/flow: result}
+{/fn: dbg_regclass_id}
+{fn: dbg_kind_id}
+  {params}
+    @k :: &MicroopKind :
+  {/params}
+  @ret :: i64 :
+  {flow: result}
+    !kind : match
+    !scrut : k
+    {arm}
+      !pat : MicroopKind::LoadR
+      ~body : 0
+    {/arm}
+    {arm}
+      !pat : MicroopKind::StoreR
+      ~body : 1
+    {/arm}
+    {arm}
+      !pat : MicroopKind::StoreByteR
+      ~body : 2
+    {/arm}
+    {arm}
+      !pat : MicroopKind::LoadByteR
+      ~body : 3
+    {/arm}
+    {arm}
+      !pat : MicroopKind::LoadImm
+      ~body : 4
+    {/arm}
+    {arm}
+      !pat : MicroopKind::LoadConstRef
+      ~body : 5
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Lea
+      ~body : 6
+    {/arm}
+    {arm}
+      !pat : MicroopKind::LeaLocal
+      ~body : 7
+    {/arm}
+    {arm}
+      !pat : MicroopKind::LoadExtern
+      ~body : 8
+    {/arm}
+    {arm}
+      !pat : MicroopKind::StoreExtern
+      ~body : 9
+    {/arm}
+    {arm}
+      !pat : MicroopKind::AddR
+      ~body : 10
+    {/arm}
+    {arm}
+      !pat : MicroopKind::SubR
+      ~body : 11
+    {/arm}
+    {arm}
+      !pat : MicroopKind::MulR
+      ~body : 12
+    {/arm}
+    {arm}
+      !pat : MicroopKind::DivR
+      ~body : 13
+    {/arm}
+    {arm}
+      !pat : MicroopKind::ModR
+      ~body : 14
+    {/arm}
+    {arm}
+      !pat : MicroopKind::NegR
+      ~body : 15
+    {/arm}
+    {arm}
+      !pat : MicroopKind::IncR
+      ~body : 16
+    {/arm}
+    {arm}
+      !pat : MicroopKind::DecR
+      ~body : 17
+    {/arm}
+    {arm}
+      !pat : MicroopKind::MovR
+      ~body : 18
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Fadd
+      ~body : 19
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Fsub
+      ~body : 20
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Fmul
+      ~body : 21
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Fdiv
+      ~body : 22
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Fneg
+      ~body : 23
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Fsqrt
+      ~body : 24
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Fcmp
+      ~body : 25
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Fmov
+      ~body : 26
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Fload
+      ~body : 27
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Fstore
+      ~body : 28
+    {/arm}
+    {arm}
+      !pat : MicroopKind::FcvtI2f
+      ~body : 29
+    {/arm}
+    {arm}
+      !pat : MicroopKind::FcvtF2i
+      ~body : 30
+    {/arm}
+    {arm}
+      !pat : MicroopKind::AndR
+      ~body : 31
+    {/arm}
+    {arm}
+      !pat : MicroopKind::OrR
+      ~body : 32
+    {/arm}
+    {arm}
+      !pat : MicroopKind::XorR
+      ~body : 33
+    {/arm}
+    {arm}
+      !pat : MicroopKind::NotR
+      ~body : 34
+    {/arm}
+    {arm}
+      !pat : MicroopKind::ShlR
+      ~body : 35
+    {/arm}
+    {arm}
+      !pat : MicroopKind::ShrR
+      ~body : 36
+    {/arm}
+    {arm}
+      !pat : MicroopKind::SarR
+      ~body : 37
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Br
+      ~body : 38
+    {/arm}
+    {arm}
+      !pat : MicroopKind::BrIf
+      ~body : 39
+    {/arm}
+    {arm}
+      !pat : MicroopKind::BrTable
+      ~body : 40
+    {/arm}
+    {arm}
+      !pat : MicroopKind::CmpR
+      ~body : 41
+    {/arm}
+    {arm}
+      !pat : MicroopKind::TestR
+      ~body : 42
+    {/arm}
+    {arm}
+      !pat : MicroopKind::CallDirect
+      ~body : 43
+    {/arm}
+    {arm}
+      !pat : MicroopKind::CallIndirect
+      ~body : 44
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Ret
+      ~body : 45
+    {/arm}
+    {arm}
+      !pat : MicroopKind::PushR
+      ~body : 46
+    {/arm}
+    {arm}
+      !pat : MicroopKind::PopR
+      ~body : 47
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Alloca
+      ~body : 48
+    {/arm}
+    {arm}
+      !pat : MicroopKind::StoreLocal
+      ~body : 49
+    {/arm}
+    {arm}
+      !pat : MicroopKind::LoadLocal
+      ~body : 50
+    {/arm}
+    {arm}
+      !pat : MicroopKind::AtomicLoad
+      ~body : 51
+    {/arm}
+    {arm}
+      !pat : MicroopKind::AtomicStore
+      ~body : 52
+    {/arm}
+    {arm}
+      !pat : MicroopKind::AtomicCas
+      ~body : 53
+    {/arm}
+    {arm}
+      !pat : MicroopKind::AtomicFadd
+      ~body : 54
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Vload
+      ~body : 55
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Vstore
+      ~body : 56
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Vadd
+      ~body : 57
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Vsub
+      ~body : 58
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Vmul
+      ~body : 59
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Vfma
+      ~body : 60
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Vreduce
+      ~body : 61
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Syscall
+      ~body : 62
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Trap
+      ~body : 63
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Brk
+      ~body : 64
+    {/arm}
+    {arm}
+      !pat : MicroopKind::Nop
+      ~body : 65
+    {/arm}
+    {arm}
+      !pat : MicroopKind::UDivR
+      ~body : 66
+    {/arm}
+    {arm}
+      !pat : MicroopKind::UModR
+      ~body : 67
+    {/arm}
+    {arm}
+      !pat : MicroopKind::BitNotR
+      ~body : 68
+    {/arm}
+    {arm}
+      !pat : MicroopKind::LeaSym
+      ~body : 69
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : 255
+    {/arm}
+  {/flow: result}
+{/fn: dbg_kind_id}
+{fn: dbg_dump_microops}
+  {params}
+    @name :: &String :
+    @microops :: &Vec<Microop> :
+  {/params}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq (fcall dbg_dump_enabled) 0)
+    {then}
+      !return
+    {/then}
+  {/flow: stmt}
+  @hdr :: Vec<u8> : (fcall Vec::new)
+  !do : (call hdr push 70)
+  !do : (call hdr push 78)
+  !do : (call hdr push 32)
+  !do : (fcall dbg_putstr (refmut hdr) name)
+  !do : (call hdr push 10)
+  !do : (fcall dbg_flush (ref hdr))
+  {flow: result}
+    !kind : for
+    !pat : mi
+    !iter : (range 0 (call microops len))
+    {body}
+      @mop (ref (index microops mi))
+      @line :: Vec<u8> : (fcall Vec::new)
+      !do : (fcall dbg_putint (refmut line) (fcall dbg_kind_id (ref (field mop kind))) 32)
+      {flow: stmt}
+        !kind : for
+        !pat : op
+        !iter : (ref (field mop operands))
+        {body}
+          !do : (fcall dbg_putop (refmut line) op)
+        {/body}
+      {/flow: stmt}
+      !do : (call line push 10)
+      !do : (fcall dbg_flush (ref line))
+    {/body}
+  {/flow: result}
+{/fn: dbg_dump_microops}
+{fn: dbg_op_hex}
+  {params}
+    @o :: &Opcode :
+  {/params}
+  @ret :: i64 :
+  {flow: result}
+    !kind : match
+    !scrut : o
+    {arm}
+      !pat : Opcode::Nop
+      ~body : 0
+    {/arm}
+    {arm}
+      !pat : Opcode::Load
+      ~body : 1
+    {/arm}
+    {arm}
+      !pat : Opcode::Store
+      ~body : 2
+    {/arm}
+    {arm}
+      !pat : Opcode::LoadMem
+      ~body : 3
+    {/arm}
+    {arm}
+      !pat : Opcode::LoadConstRef
+      ~body : 4
+    {/arm}
+    {arm}
+      !pat : Opcode::Mov
+      ~body : 97
+    {/arm}
+    {arm}
+      !pat : Opcode::Call
+      ~body : 64
+    {/arm}
+    {arm}
+      !pat : Opcode::CallIndirect
+      ~body : 71
+    {/arm}
+    {arm}
+      !pat : Opcode::Return
+      ~body : 65
+    {/arm}
+    {arm}
+      !pat : Opcode::Jmp
+      ~body : 48
+    {/arm}
+    {arm}
+      !pat : Opcode::Alloc
+      ~body : 131
+    {/arm}
+    {arm}
+      !pat : Opcode::LeaField
+      ~body : 137
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (sub 0 1)
+    {/arm}
+  {/flow: result}
+{/fn: dbg_op_hex}
+{fn: dbg_dump_bytecode}
+  {params}
+    @name :: &String :
+    @bc_fn :: &BytecodeFn :
+    @alloc_result :: &PhysRegAllocResult :
+  {/params}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq (fcall dbg_dump_enabled) 0)
+    {then}
+      !return
+    {/then}
+  {/flow: stmt}
+  @hdr :: Vec<u8> : (fcall Vec::new)
+  !do : (call hdr push 66)
+  !do : (call hdr push 67)
+  !do : (call hdr push 70)
+  !do : (call hdr push 78)
+  !do : (call hdr push 32)
+  !do : (fcall dbg_putstr (refmut hdr) name)
+  !do : (call hdr push 10)
+  !do : (fcall dbg_flush (ref hdr))
+  {flow: stmt}
+    !kind : for
+    !pat : ii
+    !iter : (range 0 (call (field bc_fn instructions) len))
+    {body}
+      @instr (ref (index (field bc_fn instructions) ii))
+      @line :: Vec<u8> : (fcall Vec::new)
+      !do : (call line push 66)
+      !do : (call line push 67)
+      !do : (call line push 32)
+      !do : (fcall dbg_putint (refmut line) (fcall dbg_op_hex (ref (field instr opcode))) 32)
+      {flow: stmt}
+        !kind : for
+        !pat : oi
+        !iter : (range 0 (call (field instr operands) len))
+        {body}
+          !do : (fcall dbg_putint (refmut line) (index (field instr operands) oi) 32)
+        {/body}
+      {/flow: stmt}
+      !do : (call line push 10)
+      !do : (fcall dbg_flush (ref line))
+    {/body}
+  {/flow: stmt}
+  @nreg (cast (field bc_fn regs_count) usize)
+  @v :: usize : 0
+  {flow: result}
+    !kind : while
+    !cond : (lt v nreg)
+    {body}
+      {flow: stmt}
+        !kind : match
+        !scrut : (call alloc_result vtp_get v)
+        {arm}
+          !pat : Some(p)
+          {body}
+            @line :: Vec<u8> : (fcall Vec::new)
+            !do : (call line push 80)
+            !do : (call line push 72)
+            !do : (call line push 89)
+            !do : (call line push 83)
+            !do : (call line push 32)
+            !do : (fcall dbg_putint (refmut line) (cast v i64) 32)
+            @code :: i64 : (add (mul (cast (fcall arr_reg_class_id (ref (field p cls))) i64) 16) (cast (field p idx) i64))
+            !do : (fcall dbg_putint (refmut line) code 32)
+            !do : (call line push 10)
+            !do : (fcall dbg_flush (ref line))
+          {/body}
+        {/arm}
+        {arm}
+          !pat : None
+          {body}
+          {/body}
+        {/arm}
+      {/flow: stmt}
+      !set v : (add v 1)
+    {/body}
+  {/flow: result}
+{/fn: dbg_dump_bytecode}
+pub {enum: MomErrorKind}
+  @UnsupportedOpcode :
+  @RegisterPressureOverflow :
+  @InvalidTarget :
+  @ConstEmitFailure :
+  @FrameLayoutError :
+  @InternalError :
+{/enum: MomErrorKind}
+pub {struct: MomError}
+  @kind :: MomErrorKind :
+  @message :: String :
+  @context :: String :
+{/struct: MomError}
+{impl: MomError}
+  pub {fn: new}
+    {params}
+      @kind :: MomErrorKind :
+      @message :: String :
+    {/params}
+    @ret :: MomError :
+    ~result (new MomError kind kind message message context (fcall String::new))
+  {/fn: new}
+  pub {fn: with_context}
+    {params}
+      @kind :: MomErrorKind :
+      @message :: String :
+      @context :: String :
+    {/params}
+    @ret :: MomError :
+    ~result (new MomError kind kind message message context context)
+  {/fn: with_context}
+{/impl: MomError}
+pub {struct: LoweringResult}
+  @mop_fn :: MicroopFn :
+  @source_map :: MicroopSourceMap :
+{/struct: LoweringResult}
+{fn: infer_param_count}
+  {params}
+    @bc_fn :: &BytecodeFn :
+  {/params}
+  @ret :: usize :
+  @n (cast (field bc_fn regs_count) usize)
+  @written :: Vec<usize> : (fcall Vec::new)
+  @k :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt k n)
+    {body}
+      !do : (call written push 0)
+      !set k : (add k 1)
+    {/body}
+  {/flow: stmt}
+  @max_param :: usize : 0
+  {flow: stmt}
+    !kind : for
+    !pat : instr
+    !iter : (ref (field bc_fn instructions))
+    {body}
+      @is_call :: bool : (match (field instr opcode) (arm Opcode::Call true) (arm Opcode::CallIndirect true) (arm _ false))
+      @is_call_indirect :: bool : (match (field instr opcode) (arm Opcode::CallIndirect true) (arm _ false))
+      {flow: stmt}
+        !kind : if
+        !cond : is_call
+        {then}
+          @nops (call (field instr operands) len)
+          {flow: stmt}
+            !kind : if
+            !cond : (ge nops 3)
+            {then}
+              {flow: stmt}
+                !kind : if
+                !cond : is_call_indirect
+                {then}
+                  @fv (index (field instr operands) 0)
+                  @fv_u (cast fv usize)
+                  {flow: result}
+                    !kind : if
+                    !cond : (and (and (gt fv 0) (lt fv_u n)) (eq (index written fv_u) 0))
+                    {then}
+                      {flow: result}
+                        !kind : if
+                        !cond : (gt fv_u max_param)
+                        {then}
+                          !set max_param : fv_u
+                        {/then}
+                      {/flow: result}
+                    {/then}
+                  {/flow: result}
+                {/then}
+              {/flow: stmt}
+              @ai :: usize : 3
+              {flow: stmt}
+                !kind : while
+                !cond : (lt ai nops)
+                {body}
+                  @av (index (field instr operands) ai)
+                  @av_u (cast av usize)
+                  {flow: stmt}
+                    !kind : if
+                    !cond : (and (and (gt av 0) (lt av_u n)) (eq (index written av_u) 0))
+                    {then}
+                      {flow: result}
+                        !kind : if
+                        !cond : (gt av_u max_param)
+                        {then}
+                          !set max_param : av_u
+                        {/then}
+                      {/flow: result}
+                    {/then}
+                  {/flow: stmt}
+                  !set ai : (add ai 1)
+                {/body}
+              {/flow: stmt}
+              @dv (index (field instr operands) 2)
+              @dv_u (cast dv usize)
+              {flow: result}
+                !kind : if
+                !cond : (and (ge dv 0) (lt dv_u n))
+                {then}
+                  !set (index written dv_u) : 1
+                {/then}
+              {/flow: result}
+            {/then}
+          {/flow: stmt}
+          !continue
+        {/then}
+      {/flow: stmt}
+      @is_load :: bool : (match (field instr opcode) (arm Opcode::Load true) (arm _ false))
+      {flow: stmt}
+        !kind : if
+        !cond : is_load
+        {then}
+          {flow: stmt}
+            !kind : if
+            !cond : (ge (call (field instr operands) len) 1)
+            {then}
+              @dv (index (field instr operands) 0)
+              @dv_u (cast dv usize)
+              {flow: result}
+                !kind : if
+                !cond : (and (ge dv 0) (lt dv_u n))
+                {then}
+                  !set (index written dv_u) : 1
+                {/then}
+              {/flow: result}
+            {/then}
+          {/flow: stmt}
+          !continue
+        {/then}
+      {/flow: stmt}
+      @is_shift_imm :: bool : (match (field instr opcode) (arm Opcode::ShlImm true) (arm Opcode::SarImm true) (arm _ false))
+      {flow: stmt}
+        !kind : if
+        !cond : is_shift_imm
+        {then}
+          {flow: stmt}
+            !kind : if
+            !cond : (ge (call (field instr operands) len) 1)
+            {then}
+              @dv (index (field instr operands) 0)
+              @dv_u (cast dv usize)
+              {flow: result}
+                !kind : if
+                !cond : (and (ge dv 0) (lt dv_u n))
+                {then}
+                  !set (index written dv_u) : 1
+                {/then}
+              {/flow: result}
+            {/then}
+          {/flow: stmt}
+          !continue
+        {/then}
+      {/flow: stmt}
+      @is_alu_imm :: bool : (match (field instr opcode) (arm Opcode::AddImm true) (arm Opcode::SubImm true) (arm Opcode::AndImm true) (arm Opcode::OrImm true) (arm Opcode::XorImm true) (arm _ false))
+      {flow: stmt}
+        !kind : if
+        !cond : is_alu_imm
+        {then}
+          {flow: stmt}
+            !kind : if
+            !cond : (ge (call (field instr operands) len) 2)
+            {then}
+              @dv (index (field instr operands) 0)
+              @dv_u (cast dv usize)
+              {flow: stmt}
+                !kind : if
+                !cond : (and (ge dv 0) (lt dv_u n))
+                {then}
+                  !set (index written dv_u) : 1
+                {/then}
+              {/flow: stmt}
+              @bv (index (field instr operands) 1)
+              @bv_u (cast bv usize)
+              {flow: result}
+                !kind : if
+                !cond : (and (and (gt bv 0) (lt bv_u n)) (eq (index written bv_u) 0))
+                {then}
+                  {flow: result}
+                    !kind : if
+                    !cond : (gt bv_u max_param)
+                    {then}
+                      !set max_param : bv_u
+                    {/then}
+                  {/flow: result}
+                {/then}
+              {/flow: result}
+            {/then}
+          {/flow: stmt}
+          !continue
+        {/then}
+      {/flow: stmt}
+      @is_jmp :: bool : (match (field instr opcode) (arm Opcode::Jmp true) (arm Opcode::Jg true) (arm Opcode::Jl true) (arm Opcode::Jge true) (arm Opcode::Jle true) (arm _ false))
+      {flow: stmt}
+        !kind : if
+        !cond : is_jmp
+        {then}
+          !continue
+        {/then}
+      {/flow: stmt}
+      @is_lea_field :: bool : (match (field instr opcode) (arm Opcode::LeaField true) (arm _ false))
+      {flow: stmt}
+        !kind : if
+        !cond : is_lea_field
+        {then}
+          {flow: stmt}
+            !kind : if
+            !cond : (ge (call (field instr operands) len) 3)
+            {then}
+              @bv (index (field instr operands) 1)
+              @bv_u (cast bv usize)
+              {flow: stmt}
+                !kind : if
+                !cond : (and (and (gt bv 0) (lt bv_u n)) (eq (index written bv_u) 0))
+                {then}
+                  {flow: result}
+                    !kind : if
+                    !cond : (gt bv_u max_param)
+                    {then}
+                      !set max_param : bv_u
+                    {/then}
+                  {/flow: result}
+                {/then}
+              {/flow: stmt}
+              @dv (index (field instr operands) 0)
+              @dv_u (cast dv usize)
+              {flow: result}
+                !kind : if
+                !cond : (and (ge dv 0) (lt dv_u n))
+                {then}
+                  !set (index written dv_u) : 1
+                {/then}
+              {/flow: result}
+            {/then}
+          {/flow: stmt}
+          !continue
+        {/then}
+      {/flow: stmt}
+      @is_jz :: bool : (match (field instr opcode) (arm Opcode::Jz true) (arm Opcode::Jnz true) (arm _ false))
+      {flow: stmt}
+        !kind : if
+        !cond : is_jz
+        {then}
+          {flow: stmt}
+            !kind : if
+            !cond : (ge (call (field instr operands) len) 1)
+            {then}
+              @cv (index (field instr operands) 0)
+              @cv_u (cast cv usize)
+              {flow: result}
+                !kind : if
+                !cond : (and (and (gt cv 0) (lt cv_u n)) (eq (index written cv_u) 0))
+                {then}
+                  {flow: result}
+                    !kind : if
+                    !cond : (gt cv_u max_param)
+                    {then}
+                      !set max_param : cv_u
+                    {/then}
+                  {/flow: result}
+                {/then}
+              {/flow: result}
+            {/then}
+          {/flow: stmt}
+          !continue
+        {/then}
+      {/flow: stmt}
+      @is_cmp :: bool : (match (field instr opcode) (arm Opcode::Cmp true) (arm Opcode::Test true) (arm _ false))
+      {flow: stmt}
+        !kind : if
+        !cond : is_cmp
+        {then}
+          @ci :: usize : 0
+          @nops (call (field instr operands) len)
+          {flow: stmt}
+            !kind : while
+            !cond : (lt ci nops)
+            {body}
+              @ov (index (field instr operands) ci)
+              @ov_u (cast ov usize)
+              {flow: stmt}
+                !kind : if
+                !cond : (and (and (gt ov 0) (lt ov_u n)) (eq (index written ov_u) 0))
+                {then}
+                  {flow: result}
+                    !kind : if
+                    !cond : (gt ov_u max_param)
+                    {then}
+                      !set max_param : ov_u
+                    {/then}
+                  {/flow: result}
+                {/then}
+              {/flow: stmt}
+              !set ci : (add ci 1)
+            {/body}
+          {/flow: stmt}
+          !continue
+        {/then}
+      {/flow: stmt}
+      @is_return :: bool : (match (field instr opcode) (arm Opcode::Return true) (arm _ false))
+      {flow: stmt}
+        !kind : if
+        !cond : is_return
+        {then}
+          {flow: stmt}
+            !kind : if
+            !cond : (ge (call (field instr operands) len) 1)
+            {then}
+              @rv (index (field instr operands) 0)
+              @rv_u (cast rv usize)
+              {flow: result}
+                !kind : if
+                !cond : (and (and (gt rv 0) (lt rv_u n)) (eq (index written rv_u) 0))
+                {then}
+                  {flow: result}
+                    !kind : if
+                    !cond : (gt rv_u max_param)
+                    {then}
+                      !set max_param : rv_u
+                    {/then}
+                  {/flow: result}
+                {/then}
+              {/flow: result}
+            {/then}
+          {/flow: stmt}
+          !continue
+        {/then}
+      {/flow: stmt}
+      @is_store :: bool : (match (field instr opcode) (arm Opcode::Store true) (arm _ false))
+      {flow: stmt}
+        !kind : if
+        !cond : is_store
+        {then}
+          @si :: usize : 0
+          @nops (call (field instr operands) len)
+          {flow: stmt}
+            !kind : while
+            !cond : (lt si nops)
+            {body}
+              @sv (index (field instr operands) si)
+              @sv_u (cast sv usize)
+              {flow: stmt}
+                !kind : if
+                !cond : (and (and (gt sv 0) (lt sv_u n)) (eq (index written sv_u) 0))
+                {then}
+                  {flow: result}
+                    !kind : if
+                    !cond : (gt sv_u max_param)
+                    {then}
+                      !set max_param : sv_u
+                    {/then}
+                  {/flow: result}
+                {/then}
+              {/flow: stmt}
+              !set si : (add si 1)
+            {/body}
+          {/flow: stmt}
+          !continue
+        {/then}
+      {/flow: stmt}
+      {flow: result}
+        !kind : for
+        !pat : (i op)
+        !iter : (call (call (field instr operands) iter) enumerate)
+        {body}
+          @op_usize (cast (deref op) usize)
+          {flow: stmt}
+            !kind : if
+            !cond : (and (gt (deref op) 0) (lt op_usize n))
+            {then}
+              {flow: result}
+                !kind : if
+                !cond : (and (gt i 0) (eq (index written op_usize) 0))
+                {then}
+                  {flow: result}
+                    !kind : if
+                    !cond : (gt op_usize max_param)
+                    {then}
+                      !set max_param : op_usize
+                    {/then}
+                  {/flow: result}
+                {/then}
+              {/flow: result}
+            {/then}
+          {/flow: stmt}
+          {flow: result}
+            !kind : if
+            !cond : (and (and (eq i 0) (ge (deref op) 0)) (lt op_usize n))
+            {then}
+              !set (index written op_usize) : 1
+            {/then}
+          {/flow: result}
+        {/body}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  {flow: result}
+    !kind : if
+    !cond : (gt max_param 6)
+    {then}
+      ~result 6
+    {/then}
+    {else}
+      ~result max_param
+    {/else}
+  {/flow: result}
+{/fn: infer_param_count}
+{fn: arr_reg_class_id}
+  {params}
+    @c :: &RegClass :
+  {/params}
+  @ret :: usize :
+  {flow: result}
+    !kind : match
+    !scrut : c
+    {arm}
+      !pat : RegClass::GPR
+      ~body : 0
+    {/arm}
+    {arm}
+      !pat : RegClass::XMM
+      ~body : 1
+    {/arm}
+    {arm}
+      !pat : RegClass::STACK
+      ~body : 2
+    {/arm}
+    {arm}
+      !pat : RegClass::FLAGS
+      ~body : 3
+    {/arm}
+  {/flow: result}
+{/fn: arr_reg_class_id}
+{fn: arr_reg_same}
+  {params}
+    @a :: &PhysReg :
+    @b :: &PhysReg :
+  {/params}
+  @ret :: bool :
+  ~result (and (eq (fcall arr_reg_class_id (ref (field a cls))) (fcall arr_reg_class_id (ref (field b cls)))) (eq (field a idx) (field b idx)))
+{/fn: arr_reg_same}
+{fn: build_arg_recv_microops}
+  {params}
+    @alloc_result :: &PhysRegAllocResult :
+    @sysv_arg_regs :: &Vec<PhysReg> :
+    @check_count :: usize :
+  {/params}
+  @ret :: Vec<Microop> :
+  @move_src :: Vec<PhysReg> : (fcall Vec::new)
+  @move_dst :: Vec<PhysReg> : (fcall Vec::new)
+  @arg_idx :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt arg_idx check_count)
+    {body}
+      @vreg (add arg_idx 1)
+      {flow: stmt}
+        !kind : match
+        !scrut : (call alloc_result vtp_get vreg)
+        {arm}
+          !pat : Some(dst)
+          {body}
+            @src (call (index sysv_arg_regs arg_idx) clone)
+            {flow: result}
+              !kind : if
+              !cond : (not (fcall arr_reg_same (ref dst) (ref src)))
+              {then}
+                !do : (call move_src push src)
+                !do : (call move_dst push (call dst clone))
+              {/then}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : None
+          {body}
+          {/body}
+        {/arm}
+      {/flow: stmt}
+      !set arg_idx : (add arg_idx 1)
+    {/body}
+  {/flow: stmt}
+  @result :: Vec<Microop> : (fcall Vec::new)
+  @n_moves :: usize : (call move_src len)
+  @done :: Vec<usize> : (fcall Vec::new)
+  @di :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt di n_moves)
+    {body}
+      !do : (call done push 0)
+      !set di : (add di 1)
+    {/body}
+  {/flow: stmt}
+  @remaining :: usize : n_moves
+  {flow: stmt}
+    !kind : while
+    !cond : (gt remaining 0)
+    {body}
+      @found :: i64 : (sub 0 1)
+      @i :: usize : 0
+      {flow: stmt}
+        !kind : while
+        !cond : (lt i n_moves)
+        {body}
+          {flow: stmt}
+            !kind : if
+            !cond : (eq (index done i) 0)
+            {then}
+              @needed :: bool : false
+              @j :: usize : 0
+              {flow: stmt}
+                !kind : while
+                !cond : (lt j n_moves)
+                {body}
+                  {flow: stmt}
+                    !kind : if
+                    !cond : (and (and (ne j i) (eq (index done j) 0)) (fcall arr_reg_same (ref (index move_src j)) (ref (index move_dst i))))
+                    {then}
+                      !set needed : true
+                    {/then}
+                  {/flow: stmt}
+                  !set j : (add j 1)
+                {/body}
+              {/flow: stmt}
+              {flow: result}
+                !kind : if
+                !cond : (and (not needed) (lt found 0))
+                {then}
+                  !set found : (cast i i64)
+                {/then}
+              {/flow: result}
+            {/then}
+          {/flow: stmt}
+          !set i : (add i 1)
+        {/body}
+      {/flow: stmt}
+      {flow: result}
+        !kind : if
+        !cond : (ge found 0)
+        {then}
+          @fi :: usize : (cast found usize)
+          !do : (call result push (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg (call (index move_dst fi) clone)) (fcall MopOperand::Reg (call (index move_src fi) clone))) (fcall String::from "arg recv (parallel-move)")))
+          !set (index done fi) : 1
+          !set remaining : (sub remaining 1)
+        {/then}
+        {else}
+          @c :: usize : 0
+          {flow: stmt}
+            !kind : while
+            !cond : (and (lt c n_moves) (eq (index done c) 1))
+            {body}
+              !set c : (add c 1)
+            {/body}
+          {/flow: stmt}
+          @cycle_src :: PhysReg : (call (index move_src c) clone)
+          !do : (call result push (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg (call R11 clone)) (fcall MopOperand::Reg (call cycle_src clone))) (fcall String::from "arg recv cycle-break -> R11")))
+          @k :: usize : 0
+          {flow: result}
+            !kind : while
+            !cond : (lt k n_moves)
+            {body}
+              {flow: stmt}
+                !kind : if
+                !cond : (and (eq (index done k) 0) (fcall arr_reg_same (ref (index move_src k)) (ref cycle_src)))
+                {then}
+                  !set (index move_src k) : (call R11 clone)
+                {/then}
+              {/flow: stmt}
+              !set k : (add k 1)
+            {/body}
+          {/flow: result}
+        {/else}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  ~result result
+{/fn: build_arg_recv_microops}
+{fn: build_stack_arg_microops}
+  {params}
+    @alloc_result :: &PhysRegAllocResult :
+    @param_count :: usize :
+    @regs_count :: usize :
+  {/params}
+  @ret :: Vec<Microop> :
+  @result :: Vec<Microop> : (fcall Vec::new)
+  @arg_idx :: usize : 6
+  {flow: stmt}
+    !kind : while
+    !cond : (lt arg_idx param_count)
+    {body}
+      @vreg (add arg_idx 1)
+      {flow: stmt}
+        !kind : if
+        !cond : (ge vreg regs_count)
+        {then}
+          !break
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : match
+        !scrut : (call alloc_result vtp_get vreg)
+        {arm}
+          !pat : Some(dst)
+          {body}
+            @stack_offset :: i64 : (add 16 (cast (mul (sub arg_idx 6) 8) i64))
+            !do : (call result push (fcall Microop::with_comment MicroopKind::LoadR (mac vec (fcall MopOperand::Reg (call dst clone)) (fcall MopOperand::Mem (fcall PhysReg::gpr 5) stack_offset)) (fcall String::from "load stack arg (args 7+)")))
+          {/body}
+        {/arm}
+        {arm}
+          !pat : None
+          {body}
+          {/body}
+        {/arm}
+      {/flow: stmt}
+      !set arg_idx : (add arg_idx 1)
+    {/body}
+  {/flow: stmt}
+  ~result result
+{/fn: build_stack_arg_microops}
+{fn: o1b_cmp_cc}
+  {params}
+    @op :: &Opcode :
+  {/params}
+  @ret :: i64 :
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : Opcode::Eq
+      ~body : (cast CC_EQ i64)
+    {/arm}
+    {arm}
+      !pat : Opcode::Ne
+      ~body : (cast CC_NE i64)
+    {/arm}
+    {arm}
+      !pat : Opcode::Gt
+      ~body : (cast CC_GT i64)
+    {/arm}
+    {arm}
+      !pat : Opcode::Lt
+      ~body : (cast CC_LT i64)
+    {/arm}
+    {arm}
+      !pat : Opcode::Ge
+      ~body : (cast CC_GE i64)
+    {/arm}
+    {arm}
+      !pat : Opcode::Le
+      ~body : (cast CC_LE i64)
+    {/arm}
+    {arm}
+      !pat : Opcode::UGt
+      ~body : (cast CC_UGT i64)
+    {/arm}
+    {arm}
+      !pat : Opcode::ULt
+      ~body : (cast CC_ULT i64)
+    {/arm}
+    {arm}
+      !pat : Opcode::UGe
+      ~body : (cast CC_UGE i64)
+    {/arm}
+    {arm}
+      !pat : Opcode::ULe
+      ~body : (cast CC_ULE i64)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (neg 1)
+    {/arm}
+  {/flow: result}
+{/fn: o1b_cmp_cc}
+{fn: o1b_negate_cc}
+  {params}
+    @cc :: i64 :
+  {/params}
+  @ret :: i64 :
+  {flow: stmt}
+    !kind : if
+    !cond : (eq cc (cast CC_EQ i64))
+    {then}
+      !return : (cast CC_NE i64)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq cc (cast CC_NE i64))
+    {then}
+      !return : (cast CC_EQ i64)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq cc (cast CC_LT i64))
+    {then}
+      !return : (cast CC_GE i64)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq cc (cast CC_GE i64))
+    {then}
+      !return : (cast CC_LT i64)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq cc (cast CC_GT i64))
+    {then}
+      !return : (cast CC_LE i64)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq cc (cast CC_LE i64))
+    {then}
+      !return : (cast CC_GT i64)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq cc (cast CC_UGT i64))
+    {then}
+      !return : (cast CC_ULE i64)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq cc (cast CC_ULE i64))
+    {then}
+      !return : (cast CC_UGT i64)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq cc (cast CC_ULT i64))
+    {then}
+      !return : (cast CC_UGE i64)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq cc (cast CC_UGE i64))
+    {then}
+      !return : (cast CC_ULT i64)
+    {/then}
+  {/flow: stmt}
+  ~result (neg 1)
+{/fn: o1b_negate_cc}
+{fn: o1b_operand_is_nonvreg}
+  {params}
+    @op :: &Opcode :
+    @k :: usize :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : Opcode::Load
+      ~body : (eq k 1)
+    {/arm}
+    {arm}
+      !pat : Opcode::LoadConstRef
+      ~body : (eq k 1)
+    {/arm}
+    {arm}
+      !pat : Opcode::Jmp
+      ~body : (eq k 0)
+    {/arm}
+    {arm}
+      !pat : Opcode::Jz
+      ~body : (eq k 1)
+    {/arm}
+    {arm}
+      !pat : Opcode::Jnz
+      ~body : (eq k 1)
+    {/arm}
+    {arm}
+      !pat : Opcode::Panic
+      ~body : (eq k 0)
+    {/arm}
+    {arm}
+      !pat : Opcode::ShlImm
+      ~body : (eq k 1)
+    {/arm}
+    {arm}
+      !pat : Opcode::SarImm
+      ~body : (eq k 1)
+    {/arm}
+    {arm}
+      !pat : Opcode::Call
+      ~body : (or (eq k 0) (eq k 1))
+    {/arm}
+    {arm}
+      !pat : Opcode::CallIndirect
+      ~body : (eq k 1)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: o1b_operand_is_nonvreg}
+{fn: o1b_reads_vreg}
+  {params}
+    @instr :: &Instruction :
+    @v :: i64 :
+  {/params}
+  @ret :: bool :
+  @nops (call (field instr operands) len)
+  @k :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt k nops)
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (eq (index (field instr operands) k) v)
+        {then}
+          {flow: result}
+            !kind : if
+            !cond : (not (fcall o1b_operand_is_nonvreg (ref (field instr opcode)) k))
+            {then}
+              !return : true
+            {/then}
+          {/flow: result}
+        {/then}
+      {/flow: stmt}
+      !set k : (add k 1)
+    {/body}
+  {/flow: stmt}
+  ~result false
+{/fn: o1b_reads_vreg}
+{fn: o1b_compute_fusion}
+  {params}
+    @bc_fn :: &BytecodeFn :
+  {/params}
+  @ret :: (Vec<i64>, Vec<i64>) :
+  @n (call (field bc_fn instructions) len)
+  @fuse_cmp :: Vec<i64> : (fcall Vec::new)
+  @fuse_br :: Vec<i64> : (fcall Vec::new)
+  @z :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt z n)
+    {body}
+      !do : (call fuse_cmp push 0)
+      !do : (call fuse_br push (neg 1))
+      !set z : (add z 1)
+    {/body}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (lt n 2)
+    {then}
+      !return : (tuple fuse_cmp fuse_br)
+    {/then}
+  {/flow: stmt}
+  @is_jump_target :: Vec<i64> : (fcall Vec::new)
+  @zt :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt zt n)
+    {body}
+      !do : (call is_jump_target push 0)
+      !set zt : (add zt 1)
+    {/body}
+  {/flow: stmt}
+  @jj :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt jj n)
+    {body}
+      @ins (ref (index (field bc_fn instructions) jj))
+      {flow: stmt}
+        !kind : match
+        !scrut : (field ins opcode)
+        {arm}
+          !pat : Opcode::Jmp
+          {body}
+            {flow: result}
+              !kind : if
+              !cond : (ge (call (field ins operands) len) 1)
+              {then}
+                @t (index (field ins operands) 0)
+                {flow: result}
+                  !kind : if
+                  !cond : (and (ge t 0) (lt (cast t usize) n))
+                  {then}
+                    !set (index is_jump_target (cast t usize)) : 1
+                  {/then}
+                {/flow: result}
+              {/then}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : Opcode::Jz
+          {body}
+            {flow: result}
+              !kind : if
+              !cond : (ge (call (field ins operands) len) 2)
+              {then}
+                @t (index (field ins operands) 1)
+                {flow: result}
+                  !kind : if
+                  !cond : (and (ge t 0) (lt (cast t usize) n))
+                  {then}
+                    !set (index is_jump_target (cast t usize)) : 1
+                  {/then}
+                {/flow: result}
+              {/then}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : Opcode::Jnz
+          {body}
+            {flow: result}
+              !kind : if
+              !cond : (ge (call (field ins operands) len) 2)
+              {then}
+                @t (index (field ins operands) 1)
+                {flow: result}
+                  !kind : if
+                  !cond : (and (ge t 0) (lt (cast t usize) n))
+                  {then}
+                    !set (index is_jump_target (cast t usize)) : 1
+                  {/then}
+                {/flow: result}
+              {/then}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : _
+          {body}
+          {/body}
+        {/arm}
+      {/flow: stmt}
+      !set jj : (add jj 1)
+    {/body}
+  {/flow: stmt}
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt (add i 1) n)
+    {body}
+      @ci (ref (index (field bc_fn instructions) i))
+      @cc (fcall o1b_cmp_cc (ref (field ci opcode)))
+      {flow: stmt}
+        !kind : if
+        !cond : (and (ge cc 0) (ge (call (field ci operands) len) 3))
+        {then}
+          @dst (index (field ci operands) 0)
+          @lhs (index (field ci operands) 1)
+          @rhs (index (field ci operands) 2)
+          {flow: result}
+            !kind : if
+            !cond : (and (ne dst lhs) (ne dst rhs))
+            {then}
+              @bi (ref (index (field bc_fn instructions) (add i 1)))
+              {flow: is_jz}
+                !kind : match
+                !scrut : (field bi opcode)
+                {arm}
+                  !pat : Opcode::Jz
+                  ~body : true
+                {/arm}
+                {arm}
+                  !pat : _
+                  ~body : false
+                {/arm}
+              {/flow: is_jz}
+              {flow: is_jnz}
+                !kind : match
+                !scrut : (field bi opcode)
+                {arm}
+                  !pat : Opcode::Jnz
+                  ~body : true
+                {/arm}
+                {arm}
+                  !pat : _
+                  ~body : false
+                {/arm}
+              {/flow: is_jnz}
+              {flow: result}
+                !kind : if
+                !cond : (and (and (or is_jz is_jnz) (ge (call (field bi operands) len) 2)) (eq (index (field bi operands) 0) dst))
+                {then}
+                  {flow: result}
+                    !kind : if
+                    !cond : (eq (index is_jump_target (add i 1)) 0)
+                    {then}
+                      @other_use :: bool : false
+                      @j :: usize : 0
+                      {flow: stmt}
+                        !kind : while
+                        !cond : (lt j n)
+                        {body}
+                          {flow: stmt}
+                            !kind : if
+                            !cond : (and (ne j i) (ne j (add i 1)))
+                            {then}
+                              {flow: result}
+                                !kind : if
+                                !cond : (fcall o1b_reads_vreg (ref (index (field bc_fn instructions) j)) dst)
+                                {then}
+                                  !set other_use : true
+                                  !set j : n
+                                {/then}
+                              {/flow: result}
+                            {/then}
+                          {/flow: stmt}
+                          {flow: result}
+                            !kind : if
+                            !cond : (lt j n)
+                            {then}
+                              !set j : (add j 1)
+                            {/then}
+                          {/flow: result}
+                        {/body}
+                      {/flow: stmt}
+                      {flow: result}
+                        !kind : if
+                        !cond : (not other_use)
+                        {then}
+                          {flow: fcc}
+                            !kind : if
+                            !cond : is_jnz
+                            {then}
+                              ~result cc
+                            {/then}
+                            {else}
+                              ~result (fcall o1b_negate_cc cc)
+                            {/else}
+                          {/flow: fcc}
+                          {flow: result}
+                            !kind : if
+                            !cond : (ge fcc 0)
+                            {then}
+                              !set (index fuse_cmp i) : 1
+                              !set (index fuse_br (add i 1)) : fcc
+                            {/then}
+                          {/flow: result}
+                        {/then}
+                      {/flow: result}
+                    {/then}
+                  {/flow: result}
+                {/then}
+              {/flow: result}
+            {/then}
+          {/flow: result}
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result (tuple fuse_cmp fuse_br)
+{/fn: o1b_compute_fusion}
+{fn: extern_const_name}
+  {params}
+    @tag :: &String :
+  {/params}
+  @ret :: Option<String> :
+  // What: If a const entry's type_tag is an "extern::" record, return the bare
+  //       linker symbol name it carries; otherwise None.
+  // Why:  Extern statics reach the MOM opcode mapper by NAME, but bytecode
+  //       operands are i64 only. The adapter therefore publishes every
+  //       "extern::"-tagged const into fn_names under the negative key
+  //       -(const_id+1), the same out-of-band channel "fn_ref::" consts already
+  //       use for extern CALL targets. This is the .ub counterpart of canon's
+  //       _offset_to_extern map (mom/adapter.py:684-689), keyed by const id
+  //       instead of data-segment offset because .ub carries the payload in
+  //       type_tag rather than in the entry value.
+  // Note: the prefix test is spelled out byte-by-byte, matching the "fn_ref::"
+  //       and "fnaddr::" checks elsewhere in this file, and NOT as
+  //       `(call tag starts_with "extern::")`. That shorter form is not safe on a
+  //       `&String` PARAMETER receiver here: the stage-0 Python oracle miscompiled
+  //       it, and the resulting canon SIGSEGVed compiling the self-host bundle
+  //       (canon corpus stayed 0-diff, so only the large input exposed it).
+  //       Isolated 2026-07-20 by swapping only this predicate. `len` and
+  //       `as_bytes` on the same receiver are fine.
+  @is_ext :: bool : false
+  {flow: stmt}
+    !kind : if
+    !cond : (ge (call tag len) 8)
+    {then}
+      !set is_ext : true
+      {flow: stmt}
+        !kind : if
+        !cond : (ne (index (call tag as_bytes) 0) 101)
+        {then}
+          !set is_ext : false
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (ne (index (call tag as_bytes) 1) 120)
+        {then}
+          !set is_ext : false
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (ne (index (call tag as_bytes) 2) 116)
+        {then}
+          !set is_ext : false
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (ne (index (call tag as_bytes) 3) 101)
+        {then}
+          !set is_ext : false
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (ne (index (call tag as_bytes) 4) 114)
+        {then}
+          !set is_ext : false
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (ne (index (call tag as_bytes) 5) 110)
+        {then}
+          !set is_ext : false
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (ne (index (call tag as_bytes) 6) 58)
+        {then}
+          !set is_ext : false
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (ne (index (call tag as_bytes) 7) 58)
+        {then}
+          !set is_ext : false
+        {/then}
+      {/flow: stmt}
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (not is_ext)
+    {then}
+      !return : None
+    {/then}
+  {/flow: stmt}
+  @name (fcall String::new)
+  @k :: usize : 8
+  {flow: stmt}
+    !kind : while
+    !cond : (lt k (call tag len))
+    {body}
+      !do : (call name push (cast (index (call tag as_bytes) k) char))
+      !set k : (add k 1)
+    {/body}
+  {/flow: stmt}
+  ~result (fcall Some name)
+{/fn: extern_const_name}
+{fn: lower_function}
+  {params}
+    @bc_fn :: &BytecodeFn :
+    @bc_module :: &BytecodeModule :
+    @const_offsets :: &HashMap<usize, usize> :
+    @target :: Target :
+  {/params}
+  @ret :: LoweringResult :
+  // What: gate on the KNOWN flag, not on `param_count > 0`.
+  // Why:  ABSENT vs ZERO. `> 0` conflated "takes no arguments" with "nobody told
+  //       me", so every genuinely NULLARY function fell through to the inference
+  //       heuristic below -- a forward linear scan with no loop awareness that
+  //       over-reports arity, which is what emitted hundreds of stack-arg loads
+  //       reading above rbp in a function that has no stack args at all. A
+  //       zero-argument function now correctly loads ZERO arguments.
+  //       The heuristic is still reached, and still needed, by BytecodeFns that
+  //       never went through MIR lowering: hand-built wrappers in self_compile.py
+  //       and anything deserialized (arity is not on the .ubc wire format).
+  {flow: param_count}
+    !kind : if
+    !cond : (field bc_fn param_count_known)
+    {then}
+      ~result (cast (field bc_fn param_count) usize)
+    {/then}
+    {else}
+      ~result (fcall infer_param_count bc_fn)
+    {/else}
+  {/flow: param_count}
+  @o1b_fusion (fcall o1b_compute_fusion bc_fn)
+  @o1b_fuse_cmp (field o1b_fusion 0)
+  @o1b_fuse_br (field o1b_fusion 1)
+  @allocator (fcall PhysRegAllocator::new (call target clone))
+  @alloc_result (call allocator allocate (cast (field bc_fn regs_count) usize) (ref (field bc_fn instructions)) param_count)
+  @label_map :: HashMap<usize, usize> : (fcall HashMap::new)
+  @estimated_idx :: usize : 0
+  @regfile (fcall regfile_for_target target)
+  @sysv_arg_regs (call regfile int_arg_regs)
+  {flow: check_count}
+    !kind : if
+    !cond : (gt 6 param_count)
+    {then}
+      ~result param_count
+    {/then}
+    {else}
+      ~result 6
+    {/else}
+  {/flow: check_count}
+  @arg_recv_mops (fcall build_arg_recv_microops (ref alloc_result) (ref sysv_arg_regs) check_count)
+  @stack_arg_mops (fcall build_stack_arg_microops (ref alloc_result) param_count (cast (field bc_fn regs_count) usize))
+  !set estimated_idx : (add (call arg_recv_mops len) (call stack_arg_mops len))
+  @est_fn_names :: HashMap<i64, String> : (fcall HashMap::new)
+  {flow: stmt}
+    !kind : for
+    !pat : idx
+    !iter : (range 0 (call (field bc_module functions) len))
+    {body}
+      !do : (call est_fn_names insert (cast idx i64) (call (field (index (field bc_module functions) idx) name) clone))
+    {/body}
+  {/flow: stmt}
+  !do : (call est_fn_names insert (cast ALLOC_HEAP_FN_ID i64) (fcall String::from "__ubeloer_alloc"))
+  {flow: stmt}
+    !kind : for
+    !pat : ci
+    !iter : (range 0 (call (field bc_module consts) len))
+    {body}
+      @entry (ref (index (field bc_module consts) ci))
+      {flow: result}
+        !kind : iflet
+        !pat : ConstKind::String
+        !scrut : (field entry kind)
+        {then}
+          @fr_ok :: bool : false
+          {flow: stmt}
+            !kind : if
+            !cond : (ge (call (field entry type_tag) len) 8)
+            {then}
+              !set fr_ok : true
+              {flow: stmt}
+                !kind : if
+                !cond : (ne (index (call (field entry type_tag) as_bytes) 0) 102)
+                {then}
+                  !set fr_ok : false
+                {/then}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : if
+                !cond : (ne (index (call (field entry type_tag) as_bytes) 1) 110)
+                {then}
+                  !set fr_ok : false
+                {/then}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : if
+                !cond : (ne (index (call (field entry type_tag) as_bytes) 2) 95)
+                {then}
+                  !set fr_ok : false
+                {/then}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : if
+                !cond : (ne (index (call (field entry type_tag) as_bytes) 3) 114)
+                {then}
+                  !set fr_ok : false
+                {/then}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : if
+                !cond : (ne (index (call (field entry type_tag) as_bytes) 4) 101)
+                {then}
+                  !set fr_ok : false
+                {/then}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : if
+                !cond : (ne (index (call (field entry type_tag) as_bytes) 5) 102)
+                {then}
+                  !set fr_ok : false
+                {/then}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : if
+                !cond : (ne (index (call (field entry type_tag) as_bytes) 6) 58)
+                {then}
+                  !set fr_ok : false
+                {/then}
+              {/flow: stmt}
+              {flow: result}
+                !kind : if
+                !cond : (ne (index (call (field entry type_tag) as_bytes) 7) 58)
+                {then}
+                  !set fr_ok : false
+                {/then}
+              {/flow: result}
+            {/then}
+          {/flow: stmt}
+          {flow: result}
+            !kind : if
+            !cond : fr_ok
+            {then}
+              @name (fcall String::new)
+              @k :: usize : 8
+              {flow: stmt}
+                !kind : while
+                !cond : (lt k (call (field entry type_tag) len))
+                {body}
+                  !do : (call name push (cast (index (call (field entry type_tag) as_bytes) k) char))
+                  !set k : (add k 1)
+                {/body}
+              {/flow: stmt}
+              @neg_id :: i64 : (neg (add (cast ci i64) 1))
+              !do : (call est_fn_names insert neg_id name)
+            {/then}
+          {/flow: result}
+        {/then}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : for
+    !pat : ci
+    !iter : (range 0 (call (field bc_module consts) len))
+    {body}
+      {flow: stmt}
+        !kind : iflet
+        !pat : Some(esname)
+        !scrut : (fcall extern_const_name (ref (field (index (field bc_module consts) ci) type_tag)))
+        {then}
+          !do : (call est_fn_names insert (neg (add (cast ci i64) 1)) esname)
+        {/then}
+      {/flow: stmt}
+    {/body}
+  {/flow: stmt}
+  @dummy_ctx (new OpcodeMapContext vreg_map_keys (call (field alloc_result vtp_keys) clone) vreg_map_vals (call (field alloc_result vtp_vals) clone) const_offsets (call const_offsets clone) label_map (fcall HashMap::new) fn_names est_fn_names current_microop_idx 0 fuse_cmp (call o1b_fuse_cmp clone) fuse_br_cc (call o1b_fuse_br clone) current_instr_idx 0)
+  {flow: stmt}
+    !kind : for
+    !pat : instr_idx
+    !iter : (range 0 (call (field bc_fn instructions) len))
+    {body}
+      !do : (call label_map insert instr_idx estimated_idx)
+      !set (field dummy_ctx current_instr_idx) : instr_idx
+      @mops (fcall map_instruction (ref (index (field bc_fn instructions) instr_idx)) (ref dummy_ctx))
+      !set estimated_idx : (add estimated_idx (call mops len))
+    {/body}
+  {/flow: stmt}
+  @body_microops :: Vec<Microop> : (fcall Vec::new)
+  @source_map (fcall MicroopSourceMap::new)
+  @current_mop_idx :: usize : 0
+  {flow: stmt}
+    !kind : for
+    !pat : m
+    !iter : (ref arg_recv_mops)
+    {body}
+      !do : (call body_microops push (call m clone))
+      !set current_mop_idx : (add current_mop_idx 1)
+    {/body}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : for
+    !pat : m
+    !iter : (ref stack_arg_mops)
+    {body}
+      !do : (call body_microops push (call m clone))
+      !set current_mop_idx : (add current_mop_idx 1)
+    {/body}
+  {/flow: stmt}
+  @fn_names :: HashMap<i64, String> : (fcall HashMap::new)
+  {flow: stmt}
+    !kind : for
+    !pat : idx
+    !iter : (range 0 (call (field bc_module functions) len))
+    {body}
+      !do : (call fn_names insert (cast idx i64) (call (field (index (field bc_module functions) idx) name) clone))
+    {/body}
+  {/flow: stmt}
+  !do : (call fn_names insert (cast ALLOC_HEAP_FN_ID i64) (fcall String::from "__ubeloer_alloc"))
+  {flow: stmt}
+    !kind : for
+    !pat : ci
+    !iter : (range 0 (call (field bc_module consts) len))
+    {body}
+      @entry (ref (index (field bc_module consts) ci))
+      {flow: result}
+        !kind : iflet
+        !pat : ConstKind::String
+        !scrut : (field entry kind)
+        {then}
+          @fr_ok :: bool : false
+          {flow: stmt}
+            !kind : if
+            !cond : (ge (call (field entry type_tag) len) 8)
+            {then}
+              !set fr_ok : true
+              {flow: stmt}
+                !kind : if
+                !cond : (ne (index (call (field entry type_tag) as_bytes) 0) 102)
+                {then}
+                  !set fr_ok : false
+                {/then}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : if
+                !cond : (ne (index (call (field entry type_tag) as_bytes) 1) 110)
+                {then}
+                  !set fr_ok : false
+                {/then}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : if
+                !cond : (ne (index (call (field entry type_tag) as_bytes) 2) 95)
+                {then}
+                  !set fr_ok : false
+                {/then}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : if
+                !cond : (ne (index (call (field entry type_tag) as_bytes) 3) 114)
+                {then}
+                  !set fr_ok : false
+                {/then}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : if
+                !cond : (ne (index (call (field entry type_tag) as_bytes) 4) 101)
+                {then}
+                  !set fr_ok : false
+                {/then}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : if
+                !cond : (ne (index (call (field entry type_tag) as_bytes) 5) 102)
+                {then}
+                  !set fr_ok : false
+                {/then}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : if
+                !cond : (ne (index (call (field entry type_tag) as_bytes) 6) 58)
+                {then}
+                  !set fr_ok : false
+                {/then}
+              {/flow: stmt}
+              {flow: result}
+                !kind : if
+                !cond : (ne (index (call (field entry type_tag) as_bytes) 7) 58)
+                {then}
+                  !set fr_ok : false
+                {/then}
+              {/flow: result}
+            {/then}
+          {/flow: stmt}
+          {flow: result}
+            !kind : if
+            !cond : fr_ok
+            {then}
+              @name (fcall String::new)
+              @k :: usize : 8
+              {flow: stmt}
+                !kind : while
+                !cond : (lt k (call (field entry type_tag) len))
+                {body}
+                  !do : (call name push (cast (index (call (field entry type_tag) as_bytes) k) char))
+                  !set k : (add k 1)
+                {/body}
+              {/flow: stmt}
+              @neg_id :: i64 : (neg (add (cast ci i64) 1))
+              !do : (call fn_names insert neg_id name)
+            {/then}
+          {/flow: result}
+        {/then}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : for
+    !pat : ci
+    !iter : (range 0 (call (field bc_module consts) len))
+    {body}
+      {flow: stmt}
+        !kind : iflet
+        !pat : Some(esname)
+        !scrut : (fcall extern_const_name (ref (field (index (field bc_module consts) ci) type_tag)))
+        {then}
+          !do : (call fn_names insert (neg (add (cast ci i64) 1)) esname)
+        {/then}
+      {/flow: stmt}
+    {/body}
+  {/flow: stmt}
+  @ctx (new OpcodeMapContext vreg_map_keys (call (field alloc_result vtp_keys) clone) vreg_map_vals (call (field alloc_result vtp_vals) clone) const_offsets (call const_offsets clone) label_map (call label_map clone) fn_names (call fn_names clone) current_microop_idx current_mop_idx fuse_cmp (call o1b_fuse_cmp clone) fuse_br_cc (call o1b_fuse_br clone) current_instr_idx 0)
+  !do : (fcall dbg_dump_bytecode (ref (field bc_fn name)) bc_fn (ref alloc_result))
+  {flow: stmt}
+    !kind : for
+    !pat : instr_idx
+    !iter : (range 0 (call (field bc_fn instructions) len))
+    {body}
+      !do : (call (field ctx label_map) insert instr_idx current_mop_idx)
+      !set (field ctx current_microop_idx) : current_mop_idx
+      !set (field ctx current_instr_idx) : instr_idx
+      @mops (fcall map_instruction (ref (index (field bc_fn instructions) instr_idx)) (ref ctx))
+      {flow: result}
+        !kind : for
+        !pat : mop
+        !iter : (ref mops)
+        {body}
+          !do : (call source_map record current_mop_idx instr_idx)
+          !do : (call body_microops push (call mop clone))
+          !set current_mop_idx : (add current_mop_idx 1)
+        {/body}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  @int_const_offsets :: Vec<usize> : (fcall Vec::new)
+  @int_const_values :: Vec<i64> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : for
+    !pat : ci
+    !iter : (range 0 (call (field bc_module consts) len))
+    {body}
+      @centry (ref (index (field bc_module consts) ci))
+      {flow: result}
+        !kind : iflet
+        !pat : ConstKind::Int
+        !scrut : (field centry kind)
+        {then}
+          {flow: result}
+            !kind : match
+            !scrut : (call const_offsets get (ref ci))
+            {arm}
+              !pat : Some(coff)
+              {body}
+                !do : (call int_const_offsets push (deref coff))
+                !do : (call int_const_values push (field centry value))
+              {/body}
+            {/arm}
+            {arm}
+              !pat : None
+              {body}
+              {/body}
+            {/arm}
+          {/flow: result}
+        {/then}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  @fnaddr_const_offsets :: Vec<usize> : (fcall Vec::new)
+  @fnaddr_const_names :: Vec<String> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : for
+    !pat : ci
+    !iter : (range 0 (call (field bc_module consts) len))
+    {body}
+      @tag_clone :: String : (call (field (index (field bc_module consts) ci) type_tag) clone)
+      @tag_len :: usize : (call tag_clone len)
+      @fa_ok :: bool : false
+      {flow: stmt}
+        !kind : if
+        !cond : (ge tag_len 8)
+        {then}
+          !set fa_ok : true
+          {flow: stmt}
+            !kind : if
+            !cond : (ne (index (call tag_clone as_bytes) 0) 102)
+            {then}
+              !set fa_ok : false
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : (ne (index (call tag_clone as_bytes) 1) 110)
+            {then}
+              !set fa_ok : false
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : (ne (index (call tag_clone as_bytes) 2) 97)
+            {then}
+              !set fa_ok : false
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : (ne (index (call tag_clone as_bytes) 3) 100)
+            {then}
+              !set fa_ok : false
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : (ne (index (call tag_clone as_bytes) 4) 100)
+            {then}
+              !set fa_ok : false
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : (ne (index (call tag_clone as_bytes) 5) 114)
+            {then}
+              !set fa_ok : false
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : (ne (index (call tag_clone as_bytes) 6) 58)
+            {then}
+              !set fa_ok : false
+            {/then}
+          {/flow: stmt}
+          {flow: result}
+            !kind : if
+            !cond : (ne (index (call tag_clone as_bytes) 7) 58)
+            {then}
+              !set fa_ok : false
+            {/then}
+          {/flow: result}
+        {/then}
+      {/flow: stmt}
+      {flow: result}
+        !kind : if
+        !cond : fa_ok
+        {then}
+          @have_off :: bool : false
+          @off_val :: usize : 0
+          {flow: stmt}
+            !kind : match
+            !scrut : (call const_offsets get (ref ci))
+            {arm}
+              !pat : Some(coff)
+              {body}
+                !set off_val : (deref coff)
+                !set have_off : true
+              {/body}
+            {/arm}
+            {arm}
+              !pat : None
+              {body}
+              {/body}
+            {/arm}
+          {/flow: stmt}
+          {flow: result}
+            !kind : if
+            !cond : have_off
+            {then}
+              @nm (fcall String::new)
+              @k :: usize : 8
+              {flow: stmt}
+                !kind : while
+                !cond : (lt k tag_len)
+                {body}
+                  !do : (call nm push (cast (index (call tag_clone as_bytes) k) char))
+                  !set k : (add k 1)
+                {/body}
+              {/flow: stmt}
+              !do : (call fnaddr_const_offsets push off_val)
+              !do : (call fnaddr_const_names push nm)
+            {/then}
+          {/flow: result}
+        {/then}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  @substituted_body :: Vec<Microop> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : for
+    !pat : i
+    !iter : (range 0 (call body_microops len))
+    {body}
+      @mop (ref (index body_microops i))
+      @new_imm :: i64 : 0
+      @do_subst false
+      @do_fnaddr false
+      @fnaddr_name (fcall String::new)
+      {flow: stmt}
+        !kind : iflet
+        !pat : MicroopKind::LoadConstRef
+        !scrut : (field mop kind)
+        {then}
+          {flow: result}
+            !kind : if
+            !cond : (ge (call (field mop operands) len) 2)
+            {then}
+              {flow: result}
+                !kind : iflet
+                !pat : MopOperand::DataRef(off)
+                !scrut : (ref (index (field mop operands) 1))
+                {then}
+                  @k :: usize : 0
+                  {flow: stmt}
+                    !kind : while
+                    !cond : (lt k (call int_const_offsets len))
+                    {body}
+                      {flow: result}
+                        !kind : if
+                        !cond : (eq (index int_const_offsets k) (deref off))
+                        {then}
+                          !set new_imm : (index int_const_values k)
+                          !set do_subst : true
+                          !set k : (call int_const_offsets len)
+                        {/then}
+                        {else}
+                          !set k : (add k 1)
+                        {/else}
+                      {/flow: result}
+                    {/body}
+                  {/flow: stmt}
+                  {flow: result}
+                    !kind : if
+                    !cond : (not do_subst)
+                    {then}
+                      @fk :: usize : 0
+                      {flow: result}
+                        !kind : while
+                        !cond : (lt fk (call fnaddr_const_offsets len))
+                        {body}
+                          {flow: result}
+                            !kind : if
+                            !cond : (eq (index fnaddr_const_offsets fk) (deref off))
+                            {then}
+                              !set fnaddr_name : (call (index fnaddr_const_names fk) clone)
+                              !set do_fnaddr : true
+                              !set fk : (call fnaddr_const_offsets len)
+                            {/then}
+                            {else}
+                              !set fk : (add fk 1)
+                            {/else}
+                          {/flow: result}
+                        {/body}
+                      {/flow: result}
+                    {/then}
+                  {/flow: result}
+                {/then}
+              {/flow: result}
+            {/then}
+          {/flow: result}
+        {/then}
+      {/flow: stmt}
+      {flow: result}
+        !kind : if
+        !cond : do_subst
+        {then}
+          !do : (call substituted_body push (new Microop kind MicroopKind::LoadImm operands (mac vec (call (index (field mop operands) 0) clone) (fcall MopOperand::Imm new_imm)) comment (call (field mop comment) clone)))
+        {/then}
+        {else}
+          {flow: result}
+            !kind : if
+            !cond : do_fnaddr
+            {then}
+              !do : (call substituted_body push (new Microop kind MicroopKind::LeaSym operands (mac vec (call (index (field mop operands) 0) clone) (fcall MopOperand::SymRef fnaddr_name)) comment (call (field mop comment) clone)))
+            {/then}
+            {else}
+              !do : (call substituted_body push (call mop clone))
+            {/else}
+          {/flow: result}
+        {/else}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  @body_microops substituted_body
+  !do : (fcall dbg_dump_microops (ref (field bc_fn name)) (ref body_microops))
+  @body_microops (fcall spill_patch_microops (ref body_microops) (cast (field bc_fn locals_count) usize))
+  @body_microops (fcall peephole_microops (ref body_microops))
+  !do : (fcall dbg_dump_microops (ref (field bc_fn name)) (ref body_microops))
+  @callee_saved_list :: Vec<crate::self_compiler::mom::microop::PhysReg> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : for
+    !pat : reg
+    !iter : (ref (field alloc_result callee_saved_used))
+    {body}
+      !do : (call callee_saved_list push (call reg clone))
+    {/body}
+  {/flow: stmt}
+  !do : (call callee_saved_list sort_by (closure a b : (call (field a idx) cmp (ref (field b idx)))))
+  @layout (fcall FrameLayout::new (field alloc_result spill_count) (mul (cast (field bc_fn locals_count) usize) 8) callee_saved_list)
+  !do : (call layout compute_frame_size)
+  @frame_emitter (fcall FrameEmitter::new)
+  @prologue_len (call (call frame_emitter emit_prologue (ref layout)) len)
+  @wrapped (call frame_emitter wrap_function (ref body_microops) (ref layout))
+  @epilogue_start (add prologue_len (call body_microops len))
+  @mop_fn (new MicroopFn name (call (field bc_fn name) clone) microops wrapped register_count (add (field alloc_result gprs_used) (field alloc_result xmms_used)) const_refs (fcall Vec::new) frame_size (field layout frame_size) prologue_len prologue_len epilogue_start epilogue_start)
+  ~result (new LoweringResult mop_fn mop_fn source_map source_map)
+{/fn: lower_function}
+{fn: shift_branch_targets}
+  {params}
+    @microops :: &Vec<Microop> :
+    @offset :: usize :
+  {/params}
+  @ret :: Vec<Microop> :
+  @result :: Vec<Microop> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq offset 0)
+    {then}
+      {flow: stmt}
+        !kind : for
+        !pat : mop
+        !iter : microops
+        {body}
+          !do : (call result push (call mop clone))
+        {/body}
+      {/flow: stmt}
+      !return : result
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : for
+    !pat : mop
+    !iter : microops
+    {body}
+      @new_ops :: Vec<MopOperand> : (fcall Vec::new)
+      @has_label false
+      {flow: stmt}
+        !kind : for
+        !pat : op
+        !iter : (ref (field mop operands))
+        {body}
+          {flow: result}
+            !kind : match
+            !scrut : op
+            {arm}
+              !pat : MopOperand::Label(v)
+              {body}
+                !do : (call new_ops push (fcall MopOperand::Label (add (deref v) offset)))
+                !set has_label : true
+              {/body}
+            {/arm}
+            {arm}
+              !pat : MopOperand::Reg(r)
+              {body}
+                !do : (call new_ops push (fcall MopOperand::Reg (call r clone)))
+              {/body}
+            {/arm}
+            {arm}
+              !pat : MopOperand::Imm(v)
+              {body}
+                !do : (call new_ops push (fcall MopOperand::Imm (deref v)))
+              {/body}
+            {/arm}
+            {arm}
+              !pat : MopOperand::Cond(v)
+              {body}
+                !do : (call new_ops push (fcall MopOperand::Cond (deref v)))
+              {/body}
+            {/arm}
+            {arm}
+              !pat : MopOperand::FnRef(v)
+              {body}
+                !do : (call new_ops push (fcall MopOperand::FnRef (deref v)))
+              {/body}
+            {/arm}
+            {arm}
+              !pat : MopOperand::Mem(r, off)
+              {body}
+                !do : (call new_ops push (fcall MopOperand::Mem (call r clone) (deref off)))
+              {/body}
+            {/arm}
+            {arm}
+              !pat : MopOperand::DataRef(v)
+              {body}
+                !do : (call new_ops push (fcall MopOperand::DataRef (deref v)))
+              {/body}
+            {/arm}
+            {arm}
+              !pat : MopOperand::SymRef(s)
+              {body}
+                !do : (call new_ops push (fcall MopOperand::SymRef (call s clone)))
+              {/body}
+            {/arm}
+          {/flow: result}
+        {/body}
+      {/flow: stmt}
+      {flow: result}
+        !kind : if
+        !cond : has_label
+        {then}
+          !do : (call result push (new Microop kind (call (field mop kind) clone) operands new_ops comment (call (field mop comment) clone)))
+        {/then}
+        {else}
+          !do : (call result push (call mop clone))
+        {/else}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  ~result result
+{/fn: shift_branch_targets}
+{fn: lower_module}
+  {params}
+    @bc_module :: &BytecodeModule :
+    @target :: Target :
+  {/params}
+  @ret :: (MicroopModule, Vec<MicroopSourceMap>) :
+  @emitter (fcall ConstEmitter::new)
+  @(data_segment _entries const_offsets) (call emitter emit (ref (field bc_module consts)))
+  @mop_fns :: Vec<MicroopFn> : (fcall Vec::new)
+  @source_maps :: Vec<MicroopSourceMap> : (fcall Vec::new)
+  @relocations :: Vec<Relocation> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : for
+    !pat : fn_idx
+    !iter : (range 0 (call (field bc_module functions) len))
+    {body}
+      @bc_fn (ref (index (field bc_module functions) fn_idx))
+      {flow: stmt}
+        !kind : if
+        !cond : (field bc_fn is_generic)
+        {then}
+          !continue
+        {/then}
+      {/flow: stmt}
+      @result (fcall lower_function bc_fn bc_module (ref const_offsets) target)
+      {flow: stmt}
+        !kind : for
+        !pat : mop_idx
+        !iter : (range 0 (call (field (field result mop_fn) microops) len))
+        {body}
+          @mop (ref (index (field (field result mop_fn) microops) mop_idx))
+          {flow: result}
+            !kind : iflet
+            !pat : MicroopKind::CallDirect
+            !scrut : (field mop kind)
+            {then}
+              {flow: result}
+                !kind : for
+                !pat : op
+                !iter : (ref (field mop operands))
+                {body}
+                  {flow: result}
+                    !kind : match
+                    !scrut : op
+                    {arm}
+                      !pat : MopOperand::FnRef(fid)
+                      {body}
+                        {flow: fn_name}
+                          !kind : if
+                          !cond : (lt (deref fid) (call (field bc_module functions) len))
+                          {then}
+                            ~result (call (field (index (field bc_module functions) (deref fid)) name) clone)
+                          {/then}
+                          {else}
+                            ~result (fcall String::new)
+                          {/else}
+                        {/flow: fn_name}
+                        !do : (call relocations push (new Relocation microop_fn_idx fn_idx microop_idx mop_idx operand_idx 0 target_fn_name fn_name kind (fcall String::from "fn_addr")))
+                      {/body}
+                    {/arm}
+                    {arm}
+                      !pat : MopOperand::SymRef(name)
+                      {body}
+                        !do : (call relocations push (new Relocation microop_fn_idx fn_idx microop_idx mop_idx operand_idx 0 target_fn_name (call name clone) kind (fcall String::from "fn_addr")))
+                      {/body}
+                    {/arm}
+                    {arm}
+                      !pat : _
+                      {body}
+                      {/body}
+                    {/arm}
+                  {/flow: result}
+                {/body}
+              {/flow: result}
+            {/then}
+          {/flow: result}
+        {/body}
+      {/flow: stmt}
+      !do : (call mop_fns push (field result mop_fn))
+      !do : (call source_maps push (field result source_map))
+    {/body}
+  {/flow: stmt}
+  // What: Collect the linker symbol names of the statics this module defines.
+  // Why:  Mirrors canon mom/adapter.py:1009-1013, which scans the bytecode const
+  //       table for EXTERN_REF entries and hands the names to the ELF emitter so
+  //       each static gets real storage. .ub carries the name in an "extern::"
+  //       type_tag instead of a dedicated const kind, so the scan goes through
+  //       extern_const_name -- the same decoder the fn_names injection uses.
+  @bss_syms :: Vec<String> : (fcall Vec::new)
+  // INDEX-ALIGNED with bss_syms: bss_inits[i] is the initializer for bss_syms[i].
+  // Pushed in the SAME branch as the name so the two can never drift apart -- a
+  // skew here would write one static's initializer into another's slot, which is
+  // silent and total. On the .ub side the value rides in ConstEntry.value, which
+  // is dead for extern refs (the name lives in type_tag); codegen/lower.ub's
+  // MirItem::Static arm is what puts it there.
+  @bss_inits :: Vec<i64> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : for
+    !pat : bci
+    !iter : (range 0 (call (field bc_module consts) len))
+    {body}
+      {flow: stmt}
+        !kind : iflet
+        !pat : Some(bsname)
+        !scrut : (fcall extern_const_name (ref (field (index (field bc_module consts) bci) type_tag)))
+        {then}
+          !do : (call bss_syms push bsname)
+          !do : (call bss_inits push (field (index (field bc_module consts) bci) value))
+        {/then}
+      {/flow: stmt}
+    {/body}
+  {/flow: stmt}
+  @mop_module (new MicroopModule name (call (field bc_module name) clone) functions mop_fns data_segment data_segment relocations relocations bss_symbols bss_syms bss_inits bss_inits)
+  ~result (tuple mop_module source_maps)
+{/fn: lower_module}
+{fn: sp_is_stack_reg}
+  {params}
+    @op :: &MopOperand :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : MopOperand::Reg(p)
+      {body}
+        {flow: result}
+          !kind : match
+          !scrut : (field p cls)
+          {arm}
+            !pat : RegClass::STACK
+            ~body : true
+          {/arm}
+          {arm}
+            !pat : _
+            ~body : false
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: sp_is_stack_reg}
+{fn: sp_slot_idx}
+  {params}
+    @op :: &MopOperand :
+  {/params}
+  @ret :: usize :
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : MopOperand::Reg(p)
+      ~body : (field p idx)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : 0
+    {/arm}
+  {/flow: result}
+{/fn: sp_slot_idx}
+{fn: sp_slot_mem}
+  {params}
+    @slot :: usize :
+    @locals_count :: usize :
+  {/params}
+  @ret :: MopOperand :
+  @off :: i64 : (sub 0 (cast (mul (add (add locals_count slot) 1) 8) i64))
+  ~result (fcall MopOperand::Mem (fcall PhysReg::gpr 5) off)
+{/fn: sp_slot_mem}
+{fn: sp_mem_base_is_stack}
+  {params}
+    @op :: &MopOperand :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : MopOperand::Mem(base, _off)
+      {body}
+        {flow: result}
+          !kind : match
+          !scrut : (field base cls)
+          {arm}
+            !pat : RegClass::STACK
+            ~body : true
+          {/arm}
+          {arm}
+            !pat : _
+            ~body : false
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: sp_mem_base_is_stack}
+{fn: sp_mem_base_slot}
+  {params}
+    @op :: &MopOperand :
+  {/params}
+  @ret :: usize :
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : MopOperand::Mem(base, _off)
+      ~body : (field base idx)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : 0
+    {/arm}
+  {/flow: result}
+{/fn: sp_mem_base_slot}
+{fn: sp_mem_off}
+  {params}
+    @op :: &MopOperand :
+  {/params}
+  @ret :: i64 :
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : MopOperand::Mem(_base, off)
+      ~body : (deref off)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : 0
+    {/arm}
+  {/flow: result}
+{/fn: sp_mem_off}
+{fn: spill_patch_microops}
+  {params}
+    @microops :: &Vec<Microop> :
+    @locals_count :: usize :
+  {/params}
+  @ret :: Vec<Microop> :
+  @nm :: Vec<Microop> : (fcall Vec::new)
+  @old_to_new :: Vec<usize> : (fcall Vec::new)
+  @total :: usize : (call microops len)
+  {flow: stmt}
+    !kind : for
+    !pat : mi
+    !iter : (range 0 total)
+    {body}
+      !do : (call old_to_new push (call nm len))
+      @mop (ref (index microops mi))
+      @ops (ref (field mop operands))
+      {flow: result}
+        !kind : match
+        !scrut : (field mop kind)
+        {arm}
+          !pat : MicroopKind::MovR
+          {body}
+            @dst_stack (and (ge (call ops len) 2) (fcall sp_is_stack_reg (ref (index ops 0))))
+            @src_stack (and (ge (call ops len) 2) (fcall sp_is_stack_reg (ref (index ops 1))))
+            {flow: result}
+              !kind : if
+              !cond : (and dst_stack src_stack)
+              {then}
+                !do : (call nm push (fcall Microop::new MicroopKind::LoadR (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 11)) (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 1))) locals_count))))
+                !do : (call nm push (fcall Microop::new MicroopKind::StoreR (mac vec (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count) (fcall MopOperand::Reg (fcall PhysReg::gpr 11)))))
+              {/then}
+              {else}
+                {flow: result}
+                  !kind : if
+                  !cond : dst_stack
+                  {then}
+                    !do : (call nm push (fcall Microop::new MicroopKind::StoreR (mac vec (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count) (call (index ops 1) clone))))
+                  {/then}
+                  {else}
+                    {flow: result}
+                      !kind : if
+                      !cond : src_stack
+                      {then}
+                        !do : (call nm push (fcall Microop::new MicroopKind::LoadR (mac vec (call (index ops 0) clone) (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 1))) locals_count))))
+                      {/then}
+                      {else}
+                        !do : (call nm push (call mop clone))
+                      {/else}
+                    {/flow: result}
+                  {/else}
+                {/flow: result}
+              {/else}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MicroopKind::LoadImm
+          {body}
+            {flow: result}
+              !kind : if
+              !cond : (and (ge (call ops len) 2) (fcall sp_is_stack_reg (ref (index ops 0))))
+              {then}
+                !do : (call nm push (fcall Microop::new MicroopKind::LoadImm (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 11)) (call (index ops 1) clone))))
+                !do : (call nm push (fcall Microop::new MicroopKind::StoreR (mac vec (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count) (fcall MopOperand::Reg (fcall PhysReg::gpr 11)))))
+              {/then}
+              {else}
+                !do : (call nm push (call mop clone))
+              {/else}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MicroopKind::AddR | MicroopKind::SubR | MicroopKind::MulR | MicroopKind::AndR | MicroopKind::OrR | MicroopKind::XorR | MicroopKind::CmpR | MicroopKind::TestR
+          {body}
+            @dst_stack (and (ge (call ops len) 2) (fcall sp_is_stack_reg (ref (index ops 0))))
+            @src_stack (and (ge (call ops len) 2) (fcall sp_is_stack_reg (ref (index ops 1))))
+            {flow: result}
+              !kind : if
+              !cond : (or dst_stack src_stack)
+              {then}
+                @actual_src (call (index ops 1) clone)
+                {flow: stmt}
+                  !kind : if
+                  !cond : src_stack
+                  {then}
+                    !do : (call nm push (fcall Microop::new MicroopKind::LoadR (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 11)) (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 1))) locals_count))))
+                    !set actual_src : (fcall MopOperand::Reg (fcall PhysReg::gpr 11))
+                  {/then}
+                {/flow: stmt}
+                {flow: result}
+                  !kind : if
+                  !cond : dst_stack
+                  {then}
+                    !do : (call nm push (fcall Microop::new MicroopKind::LoadR (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 10)) (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count))))
+                    !do : (call nm push (fcall Microop::new (field mop kind) (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 10)) actual_src)))
+                    {flow: is_cmp}
+                      !kind : match
+                      !scrut : (field mop kind)
+                      {arm}
+                        !pat : MicroopKind::CmpR
+                        ~body : true
+                      {/arm}
+                      {arm}
+                        !pat : MicroopKind::TestR
+                        ~body : true
+                      {/arm}
+                      {arm}
+                        !pat : _
+                        ~body : false
+                      {/arm}
+                    {/flow: is_cmp}
+                    {flow: result}
+                      !kind : if
+                      !cond : (not is_cmp)
+                      {then}
+                        !do : (call nm push (fcall Microop::new MicroopKind::StoreR (mac vec (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count) (fcall MopOperand::Reg (fcall PhysReg::gpr 10)))))
+                      {/then}
+                    {/flow: result}
+                  {/then}
+                  {else}
+                    !do : (call nm push (fcall Microop::new (field mop kind) (mac vec (call (index ops 0) clone) actual_src)))
+                  {/else}
+                {/flow: result}
+              {/then}
+              {else}
+                !do : (call nm push (call mop clone))
+              {/else}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MicroopKind::NotR | MicroopKind::BitNotR | MicroopKind::NegR | MicroopKind::IncR | MicroopKind::DecR
+          {body}
+            {flow: result}
+              !kind : if
+              !cond : (and (ge (call ops len) 1) (fcall sp_is_stack_reg (ref (index ops 0))))
+              {then}
+                !do : (call nm push (fcall Microop::new MicroopKind::LoadR (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 11)) (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count))))
+                !do : (call nm push (fcall Microop::new (field mop kind) (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 11)))))
+                !do : (call nm push (fcall Microop::new MicroopKind::StoreR (mac vec (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count) (fcall MopOperand::Reg (fcall PhysReg::gpr 11)))))
+              {/then}
+              {else}
+                !do : (call nm push (call mop clone))
+              {/else}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MicroopKind::LoadR | MicroopKind::LoadByteR
+          {body}
+            @base_stack (and (ge (call ops len) 2) (fcall sp_mem_base_is_stack (ref (index ops 1))))
+            @dst_stack (and (ge (call ops len) 2) (fcall sp_is_stack_reg (ref (index ops 0))))
+            {flow: result}
+              !kind : if
+              !cond : (or base_stack dst_stack)
+              {then}
+                @actual_src (call (index ops 1) clone)
+                {flow: stmt}
+                  !kind : if
+                  !cond : base_stack
+                  {then}
+                    !do : (call nm push (fcall Microop::new MicroopKind::LoadR (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 10)) (fcall sp_slot_mem (fcall sp_mem_base_slot (ref (index ops 1))) locals_count))))
+                    !set actual_src : (fcall MopOperand::Mem (fcall PhysReg::gpr 10) (fcall sp_mem_off (ref (index ops 1))))
+                  {/then}
+                {/flow: stmt}
+                {flow: result}
+                  !kind : if
+                  !cond : dst_stack
+                  {then}
+                    !do : (call nm push (fcall Microop::new (field mop kind) (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 11)) actual_src)))
+                    !do : (call nm push (fcall Microop::new MicroopKind::StoreR (mac vec (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count) (fcall MopOperand::Reg (fcall PhysReg::gpr 11)))))
+                  {/then}
+                  {else}
+                    !do : (call nm push (fcall Microop::new (field mop kind) (mac vec (call (index ops 0) clone) actual_src)))
+                  {/else}
+                {/flow: result}
+              {/then}
+              {else}
+                !do : (call nm push (call mop clone))
+              {/else}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MicroopKind::LoadRIdx
+          {body}
+            @dst_stack (and (ge (call ops len) 4) (fcall sp_is_stack_reg (ref (index ops 0))))
+            {flow: result}
+              !kind : if
+              !cond : dst_stack
+              {then}
+                !do : (call nm push (fcall Microop::new MicroopKind::LoadRIdx (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 11)) (call (index ops 1) clone) (call (index ops 2) clone) (call (index ops 3) clone))))
+                !do : (call nm push (fcall Microop::new MicroopKind::StoreR (mac vec (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count) (fcall MopOperand::Reg (fcall PhysReg::gpr 11)))))
+              {/then}
+              {else}
+                !do : (call nm push (call mop clone))
+              {/else}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MicroopKind::Lea
+          {body}
+            @base_stack (and (ge (call ops len) 2) (fcall sp_mem_base_is_stack (ref (index ops 1))))
+            @dst_stack (and (ge (call ops len) 2) (fcall sp_is_stack_reg (ref (index ops 0))))
+            {flow: result}
+              !kind : if
+              !cond : (or base_stack dst_stack)
+              {then}
+                @actual_src (call (index ops 1) clone)
+                {flow: stmt}
+                  !kind : if
+                  !cond : base_stack
+                  {then}
+                    !do : (call nm push (fcall Microop::new MicroopKind::LoadR (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 10)) (fcall sp_slot_mem (fcall sp_mem_base_slot (ref (index ops 1))) locals_count))))
+                    !set actual_src : (fcall MopOperand::Mem (fcall PhysReg::gpr 10) (fcall sp_mem_off (ref (index ops 1))))
+                  {/then}
+                {/flow: stmt}
+                {flow: result}
+                  !kind : if
+                  !cond : dst_stack
+                  {then}
+                    !do : (call nm push (fcall Microop::new MicroopKind::Lea (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 11)) actual_src)))
+                    !do : (call nm push (fcall Microop::new MicroopKind::StoreR (mac vec (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count) (fcall MopOperand::Reg (fcall PhysReg::gpr 11)))))
+                  {/then}
+                  {else}
+                    !do : (call nm push (fcall Microop::new MicroopKind::Lea (mac vec (call (index ops 0) clone) actual_src)))
+                  {/else}
+                {/flow: result}
+              {/then}
+              {else}
+                !do : (call nm push (call mop clone))
+              {/else}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MicroopKind::LeaLocal
+          {body}
+            {flow: result}
+              !kind : if
+              !cond : (and (ge (call ops len) 2) (fcall sp_is_stack_reg (ref (index ops 0))))
+              {then}
+                !do : (call nm push (fcall Microop::new MicroopKind::LeaLocal (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 11)) (call (index ops 1) clone))))
+                !do : (call nm push (fcall Microop::new MicroopKind::StoreR (mac vec (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count) (fcall MopOperand::Reg (fcall PhysReg::gpr 11)))))
+              {/then}
+              {else}
+                !do : (call nm push (call mop clone))
+              {/else}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MicroopKind::LeaSym
+          {body}
+            {flow: result}
+              !kind : if
+              !cond : (and (ge (call ops len) 2) (fcall sp_is_stack_reg (ref (index ops 0))))
+              {then}
+                !do : (call nm push (fcall Microop::new MicroopKind::LeaSym (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 11)) (call (index ops 1) clone))))
+                !do : (call nm push (fcall Microop::new MicroopKind::StoreR (mac vec (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count) (fcall MopOperand::Reg (fcall PhysReg::gpr 11)))))
+              {/then}
+              {else}
+                !do : (call nm push (call mop clone))
+              {/else}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MicroopKind::StoreR | MicroopKind::StoreByteR
+          {body}
+            @base_stack (and (ge (call ops len) 2) (fcall sp_mem_base_is_stack (ref (index ops 0))))
+            @src_stack (and (ge (call ops len) 2) (fcall sp_is_stack_reg (ref (index ops 1))))
+            {flow: result}
+              !kind : if
+              !cond : (or base_stack src_stack)
+              {then}
+                @actual_src (call (index ops 1) clone)
+                {flow: stmt}
+                  !kind : if
+                  !cond : src_stack
+                  {then}
+                    !do : (call nm push (fcall Microop::new MicroopKind::LoadR (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 11)) (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 1))) locals_count))))
+                    !set actual_src : (fcall MopOperand::Reg (fcall PhysReg::gpr 11))
+                  {/then}
+                {/flow: stmt}
+                @actual_dst (call (index ops 0) clone)
+                {flow: stmt}
+                  !kind : if
+                  !cond : base_stack
+                  {then}
+                    !do : (call nm push (fcall Microop::new MicroopKind::LoadR (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 10)) (fcall sp_slot_mem (fcall sp_mem_base_slot (ref (index ops 0))) locals_count))))
+                    !set actual_dst : (fcall MopOperand::Mem (fcall PhysReg::gpr 10) (fcall sp_mem_off (ref (index ops 0))))
+                  {/then}
+                {/flow: stmt}
+                !do : (call nm push (fcall Microop::new (field mop kind) (mac vec actual_dst actual_src)))
+              {/then}
+              {else}
+                !do : (call nm push (call mop clone))
+              {/else}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MicroopKind::PushR
+          {body}
+            @src_stack (and (ge (call ops len) 1) (fcall sp_is_stack_reg (ref (index ops 0))))
+            {flow: result}
+              !kind : if
+              !cond : src_stack
+              {then}
+                !do : (call nm push (fcall Microop::new MicroopKind::LoadR (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 11)) (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count))))
+                !do : (call nm push (fcall Microop::new MicroopKind::PushR (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 11)))))
+              {/then}
+              {else}
+                !do : (call nm push (call mop clone))
+              {/else}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MicroopKind::Fmov
+          {body}
+            @dst_stack (and (ge (call ops len) 2) (fcall sp_is_stack_reg (ref (index ops 0))))
+            @src_stack (and (ge (call ops len) 2) (fcall sp_is_stack_reg (ref (index ops 1))))
+            {flow: result}
+              !kind : if
+              !cond : (and dst_stack src_stack)
+              {then}
+                !do : (call nm push (fcall Microop::new MicroopKind::Fload (mac vec (fcall MopOperand::Reg (fcall PhysReg::xmm 15)) (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 1))) locals_count))))
+                !do : (call nm push (fcall Microop::new MicroopKind::Fstore (mac vec (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count) (fcall MopOperand::Reg (fcall PhysReg::xmm 15)))))
+              {/then}
+              {else}
+                {flow: result}
+                  !kind : if
+                  !cond : dst_stack
+                  {then}
+                    !do : (call nm push (fcall Microop::new MicroopKind::Fstore (mac vec (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count) (call (index ops 1) clone))))
+                  {/then}
+                  {else}
+                    {flow: result}
+                      !kind : if
+                      !cond : src_stack
+                      {then}
+                        !do : (call nm push (fcall Microop::new MicroopKind::Fload (mac vec (call (index ops 0) clone) (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 1))) locals_count))))
+                      {/then}
+                      {else}
+                        !do : (call nm push (call mop clone))
+                      {/else}
+                    {/flow: result}
+                  {/else}
+                {/flow: result}
+              {/else}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MicroopKind::Fload
+          {body}
+            @base_stack (and (ge (call ops len) 2) (fcall sp_mem_base_is_stack (ref (index ops 1))))
+            @dst_stack (and (ge (call ops len) 2) (fcall sp_is_stack_reg (ref (index ops 0))))
+            {flow: result}
+              !kind : if
+              !cond : (or base_stack dst_stack)
+              {then}
+                @actual_src (call (index ops 1) clone)
+                {flow: stmt}
+                  !kind : if
+                  !cond : base_stack
+                  {then}
+                    !do : (call nm push (fcall Microop::new MicroopKind::LoadR (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 10)) (fcall sp_slot_mem (fcall sp_mem_base_slot (ref (index ops 1))) locals_count))))
+                    !set actual_src : (fcall MopOperand::Mem (fcall PhysReg::gpr 10) (fcall sp_mem_off (ref (index ops 1))))
+                  {/then}
+                {/flow: stmt}
+                {flow: result}
+                  !kind : if
+                  !cond : dst_stack
+                  {then}
+                    !do : (call nm push (fcall Microop::new MicroopKind::Fload (mac vec (fcall MopOperand::Reg (fcall PhysReg::xmm 15)) actual_src)))
+                    !do : (call nm push (fcall Microop::new MicroopKind::Fstore (mac vec (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count) (fcall MopOperand::Reg (fcall PhysReg::xmm 15)))))
+                  {/then}
+                  {else}
+                    !do : (call nm push (fcall Microop::new MicroopKind::Fload (mac vec (call (index ops 0) clone) actual_src)))
+                  {/else}
+                {/flow: result}
+              {/then}
+              {else}
+                !do : (call nm push (call mop clone))
+              {/else}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MicroopKind::Fstore
+          {body}
+            @base_stack (and (ge (call ops len) 2) (fcall sp_mem_base_is_stack (ref (index ops 0))))
+            @src_stack (and (ge (call ops len) 2) (fcall sp_is_stack_reg (ref (index ops 1))))
+            {flow: result}
+              !kind : if
+              !cond : (or base_stack src_stack)
+              {then}
+                @actual_src (call (index ops 1) clone)
+                {flow: stmt}
+                  !kind : if
+                  !cond : src_stack
+                  {then}
+                    !do : (call nm push (fcall Microop::new MicroopKind::Fload (mac vec (fcall MopOperand::Reg (fcall PhysReg::xmm 15)) (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 1))) locals_count))))
+                    !set actual_src : (fcall MopOperand::Reg (fcall PhysReg::xmm 15))
+                  {/then}
+                {/flow: stmt}
+                @actual_dst (call (index ops 0) clone)
+                {flow: stmt}
+                  !kind : if
+                  !cond : base_stack
+                  {then}
+                    !do : (call nm push (fcall Microop::new MicroopKind::LoadR (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 10)) (fcall sp_slot_mem (fcall sp_mem_base_slot (ref (index ops 0))) locals_count))))
+                    !set actual_dst : (fcall MopOperand::Mem (fcall PhysReg::gpr 10) (fcall sp_mem_off (ref (index ops 0))))
+                  {/then}
+                {/flow: stmt}
+                !do : (call nm push (fcall Microop::new MicroopKind::Fstore (mac vec actual_dst actual_src)))
+              {/then}
+              {else}
+                !do : (call nm push (call mop clone))
+              {/else}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MicroopKind::Fcmp
+          {body}
+            @lhs_gpr (call (index ops 0) clone)
+            {flow: stmt}
+              !kind : if
+              !cond : (and (ge (call ops len) 1) (fcall sp_is_stack_reg (ref (index ops 0))))
+              {then}
+                !do : (call nm push (fcall Microop::new MicroopKind::LoadR (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 10)) (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count))))
+                !set lhs_gpr : (fcall MopOperand::Reg (fcall PhysReg::gpr 10))
+              {/then}
+            {/flow: stmt}
+            @rhs_gpr (call (index ops 1) clone)
+            {flow: stmt}
+              !kind : if
+              !cond : (and (ge (call ops len) 2) (fcall sp_is_stack_reg (ref (index ops 1))))
+              {then}
+                !do : (call nm push (fcall Microop::new MicroopKind::LoadR (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 11)) (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 1))) locals_count))))
+                !set rhs_gpr : (fcall MopOperand::Reg (fcall PhysReg::gpr 11))
+              {/then}
+            {/flow: stmt}
+            !do : (call nm push (fcall Microop::new MicroopKind::MovqToXmm (mac vec (fcall MopOperand::Reg (fcall PhysReg::xmm 14)) lhs_gpr)))
+            !do : (call nm push (fcall Microop::new MicroopKind::MovqToXmm (mac vec (fcall MopOperand::Reg (fcall PhysReg::xmm 15)) rhs_gpr)))
+            !do : (call nm push (fcall Microop::new MicroopKind::Fcmp (mac vec (fcall MopOperand::Reg (fcall PhysReg::xmm 14)) (fcall MopOperand::Reg (fcall PhysReg::xmm 15)))))
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MicroopKind::Fadd | MicroopKind::Fsub | MicroopKind::Fmul | MicroopKind::Fdiv | MicroopKind::Fsqrt
+          {body}
+            @dst_stack (and (ge (call ops len) 2) (fcall sp_is_stack_reg (ref (index ops 0))))
+            @src_stack (and (ge (call ops len) 2) (fcall sp_is_stack_reg (ref (index ops 1))))
+            {flow: result}
+              !kind : if
+              !cond : (or dst_stack src_stack)
+              {then}
+                @actual_src (call (index ops 1) clone)
+                {flow: stmt}
+                  !kind : if
+                  !cond : src_stack
+                  {then}
+                    !do : (call nm push (fcall Microop::new MicroopKind::Fload (mac vec (fcall MopOperand::Reg (fcall PhysReg::xmm 14)) (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 1))) locals_count))))
+                    !set actual_src : (fcall MopOperand::Reg (fcall PhysReg::xmm 14))
+                  {/then}
+                {/flow: stmt}
+                {flow: result}
+                  !kind : if
+                  !cond : dst_stack
+                  {then}
+                    !do : (call nm push (fcall Microop::new MicroopKind::Fload (mac vec (fcall MopOperand::Reg (fcall PhysReg::xmm 15)) (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count))))
+                    !do : (call nm push (fcall Microop::new (field mop kind) (mac vec (fcall MopOperand::Reg (fcall PhysReg::xmm 15)) actual_src)))
+                    !do : (call nm push (fcall Microop::new MicroopKind::Fstore (mac vec (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count) (fcall MopOperand::Reg (fcall PhysReg::xmm 15)))))
+                  {/then}
+                  {else}
+                    !do : (call nm push (fcall Microop::new (field mop kind) (mac vec (call (index ops 0) clone) actual_src)))
+                  {/else}
+                {/flow: result}
+              {/then}
+              {else}
+                !do : (call nm push (call mop clone))
+              {/else}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MicroopKind::Fneg
+          {body}
+            {flow: result}
+              !kind : if
+              !cond : (and (ge (call ops len) 1) (fcall sp_is_stack_reg (ref (index ops 0))))
+              {then}
+                !do : (call nm push (fcall Microop::new MicroopKind::Fload (mac vec (fcall MopOperand::Reg (fcall PhysReg::xmm 15)) (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count))))
+                !do : (call nm push (fcall Microop::new MicroopKind::Fneg (mac vec (fcall MopOperand::Reg (fcall PhysReg::xmm 15)))))
+                !do : (call nm push (fcall Microop::new MicroopKind::Fstore (mac vec (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count) (fcall MopOperand::Reg (fcall PhysReg::xmm 15)))))
+              {/then}
+              {else}
+                !do : (call nm push (call mop clone))
+              {/else}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MicroopKind::FcvtI2f
+          {body}
+            @dst_stack (and (ge (call ops len) 2) (fcall sp_is_stack_reg (ref (index ops 0))))
+            @src_stack (and (ge (call ops len) 2) (fcall sp_is_stack_reg (ref (index ops 1))))
+            {flow: result}
+              !kind : if
+              !cond : (or dst_stack src_stack)
+              {then}
+                @actual_src (call (index ops 1) clone)
+                {flow: stmt}
+                  !kind : if
+                  !cond : src_stack
+                  {then}
+                    !do : (call nm push (fcall Microop::new MicroopKind::LoadR (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 11)) (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 1))) locals_count))))
+                    !set actual_src : (fcall MopOperand::Reg (fcall PhysReg::gpr 11))
+                  {/then}
+                {/flow: stmt}
+                {flow: result}
+                  !kind : if
+                  !cond : dst_stack
+                  {then}
+                    !do : (call nm push (fcall Microop::new MicroopKind::FcvtI2f (mac vec (fcall MopOperand::Reg (fcall PhysReg::xmm 15)) actual_src)))
+                    !do : (call nm push (fcall Microop::new MicroopKind::Fstore (mac vec (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count) (fcall MopOperand::Reg (fcall PhysReg::xmm 15)))))
+                  {/then}
+                  {else}
+                    !do : (call nm push (fcall Microop::new MicroopKind::FcvtI2f (mac vec (call (index ops 0) clone) actual_src)))
+                  {/else}
+                {/flow: result}
+              {/then}
+              {else}
+                !do : (call nm push (call mop clone))
+              {/else}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MicroopKind::FcvtF2i
+          {body}
+            @dst_stack (and (ge (call ops len) 2) (fcall sp_is_stack_reg (ref (index ops 0))))
+            @src_stack (and (ge (call ops len) 2) (fcall sp_is_stack_reg (ref (index ops 1))))
+            {flow: result}
+              !kind : if
+              !cond : (or dst_stack src_stack)
+              {then}
+                @actual_src (call (index ops 1) clone)
+                {flow: stmt}
+                  !kind : if
+                  !cond : src_stack
+                  {then}
+                    !do : (call nm push (fcall Microop::new MicroopKind::Fload (mac vec (fcall MopOperand::Reg (fcall PhysReg::xmm 15)) (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 1))) locals_count))))
+                    !set actual_src : (fcall MopOperand::Reg (fcall PhysReg::xmm 15))
+                  {/then}
+                {/flow: stmt}
+                {flow: result}
+                  !kind : if
+                  !cond : dst_stack
+                  {then}
+                    !do : (call nm push (fcall Microop::new MicroopKind::FcvtF2i (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 11)) actual_src)))
+                    !do : (call nm push (fcall Microop::new MicroopKind::StoreR (mac vec (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count) (fcall MopOperand::Reg (fcall PhysReg::gpr 11)))))
+                  {/then}
+                  {else}
+                    !do : (call nm push (fcall Microop::new MicroopKind::FcvtF2i (mac vec (call (index ops 0) clone) actual_src)))
+                  {/else}
+                {/flow: result}
+              {/then}
+              {else}
+                !do : (call nm push (call mop clone))
+              {/else}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MicroopKind::LoadConstRef | MicroopKind::LoadExtern
+          {body}
+            {flow: result}
+              !kind : if
+              !cond : (and (ge (call ops len) 2) (fcall sp_is_stack_reg (ref (index ops 0))))
+              {then}
+                !do : (call nm push (fcall Microop::new (field mop kind) (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 11)) (call (index ops 1) clone))))
+                !do : (call nm push (fcall Microop::new MicroopKind::StoreR (mac vec (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count) (fcall MopOperand::Reg (fcall PhysReg::gpr 11)))))
+              {/then}
+              {else}
+                !do : (call nm push (call mop clone))
+              {/else}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MicroopKind::StoreExtern
+          {body}
+            {flow: result}
+              !kind : if
+              !cond : (and (ge (call ops len) 2) (fcall sp_is_stack_reg (ref (index ops 1))))
+              {then}
+                !do : (call nm push (fcall Microop::new MicroopKind::LoadR (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 11)) (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 1))) locals_count))))
+                !do : (call nm push (fcall Microop::new MicroopKind::StoreExtern (mac vec (call (index ops 0) clone) (fcall MopOperand::Reg (fcall PhysReg::gpr 11)))))
+              {/then}
+              {else}
+                !do : (call nm push (call mop clone))
+              {/else}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MicroopKind::ShlR | MicroopKind::ShrR | MicroopKind::SarR
+          {body}
+            {flow: result}
+              !kind : if
+              !cond : (ge (call ops len) 2)
+              {then}
+                @dst_stack (fcall sp_is_stack_reg (ref (index ops 0)))
+                @src_stack (fcall sp_is_stack_reg (ref (index ops 1)))
+                {flow: result}
+                  !kind : if
+                  !cond : (or dst_stack src_stack)
+                  {then}
+                    @actual_src (call (index ops 1) clone)
+                    {flow: stmt}
+                      !kind : if
+                      !cond : src_stack
+                      {then}
+                        !do : (call nm push (fcall Microop::new MicroopKind::LoadR (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 11)) (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 1))) locals_count))))
+                        !set actual_src : (fcall MopOperand::Reg (fcall PhysReg::gpr 11))
+                      {/then}
+                    {/flow: stmt}
+                    {flow: result}
+                      !kind : if
+                      !cond : dst_stack
+                      {then}
+                        !do : (call nm push (fcall Microop::new MicroopKind::LoadR (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 10)) (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count))))
+                        !do : (call nm push (fcall Microop::new (field mop kind) (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 10)) actual_src)))
+                        !do : (call nm push (fcall Microop::new MicroopKind::StoreR (mac vec (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count) (fcall MopOperand::Reg (fcall PhysReg::gpr 10)))))
+                      {/then}
+                      {else}
+                        !do : (call nm push (fcall Microop::new (field mop kind) (mac vec (call (index ops 0) clone) actual_src)))
+                      {/else}
+                    {/flow: result}
+                  {/then}
+                  {else}
+                    !do : (call nm push (call mop clone))
+                  {/else}
+                {/flow: result}
+              {/then}
+              {else}
+                {flow: result}
+                  !kind : if
+                  !cond : (and (eq (call ops len) 1) (fcall sp_is_stack_reg (ref (index ops 0))))
+                  {then}
+                    !do : (call nm push (fcall Microop::new MicroopKind::LoadR (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 11)) (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count))))
+                    !do : (call nm push (fcall Microop::new (field mop kind) (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 11)))))
+                    !do : (call nm push (fcall Microop::new MicroopKind::StoreR (mac vec (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count) (fcall MopOperand::Reg (fcall PhysReg::gpr 11)))))
+                  {/then}
+                  {else}
+                    !do : (call nm push (call mop clone))
+                  {/else}
+                {/flow: result}
+              {/else}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MicroopKind::DivR | MicroopKind::ModR | MicroopKind::UDivR | MicroopKind::UModR
+          {body}
+            {flow: result}
+              !kind : if
+              !cond : (and (ge (call ops len) 2) (fcall sp_is_stack_reg (ref (index ops 1))))
+              {then}
+                !do : (call nm push (fcall Microop::new MicroopKind::LoadR (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 11)) (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 1))) locals_count))))
+                !do : (call nm push (fcall Microop::new (field mop kind) (mac vec (call (index ops 0) clone) (fcall MopOperand::Reg (fcall PhysReg::gpr 11)))))
+              {/then}
+              {else}
+                !do : (call nm push (call mop clone))
+              {/else}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MicroopKind::Alloca
+          {body}
+            {flow: result}
+              !kind : if
+              !cond : (and (ge (call ops len) 2) (fcall sp_is_stack_reg (ref (index ops 0))))
+              {then}
+                !do : (call nm push (fcall Microop::new MicroopKind::Alloca (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 11)) (call (index ops 1) clone))))
+                !do : (call nm push (fcall Microop::new MicroopKind::StoreR (mac vec (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count) (fcall MopOperand::Reg (fcall PhysReg::gpr 11)))))
+              {/then}
+              {else}
+                !do : (call nm push (call mop clone))
+              {/else}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MicroopKind::CallIndirect
+          {body}
+            {flow: result}
+              !kind : if
+              !cond : (and (ge (call ops len) 1) (fcall sp_is_stack_reg (ref (index ops 0))))
+              {then}
+                !do : (call nm push (fcall Microop::new MicroopKind::LoadR (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 11)) (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count))))
+                @ci_ops :: Vec<MopOperand> : (fcall Vec::new)
+                !do : (call ci_ops push (fcall MopOperand::Reg (fcall PhysReg::gpr 11)))
+                @ci_k :: usize : 1
+                {flow: stmt}
+                  !kind : while
+                  !cond : (lt ci_k (call ops len))
+                  {body}
+                    !do : (call ci_ops push (call (index ops ci_k) clone))
+                    !set ci_k : (add ci_k 1)
+                  {/body}
+                {/flow: stmt}
+                !do : (call nm push (fcall Microop::new MicroopKind::CallIndirect ci_ops))
+              {/then}
+              {else}
+                !do : (call nm push (call mop clone))
+              {/else}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MicroopKind::PopR
+          {body}
+            {flow: result}
+              !kind : if
+              !cond : (and (ge (call ops len) 1) (fcall sp_is_stack_reg (ref (index ops 0))))
+              {then}
+                !do : (call nm push (fcall Microop::new MicroopKind::PopR (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 11)))))
+                !do : (call nm push (fcall Microop::new MicroopKind::StoreR (mac vec (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count) (fcall MopOperand::Reg (fcall PhysReg::gpr 11)))))
+              {/then}
+              {else}
+                !do : (call nm push (call mop clone))
+              {/else}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MicroopKind::MovqToXmm
+          {body}
+            {flow: result}
+              !kind : if
+              !cond : (and (ge (call ops len) 2) (fcall sp_is_stack_reg (ref (index ops 1))))
+              {then}
+                !do : (call nm push (fcall Microop::new MicroopKind::LoadR (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 11)) (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 1))) locals_count))))
+                !do : (call nm push (fcall Microop::new MicroopKind::MovqToXmm (mac vec (call (index ops 0) clone) (fcall MopOperand::Reg (fcall PhysReg::gpr 11)))))
+              {/then}
+              {else}
+                !do : (call nm push (call mop clone))
+              {/else}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MicroopKind::MovqFromXmm
+          {body}
+            {flow: result}
+              !kind : if
+              !cond : (and (ge (call ops len) 2) (fcall sp_is_stack_reg (ref (index ops 0))))
+              {then}
+                !do : (call nm push (fcall Microop::new MicroopKind::MovqFromXmm (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 11)) (call (index ops 1) clone))))
+                !do : (call nm push (fcall Microop::new MicroopKind::StoreR (mac vec (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count) (fcall MopOperand::Reg (fcall PhysReg::gpr 11)))))
+              {/then}
+              {else}
+                !do : (call nm push (call mop clone))
+              {/else}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MicroopKind::StoreLocal
+          {body}
+            {flow: result}
+              !kind : if
+              !cond : (and (ge (call ops len) 2) (fcall sp_is_stack_reg (ref (index ops 1))))
+              {then}
+                !do : (call nm push (fcall Microop::new MicroopKind::LoadR (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 11)) (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 1))) locals_count))))
+                !do : (call nm push (fcall Microop::new MicroopKind::StoreLocal (mac vec (call (index ops 0) clone) (fcall MopOperand::Reg (fcall PhysReg::gpr 11)))))
+              {/then}
+              {else}
+                !do : (call nm push (call mop clone))
+              {/else}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : MicroopKind::LoadLocal
+          {body}
+            {flow: result}
+              !kind : if
+              !cond : (and (ge (call ops len) 2) (fcall sp_is_stack_reg (ref (index ops 0))))
+              {then}
+                !do : (call nm push (fcall Microop::new MicroopKind::LoadLocal (mac vec (fcall MopOperand::Reg (fcall PhysReg::gpr 11)) (call (index ops 1) clone))))
+                !do : (call nm push (fcall Microop::new MicroopKind::StoreR (mac vec (fcall sp_slot_mem (fcall sp_slot_idx (ref (index ops 0))) locals_count) (fcall MopOperand::Reg (fcall PhysReg::gpr 11)))))
+              {/then}
+              {else}
+                !do : (call nm push (call mop clone))
+              {/else}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : _
+          {body}
+            !do : (call nm push (call mop clone))
+          {/body}
+        {/arm}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  @result :: Vec<Microop> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : for
+    !pat : ni
+    !iter : (range 0 (call nm len))
+    {body}
+      @mop (ref (index nm ni))
+      {flow: is_branch}
+        !kind : match
+        !scrut : (field mop kind)
+        {arm}
+          !pat : MicroopKind::Br
+          ~body : true
+        {/arm}
+        {arm}
+          !pat : MicroopKind::BrIf
+          ~body : true
+        {/arm}
+        {arm}
+          !pat : _
+          ~body : false
+        {/arm}
+      {/flow: is_branch}
+      {flow: result}
+        !kind : if
+        !cond : (and is_branch (ge (call (field mop operands) len) 1))
+        {then}
+          {flow: old_t}
+            !kind : match
+            !scrut : (ref (index (field mop operands) 0))
+            {arm}
+              !pat : MopOperand::Label(t)
+              ~body : (deref t)
+            {/arm}
+            {arm}
+              !pat : _
+              ~body : 0
+            {/arm}
+          {/flow: old_t}
+          {flow: new_t}
+            !kind : if
+            !cond : (lt old_t total)
+            {then}
+              ~result (index old_to_new old_t)
+            {/then}
+            {else}
+              ~result (call nm len)
+            {/else}
+          {/flow: new_t}
+          @new_ops :: Vec<MopOperand> : (fcall Vec::new)
+          !do : (call new_ops push (fcall MopOperand::Label new_t))
+          @k :: usize : 1
+          {flow: stmt}
+            !kind : while
+            !cond : (lt k (call (field mop operands) len))
+            {body}
+              !do : (call new_ops push (call (index (field mop operands) k) clone))
+              !set k : (add k 1)
+            {/body}
+          {/flow: stmt}
+          !do : (call result push (fcall Microop::with_comment (field mop kind) new_ops (call (field mop comment) clone)))
+        {/then}
+        {else}
+          !do : (call result push (call mop clone))
+        {/else}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  ~result result
+{/fn: spill_patch_microops}
+{fn: peephole_regclass_eq}
+  {params}
+    @a :: &RegClass :
+    @b :: &RegClass :
+  {/params}
+  @ret :: bool :
+  ~result (eq (fcall dbg_regclass_id a) (fcall dbg_regclass_id b))
+{/fn: peephole_regclass_eq}
+{fn: peephole_is_self_move}
+  {params}
+    @mop :: &Microop :
+  {/params}
+  @ret :: bool :
+  {flow: is_mov}
+    !kind : match
+    !scrut : (field mop kind)
+    {arm}
+      !pat : MicroopKind::MovR
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: is_mov}
+  {flow: stmt}
+    !kind : if
+    !cond : (not is_mov)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (call (field mop operands) len) 2)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: result}
+    !kind : match
+    !scrut : (ref (index (field mop operands) 0))
+    {arm}
+      !pat : MopOperand::Reg(a)
+      {body}
+        {flow: result}
+          !kind : match
+          !scrut : (ref (index (field mop operands) 1))
+          {arm}
+            !pat : MopOperand::Reg(b)
+            ~body : (and (fcall peephole_regclass_eq (ref (field a cls)) (ref (field b cls))) (eq (field a idx) (field b idx)))
+          {/arm}
+          {arm}
+            !pat : _
+            ~body : false
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: peephole_is_self_move}
+{fn: peephole_br_target}
+  {params}
+    @mop :: &Microop :
+    @not_br :: usize :
+  {/params}
+  @ret :: usize :
+  {flow: is_br}
+    !kind : match
+    !scrut : (field mop kind)
+    {arm}
+      !pat : MicroopKind::Br
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: is_br}
+  {flow: stmt}
+    !kind : if
+    !cond : (not is_br)
+    {then}
+      !return : not_br
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (lt (call (field mop operands) len) 1)
+    {then}
+      !return : not_br
+    {/then}
+  {/flow: stmt}
+  {flow: result}
+    !kind : match
+    !scrut : (ref (index (field mop operands) 0))
+    {arm}
+      !pat : MopOperand::Label(t)
+      ~body : (deref t)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : not_br
+    {/arm}
+  {/flow: result}
+{/fn: peephole_br_target}
+{fn: peephole_microops}
+  {params}
+    @microops :: &Vec<Microop> :
+  {/params}
+  @ret :: Vec<Microop> :
+  @total :: usize : (call microops len)
+  @drop_mop :: Vec<usize> : (fcall Vec::new)
+  @di :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt di total)
+    {body}
+      @sm :: usize : (if (fcall peephole_is_self_move (ref (index microops di))) 1 0)
+      !do : (call drop_mop push sm)
+      !set di : (add di 1)
+    {/body}
+  {/flow: stmt}
+  @next_surv_from :: Vec<usize> : (fcall Vec::new)
+  @si :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (le si total)
+    {body}
+      !do : (call next_surv_from push total)
+      !set si : (add si 1)
+    {/body}
+  {/flow: stmt}
+  @i :: usize : total
+  {flow: stmt}
+    !kind : while
+    !cond : (gt i 0)
+    {body}
+      !set i : (sub i 1)
+      {flow: stmt}
+        !kind : if
+        !cond : (eq (index drop_mop i) 0)
+        {then}
+          @old_t :: usize : (fcall peephole_br_target (ref (index microops i)) (add total 1))
+          {flow: result}
+            !kind : if
+            !cond : (and (le old_t total) (gt old_t i))
+            {then}
+              @eff_target :: usize : (index next_surv_from old_t)
+              @fall_target :: usize : (index next_surv_from (add i 1))
+              {flow: result}
+                !kind : if
+                !cond : (eq eff_target fall_target)
+                {then}
+                  !set (index drop_mop i) : 1
+                {/then}
+              {/flow: result}
+            {/then}
+          {/flow: result}
+        {/then}
+      {/flow: stmt}
+      {flow: result}
+        !kind : if
+        !cond : (eq (index drop_mop i) 1)
+        {then}
+          !set (index next_surv_from i) : (index next_surv_from (add i 1))
+        {/then}
+        {else}
+          !set (index next_surv_from i) : i
+        {/else}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  @old_to_new :: Vec<usize> : (fcall Vec::new)
+  @nm :: Vec<Microop> : (fcall Vec::new)
+  @j :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt j total)
+    {body}
+      !do : (call old_to_new push (call nm len))
+      {flow: stmt}
+        !kind : if
+        !cond : (eq (index drop_mop j) 0)
+        {then}
+          !do : (call nm push (call (index microops j) clone))
+        {/then}
+      {/flow: stmt}
+      !set j : (add j 1)
+    {/body}
+  {/flow: stmt}
+  @result :: Vec<Microop> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : for
+    !pat : ni
+    !iter : (range 0 (call nm len))
+    {body}
+      @mop (ref (index nm ni))
+      {flow: is_branch}
+        !kind : match
+        !scrut : (field mop kind)
+        {arm}
+          !pat : MicroopKind::Br
+          ~body : true
+        {/arm}
+        {arm}
+          !pat : MicroopKind::BrIf
+          ~body : true
+        {/arm}
+        {arm}
+          !pat : _
+          ~body : false
+        {/arm}
+      {/flow: is_branch}
+      {flow: result}
+        !kind : if
+        !cond : (and is_branch (ge (call (field mop operands) len) 1))
+        {then}
+          {flow: old_t}
+            !kind : match
+            !scrut : (ref (index (field mop operands) 0))
+            {arm}
+              !pat : MopOperand::Label(t)
+              ~body : (deref t)
+            {/arm}
+            {arm}
+              !pat : _
+              ~body : 0
+            {/arm}
+          {/flow: old_t}
+          {flow: new_t}
+            !kind : if
+            !cond : (lt old_t total)
+            {then}
+              ~result (index old_to_new old_t)
+            {/then}
+            {else}
+              ~result (call nm len)
+            {/else}
+          {/flow: new_t}
+          @new_ops :: Vec<MopOperand> : (fcall Vec::new)
+          !do : (call new_ops push (fcall MopOperand::Label new_t))
+          @k :: usize : 1
+          {flow: stmt}
+            !kind : while
+            !cond : (lt k (call (field mop operands) len))
+            {body}
+              !do : (call new_ops push (call (index (field mop operands) k) clone))
+              !set k : (add k 1)
+            {/body}
+          {/flow: stmt}
+          !do : (call result push (fcall Microop::with_comment (field mop kind) new_ops (call (field mop comment) clone)))
+        {/then}
+        {else}
+          !do : (call result push (call mop clone))
+        {/else}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  ~result result
+{/fn: peephole_microops}
+pub {fn: lower_bytecode_to_microops}
+  {params}
+    @crate_data :: &BytecodeCrate :
+    @target :: Target :
+  {/params}
+  @ret :: Result<MicroopCrate, MomError> :
+  @mop_modules :: Vec<MicroopModule> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : for
+    !pat : bc_module
+    !iter : (ref (field crate_data modules))
+    {body}
+      @(mop_module _) (fcall lower_module bc_module (call target clone))
+      !do : (call mop_modules push mop_module)
+    {/body}
+  {/flow: stmt}
+  @mop_enum_variants :: Vec<(String, Vec<String>)> : (fcall Vec::new)
+  @evci :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt evci (call (field crate_data enum_variants) len))
+    {body}
+      @etuple (ref (index (field crate_data enum_variants) evci))
+      @enm :: String : (call (field etuple 0) clone)
+      @vnames :: Vec<String> : (fcall Vec::new)
+      @vci :: usize : 0
+      {flow: stmt}
+        !kind : while
+        !cond : (lt vci (call (field etuple 1) len))
+        {body}
+          !do : (call vnames push (call (index (field etuple 1) vci) clone))
+          !set vci : (add vci 1)
+        {/body}
+      {/flow: stmt}
+      !do : (call mop_enum_variants push (tuple enm vnames))
+      !set evci : (add evci 1)
+    {/body}
+  {/flow: stmt}
+  ~result (fcall Ok (new MicroopCrate name (call (field crate_data name) clone) modules mop_modules target target version (call (field crate_data version) clone) enum_variants mop_enum_variants))
+{/fn: lower_bytecode_to_microops}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      4236

@@ -1,0 +1,11 @@
+// GATE-4 PURE-SIGIL println twin -- proves `(mac println "{}" <int>)` works with NO Rust main.
+// The "{}" format arg is a STRING-LITERAL sigil operand leaf (Finding A: parse_sigil_leaf now
+// accepts StrLit -> Expr::Lit(LitKind::String)). `(mac println "{}" (mul 6 7))` ->
+// Expr::Call(println,[Str("{}"),Binary(Mul,6,7)]) -> the try_lower_print interception fires ->
+// real stdout "42\n" (mirrors println_int's proven `6*7` local-valued int arg). exit 0.
+// STDOUT sidecar-checked (sprintln_sigil.out).
+{fn: main}
+  @ret :: i32 :
+  @_u :: () : (mac println "{}" (mul 6 7))
+  ~result :: i32 : 0
+{/fn: main}

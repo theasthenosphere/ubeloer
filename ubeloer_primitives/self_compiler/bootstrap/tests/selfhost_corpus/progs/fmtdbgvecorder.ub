@@ -1,0 +1,41 @@
+// TWIN (ADVERSARIAL ordering): field ORDER around a Vec field must be preserved.
+//   * After { items: Vec<i64>, tail: i64 } with items=[8,9], tail=42 -> the exact
+//     33 bytes `After { items: [8, 9], tail: 42 }` -- a SCALAR field AFTER a container
+//     field renders in declaration order (the container render must leave the field
+//     cursor / separator state correct for the following scalar field).
+//   * Two { xs: Vec<i64>, ys: Vec<i64> } with xs=[1,2], ys=[3,4,5] -> the exact 33
+//     bytes `Two { xs: [1, 2], ys: [3, 4, 5] }` -- TWO container fields in one struct,
+//     each rendered independently and joined by the outer ', '.
+// Expected bytes hand-computed below (NON-circular). Baseline @96bdd4f: refuse ->
+// empty -> exit 1. Fixed -> exit 74.
+struct After { items: Vec<i64>, tail: i64 }
+struct Two { xs: Vec<i64>, ys: Vec<i64> }
+fn main() -> i32 {
+    let mut ok = true;
+
+    // scalar field after a container field
+    let a = After { items: vec![8, 9], tail: 42 };
+    let sa = format!("{:?}", a);
+    let ba = sa.as_bytes();
+    let ea: [u8; 33] = [65,102,116,101,114,32,123,32,105,116,101,109,115,58,32,91,56,44,32,57,93,44,32,116,97,105,108,58,32,52,50,32,125];
+    if sa.len() != 33 { ok = false; }
+    let mut i = 0;
+    while i < 33 {
+        if ok && ba[i] != ea[i] { ok = false; }
+        i = i + 1;
+    }
+
+    // two container fields in one struct
+    let t = Two { xs: vec![1, 2], ys: vec![3, 4, 5] };
+    let st = format!("{:?}", t);
+    let bt = st.as_bytes();
+    let et: [u8; 33] = [84,119,111,32,123,32,120,115,58,32,91,49,44,32,50,93,44,32,121,115,58,32,91,51,44,32,52,44,32,53,93,32,125];
+    if ok && st.len() != 33 { ok = false; }
+    let mut j = 0;
+    while j < 33 {
+        if ok && bt[j] != et[j] { ok = false; }
+        j = j + 1;
+    }
+
+    if ok { 74 } else { 1 }
+}

@@ -1,0 +1,4 @@
+// R215 control -- bind the match to a local FIRST, then use it (`let m = match;
+// m + 5`). This shape worked pre-R215; it must STAY correct. f(1) => 10 + 5 = 15.
+fn f(x:i64) -> i64 { let m = match x { 1 => 10, _ => 20 }; let y = m + 5; y }
+fn main() -> i32 { f(1) as i32 }

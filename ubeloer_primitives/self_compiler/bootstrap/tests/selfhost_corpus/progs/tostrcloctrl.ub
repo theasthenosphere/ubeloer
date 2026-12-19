@@ -1,0 +1,7 @@
+// CONTROL (unregressed): String/str .to_string() must stay a real clone (String::clone), NOT
+// route through Display. "foo".to_string() -> "foo" (len 3); a String local re-clones to len 3.
+fn main() -> i32 {
+    let a = "foo".to_string();
+    let b = a.to_string();
+    if a.len() == 3 && b.len() == 3 && b.as_bytes()[0] == 102 { 33 } else { 1 }
+}

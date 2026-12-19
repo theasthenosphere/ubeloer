@@ -1,0 +1,11 @@
+// item N (R223) regression: get-CHAIN `.len()` is independent of the KEY type
+// (HashMap<i64,String>). hashmap_get_value_type_name reads gargs.args[1] (the VALUE),
+// so an i64 key is irrelevant -- the value is still String, type_name resolves to "String"
+// and String::len reads the u32 length @0 (bare "len" -> __ubeloer_dual_len [base+8] gave
+// 'e'=101, the last content byte of "worldwide", pre-fix on BOTH producers).
+// "worldwide"=9.
+fn main() -> i32 {
+    let mut m: HashMap<i64, String> = HashMap::new();
+    m.insert(7, String::from("worldwide"));
+    m.get(&7).unwrap().len() as i32
+}

@@ -1,0 +1,11 @@
+// R228 regression: an unannotated `let w = s.clone()` (plain-LOCAL String
+// receiver) must record w: String so `w == t` routes __ubeloer_str_eq. Before
+// the fix the local receiver resolved to Infer (Trap-2) -> clone-returns-Self
+// SKIPPED -> w non-String -> native first-word compare. Expected exit = 1.
+fn main() -> i32 {
+    let s: String = String::from("hello");
+    let t: String = String::from("hello");
+    let w = s.clone();
+    if w == t { return 1; }
+    return 0;
+}

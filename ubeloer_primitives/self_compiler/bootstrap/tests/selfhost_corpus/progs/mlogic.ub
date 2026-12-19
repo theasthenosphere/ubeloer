@@ -1,0 +1,17 @@
+// M6 twin (Rust dialect): logical && / || with SHORT-CIRCUIT side-effect proofs.
+// `10 / z` (z=0 at runtime) TRAPS (SIGFPE) if evaluated. && with a false LHS and || with
+// a true LHS must SKIP that trapping RHS (short-circuit); the two later ifs prove the RHS
+// IS evaluated when the LHS does not decide. No trap -> acc = 1+2+4+8 = 15. A broken
+// short-circuit would SIGFPE (exit 136); a broken and/or value would change acc.
+// (No `mut` -- this compiler has no borrow check; cf. cloop.ub.)
+fn main() -> i32 {
+    let mut z: i32 = 0;
+    let one: i32 = 1;
+    let two: i32 = 2;
+    let mut acc: i32 = 0;
+    if (one > two) && (10 / z > 0) { acc = acc + 100; } else { acc = acc + 1; }
+    if (two > one) || (10 / z > 0) { acc = acc + 2; } else { acc = acc + 200; }
+    if (two > one) && (two > one) { acc = acc + 4; }
+    if (one > two) || (two > one) { acc = acc + 8; }
+    acc
+}

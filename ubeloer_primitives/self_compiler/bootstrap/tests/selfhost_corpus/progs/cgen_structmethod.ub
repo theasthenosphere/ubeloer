@@ -1,0 +1,14 @@
+// EXPANSION c2 twin (Rust dialect): a generic-struct impl<T:Show> method that
+// DISPATCHES THROUGH T. `self.v` types to the bare type-param T, so `self.v.show()`
+// builds "T::show" -> noop stub -> 0. Wrap<T> has a single concrete instantiation
+// (Wrap{v:A}), so c2 monomorphizes `struct Wrap<T>{v:T}` -> `struct Wrap{v:A}`; then
+// self.v types to A and "A::show" resolves. HAND-ORACLE: A::show=7 -> show_inner=7.
+trait Show { fn show(&self) -> i32; }
+struct A;
+impl Show for A { fn show(&self) -> i32 { 7 } }
+struct Wrap<T> { v: T }
+impl<T: Show> Wrap<T> { fn show_inner(&self) -> i32 { self.v.show() } }
+fn main() -> i32 {
+    let w = Wrap { v: A };
+    w.show_inner()
+}

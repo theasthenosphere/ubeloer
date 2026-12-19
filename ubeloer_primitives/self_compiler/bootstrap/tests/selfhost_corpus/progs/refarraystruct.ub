@@ -1,0 +1,10 @@
+// R217 Part 2 -- `for p in &arr` over a fixed-array of STRUCTS [S;N] LOCAL. Validates the
+// box-direct array path handles pointer-stored struct elements (8-byte slots) + field reads.
+// (1+2)+(3+4)+(5+6) = 21.
+struct P { a: i64, b: i64 }
+fn main() -> i32 {
+    let arr: [P; 3] = [ P { a: 1, b: 2 }, P { a: 3, b: 4 }, P { a: 5, b: 6 } ];
+    let mut s: i64 = 0;
+    for p in &arr { s = s + p.a + p.b; }
+    s as i32
+}

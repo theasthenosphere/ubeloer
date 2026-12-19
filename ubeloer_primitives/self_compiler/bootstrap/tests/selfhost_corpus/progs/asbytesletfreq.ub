@@ -1,0 +1,13 @@
+// R235 (item DD) -- histogram shape: count a SPECIFIC byte via a let-bound as_bytes iter.
+// Exercises a CONDITIONAL body over the R235 provenance path (not just an accumulate), the
+// realistic "byte frequency" use that the loud stub (101) previously blocked. "banana"
+// has 'a' (97) at indices 1,3,5 -> 3 occurrences. Pins canon == stage2 == 3.
+fn main() -> i32 {
+    let s = String::from("banana");
+    let bytes = s.as_bytes();
+    let mut cnt: i64 = 0;
+    for b in bytes.iter() {
+        if (*b as i64) == 97 { cnt = cnt + 1; }
+    }
+    cnt as i32
+}

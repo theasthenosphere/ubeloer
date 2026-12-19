@@ -1,0 +1,26 @@
+// TWIN: format!("{}", <computed comparison>) renders "true"/"false".
+// BUG (pre-fix, silent-wrong): a COMPUTED bool rvalue was not recognised by
+// fmt_expr_is_bool (which classified only a bool LITERAL, a bound bool LOCAL and
+// a bool struct FIELD), so fmt_build_string bailed and the format! fall-through
+// arm handed back an EMPTY String -- rc 0, "" where "true" belonged. A bool
+// literal and a bound bool local rendered fine, and println! of the SAME
+// comparison rendered fine, so this was an alternate-form split.
+// "true"  = 116 114 117 101              (4 bytes)
+// "false" = 102  97 108 115 101          (5 bytes)
+// Byte-checked, not just length-checked. STDOUT "true\nfalse\n", exit 41.
+// Sidecar-checked (fmtboolcmp.out).
+fn main() -> i32 {
+    let n: i64 = 5;
+    let t = format!("{}", n > 3);
+    let f = format!("{}", n > 9);
+    println!("{}", t);
+    println!("{}", f);
+    let tb = t.as_bytes();
+    let fb = f.as_bytes();
+    if t.len() == 4 && tb[0] == 116 && tb[1] == 114 && tb[2] == 117 && tb[3] == 101
+        && f.len() == 5 && fb[0] == 102 && fb[1] == 97 && fb[2] == 108 && fb[3] == 115 && fb[4] == 101 {
+        41
+    } else {
+        1
+    }
+}

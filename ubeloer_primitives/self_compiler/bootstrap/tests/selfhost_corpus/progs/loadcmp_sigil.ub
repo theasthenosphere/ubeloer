@@ -1,0 +1,84 @@
+// REGRESSION PIN: a `!cond` comparing a MEMORY-LOADED value, under store pressure.
+//
+// WHY THIS EXISTS. e_http_parse.ub's header documents a silent-wrong codegen bug:
+//   "a `!cond` (in `if` OR `while`) that compares a MEMORY-LOADED operand is
+//    miscompiled once enough preceding `!set p : (fcall store_byte p ..)` statements
+//    create register/SSA pressure (loop `!cond` breaks at ~5 stores, `if` `!cond` at
+//    ~20). It corrupts ONLY the comparison: the stored bytes read back correct."
+// That program is DELIBERATELY SHAPED to avoid the bug -- it is conditional-free by
+// design -- so the corpus was steered around the defect rather than testing it. A bug
+// nothing exercises cannot be observed to regress, and cannot be observed to be FIXED.
+//
+// RE-MEASURED 2026-07-26 against canon: the miscompile DOES NOT REPRODUCE.
+//   loop `!cond` after  8 stores -> correct   (claimed threshold ~5)
+//   loop `!cond` after 20 stores -> correct
+//   loop `!cond` after 40 stores -> correct
+//   loop `!cond` after 80 stores -> correct   (16x the claimed threshold)
+//   `if`  `!cond` after 24 stores -> correct  (claimed threshold ~20)
+// Some intervening fix closed it; the referenced /tmp/e_http_notes.md is long gone, so
+// the exact commit is unrecoverable. The e_http_parse.ub header is therefore STALE, and
+// its advice to avoid this construct would mislead future work -- notably SIMD, where
+// verifying a vector result REQUIRES comparing memory-loaded values.
+//
+// WHAT THIS PINS. 20 byte stores through a cast pointer, then a `while !cond` that
+// compares a freshly LOADED byte against 0. The buffer holds 20 non-zero bytes followed
+// by mmap's zero fill, so a correct loop walks exactly 20 and exits 20. If the
+// comparison miscompiles again, the walk stops early or runs away and the exit code
+// moves -- the oracle trips. Deterministic: no input, no clock, no network.
+
+{fn: store_byte}
+  {params}
+    @addr :: usize :
+    @val :: u8 :
+  {/params}
+  @ret :: usize :
+  @ptr :: &mut u8 : (cast addr &mut u8)
+  !set (deref ptr) : val
+  ~result :: usize : (add addr 1)
+{/fn: store_byte}
+
+{fn: load_byte}
+  {params}
+    @addr :: usize :
+  {/params}
+  @ret :: u8 :
+  @ptr :: &u8 : (cast addr &u8)
+  ~result :: u8 : (deref ptr)
+{/fn: load_byte}
+
+{fn: main}
+  @ret :: i32 :
+  // mmap PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS -- zero-filled, page-aligned
+  // (and therefore 16-byte aligned, which is what a future SIMD probe needs).
+  @base :: usize : (cast (fcall __ubeloer_syscall6 9 0 4096 3 34 (neg 1) 0) usize)
+  @p :: usize : base
+  !set p : (fcall store_byte p 1)
+  !set p : (fcall store_byte p 2)
+  !set p : (fcall store_byte p 3)
+  !set p : (fcall store_byte p 4)
+  !set p : (fcall store_byte p 5)
+  !set p : (fcall store_byte p 6)
+  !set p : (fcall store_byte p 7)
+  !set p : (fcall store_byte p 8)
+  !set p : (fcall store_byte p 9)
+  !set p : (fcall store_byte p 10)
+  !set p : (fcall store_byte p 11)
+  !set p : (fcall store_byte p 12)
+  !set p : (fcall store_byte p 13)
+  !set p : (fcall store_byte p 14)
+  !set p : (fcall store_byte p 15)
+  !set p : (fcall store_byte p 16)
+  !set p : (fcall store_byte p 17)
+  !set p : (fcall store_byte p 18)
+  !set p : (fcall store_byte p 19)
+  !set p : (fcall store_byte p 20)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (ne (fcall load_byte (add base i)) 0)
+    {body}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result :: i32 : (cast i i32)
+{/fn: main}

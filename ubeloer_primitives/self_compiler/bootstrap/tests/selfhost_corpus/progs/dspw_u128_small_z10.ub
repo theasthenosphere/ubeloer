@@ -1,0 +1,8 @@
+// {:0W} zero-pad of a small u128 (42, fits in the low word). Low-chunk-only
+// render + zero-pad to width 10. STDOUT "0000000042\n".
+fn main() -> i32 {
+    let x: u128 = 42;
+    let s: String = format!("{:010}", x);
+    println!("{}", s);
+    0
+}

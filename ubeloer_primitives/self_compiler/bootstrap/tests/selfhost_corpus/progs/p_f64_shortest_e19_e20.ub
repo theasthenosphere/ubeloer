@@ -1,0 +1,13 @@
+// NEW TWIN (shortest-round-trip f64 Display): 1e19 and 1e20, both above 2^63 where
+// the old renderer's integer cast saturated and emitted garbage. Rust prints the
+// full positional expansion of the shortest round-tripping significand.
+// Expectations derived from real rustc, never from this compiler.
+fn main() -> i32 {
+    let a: f64 = 1e19;
+    println!("{}", a);
+    let b: f64 = 1e20;
+    println!("{}", b);
+    let c: f64 = 1.5e19;
+    println!("{}", c);
+    103
+}

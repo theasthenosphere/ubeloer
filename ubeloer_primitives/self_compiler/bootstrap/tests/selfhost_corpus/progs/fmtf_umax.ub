@@ -1,0 +1,11 @@
+// format! {} Display of an UNSIGNED integer with the top bit set must render the
+// full unsigned value, NOT a spurious sign. Regression from 0e0908d: the sign was
+// derived from raw bits (value<0) without a signed-type check, so u64::MAX (bit63=1)
+// printed "-1". Fixed: sign only for SIGNED-typed operands. u64::MAX -> "18446744073709551615".
+// STDOUT "18446744073709551615\n", exit 0. Sidecar-checked (fmtf_umax.out).
+fn main() -> i32 {
+    let um: u64 = 18446744073709551615;
+    let s: String = format!("{}", um);
+    println!("{}", s);
+    0
+}

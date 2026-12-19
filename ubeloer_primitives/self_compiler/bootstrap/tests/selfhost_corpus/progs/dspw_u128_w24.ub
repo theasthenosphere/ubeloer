@@ -1,0 +1,10 @@
+// {:W} DECIMAL-with-width of u128 = 2^64 (hi=1, lo=0). The old i64-temp width
+// path copied only the low word, so {:24} padded a bare "0". Now routed through
+// fmt_emit_wide_dec_mag + fmt_emit_pad: 20-digit value right-aligned in width 24
+// = 4 leading spaces. STDOUT "    18446744073709551616\n".
+fn main() -> i32 {
+    let x: u128 = 18446744073709551616;
+    let s: String = format!("{:24}", x);
+    println!("{}", s);
+    0
+}

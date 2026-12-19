@@ -1,0 +1,16 @@
+// E0609: a field access on a BUILTIN type, naming a field that does not exist.
+//
+// Before 2026-07-26 this COMPILED and yielded 0 — a silent-wrong. `infer_field`'s
+// "no field on type" refusal was gated on the base type being FOUND in the struct
+// registry, and every builtin is absent from it, so the check skipped entirely and
+// fell through to a fresh inference variable with no error at all.
+//
+// THIRD INSTANCE OF ONE ROOT CAUSE, all closed the same day: a soundness check gated
+// on a registry lookup whose FAILURE means SKIP rather than ERROR. The other two were
+// E0004 exhaustiveness and E0023 over-binding, both on Option/Result for exactly the
+// same reason — user-declared types are registered, builtins never are.
+//
+// ⚠ The obvious culprit was ruled out by READING, not assumed: the known `~result 0`
+// sink in `field_index_in_ty` has precisely this signature, but it is already fixed
+// (E0609, exit 71), so the builtin case never reaches it. Do not re-attribute it there.
+fn main() -> i32 { let v: Vec<i32> = Vec::new(); v.nosuchfield }

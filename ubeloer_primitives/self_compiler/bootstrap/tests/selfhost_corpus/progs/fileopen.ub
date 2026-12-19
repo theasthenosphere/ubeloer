@@ -1,0 +1,14 @@
+// REGRESSION TWIN: std::fs::File::open (Phase 3, struct-based File API). The fs injector now
+// defines `struct File { fd } impl File { open -> Result<File>, read_to_string, read, close }`
+// in the prelude, and the rewriter maps std::fs::File::open -> File::open. Method calls resolve
+// to impl File. Self-contained: write 10 bytes, File::open it, read_to_string, check len == 10.
+// Depends on Result ?-then-method (d99b8db). Returns 42 iff the round-trip is correct.
+fn run() -> Result<i32, i32> {
+    std::fs::write("/tmp/ubeloer_fileopen_twin.txt", "abcdefghij")?;
+    let f = std::fs::File::open("/tmp/ubeloer_fileopen_twin.txt")?;
+    let s = f.read_to_string()?;
+    let n = s.len() as i32;
+    f.close();
+    if n == 10 { Ok(42) } else { Ok(n) }
+}
+fn main() -> i32 { match run() { Ok(v) => v, Err(e) => 100 + e } }

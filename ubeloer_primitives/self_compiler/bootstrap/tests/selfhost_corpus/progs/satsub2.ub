@@ -1,0 +1,1 @@
+fn main() -> i32 { if 20u8.saturating_sub(100u8) == 0u8 { 28 } else { 0 } }

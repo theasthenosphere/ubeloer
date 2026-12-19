@@ -1,0 +1,26 @@
+// HAZARD: RECURSIVE {:?} render (3 levels) where every level carries a SHORT String
+// field. This crosses the two axes that each individually hid a bug: recursion depth
+// (the dropped-subtree class) and <=3-char String content (the dual_len class).
+// Struct names are 4/4/4 chars so only the CONTENT length varies.
+//
+// DERIVATION (hand, BEFORE running). Debug quote-wraps Strings; nesting renders inner
+// structs in full. Three lines:
+//  1) all-empty contents:
+//     Root { node: Node { leaf: Leaf { s: "" }, t: "" }, u: "" }
+//  2) contents 1/2/3 chars (the historically-buggy region):
+//     Root { node: Node { leaf: Leaf { s: "a" }, t: "bc" }, u: "def" }
+//  3) contents 4/5/6 chars (the known-working region):
+//     Root { node: Node { leaf: Leaf { s: "abcd" }, t: "efghi" }, u: "jklmno" }
+// exit 0.
+struct Leaf { s: String }
+struct Node { leaf: Leaf, t: String }
+struct Root { node: Node, u: String }
+fn main() -> i32 {
+    let a = Root { node: Node { leaf: Leaf { s: String::from("") }, t: String::from("") }, u: String::from("") };
+    let b = Root { node: Node { leaf: Leaf { s: String::from("a") }, t: String::from("bc") }, u: String::from("def") };
+    let c = Root { node: Node { leaf: Leaf { s: String::from("abcd") }, t: String::from("efghi") }, u: String::from("jklmno") };
+    println!("{:?}", a);
+    println!("{:?}", b);
+    println!("{:?}", c);
+    0
+}

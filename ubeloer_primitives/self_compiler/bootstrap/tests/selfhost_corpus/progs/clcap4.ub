@@ -1,0 +1,3 @@
+// CLOSURE CAPTURE twin (batch 29, Phase 1): MULTI-capture of two enclosing Copy scalars
+// `|x:i32| x + a + b` -- env {a,b}, lifted __closure_N(a, b, x). -> 10 + 1 + 2 = 13.
+fn main() -> i32 { let a = 1; let b = 2; let f = |x: i32| x + a + b; f(10) }

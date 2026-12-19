@@ -1,0 +1,8 @@
+// COMPUTED-WIDE-ARG-TWIN: a u128 ADD used DIRECTLY as a {:b} format arg (b+b =
+// 2^65 -> 1 followed by 65 zeros). Guards the wide binary radix path for a
+// computed expr.
+fn main() -> i32 {
+    let b: u128 = 18446744073709551616;
+    println!("{:b}", b + b);
+    0
+}

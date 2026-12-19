@@ -1,0 +1,7 @@
+// FAILING-panic twin for the Rust-dialect `panic!(..)` form WITH a format string and
+// args. Covers the second of the two parse paths that converge on the panic desugar
+// (parse_macro_call, vs parse_sigil_mac in cpanicfail.ub) AND the arg-carrying message
+// form, which routes through the existing eprintln!/fmt_render machinery rather than a
+// second formatter. The panic is unconditional, so it MUST abort -> exit_group(101);
+// the tail `7` must never be reached. -> 101.
+fn main() -> i32 { let _u: () = panic!("bad operand {} of {}", 3, 5); 7 }

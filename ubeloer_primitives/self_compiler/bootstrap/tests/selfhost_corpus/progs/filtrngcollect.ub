@@ -1,0 +1,5 @@
+// (a..b).filter(pred).collect(): (1..7) even -> [2,4,6]. len 3 + 2+4+6 = 15.
+fn main() -> i32 {
+    let ys: Vec<i32> = (1..7).filter(|x| x % 2 == 0).collect();
+    (ys.len() as i32) + ys[0] + ys[1] + ys[2]
+}

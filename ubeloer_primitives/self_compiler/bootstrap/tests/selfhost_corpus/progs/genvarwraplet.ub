@@ -1,0 +1,1 @@
+fn wrapid<T>(x:T)->T{x} fn main()->i32{ let a:i32=44; wrapid(a) }

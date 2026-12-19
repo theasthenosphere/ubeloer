@@ -1,0 +1,21 @@
+// GATE-3 cf-extra twin (sigil): a GUARDED match arm in PURE sigil, BYTE-IDENTICAL to
+// cguard.ub -> identical ELF. The OPTIONAL `!guard : gt n 3` (between `!pat` and `~body`,
+// `!`-weighted vs the body's `~`) builds Some(Binary(Gt, n, 3)) == the Rust `if n > 3`
+// guard. x=5, n=5, guard true -> 1. Exit = 1.
+{fn: main}
+  @ret :: i32 :
+  @x :: i32 : 5
+  {flow: result}
+    !kind : match
+    !scrut : x
+    {arm}
+      !pat : n
+      !guard : gt n 3
+      ~body : 1
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : 0
+    {/arm}
+  {/flow: result}
+{/fn: main}

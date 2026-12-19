@@ -1,0 +1,6 @@
+// b04 -- `<str>.matches(pat).count()` for &str AND char patterns (was 0; unwired
+// terminal). "banana": matches("a")=3, matches('n')=2 -> 5. Pins canon == stage2 == 5.
+fn main() -> i32 {
+    let s = "banana";
+    (s.matches("a").count() + s.matches('n').count()) as i32
+}

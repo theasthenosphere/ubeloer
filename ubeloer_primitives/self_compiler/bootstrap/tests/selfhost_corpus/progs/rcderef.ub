@@ -1,0 +1,2 @@
+// Rc: Rc::new + deref reads the shared value. Value-inline (mirrors Box).
+fn main() -> i32 { let a = Rc::new(7); let v = *a; v }

@@ -1,0 +1,1 @@
+fn main() -> i32 { let x: i8 = -100; match x.checked_sub(50i8) { Some(v) => 1, None => 111 } }

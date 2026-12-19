@@ -1,0 +1,22 @@
+// GATE-3 pattern-slice twin (sigil): a STRUCT pattern arm in PURE sigil, BYTE-IDENTICAL to
+// cpat_struct.ub -> identical ELF. The new `!pat : P{ x y }` routes through
+// parse_sigil_pattern's LBrace branch -> Pattern::Struct(P, [FieldPattern{x, Ident(x)},
+// FieldPattern{y, Ident(y)}], false) -- the SAME node the Rust `P { x, y }` builds (each
+// bare field ident is a shorthand Ident binding). The {struct: P} decl + (new P x 3 y 4)
+// construction reuse the proven slice-4'/6' forms. p={x:3,y:4} -> (x+y) as i32 = 7. Exit = 7.
+{struct: P}
+  @x :: i64 :
+  @y :: i64 :
+{/struct: P}
+{fn: main}
+  @ret :: i32 :
+  @p :: P : (new P x 3 y 4)
+  {flow: result}
+    !kind : match
+    !scrut : p
+    {arm}
+      !pat : P{ x y }
+      ~body : (cast (add x y) i32)
+    {/arm}
+  {/flow: result}
+{/fn: main}

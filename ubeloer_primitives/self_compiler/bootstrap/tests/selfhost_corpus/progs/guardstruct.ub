@@ -1,0 +1,13 @@
+// F2 regression: a match-arm guard on a NAMED-STRUCT binding pattern `S { a, b }`.
+// A plain struct pattern is IRREFUTABLE (destructures the fields), so a guarded
+// struct arm must be entered unconditionally with bindings applied before the guard.
+// p={a:7,b:3}: guard a>b (7>3) TRUE -> a-b = 4.
+struct P { a: i64, b: i64 }
+fn main() -> i32 {
+    let p = P { a: 7, b: 3 };
+    let r = match p {
+        P { a, b } if a > b => a - b,
+        P { a, b } => b - a,
+    };
+    r as i32
+}

@@ -1,0 +1,7 @@
+// R139 regression: `let r = loop { break V }` -- lower_break discarded its value and
+// lower_loop returned a disconnected Unit temp, so r read an uninitialized slot.
+fn main() -> i32 {
+    let mut acc: i32 = 0;
+    let r = loop { acc = acc + 21; break acc * 2; };
+    r
+}

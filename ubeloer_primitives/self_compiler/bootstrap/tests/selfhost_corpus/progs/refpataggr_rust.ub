@@ -1,0 +1,29 @@
+// AGGREGATE pointee through a reference pattern: `&(a, b)` against a
+// `&(i64, i64)` scrutinee.
+//
+// Guards the SCALAR-vs-AGGREGATE split inside lower_pattern_binding's Ref arm,
+// which is the part of that fix easiest to get wrong in BOTH directions:
+//
+//   scalar pointee (&i64, refpatbind_rust.ub): the VALUE lives at [ptr], so the
+//     arm must emit a terminal Deref load. NOT loading binds the address.
+//   aggregate pointee (THIS twin): the compiler already represents aggregates
+//     BY REFERENCE, so the sub-patterns' own Field projections read THROUGH the
+//     pointer. Loading here hands them the first WORD (3) as if it were a base
+//     address, and the Tuple arm then projects off address 3 -- a wild deref.
+//     MEASURED during the fix: exit 139 / SIGSEGV.
+//
+// Before the fix this program was ALREADY silently wrong -- it returned 16 with
+// two loud-sink "unresolved path" warnings (`a` and `b` never registered),
+// where rustc gives 7. It is the same Ref-pattern class as refpatbind_rust.ub,
+// caught by the same fix, and like that twin it is invisible to canon-vs-stage2
+// parity because both producers were wrong identically.
+//
+// Expected exit derived from rustc (3 + 4 = 7), never captured from current
+// output. A regression that reintroduces the naive always-deref form crashes
+// here (139) rather than merely returning a wrong number.
+fn main() -> i32 {
+    let t: (i64, i64) = (3, 4);
+    let r: &(i64, i64) = &t;
+    let s: i64 = match r { &(a, b) => a + b };
+    s as i32
+}

@@ -1,0 +1,10 @@
+// Vec::binary_search: single-element and empty Vec. vec![42].bs(&42)=Ok(0),
+// vec![42].bs(&1)=Err(0), Vec::new().bs(&1)=Err(0). Encoded 1*100+1*10+1 = 111.
+fn main() -> i32 {
+    let a: Vec<i64> = vec![42];
+    let x = match a.binary_search(&42) { Ok(i) => (i as i32) + 1, Err(_) => 50 };
+    let y = match a.binary_search(&1)  { Ok(_) => 60, Err(j) => (j as i32) + 1 };
+    let e: Vec<i64> = Vec::new();
+    let z = match e.binary_search(&1)  { Ok(_) => 70, Err(j) => (j as i32) + 1 };
+    x * 100 + y * 10 + z
+}

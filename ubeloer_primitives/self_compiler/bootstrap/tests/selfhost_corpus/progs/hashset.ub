@@ -1,0 +1,5 @@
+// @loud-sink: a HashSet IS a HashMap<T,()> -- HashSet::new -> __ubeloer_hashmap_new,
+// set.insert(v) -> smart_insert(key=v, value=1), set.contains(&v) -> hashmap_contains_key.
+// Previously bare HashSet ops hit the noop sink (null map / stuck-false). insert(7) then
+// contains(&7) -> 1. Pins canon == stage2 == 1.
+fn main() -> i32 { let mut s: HashSet<i32> = HashSet::new(); s.insert(7); if s.contains(&7) { 1 } else { 0 } }

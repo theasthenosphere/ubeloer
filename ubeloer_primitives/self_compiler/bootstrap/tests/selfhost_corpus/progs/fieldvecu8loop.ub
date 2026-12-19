@@ -1,0 +1,20 @@
+// item HH (R237) regression -- cellular-shape: read a struct-FIELD Vec<u8> by index
+// in a loop, count matches. i%3==0 -> 1 else 0 for i in 0..16 -> live at 0,3,6,9,12,15
+// = 6. Pre-fix the stride-8 read splayed the buffer -> wrong count.
+struct Grid { cells: Vec<u8>, width: i64 }
+fn main() -> i32 {
+    let mut a: Vec<u8> = Vec::new();
+    let mut i: i64 = 0;
+    while i < 16 {
+        if i % 3 == 0 { a.push(1); } else { a.push(0); }
+        i = i + 1;
+    }
+    let g = Grid { cells: a, width: 16 };
+    let mut count: i64 = 0;
+    let mut k: i64 = 0;
+    while k < g.width {
+        if g.cells[k as usize] == 1 { count = count + 1; }
+        k = k + 1;
+    }
+    (count & 0xff) as i32
+}

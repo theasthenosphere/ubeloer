@@ -1,0 +1,10 @@
+// CLOSURE CAPTURE twin (Phase 2 regression): a NON-capturing closure LITERAL
+// `|x| x + 1` passed BY VALUE directly as a fn(i32)->i32 argument to `apply` -- the
+// literal-arg sibling of clcap7. A non-capturing closure's value is a bare CODE pointer
+// (no env), so this escape is already correct and MUST NOT be caught by the extended
+// capturing-closure-literal trap: cap_arg_is_capturing detects it as non-capturing
+// (closure_is_noncapturing == true) and returns -1, so it lowers normally to a real
+// fn-ptr and apply's indirect call runs the body. Guards that closing the LITERAL gap
+// did not regress the working non-capturing literal path. f(5) = 5 + 1 = 6.
+fn apply(f: fn(i32) -> i32, x: i32) -> i32 { f(x) }
+fn main() -> i32 { apply(|x| x + 1, 5) }

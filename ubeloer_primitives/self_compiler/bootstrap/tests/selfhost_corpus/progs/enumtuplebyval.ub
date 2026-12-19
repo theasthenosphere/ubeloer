@@ -1,0 +1,2 @@
+enum Op { Add, Sub }
+fn main() -> i32 { let o = Op::Sub; let x = 10; match (o, x) { (Op::Add, n) => n + 1, (Op::Sub, n) => n - 1 } }

@@ -1,0 +1,12 @@
+// TWIN: format!("{}", <expr> as char) a second cast value confirms the classified
+// char-cast carries the actual byte, not a fixed sentinel. (97u8 as char) -> "a"
+// (len 1, byte 97). Same fmt_expr_is_char As-cast arm as fmtcharcast.
+fn main() -> i32 {
+    let s = format!("{}", 97u8 as char);
+    let b = s.as_bytes();
+    if s.len() == 1 && b[0] == 97 {
+        97
+    } else {
+        1
+    }
+}

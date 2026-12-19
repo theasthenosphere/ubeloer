@@ -1,0 +1,16 @@
+// EXPANSION c2 twin (sigil): main's body is the flat-SSA op-line form, BYTE-IDENTICAL
+// to cgen_structmethod.ub's `let w = Wrap { v: A }; w.show_inner()` -> identical ELF.
+// `@w (new Wrap v A)` == `let w = Wrap { v: A }` (untyped Let, RHS Expr::Struct(Wrap,
+// [v:A], None)); `(call w show_inner)` == `w.show_inner()` (MethodCall, empty args).
+// trait/struct/impl stay Rust (shared). c2 monomorphizes Wrap<T> -> Wrap{v:A} in BOTH
+// twins (same AST). HAND-ORACLE: A::show=7 -> show_inner=7.
+trait Show { fn show(&self) -> i32; }
+struct A;
+impl Show for A { fn show(&self) -> i32 { 7 } }
+struct Wrap<T> { v: T }
+impl<T: Show> Wrap<T> { fn show_inner(&self) -> i32 { self.v.show() } }
+{fn: main}
+  @ret :: i32 :
+  @w (new Wrap v A)
+  ~result :: i32 : (call w show_inner)
+{/fn: main}

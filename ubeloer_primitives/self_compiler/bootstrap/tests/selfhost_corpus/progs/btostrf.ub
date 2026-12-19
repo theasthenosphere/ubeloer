@@ -1,0 +1,6 @@
+// B5-phase2 twin: String.to_string() round-trip. String::from("world") is a
+// String; .to_string() copies it; .len() -> 5.
+fn main() -> i32 {
+    let s = String::from("world").to_string();
+    s.len() as i32
+}

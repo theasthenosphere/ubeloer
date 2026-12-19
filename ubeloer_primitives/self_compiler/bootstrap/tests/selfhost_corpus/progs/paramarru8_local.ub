@@ -1,0 +1,13 @@
+// R254 (item TT): pass a LOCAL `&[u8]` slice (array-source, `let xs:&[u8]=&a`) to a `&[u8]`
+// PARAMETER. The local `xs` is recorded in slice_qword_locals -- its descriptor points at the
+// QWORD-slotted [u8;3] array (each u8 in an 8-byte slot). Inside f, R229 strides the `&[u8]`
+// param by 1, so the thin qword descriptor made xs[1] read byte 1 of slot0 = 0 (not 20). R250
+// byte-packed the DIRECT `f(&a)` form; this LOCAL-through-pass variant was left open. The R254
+// fix byte-PACKS `xs` at the call site (reading its own qword descriptor at stride 8) into a
+// real Vec<u8> and passes &vec, so f's stride-1 lands on consecutive bytes. Oracle: arr[1]=20.
+fn f(xs: &[u8]) -> i64 { xs[1] as i64 }
+fn main() -> i32 {
+    let a: [u8; 3] = [10, 20, 30];
+    let xs: &[u8] = &a;
+    f(xs) as i32
+}

@@ -1,0 +1,8 @@
+// iterator .filter(pred).collect(): v=[1..6], keep even -> [2,4,6]. len 3 + 2+4+6 = 15.
+// Additive path (canon uses no .filter); pins canon == stage2 == 15.
+fn main() -> i32 {
+    let mut v: Vec<i32> = Vec::new();
+    v.push(1); v.push(2); v.push(3); v.push(4); v.push(5); v.push(6);
+    let ys: Vec<i32> = v.iter().filter(|x| x % 2 == 0).collect();
+    (ys.len() as i32) + ys[0] + ys[1] + ys[2]
+}

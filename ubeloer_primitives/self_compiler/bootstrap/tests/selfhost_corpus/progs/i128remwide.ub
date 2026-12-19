@@ -1,0 +1,11 @@
+// i128/u128 {lo,hi} REM: wide unsigned modulo. (2^70) % (2^10+3) == 894.
+// Since 2^10 == -3 (mod 1027), 2^70 == (-3)^7 == -2187 == 894 (mod 1027).
+// Hand-oracle: 0.
+fn main() -> i32 {
+    let one: u128 = 1;
+    let big: u128 = one << 70;
+    let d: u128 = 1027;
+    let r: u128 = big % d;
+    let e: u128 = 894;
+    if r == e { 0 } else { 1 }
+}

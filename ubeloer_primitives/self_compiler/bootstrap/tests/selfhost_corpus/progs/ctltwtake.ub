@@ -1,0 +1,3 @@
+// CONTROL: a genuine `.take(n).sum()` must STILL route to the index-gated take desugar (#82),
+// unregressed by the new take_while/skip_while dispatch. take(2) of {1,2,3,4,1} = 1+2 = 3.
+fn main() -> i32 { let v: Vec<i64> = vec![1, 2, 3, 4, 1]; v.iter().take(2).sum::<i64>() as i32 }

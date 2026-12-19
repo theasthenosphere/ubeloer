@@ -1,0 +1,9 @@
+// R206 regression: a GUARD-FREE NESTED literal tuple `((1, y), z)`. The decision-list
+// tester recurses into the inner tuple and tests element 0 == 1. ((1,2),3): inner
+// (1,2) matches (1==1), y=2, z=3 -> y*z = 6. (jump-table skipped it -> wildcard -> 0.)
+fn main() -> i32 {
+    match ((1, 2), 3) {
+        ((1, y), z) => y * z,
+        (_, _) => 0,
+    }
+}

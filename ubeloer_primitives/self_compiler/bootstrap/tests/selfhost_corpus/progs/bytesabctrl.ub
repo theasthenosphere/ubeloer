@@ -1,0 +1,4 @@
+// CONTROL: str.as_bytes() (a &[u8] SLICE, a DIFFERENT method from the .bytes() iterator)
+// must stay UNCHANGED — the .bytes() terminal work touched only iterator desugars, never
+// as_bytes slice indexing. "AB".as_bytes() = [65,66]; 65+66 = 131. Pins as_bytes untouched.
+fn main() -> i32 { let b = "AB".as_bytes(); (b[0] as i32) + (b[1] as i32) }

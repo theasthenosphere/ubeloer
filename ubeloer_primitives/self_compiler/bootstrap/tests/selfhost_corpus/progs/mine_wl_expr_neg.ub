@@ -1,0 +1,9 @@
+// REGRESSION-TWIN: NEGATIVE wide literal (-55340232221128654848) as an i128
+// comparison operand. Hoisted to `let __wl_N: i128 = 0 - <mag>;` (two's-complement
+// bit pattern, i128-typed). Guards the sign-propagation of the hoisted temp.
+fn main() -> i32 {
+    let mut r: i32 = 0;
+    let n: i128 = -55340232221128654848;
+    if n == -55340232221128654848 { r = r + 5; }
+    r
+}

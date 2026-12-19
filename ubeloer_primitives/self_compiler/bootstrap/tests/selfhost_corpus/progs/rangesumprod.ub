@@ -1,0 +1,20 @@
+// REGRESSION TWIN: (a..b).sum() / (a..b).product() on a bare/parenthesized integer
+// Range — was compile-refuse exit 91. try_lower_iter_sum/try_lower_iter_product only
+// matched .iter()/.into_iter() MethodCall receivers; a Range receiver returned None
+// and the dispatcher fell through to the unsupported-construct refuse.
+// Fix (mir/lower.ub lower_method_call): an additive Range dispatch branch Paren-strips
+// the receiver, and for a two-bound Range synthesizes the counter-accumulate block
+//   { let mut acc = <0|1>; for e in lo..hi { acc = acc <+|*> e; } acc }
+// re-lowered via lower_expr (riding the already-working for-range lowering). Vec/iter
+// receivers skip the Range arm and hit the untouched existing sum/product blocks.
+// Self-host-safe: the compiler source uses no range-value .sum()/.product() (0 uses),
+// so the new branch is dead during self-compilation and canon==stage2 parity holds.
+// a=(0..5).sum()=10, b=(1..=4).sum()=10, c=(3..3).sum()=0, d=(1..=4).product()=24;
+// 10 + 10 + 0 + 24 = 44.
+fn main() -> i32 {
+    let a: i32 = (0..5).sum();      // 0+1+2+3+4 = 10
+    let b: i32 = (1..=4).sum();     // 1+2+3+4 = 10 (inclusive)
+    let c: i32 = (3..3).sum();      // empty range = 0
+    let d: i32 = (1..=4).product(); // 1*2*3*4 = 24
+    a + b + c + d                   // 44
+}

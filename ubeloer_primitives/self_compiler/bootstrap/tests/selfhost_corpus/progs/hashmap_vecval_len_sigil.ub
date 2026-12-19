@@ -1,0 +1,23 @@
+{fn: main}
+  @ret :: i32 :
+  @m :: HashMap<usize, Vec<u8>> : (fcall HashMap::new)
+  @a :: Vec<u8> : (fcall Vec::new)
+  !do : (call a push 1)
+  !do : (call a push 2)
+  !do : (call a push 3)
+  !do : (call m insert 0 a)
+  @b :: Vec<u8> : (fcall Vec::new)
+  !do : (call b push 4)
+  !do : (call b push 5)
+  !do : (call m insert 1 b)
+  @sum :: i64 : 0
+  {flow: stmt}
+    !kind : for
+    !pat : (k buf)
+    !iter : (ref m)
+    {body}
+      !set sum : (add sum (cast (call buf len) i64))
+    {/body}
+  {/flow: stmt}
+  ~result (cast sum i32)
+{/fn: main}

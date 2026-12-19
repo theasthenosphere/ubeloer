@@ -1,0 +1,33 @@
+// A string literal NESTED inside a pattern (`Some("a")`) must actually match.
+//
+// Regression twin for a silent-wrong where such an arm was DEAD: it never matched, and
+// control fell to the next arm. `emit_pattern_dispatch_test` classified literals as
+// Int/Bool/Char/Byte and left a String with `have=false`, which routed it to an `{else}`
+// emitting an unconditional `Goto fail_block` -- so the arm was unmatchable BY
+// CONSTRUCTION. Measured before the fix: `pick(Some("a"))` returned 22 (the `Some(_)` arm),
+// not 11.
+//
+// NOT the same defect as the top-level `match s { "a" => ... }` case, and NOT fixed the same
+// way: that one had NO else and silently dropped the arm from the SwitchInt table, and was
+// fixed by an AST rewrite. This site is MIR-emission level, so the fix EMITS
+// `__ubeloer_str_eq(source, literal)` and branches on the result -- falling through on match,
+// jumping to fail_block on mismatch, which is this function's contract.
+//
+// Pins BOTH directions, because a fix that made the arm ALWAYS match would also turn the
+// first case green: a hit must select its own arm, and a miss must fall through.
+fn pick(o: Option<&str>) -> i32 {
+    match o {
+        Some("a") => 11,
+        Some("bb") => 22,
+        Some(_) => 33,
+        None => 44,
+    }
+}
+fn main() -> i32 {
+    let mut n: i32 = 0;
+    n = n + pick(Some("a"));         // exact hit, first arm      -> 11 (was 33)
+    n = n + pick(Some("bb")) * 2;    // exact hit, second arm     -> 44 (was 66)
+    n = n + pick(Some("zzz"));       // miss, falls to Some(_)    -> 33
+    n = n + pick(None);              // None arm still reachable  -> 44
+    n                                // 11 + 44 + 33 + 44 = 132
+}

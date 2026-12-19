@@ -1,0 +1,9 @@
+// R249 CONTROL: a Vec-source `&[u8]` param (R229) MUST stay stride-1 and UNCHANGED. A Vec<u8>
+// is already byte-packed and passes through maybe_slice_descriptor untouched (array-source
+// detection returns -1 for a Vec), so the R249 byte-pack never fires here. Oracle: v[1] = 20.
+fn f(xs: &[u8]) -> i64 { xs[1] as i64 }
+fn main() -> i32 {
+    let mut v: Vec<u8> = Vec::new();
+    v.push(10); v.push(20); v.push(30);
+    f(&v) as i32
+}

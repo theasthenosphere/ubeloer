@@ -1,0 +1,142 @@
+// Local append-only hash chain with canonical encoding. No consensus or signing.
+pub fn ledger_digest_bytes(digest: &[u32; 8]) -> Vec<u8> {
+    let mut out: Vec<u8> = Vec::new();
+    let mut i: usize = 0;
+    while i < 8 {
+        let w: u32 = digest[i];
+        out.push(((w >> 24) & 255) as u8);
+        out.push(((w >> 16) & 255) as u8);
+        out.push(((w >> 8) & 255) as u8);
+        out.push((w & 255) as u8);
+        i = i + 1;
+    }
+    out
+}
+
+pub fn ledger_digest(index: u64, previous: &[u32; 8], payload: &Vec<u8>) -> [u32; 8] {
+    let mut bytes: Vec<u8> = Vec::new();
+    // ASCII "UBEL-LEDGER-v1" followed by a zero separator.
+    bytes.push(85); bytes.push(66); bytes.push(69); bytes.push(76); bytes.push(45);
+    bytes.push(76); bytes.push(69); bytes.push(68); bytes.push(71); bytes.push(69);
+    bytes.push(82); bytes.push(45); bytes.push(118); bytes.push(49); bytes.push(0);
+    let mut i: usize = 0;
+    while i < 8 {
+        bytes.push(((index >> ((7 - i) * 8)) & 255) as u8);
+        i = i + 1;
+    }
+    let prev = ledger_digest_bytes(previous);
+    let mut j: usize = 0;
+    while j < prev.len() { bytes.push(prev[j]); j = j + 1; }
+    let size: u64 = payload.len() as u64;
+    let mut k: usize = 0;
+    while k < 8 {
+        bytes.push(((size >> ((7 - k) * 8)) & 255) as u8);
+        k = k + 1;
+    }
+    let mut n: usize = 0;
+    while n < payload.len() { bytes.push(payload[n]); n = n + 1; }
+    sha256(&bytes)
+}
+
+pub fn ledger_equal(a: &[u32; 8], b: &[u32; 8]) -> bool {
+    let mut i: usize = 0;
+    while i < 8 {
+        if a[i] != b[i] { return false; }
+        i = i + 1;
+    }
+    true
+}
+
+// Wire format per block is index:u64, previous:32 bytes, length:u64,
+// payload:length bytes, digest:32 bytes, all integers big endian.
+pub fn ledger_encode(index: u64, previous: &[u32; 8], payload: &Vec<u8>) -> Vec<u8> {
+    let mut out: Vec<u8> = Vec::new();
+    let mut i: usize = 0;
+    while i < 8 {
+        out.push(((index >> ((7 - i) * 8)) & 255) as u8);
+        i = i + 1;
+    }
+    let prev = ledger_digest_bytes(previous);
+    let mut j: usize = 0;
+    while j < prev.len() { out.push(prev[j]); j = j + 1; }
+    let size: u64 = payload.len() as u64;
+    let mut k: usize = 0;
+    while k < 8 {
+        out.push(((size >> ((7 - k) * 8)) & 255) as u8);
+        k = k + 1;
+    }
+    let mut n: usize = 0;
+    while n < payload.len() { out.push(payload[n]); n = n + 1; }
+    let hash = ledger_digest(index, previous, payload);
+    let digest = ledger_digest_bytes(&hash);
+    let mut d: usize = 0;
+    while d < digest.len() { out.push(digest[d]); d = d + 1; }
+    out
+}
+
+pub fn ledger_append_bytes(stream: &mut Vec<u8>, record: &Vec<u8>) {
+    let mut i: usize = 0;
+    while i < record.len() { stream.push(record[i]); i = i + 1; }
+}
+
+pub fn ledger_verify(stream: &Vec<u8>) -> bool {
+    let mut previous: [u32; 8] = [0; 8];
+    let mut expected_index: u64 = 0;
+    let mut pos: usize = 0;
+    while pos < stream.len() {
+        if stream.len() - pos < 80 { return false; }
+        let mut index: u64 = 0;
+        let mut i: usize = 0;
+        while i < 8 { index = (index << 8) | (stream[pos] as u64); pos = pos + 1; i = i + 1; }
+        if index != expected_index { return false; }
+        let mut parent: [u32; 8] = [0; 8];
+        let mut j: usize = 0;
+        while j < 8 {
+            let mut word: u32 = 0;
+            let mut k: usize = 0;
+            while k < 4 { word = (word << 8) | (stream[pos] as u32); pos = pos + 1; k = k + 1; }
+            parent[j] = word;
+            j = j + 1;
+        }
+        if !ledger_equal(&parent, &previous) { return false; }
+        let mut size: u64 = 0;
+        let mut m: usize = 0;
+        while m < 8 { size = (size << 8) | (stream[pos] as u64); pos = pos + 1; m = m + 1; }
+        if size > (stream.len() - pos - 32) as u64 { return false; }
+        let mut payload: Vec<u8> = Vec::new();
+        let mut n: u64 = 0;
+        while n < size { payload.push(stream[pos]); pos = pos + 1; n = n + 1; }
+        let mut claimed: [u32; 8] = [0; 8];
+        let mut d: usize = 0;
+        while d < 8 {
+            let mut word: u32 = 0;
+            let mut k: usize = 0;
+            while k < 4 { word = (word << 8) | (stream[pos] as u32); pos = pos + 1; k = k + 1; }
+            claimed[d] = word;
+            d = d + 1;
+        }
+        let expected = ledger_digest(index, &parent, &payload);
+        if !ledger_equal(&expected, &claimed) { return false; }
+        previous = expected;
+        expected_index = expected_index + 1;
+    }
+    true
+}
+
+// Require an independently trusted head digest to detect valid-prefix
+// truncation and replacement of the entire chain.
+pub fn ledger_verify_head(stream: &Vec<u8>, trusted_head: &[u32; 8]) -> bool {
+    if !ledger_verify(stream) { return false; }
+    let mut actual: [u32; 8] = [0; 8];
+    if stream.len() == 0 { return ledger_equal(&actual, trusted_head); }
+    let mut pos: usize = stream.len() - 32;
+    let mut i: usize = 0;
+    while i < 8 {
+        let mut word: u32 = 0;
+        let mut j: usize = 0;
+        while j < 4 { word = (word << 8) | (stream[pos] as u32); pos = pos + 1; j = j + 1; }
+        actual[i] = word;
+        i = i + 1;
+    }
+    ledger_equal(&actual, trusted_head)
+}

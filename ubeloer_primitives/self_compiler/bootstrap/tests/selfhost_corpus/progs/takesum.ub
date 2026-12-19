@@ -1,0 +1,4 @@
+// iterator `.take(n).sum()` over Vec::iter -- index-gated (i<n) fused desugar,
+// mirror of the filter-reduce loop with an INDEX counter in place of a predicate.
+// Additive (canon uses no .take); was refuse-91. take(2) of {1,2,3,4,5} = 1+2 = 3.
+fn main() -> i32 { let v: Vec<i64> = vec![1, 2, 3, 4, 5]; v.iter().take(2).sum::<i64>() as i32 }

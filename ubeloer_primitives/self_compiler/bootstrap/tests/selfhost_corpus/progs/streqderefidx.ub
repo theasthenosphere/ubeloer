@@ -1,0 +1,19 @@
+// R214 -- count_matches shape from word_freq: `words[i] == *target`, a plain
+// indexed String value vs a deref of a &String param. Counts "the" -> 3.
+fn count_matches(words: &Vec<String>, target: &String) -> i64 {
+    let mut n: i64 = 0;
+    for i in 0..words.len() {
+        if words[i] == *target { n = n + 1; }
+    }
+    n
+}
+fn main() -> i32 {
+    let mut words: Vec<String> = Vec::new();
+    words.push(String::from("the"));
+    words.push(String::from("cat"));
+    words.push(String::from("the"));
+    words.push(String::from("dog"));
+    words.push(String::from("the"));
+    let t: String = String::from("the");
+    count_matches(&words, &t) as i32
+}

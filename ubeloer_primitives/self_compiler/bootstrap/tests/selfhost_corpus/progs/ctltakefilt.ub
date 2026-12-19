@@ -1,0 +1,4 @@
+// CONTROL alongside take/skip: a genuine `.filter(pred).count()` must STILL route to
+// the filter-reduce desugar (unregressed by the new tdts dispatch). keep **x>2 of
+// {1,2,3,4,5} -> {3,4,5} -> 3.
+fn main() -> i32 { let v: Vec<i64> = vec![1, 2, 3, 4, 5]; v.iter().filter(|x| **x > 2).count() as i32 }

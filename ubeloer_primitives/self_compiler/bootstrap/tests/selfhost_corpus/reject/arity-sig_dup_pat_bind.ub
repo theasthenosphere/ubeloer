@@ -1,0 +1,1 @@
+fn main() -> i32 { let t: (i32, i32) = (1, 2); match t { (a, a) => a } }

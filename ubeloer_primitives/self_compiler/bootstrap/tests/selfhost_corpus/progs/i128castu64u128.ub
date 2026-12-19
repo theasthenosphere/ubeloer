@@ -1,0 +1,14 @@
+// ORACLE NOTE: success value is 7, deliberately NOT 0. Every likely miscompile
+// degrades to 0 (a ~result 0 sink, an uninitialised temp, an unlowered path), so a
+// 0-expecting negative control passes under the exact failure it exists to catch.
+// i128/u128 {lo,hi} carrier — CAST MATRIX: u64 as u128 (unsigned source, unsigned
+// dest) zero-extends: u64::MAX as u128 == 2^64-1 exactly. This is the MATCHING
+// case (dest-keyed default hi=0 is already correct) and must stay byte-identical.
+// 2^64-1 is constructed independently as ((u64::MAX as u128)+1)-1. Hand-oracle: 0.
+fn main() -> i32 {
+    let m: u64 = 18446744073709551615;
+    let a: u128 = m as u128;
+    let two64: u128 = (m as u128) + 1;
+    let s: u128 = two64 - 1;
+    if a == s { 7 } else { 1 }
+}

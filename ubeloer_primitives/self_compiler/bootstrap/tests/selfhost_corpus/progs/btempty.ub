@@ -1,0 +1,9 @@
+// BTreeMap empty-map iterate: body never runs.
+fn main() -> i32 {
+    let m: BTreeMap<i32, i32> = BTreeMap::new();
+    let mut n: i32 = 5;
+    for (k, v) in &m {
+        n += 1;
+    }
+    n
+}

@@ -1,0 +1,12 @@
+// R218 (item J): a field built by push_str must equal both a string LITERAL and
+// a String VAR of the same content. "hel"+"lo" = "hello". Returns 1 iff both hold.
+struct S { out: String }
+fn main() -> i32 {
+    let mut s = S { out: String::from("") };
+    s.out.push_str("hel");
+    s.out.push_str("lo");
+    let eq_lit = s.out == "hello";
+    let other = String::from("hello");
+    let eq_var = s.out == other;
+    if eq_lit && eq_var { return 1; } else { return 0; }
+}

@@ -1,0 +1,20 @@
+// b07 regression: enum STRUCT-variant `E::V { x, y }` construct + match, mixed with
+// unit and tuple variants, multi-field, and a REVERSED-order field literal (must
+// reorder to declaration order). Unfixed: the struct-variant laid out with NO tag and
+// its fields bound at the wrong offset -> garbage (255), not 75.
+enum Shape {
+    Dot,
+    Line(i64, i64),
+    Rect { w: i64, h: i64 },
+}
+fn area(s: Shape) -> i64 {
+    match s {
+        Shape::Dot => 0,
+        Shape::Line(a, b) => a + b,
+        Shape::Rect { w, h } => w * h,
+    }
+}
+fn main() -> i32 {
+    let r = area(Shape::Rect { h: 5, w: 15 });   // reversed literal; 15*5 = 75
+    r as i32
+}

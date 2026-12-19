@@ -1,0 +1,11 @@
+// format! multi-arg mixed sign via the embedded {} path (fmt_build_string). One
+// negative and one positive arg in the same string exercise the no-width sign-aware
+// path alongside an unchanged positive. -42, 7 -> "-42 and 7".
+// STDOUT "-42 and 7\n", exit 0. Sidecar-checked (fmtf_mixsign.out).
+fn main() -> i32 {
+    let a: i64 = -42;
+    let b: i64 = 7;
+    let s: String = format!("{} and {}", a, b);
+    println!("{}", s);
+    0
+}

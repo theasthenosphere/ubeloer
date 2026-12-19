@@ -1,0 +1,14 @@
+// item OO (R248) CONTROL -- a get-bound Vec's `.len()` MUST stay correct after the Vec arm
+// retypes `got` from Infer to &Vec<i64>. Pre-fix len worked via type-agnostic bare "len";
+// post-fix got: &Vec<i64> routes .len() to __ubeloer_vec_len the same way (extract_type_name
+// -> "Vec"). Guards that rebuilding &Vec<T> does NOT break the working length read. len == 2.
+fn main() -> i32 {
+    let mut m: HashMap<String, Vec<i64>> = HashMap::new();
+    let mut v: Vec<i64> = Vec::new();
+    v.push(7);
+    v.push(9);
+    m.insert(String::from("k"), v);
+    let key = String::from("k");
+    let got = m.get(&key).unwrap();
+    got.len() as i32
+}

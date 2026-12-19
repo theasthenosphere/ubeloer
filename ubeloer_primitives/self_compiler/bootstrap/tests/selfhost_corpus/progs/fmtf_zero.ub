@@ -1,0 +1,8 @@
+// format! radix ZERO boundary across all three radices -> each renders "0".
+// STDOUT "0 0 0\n", exit 0. Sidecar-checked (fmtf_zero.out).
+fn main() -> i32 {
+    let z: i64 = 0;
+    let s: String = format!("{:x} {:b} {:o}", z, z, z);
+    println!("{}", s);
+    0
+}

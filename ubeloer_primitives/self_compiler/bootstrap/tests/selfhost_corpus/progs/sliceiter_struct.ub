@@ -1,0 +1,9 @@
+// R224 P2: iterate a `&[P]` STRUCT slice (array-of-struct source) and read a field of
+// each element. VEC_GET yields the struct pointer (8-byte slot); p.x reads [p+0].
+// Oracle: 1+2+3 = 6.
+struct P { x: i64, y: i64 }
+fn sumx(ps: &[P]) -> i64 { let mut s = 0; for p in ps.iter() { s = s + p.x; } s }
+fn main() -> i32 {
+    let a: [P; 3] = [P{x:1,y:9}, P{x:2,y:9}, P{x:3,y:9}];
+    sumx(&a) as i32
+}

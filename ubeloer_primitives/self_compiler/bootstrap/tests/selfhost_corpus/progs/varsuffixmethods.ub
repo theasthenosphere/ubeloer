@@ -1,0 +1,26 @@
+// R226 regression -- enum variants whose final segment ENDS in intrinsic method
+// bytes: unwrap (Sunwrap), expect (Xexpect), as_bytes (Ras_bytes), starts_with
+// (Vstarts_with). Pre-R226 the unanchored routers claimed each ctor symbol:
+// Sunwrap->r40 unwrap body, Xexpect->r40 expect body (wrong-but-finite),
+// Ras_bytes->is_as_bytes body (SIGSEGV shape: derefs rdi at construction),
+// Vstarts_with->r40 starts_with(false) body. Anchored: the byte before each tail is
+// an ident char (not "::"/"__"/bare-exact) -> rejected -> the real variant resolver
+// claims them. canon == stage2.
+enum M { Sunwrap, Xexpect, Ras_bytes, Vstarts_with, Plain }
+fn pick(m: &M) -> i32 {
+    match m {
+        M::Sunwrap => 1,
+        M::Xexpect => 2,
+        M::Ras_bytes => 4,
+        M::Vstarts_with => 8,
+        M::Plain => 16,
+    }
+}
+fn main() -> i32 {
+    let a = M::Sunwrap;
+    let b = M::Xexpect;
+    let c = M::Ras_bytes;
+    let d = M::Vstarts_with;
+    // 1 + 2 + 4 + 8 = 15
+    pick(&a) + pick(&b) + pick(&c) + pick(&d)
+}

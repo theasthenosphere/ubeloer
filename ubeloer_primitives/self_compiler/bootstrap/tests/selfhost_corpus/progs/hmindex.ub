@@ -1,0 +1,17 @@
+// REGRESSION TWIN: HashMap m[&k] index operator (operator-flagged). Previously compiled(0) then
+// PANICKED "index out of bounds" at runtime — the Index operator misrouted to a Vec-style
+// array-index / VEC_GET projection instead of a hash lookup. lower.ub `lower_index` now detects
+// `receiver_is_hashmap(base)` (before base/idx are lowered, so no double-lowering) and desugars
+// `m[&k]` -> `*m.get(&k).unwrap()` (reuses the existing smart_get + unwrap + deref machinery;
+// Vec/array `v[i]` indexing is left entirely untouched — gated on the HashMap/BTreeMap receiver).
+// Multi-entry + var-key + expression use. Returns 42 iff HashMap index resolves and reads correctly.
+// (Values kept <256: the corpus oracle is the 8-bit process exit code; >=256 values are stdout-verified.)
+use std::collections::HashMap;
+fn main() -> i32 {
+    let mut m: HashMap<i32, i32> = HashMap::new();
+    m.insert(1, 20);
+    m.insert(2, 22);
+    m.insert(3, 100);
+    let k = 2;
+    m[&k] + m[&1]
+}

@@ -1,0 +1,30 @@
+// TWIN: format!("{}", <&&/||/!>) renders the logical result, not "".
+// Same silent-wrong class as fmtboolcmp: `&&`, `||` and `!` produce a computed
+// bool RVALUE, which failed fmt_expr_is_bool classification pre-fix and dropped
+// the whole format! to an EMPTY String at rc 0.
+// `!` is deliberately classified by RECURSING on its operand rather than
+// returning true outright: on an integer `!` is bitwise NOT and yields an
+// integer, so `!<int>` must NOT reach the bool renderer.
+// a=true, b=false  ->  a && b = "false"(5),  a || b = "true"(4),  !a = "false"(5)
+// "true"  = 116 114 117 101;  "false" = 102 97 108 115 101.
+// STDOUT "false\ntrue\nfalse\n", exit 43. Sidecar-checked (fmtboollogic.out).
+fn main() -> i32 {
+    let a: bool = true;
+    let b: bool = false;
+    let x = format!("{}", a && b);
+    let y = format!("{}", a || b);
+    let z = format!("{}", !a);
+    println!("{}", x);
+    println!("{}", y);
+    println!("{}", z);
+    let xb = x.as_bytes();
+    let yb = y.as_bytes();
+    let zb = z.as_bytes();
+    if x.len() == 5 && xb[0] == 102 && xb[1] == 97 && xb[2] == 108 && xb[3] == 115 && xb[4] == 101
+        && y.len() == 4 && yb[0] == 116 && yb[1] == 114 && yb[2] == 117 && yb[3] == 101
+        && z.len() == 5 && zb[0] == 102 && zb[1] == 97 && zb[2] == 108 && zb[3] == 115 && zb[4] == 101 {
+        43
+    } else {
+        1
+    }
+}

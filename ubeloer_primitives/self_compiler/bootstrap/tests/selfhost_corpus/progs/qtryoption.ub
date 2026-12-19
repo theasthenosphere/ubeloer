@@ -1,0 +1,18 @@
+// REGRESSION TWIN: method call on a `?`-unwrapped Option value (symmetric twin of qtrymethod for Result).
+// type_inference.ub Try arm + lower.ub result_ok_ty were Result-only after d99b8db; Option (also a
+// len-6 Path carrying the payload at args[0]) fell through to fresh_infer, so `let f = make()?; f.method()`
+// couldn't resolve the receiver -> compile-refuse (91), while `?`-then-FIELD and plain `?` already worked.
+// Extended both name-matches Result -> Result|Option (mirrors type_inference.py which already did
+// `name in ("Result","Option")`). Returns 42 iff Option ?-then-method resolves and codegens correctly.
+struct Bx { v: i32 }
+impl Bx {
+    fn make(ok: bool) -> Option<Bx> { if ok { Some(Bx { v: 20 }) } else { None } }
+    fn rd(&self) -> i32 { self.v }
+}
+fn run() -> Option<i32> {
+    let f = Bx::make(true)?;
+    let a = f.rd();
+    let g = Bx::make(true)?;
+    Some(a + g.rd() + 2)
+}
+fn main() -> i32 { match run() { Some(v) => v, None => 99 } }

@@ -1,0 +1,18 @@
+// VecDeque: grow past initial capacity, then a front-shift on the grown buffer.
+fn main() -> i32 {
+    let mut d: VecDeque<i64> = VecDeque::new();
+    let mut i: i64 = 0;
+    while i < 10 {
+        d.push_back(i);
+        i += 1;
+    }
+    d.push_front(100);
+    let n = d.len();
+    let f = d.pop_front().unwrap();
+    let b = d.pop_back().unwrap();
+    let mut s: i64 = 0;
+    while d.len() > 0 {
+        s += d.pop_front().unwrap();
+    }
+    (n as i64 + f + b + s) as i32
+}

@@ -1,0 +1,7 @@
+// ORACLE NOTE: this test's natural answer IS 0 (an emptied/none/zero-count case), which is
+// also what every likely miscompile returns -- a ~result 0 sink, an uninitialised temp, an
+// unlowered path. `main` therefore offsets the probe by 7 so "correctly 0" is distinguishable
+// from "defaulted to 0". The tested logic below is UNCHANGED.
+// EDGE all-false: take_while(**x<0) fails on the FIRST element -> yields nothing -> count 0.
+fn probe() -> i32 { let v: Vec<i64> = vec![1, 2, 3, 4, 1]; v.iter().take_while(|x| **x < 0).count() as i32 }
+fn main() -> i32 { probe() + 7 }

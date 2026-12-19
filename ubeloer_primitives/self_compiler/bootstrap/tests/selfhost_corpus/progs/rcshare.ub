@@ -1,0 +1,2 @@
+// Rc KEY test: two clones OBSERVE the same underlying value (read-shared).
+fn main() -> i32 { let a = Rc::new(42); let b = a.clone(); let x = *a; let y = *b; (x + y) - 42 }

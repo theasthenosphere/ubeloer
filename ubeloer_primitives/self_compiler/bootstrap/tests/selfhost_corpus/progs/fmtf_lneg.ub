@@ -1,0 +1,9 @@
+// format! {:0N} zero-pad of a negative LITERAL arg. Baseline: fmt_expr_is_int did
+// not recognize Unary(Neg, Lit), so fmt_build_string bailed to an empty String and
+// the whole result was "". Fixed: the literal path matches the bound-var path.
+// -42 in width 5 -> "-0042". STDOUT "-0042\n", exit 0. Sidecar-checked (fmtf_lneg.out).
+fn main() -> i32 {
+    let s: String = format!("{:05}", -42);
+    println!("{}", s);
+    0
+}

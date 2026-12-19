@@ -1,0 +1,7 @@
+// B6-phase1: chained 2D array index a[i][j]. Every aggregate (incl. inner array)
+// is a heap block; the local holds an 8-byte ptr; elements stored inline at
+// [ptr+i*8]. Root cause: ty_array_elem used a self-host-corrupt `.as_ref()` when
+// deriving the inner-array element type, so the a[1] temp did not read back as
+// array-like -> outer index fell to Path B (VEC_GET) -> SIGSEGV. Fix drops the
+// `.as_ref()` so Path A (stride-8 ptr load) fires on the composed index.
+fn main() -> i32 { let a: [[i32; 2]; 2] = [[1, 2], [3, 4]]; a[1][0] }

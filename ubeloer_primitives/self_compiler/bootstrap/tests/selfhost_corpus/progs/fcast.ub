@@ -1,0 +1,9 @@
+// R149 regression: int<->f64 casts (CVTSI2SD / CVTTSD2SI via the MOVQ GPR<->XMM
+// bridge). Floats are kept as u64 bits in GPR vregs; the cast opcodes bridge to a
+// fixed XMM for the SSE conversion. (Float literals + arithmetic are later chunks.)
+fn main() -> i32 {
+    let i: i32 = 42;
+    let f: f64 = i as f64;
+    let back: i32 = f as i32;
+    back * 2 + 1
+}

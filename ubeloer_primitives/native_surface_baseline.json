@@ -1,0 +1,63 @@
+{
+  "native_blocks": [
+    "block_header_hash",
+    "block_meets_target",
+    "block_validate"
+  ],
+  "native_crypto": [
+    "aead_open",
+    "aead_seal",
+    "chacha20_block",
+    "chacha20_crypt",
+    "hkdf_sha256",
+    "hmac_sha256",
+    "hmac_sha256_verify",
+    "poly1305_tag",
+    "rsa2048_verify_sha256"
+  ],
+  "native_hashes": [
+    "keccak_256",
+    "sha3_256"
+  ],
+  "native_inference": [
+    "infer_argmax",
+    "infer_causal_attention",
+    "infer_dense",
+    "infer_exp_negative",
+    "infer_last_logits",
+    "infer_layer_norm",
+    "infer_mlp",
+    "infer_model_q8_next",
+    "infer_multihead_block",
+    "infer_multihead_causal_attention",
+    "infer_multihead_stack",
+    "infer_next_logits",
+    "infer_q8_dense",
+    "infer_relu",
+    "infer_softmax",
+    "infer_token_embeddings",
+    "infer_transformer_block"
+  ],
+  "native_ledger": [
+    "ledger_append_bytes",
+    "ledger_digest",
+    "ledger_digest_bytes",
+    "ledger_encode",
+    "ledger_equal",
+    "ledger_verify",
+    "ledger_verify_head",
+    "sha256"
+  ],
+  "native_merkle": [
+    "merkle_leaf",
+    "merkle_node",
+    "merkle_proof",
+    "merkle_root",
+    "merkle_verify"
+  ],
+  "native_transactions": [
+    "transfer_apply",
+    "transfer_apply_rsa",
+    "transfer_payload"
+  ]
+}

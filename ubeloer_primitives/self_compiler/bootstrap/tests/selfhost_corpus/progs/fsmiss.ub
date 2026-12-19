@@ -1,0 +1,14 @@
+// FILE I/O Phase 1 corpus twin (Rust dialect): the ERROR arm of read_to_string.
+// A read_to_string of a definitely-nonexistent path must return Err (open() < 0 ->
+// Err(errno)), NOT a bogus Ok and NOT a SIGSEGV (the CONFIRMED-BROKEN baseline, where the
+// unresolved qualified call fell to a return-0 noop stub the caller then dereferenced).
+// The source references std [cc] fs [cc] read_to_string, so fs runtime injection fires
+// and the call is rewritten to a direct, typed ub_fs_read_to_string.
+//
+// FLOW: read_to_string a nonexistent /tmp path -> Err -> exit 17; an (impossible) Ok -> 0.
+fn main() -> i32 {
+    match std::fs::read_to_string("/tmp/ub_fsmiss_corpus_nonexistent_9182q.txt") {
+        Ok(_) => 0,
+        Err(_) => 17,
+    }
+}

@@ -1,0 +1,24 @@
+// Sigil twin of borpatbind_rust.ub -- or-pattern BINDING through the sigil
+// surface. Same oracle: rustc gives 27.
+{enum: E}
+  @A( i64 ) :
+  @B( i64 ) :
+{/enum: E}
+{fn: get}
+  {params}
+    @e :: E :
+  {/params}
+  @ret :: i64 :
+  {flow: result}
+    !kind : match
+    !scrut : e
+    {arm}
+      !pat : E::A(x) | E::B(x)
+      ~body : x
+    {/arm}
+  {/flow: result}
+{/fn: get}
+{fn: main}
+  @ret :: i32 :
+  ~result (cast (add (fcall get (fcall E::B 20)) (fcall get (fcall E::A 7))) i32)
+{/fn: main}

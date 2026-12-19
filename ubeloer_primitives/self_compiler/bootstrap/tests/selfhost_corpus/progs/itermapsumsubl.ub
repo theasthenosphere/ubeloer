@@ -1,0 +1,7 @@
+// REGRESSION TWIN (silent-wrong, DISCRIMINATING): v.iter().map(|x| K - *x).sum()
+// with a const-on-LEFT subtraction in the map body — the second bug sub-class
+// (the materialized const temp aliases the live `*x`). The old emit_iter_sum
+// synthetic MIR miscompiled this to 0; the fix re-lowers via the proven
+// lower_for_vec accumulate path. Correct: 10 - 3 = 7. Baseline canon produced
+// the buggy 0 (!=7).
+fn main() -> i32 { let v: Vec<i32> = vec![3]; let s: i32 = v.iter().map(|x| 10 - *x).sum(); s }

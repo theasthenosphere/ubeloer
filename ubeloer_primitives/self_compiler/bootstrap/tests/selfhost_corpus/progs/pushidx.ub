@@ -1,0 +1,15 @@
+// R218 (item J), Vec-INDEX secondary: push_str on `v[i]` must mutate element i
+// (preserving its ORIGINAL content), not a dead copy-temp. Verified via == (the
+// Vec-index String `.len()` read is a SEPARATE pre-existing bug, out of scope).
+// v[0]: "x" + "ab" + "c" = "xabc" (original preserved); v[1]: "" + "hi" = "hi".
+fn main() -> i32 {
+    let mut v: Vec<String> = Vec::new();
+    v.push(String::from("x"));
+    v.push(String::from(""));
+    v[0].push_str("ab");
+    v[0].push_str("c");
+    v[1].push_str("hi");
+    let a = v[0] == "xabc";
+    let b = v[1] == "hi";
+    if a && b { return 1; } else { return 0; }
+}

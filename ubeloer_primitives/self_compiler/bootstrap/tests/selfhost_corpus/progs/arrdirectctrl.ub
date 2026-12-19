@@ -1,0 +1,5 @@
+// R239 CONTROL: direct `[T;N]` array indexing (R144/R154) must STILL work. Oracle: arr[2]=9.
+fn main() -> i32 {
+    let arr = [7, 8, 9];
+    arr[2] as i32
+}

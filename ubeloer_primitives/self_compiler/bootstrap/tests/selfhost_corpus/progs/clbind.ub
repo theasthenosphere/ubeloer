@@ -1,0 +1,6 @@
+// Closures Stage 2 -- a NON-CAPTURING closure literal bound to a local, then called.
+// `|x: i64| x + 1` has no captured variables, so lower_closure lifts its body to a
+// fresh top-level __closure_N fn and reifies the value to a bare fn-pointer (LeaSym).
+// `f(5)` is an INDIRECT call through f's vreg (the Stage-1 CallIndirect route). Pins
+// canon == stage2 == 6.
+fn main() -> i32 { let f = |x: i64| x + 1; (f(5)) as i32 }

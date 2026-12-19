@@ -1,0 +1,38 @@
+// 2-layer MLP classifier (inference-engine forward pass). x=[1,-2,0.5]; W1(4x3)+ReLU -> h;
+// W2(2x4) -> out; argmax(out)=class. Hand-computed: z1=[1,-2,0.5,-0.5], h=[1,0,0.5,0],
+// out=[1,0.5], argmax=0. Uses the safe annotated-float pattern (fn-return ReLU, float accumulators,
+// index argmax) so it sidesteps the float-if-cast cluster.
+// !! RE-MEASURED 2026-07-26: THAT CLUSTER NO LONGER REPRODUCES. The inline float-valued
+// if-expression, a cast inside an if-branch, a float-derived cast, and a comparison-driven
+// argmax loop are ALL correct. PINNED by progs/floatif_sigil.ub (exit 10, both producers).
+// This matters beyond tidiness: `if x > 0.0 { x } else { 0.0 }` written INLINE is the natural
+// way to express ReLU, and this file is the inference-engine-shaped program. The safe pattern
+// below is kept (its exit code is oracle-pinned) but is no longer REQUIRED. Returns 42 iff predicted class == 0.
+fn relu(x: f64) -> f64 { if x > 0.0 { x } else { 0.0 } }
+fn main() -> i32 {
+    let x: [f64; 3] = [1.0, -2.0, 0.5];
+    let w1: [f64; 12] = [1.0, 0.0, 0.0,  0.0, 1.0, 0.0,  0.0, 0.0, 1.0,  1.0, 1.0, 1.0];
+    let mut h: [f64; 4] = [0.0, 0.0, 0.0, 0.0];
+    let mut i: usize = 0;
+    while i < 4 {
+        let mut z: f64 = 0.0;
+        let mut j: usize = 0;
+        while j < 3 { z = z + w1[i * 3 + j] * x[j]; j += 1; }
+        h[i] = relu(z);
+        i += 1;
+    }
+    let w2: [f64; 8] = [1.0, 0.0, 0.0, 0.0,  0.0, 0.0, 1.0, 0.0];
+    let mut out: [f64; 2] = [0.0, 0.0];
+    let mut k: usize = 0;
+    while k < 2 {
+        let mut z: f64 = 0.0;
+        let mut j: usize = 0;
+        while j < 4 { z = z + w2[k * 4 + j] * h[j]; j += 1; }
+        out[k] = z;
+        k += 1;
+    }
+    let mut best: usize = 0;
+    let mut m: usize = 1;
+    while m < 2 { if out[m] > out[best] { best = m; } m += 1; }
+    if best == 0 { 42 } else { 1 }
+}

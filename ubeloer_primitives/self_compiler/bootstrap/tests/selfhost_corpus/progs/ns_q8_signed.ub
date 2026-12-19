@@ -1,0 +1,11 @@
+fn main() -> i32 {
+    let mut bytes: Vec<u8> = Vec::new();
+    bytes.push(0); bytes.push(127); bytes.push(128); bytes.push(255);
+    let mut sum: i32 = 0; let mut i: usize = 0;
+    while i < bytes.len() {
+        let mut v: i32 = bytes[i] as i32;
+        if v >= 128 { v = v - 256; }
+        sum = sum + v; i = i + 1;
+    }
+    sum + 2
+}

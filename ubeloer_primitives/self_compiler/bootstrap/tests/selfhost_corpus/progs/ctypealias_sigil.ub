@@ -1,0 +1,10 @@
+// GATE-3 slice-typealias twin (sigil DECL): the {type: Int} block must build an
+// Item::Type BYTE-IDENTICAL to ctypealias.ub's Rust `type Int = i64;` -> identical ELF.
+// struct P + main stay Rust-dialect (only the tested decl is sigil, per cstruct_sigil.ub),
+// so the alias is exercised through real struct-field layout: Int must resolve to i64 for
+// x=7,y=9 -> 16, and the byte-identical ELF proves the alias resolved identically.
+{type: Int}
+  @alias :: i64 :
+{/type: Int}
+struct P { x: Int, y: Int }
+fn main() -> i32 { let p = P { x: 7, y: 9 }; (p.x + p.y) as i32 }

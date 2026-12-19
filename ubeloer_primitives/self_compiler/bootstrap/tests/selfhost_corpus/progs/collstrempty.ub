@@ -1,0 +1,6 @@
+// Empty source: annotation collect into String yields an empty (len 0) String.
+// Hand-oracle: 0.
+fn main() -> i32 {
+    let s: String = "".chars().collect();
+    s.len() as i32
+}

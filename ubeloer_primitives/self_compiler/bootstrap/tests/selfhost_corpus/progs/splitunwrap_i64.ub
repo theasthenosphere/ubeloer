@@ -1,0 +1,14 @@
+// R238 FACET B regression (probe p3 shape). SPLIT unwrap: `let opt = m.get(&k); let sv =
+// opt.unwrap(); *sv`. The unwrap receiver `opt` is a PATH (not a .get() chain), so R236's
+// inner guard never fired -> sv bound NON-ref -> `*sv` elided the unbox (converge-WRONG 64).
+// FACET A types opt: Option<&i64>; FACET B reads that back through the Path unwrap and types
+// sv: &i64 so `*sv` unboxes. HashMap<String,i64> {k:111} -> 111.
+fn main() -> i32 {
+    let mut m: HashMap<String, i64> = HashMap::new();
+    m.insert(String::from("k"), 111);
+    let k = String::from("k");
+    let opt = m.get(&k);
+    let sv = opt.unwrap();
+    let v = *sv;
+    (v & 0xff) as i32
+}

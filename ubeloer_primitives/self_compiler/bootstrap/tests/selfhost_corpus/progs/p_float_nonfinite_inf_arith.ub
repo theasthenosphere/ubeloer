@@ -1,0 +1,15 @@
+// HAZARD: arithmetic that PRODUCES non-finite values, checked without Display.
+// IEEE: inf-inf = NaN (so s==s is false); inf+1 = inf; 1.0/inf = +0.0.
+// Rust oracle: "sub-nan\naddinf-eq\n0\n".
+fn main() -> i32 {
+    let one: f64 = 1.0;
+    let z: f64 = 0.0;
+    let inf: f64 = one / z;
+    let s: f64 = inf - inf;
+    if s == s { println!("sub-ordered"); } else { println!("sub-nan"); }
+    let t: f64 = inf + one;
+    if t == inf { println!("addinf-eq"); } else { println!("addinf-ne"); }
+    let u: f64 = one / inf;
+    println!("{}", u);
+    0
+}

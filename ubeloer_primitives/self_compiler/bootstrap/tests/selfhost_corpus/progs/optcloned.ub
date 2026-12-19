@@ -1,0 +1,4 @@
+// REGRESSION GUARD (R172): Option::cloned() on Option<&T> -> Option<T> (try_lower_option_cloned).
+// Reads the Option cell Discriminant + payload (Field(1) = &T), DEREFs it on Some to copy T into
+// a fresh Some(T) cell; None -> None. Some(&5).cloned() = Some(5) -> 5. Pins canon == stage2 == 5.
+fn main() -> i32 { let a = 5; let o: Option<&i32> = Some(&a); match o.cloned() { Some(v) => v, None => 0 } }

@@ -1,0 +1,10 @@
+// item BB (R233) regression: a let-bound get on an i64 (scalar) map. FACET 1 types sv:&i64
+// so `*sv` unboxes to the stored value (no float facet needed here). Pre-fix `*sv` was
+// elided -> the box POINTER was used -> garbage. HashMap<String,i64> {k:77} -> 77.
+fn main() -> i32 {
+    let mut m: HashMap<String, i64> = HashMap::new();
+    m.insert(String::from("k"), 77);
+    let k = String::from("k");
+    let sv = m.get(&k).unwrap();
+    (*sv) as i32
+}

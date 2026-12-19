@@ -1,0 +1,8 @@
+// R226 CONTROL -- the REAL str::as_bytes() method must STILL bind to the as_bytes
+// intrinsic after anchoring. mir/lower emits the bare "as_bytes" (n==8) symbol, which
+// r226_seg_anchored accepts (clause a: bare-exact). 'A' == 65. canon == stage2 == 65.
+fn main() -> i32 {
+    let s = String::from("A");
+    let bytes = s.as_bytes();
+    bytes[0] as i32
+}

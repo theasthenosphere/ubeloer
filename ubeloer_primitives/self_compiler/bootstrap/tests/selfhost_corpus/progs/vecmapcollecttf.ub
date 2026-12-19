@@ -1,0 +1,11 @@
+// REGRESSION TWIN (turbofish): vec![..].iter().map(f).collect::<Vec<T>>() — was SIGSEGV
+// (iterator RECV read as an enum ptr by the greedy Option::map desugar). Now routes to
+// desugar_map_collect via collect_tf_follows. Guarded content: [2,4,6] exact. oracle 12.
+fn main() -> i32 {
+    let v: Vec<i64> = vec![1,2,3].iter().map(|x| x*2).collect::<Vec<i64>>();
+    if v.len() != 3 { return 0; }
+    if v[0] != 2 { return 0; }
+    if v[1] != 4 { return 0; }
+    if v[2] != 6 { return 0; }
+    12
+}

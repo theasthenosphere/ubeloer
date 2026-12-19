@@ -1,0 +1,16 @@
+// vecu8sum -- `v.iter().sum()` over a BYTE-PACKED Vec<u8> must stride the read by 1,
+// not word-8. emit_iter_sum hardcoded PlaceElem::Index stride 8, so on a push_byte'd
+// Vec<u8> the accumulate loaded the qword at byte 0 (bytes [10,20,30] LE = 0x1E140A =
+// 1971210) then out-of-payload offsets 8/16 -> GARBAGE (baseline @ac5593d exit =
+// 1971210+junk & 0xFF, != 60). Fix: emit_iter_sum consults the bytepacked_vec_locals
+// storage registry (the same lookup as the proven lower_for_vec consult) and strides 1
+// for marked locals; the default stays word-stride 8, so the compiler's own word-stored
+// buffers are unperturbed. Correct 10 + 20 + 30 = 60. Pins canon == stage2 == 60.
+fn main() -> i32 {
+    let mut v: Vec<u8> = Vec::new();
+    v.push(10u8);
+    v.push(20u8);
+    v.push(30u8);
+    let s: i32 = v.iter().sum();
+    s
+}

@@ -1,0 +1,7 @@
+// B5-phase2 twin: `&str.to_string()` must yield a real String (copy), not the
+// pointer-as-int. `"hello".to_string()` -> String("hello"); .len() -> 5.
+// WAS: to_string fell through to Display generic -> formatted the ptr; len garbage.
+fn main() -> i32 {
+    let s = "hello".to_string();
+    s.len() as i32
+}

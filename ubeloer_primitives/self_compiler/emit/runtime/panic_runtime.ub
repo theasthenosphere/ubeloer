@@ -1,0 +1,147 @@
+// panic_runtime.ub — panic reporting: message writer + hook support (twin of panic_runtime.py).
+//
+// __panic_with_message formats msg/file/line/col to stderr and exits 101;
+// set_/take_panic_hook hold an optional user hook pointer. Canonical declarations
+// in decls/stdlib_decls.ub.
+//
+// Owns: STDERR_FD, PANIC_EXIT_CODE, set_panic_hook, take_panic_hook
+// Depends on: runtime::syscalls, runtime::mem::memcpy
+
+{use: crate::runtime::syscalls::{write, exit_group}}
+{use: crate::runtime::mem::memcpy}
+{const: STDERR_FD}
+  @ :: i32 : 2
+{/const: STDERR_FD}
+{const: PANIC_EXIT_CODE}
+  @ :: i32 : 101
+{/const: PANIC_EXIT_CODE}
+{static mut: __PANIC_HOOK}
+  @ :: *const u8 : (cast 0 *const u8)
+{/static: __PANIC_HOOK}
+pub {fn: set_panic_hook}
+  {params}
+    @hook :: *const u8 :
+  {/params}
+  @ret :: () :
+  !set __PANIC_HOOK : hook
+{/fn: set_panic_hook}
+pub {fn: take_panic_hook}
+  @ret :: *const u8 :
+  @hook __PANIC_HOOK
+  !set __PANIC_HOOK : (cast 0 *const u8)
+  ~result hook
+{/fn: take_panic_hook}
+pub {fn: __panic_with_message}
+  {params}
+    @msg :: *const u8 :
+    @msg_len :: usize :
+    @file :: *const u8 :
+    @file_len :: usize :
+    @line :: u32 :
+    @col :: u32 :
+  {/params}
+  @ret :: ! :
+  @hook (fcall take_panic_hook)
+  {flow: stmt}
+    !kind : if
+    !cond : (ne hook (cast 0 *const u8))
+    {then}
+      @hookfn :: fn() : (cast hook fn())
+      !do : (fcall hookfn)
+    {/then}
+  {/flow: stmt}
+  @prefix "thread 'main' panicked at '"
+  !do : (fcall __panic_write_all (cast prefix *const u8) 27)
+  !do : (fcall __panic_write_all msg msg_len)
+  @mid "' at "
+  !do : (fcall __panic_write_all (cast mid *const u8) 5)
+  !do : (fcall __panic_write_all file file_len)
+  @colon ":"
+  !do : (fcall __panic_write_all (cast colon *const u8) 1)
+  !do : (fcall __write_u32 line)
+  !do : (fcall __panic_write_all (cast colon *const u8) 1)
+  !do : (fcall __write_u32 col)
+  @newline "\n"
+  !do : (fcall __panic_write_all (cast newline *const u8) 1)
+  !do : (fcall exit_group PANIC_EXIT_CODE)
+{/fn: __panic_with_message}
+{fn: __write_u32}
+  {params}
+    @val :: u32 :
+  {/params}
+  @buf :: [u8; 10] : (arr 0 10)
+  @n :: usize : 0
+  @v :: u32 : val
+  {flow: stmt}
+    !kind : if
+    !cond : (eq v 0)
+    {then}
+      @zero "0"
+      !do : (fcall __panic_write_all (cast zero *const u8) 1)
+      !return
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : while
+    !cond : (gt v 0)
+    {body}
+      !set (index buf n) : (add (cast (rem v 10) u8) 48)
+      !set v : (div v 10)
+      !set n : (add n 1)
+    {/body}
+  {/flow: stmt}
+  @i :: usize : n
+  {flow: result}
+    !kind : while
+    !cond : (gt i 0)
+    {body}
+      !set i : (sub i 1)
+      !do : (fcall __panic_write_all (cast (ref (index buf i)) *const u8) 1)
+    {/body}
+  {/flow: result}
+{/fn: __write_u32}
+{fn: __panic_write_all}
+  {params}
+    @buf :: *const u8 :
+    @len :: usize :
+  {/params}
+  @ret :: () :
+  @off :: usize : 0
+  {flow: result}
+    !kind : while
+    !cond : (lt off len)
+    {body}
+      @cur (cast (add (cast buf usize) off) *const u8)
+      @w :: isize : (mac write STDERR_FD cur (sub len off))
+      {flow: stmt}
+        !kind : if
+        !cond : (gt w 0)
+        {then}
+          !set off : (add off (cast w usize))
+        {/then}
+        {else}
+          {flow: stmt}
+            !kind : if
+            !cond : (ne w (neg 4))
+            {then}
+              !return
+            {/then}
+          {/flow: stmt}
+        {/else}
+      {/flow: stmt}
+    {/body}
+  {/flow: result}
+{/fn: __panic_write_all}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      126

@@ -1,0 +1,6 @@
+// INVALID: assignment to a non-mut binding `x`.
+fn main() -> i32 {
+    let x: i32 = 1;
+    x = 42;
+    x
+}

@@ -1,0 +1,12 @@
+// R227b -- an INDEX receiver `v[0].as_bytes().iter()` on a Vec<String>. expr_is_str now
+// resolves an Index receiver's element type via the native-safe vec_source_elem_type
+// (extract_type_name -> "String"), the SAME channel vec_source_type_name's Index arm uses,
+// so canon and stage2 AGREE (no infer_expr split). "ABC" bytes 65+66+67 = 198.
+// Pins canon == stage2 == 198.
+fn main() -> i32 {
+    let mut v: Vec<String> = Vec::new();
+    v.push(String::from("ABC"));
+    let mut c: i64 = 0;
+    for b in v[0].as_bytes().iter() { c = c + (*b as i64); }
+    c as i32
+}

@@ -1,0 +1,17 @@
+// item K (R219) regression: `!=` variant of the pointer-valued HashMap deref. The stored value
+// IS "Bob", so `*get().unwrap() != "Bob"` is FALSE (+0) and `!= "Zed"` is TRUE (+7) -> 7. Before
+// the deref elision the over-deref read the String's first heap word as garbage, so str_eq gave
+// the wrong verdict (or SIGSEGV'd) on canon AND stage2.
+fn main() -> i32 {
+    let mut m: HashMap<String, String> = HashMap::new();
+    m.insert(String::from("name"), String::from("Bob"));
+    let k = String::from("name");
+    let mut acc: i64 = 0;
+    if *m.get(&k).unwrap() != String::from("Bob") {
+        acc += 100;
+    }
+    if *m.get(&k).unwrap() != String::from("Zed") {
+        acc += 7;
+    }
+    acc as i32
+}

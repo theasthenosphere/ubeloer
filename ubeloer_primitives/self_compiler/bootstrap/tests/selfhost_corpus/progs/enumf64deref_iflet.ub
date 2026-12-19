@@ -1,0 +1,12 @@
+// item KK (R243) regression -- if-let FACET of the match-bound &f64 deref cast. `if let
+// E::A(x) = &e { (*x as i64 & 0xff) }` binds x: &f64 the same way the match arm does, so the
+// same Unary(Deref) src_is_float arm must select cvttsd2si. Pre-fix -> Mov -> 0. {20.0} -> 20.
+enum E { A(f64), B }
+fn main() -> i32 {
+    let e = E::A(20.0);
+    if let E::A(x) = &e {
+        (*x as i64 & 0xff) as i32
+    } else {
+        0
+    }
+}

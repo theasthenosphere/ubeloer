@@ -1,0 +1,7 @@
+// COMPUTED float via Unary(Neg) of a bound float local, with precision. -(3.25)
+// {:.1} rounds half-away -> "-3.3". STDOUT "-3.3\n", exit 0. Sidecar-checked.
+fn main() -> i32 {
+    let x: f64 = 3.25;
+    println!("{}", format!("{:.1}", -x));
+    0
+}

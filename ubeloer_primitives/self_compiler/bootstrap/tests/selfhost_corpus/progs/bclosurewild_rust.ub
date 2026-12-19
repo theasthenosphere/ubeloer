@@ -1,0 +1,2 @@
+// Gap 6: a WILDCARD closure param `|_: i32|` -> Pattern::Wildcard param.
+fn main() -> i32 { let f = |_: i32| 7; f(99) }

@@ -1,0 +1,1 @@
+fn main() -> i32 { let mut n = 0; for ch in "aB3cD".chars() { if ch.is_alphabetic() { n = n + 1; } } n }

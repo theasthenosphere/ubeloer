@@ -1,0 +1,13 @@
+// EXPANSION-c1 twin (sigil): `main` re-spelled in the sigil {fn:} block with the free-call
+// operand `(fcall call A)` == `call(A)` (parse_sigil_fcall -> Expr::Call(Path(call),[Path(A)]),
+// BYTE-IDENTICAL to the Rust callee+arg). The trait/struct/impl and the generic `fn call<T>`
+// stay Rust (no sigil forms yet -- deferred). Same AST as cgen_trait.ub -> same
+// dispatch-monomorphization (call -> call__A) -> identical ELF. Exit 5.
+trait Show { fn show(&self) -> i32; }
+struct A;
+impl Show for A { fn show(&self) -> i32 { 5 } }
+fn call<T: Show>(x: T) -> i32 { x.show() }
+{fn: main}
+  @ret :: i32 :
+  ~result :: i32 : (fcall call A)
+{/fn: main}

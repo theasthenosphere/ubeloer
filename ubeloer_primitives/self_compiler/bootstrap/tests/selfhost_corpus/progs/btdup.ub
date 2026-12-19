@@ -1,0 +1,10 @@
+// BTreeMap duplicate-key insert OVERWRITES value, keeps ONE entry: insert 2->2,
+// 2->9 (overwrite), 1->1 -> get(&2)=9, len=2 -> 9*10+2 = 92.
+fn main() -> i32 {
+    let mut m: BTreeMap<i32, i32> = BTreeMap::new();
+    m.insert(2, 2);
+    m.insert(2, 9);
+    m.insert(1, 1);
+    let v = match m.get(&2) { Some(x) => *x, None => 0 };
+    v * 10 + (m.len() as i32)
+}

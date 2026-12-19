@@ -1,0 +1,23 @@
+// R226 regression -- enum variants whose final identifier segment ENDS in the
+// intrinsic bytes "parse" (Sparse, Reparse). Pre-R226 the UNANCHORED r40_suffix_parse
+// matched the trailing bytes of the ctor symbol "E::Sparse" and mis-bound the variant
+// constructor to __ubeloer_parse_i128, which derefs rdi (a non-pointer variant arg)
+// -> stage2 SIGSEGV, while canon (exact-name resolver) built it fine -> canon!=stage2.
+// Anchored (r226_seg_anchored): the ctor symbol's byte before "parse" is 'S'/'R'
+// (an ident char, not "::" and not "__"-prefixed, not bare-exact) -> NOT routed to
+// parse -> the real variant resolver claims it. canon == stage2, no SIGSEGV.
+enum E { Sparse, Reparse, Dense }
+fn pick(e: &E) -> i32 {
+    match e {
+        E::Sparse => 3,
+        E::Reparse => 5,
+        E::Dense => 7,
+    }
+}
+fn main() -> i32 {
+    let a = E::Sparse;
+    let b = E::Reparse;
+    let c = E::Dense;
+    // 3 + 5 + 7 = 15 (two of the three variants end in "parse")
+    pick(&a) + pick(&b) + pick(&c)
+}

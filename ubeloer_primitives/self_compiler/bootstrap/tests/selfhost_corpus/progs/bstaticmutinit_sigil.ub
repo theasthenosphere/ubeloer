@@ -1,0 +1,28 @@
+// PURE-SIGIL twin of bstaticmutinit_rust: `static mut` with a NON-ZERO initializer.
+//
+// Same regression, other surface spelling: the initializer used to be silently
+// dropped and every static read back 0 from a zero-filled .data slot. Both mut-static
+// twins that existed before this one initialise to ZERO, where a dropped initializer
+// is indistinguishable from a correct one, so neither could see the bug.
+//
+// Covers positive / NEGATIVE / folded-expression / CAST initializers, mutation after
+// initialisation, and multi-static index alignment -- see the Rust twin for the full
+// rationale. Expectation is rustc-derived, not captured from this compiler:
+//   10 + (-7) + 42 + 17 = 62.  Data-dependent exit = 62.
+{static mut: A}
+  @ :: i64 : 9
+{/static: A}
+{static mut: B}
+  @ :: i64 : (neg 7)
+{/static: B}
+{static mut: C}
+  @ :: i64 : (mul 3 14)
+{/static: C}
+{static mut: P}
+  @ :: *mut u8 : (cast 17 *mut u8)
+{/static: P}
+{fn: main}
+  @ret :: i32 :
+  !set A : (add A 1)
+  ~result :: i32 : (cast (add (add (add A B) C) (cast (cast P usize) i64)) i32)
+{/fn: main}

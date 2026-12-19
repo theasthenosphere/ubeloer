@@ -1,0 +1,22 @@
+// REGRESSION TWIN: `!x` (bitwise NOT) on a narrow UNSIGNED int must mask to width
+// (capability-matrix bug #1, NOT half). Was silent-wrong: !0u8 left the full-width
+// complement (unmasked u64) so `== 255` was false. Fix (mir/lower.ub lower_unary):
+// after the UnaryOp, if result_ty is a narrow int (is_narrow_int_name = u8/i8/u16/i16),
+// normalize via emit_norm_to -> codegen mask (unsigned) / sign-extend (signed). Gated
+// to widths 8/16 ONLY: i32/u32 (the compiler's default int) is excluded to stay
+// self-host-safe, same as the wrapping fix. bool NOT and i32 NOT are untouched.
+// Oracle 31 (fixed) vs 28 (HEAD: !0u8/!5u8 broken; !0i8/bool/i32 already fine).
+fn main() -> i32 {
+    let n = !0u8;                          // 255
+    let sn = if n == 255 { 1 } else { 0 };
+    let m = !5u8;                          // 250
+    let sm = if m == 250 { 2 } else { 0 };
+    let i = !0i8;                          // -1 (guard: signed, already correct)
+    let si = if i == -1 { 4 } else { 0 };
+    let t = true;
+    let bn = if !t { 0 } else { 8 };       // bool NOT untouched
+    let x = 100;
+    let ix = !x;                           // i32 NOT (default) -> -101, unchanged
+    let sx = if ix == -101 { 16 } else { 0 };
+    sn + sm + si + bn + sx                 // 31
+}

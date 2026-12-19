@@ -1,0 +1,3 @@
+// B5-phase1: INFERRED `let` string slice `s[a..b]` must carry &str so .len() works.
+// Was: inferred slice lost its type -> sub.len() read a wrong offset -> 0.
+fn main() -> i32 { let s = String::from("hello world"); let sub = s[1..4]; sub.len() as i32 }

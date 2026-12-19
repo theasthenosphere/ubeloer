@@ -1,0 +1,3 @@
+// REGRESSION TWIN: bare `str.splitn(n,d).count()` — the split-count path over splitn. splitn(2)
+// of "a,b,c" yields ["a","b,c"] -> 2 pieces. Pins canon == stage2 == 2.
+fn main() -> i32 { "a,b,c".splitn(2, ',').count() as i32 }

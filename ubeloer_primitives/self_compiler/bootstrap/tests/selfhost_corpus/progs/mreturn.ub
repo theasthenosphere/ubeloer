@@ -1,0 +1,7 @@
+// M8 twin (Rust dialect): early `return` from a branch. x=7 > 3 -> `return 9;` exits main
+// before the `0` tail. Exit = 9.
+fn main() -> i32 {
+    let x: i32 = 7;
+    if x > 3 { return 9; }
+    0
+}

@@ -1,0 +1,7 @@
+// item MM (R246) regression: a tuple String element's `.contains()`. Same
+// class as tuplestr_starts (a String-method redirect beyond len that only fires
+// once type_name="String"). "hello".contains("ell") == true. Pins canon==stage2==1.
+fn main() -> i32 {
+    let t = (String::from("hello"), 0);
+    if t.0.contains("ell") { 1 } else { 0 }
+}

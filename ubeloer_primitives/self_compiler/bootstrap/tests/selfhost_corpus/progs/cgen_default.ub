@@ -1,0 +1,10 @@
+// EXPANSION c3 twin (Rust dialect): a trait DEFAULT method. `greet` has a default
+// body `self.base()+1` the impl does NOT override; c3 materializes it under P::greet
+// so `p.greet()` resolves (else -> Self::base noop -> 0). base=40 -> greet=41.
+trait X { fn base(&self) -> i32; fn greet(&self) -> i32 { self.base() + 1 } }
+struct P;
+impl X for P { fn base(&self) -> i32 { 40 } }
+fn main() -> i32 {
+    let p = P;
+    p.greet()
+}

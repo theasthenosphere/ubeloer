@@ -1,0 +1,8 @@
+// R206 regression: guard-free literal-tuple MISS falls to the next arm. (3,5): element
+// 0 == 3 but element 1 != 4 -> (x,y) binds x=3,y=5 -> 3*10+5 = 35.
+fn main() -> i32 {
+    match (3, 5) {
+        (3, 4) => 1,
+        (x, y) => x * 10 + y,
+    }
+}

@@ -1,0 +1,12 @@
+// GATE-3 slice-operand-extras twin (Rust dialect): a bounded INCLUSIVE range as a for-iter.
+// `2..=4` is Expr::Range(Some(2), Some(4), inclusive:true). sum = 2+3+4 = 9 (4 included).
+// This is the ONLY twin that pins the inclusive=true byte-position (the flow-surface keyword
+// `range` form hardcodes inclusive=false, so `..=` is reachable only via (rangeinc ..)).
+// main returns i32; exit = 9.
+fn main() -> i32 {
+    let mut sum: i32 = 0;
+    for i in 2..=4 {
+        sum = sum + i;
+    }
+    sum
+}

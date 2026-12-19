@@ -1,0 +1,14 @@
+// R-REPLACE-MULTI (2026-09-15): multi-byte str.replace — the pre-fix single-byte
+// splice produced "yoi tyoere" for "hi there".replace("hi","yo") (pattern's first
+// byte spliced per occurrence, later bytes stranded). Now the multi-char path routes
+// through try_lower_str_replace_multi (emit_substr_eq backed), Python-semantics
+// (left-most non-overlapping). Sidecar .out bytes pin every runtime byte.
+fn main() -> i32 {
+    println!("{}", "hi there".replace("hi", "yo"));
+    println!("{}", "hi".replace("hi", "yo"));
+    println!("{}", "abcabc".replace("ab", "XY"));
+    println!("{}", "a-hi-b".replace("hi", "yo"));
+    println!("{}", "noabc".replace("zz", "q"));
+    println!("{}", "aaab".replace("aa", "x"));
+    0
+}

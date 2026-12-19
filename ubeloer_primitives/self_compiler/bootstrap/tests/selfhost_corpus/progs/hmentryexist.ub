@@ -1,0 +1,9 @@
+// B4 batch 22 twin: entry().or_insert() on an EXISTING key must KEEP the stored
+// value (not overwrite with the default) and still apply the `+= 5`. Pre-fix the
+// += was silently dropped (exit 10). key1=10, or_insert(99) ignored, +5 -> 15.
+fn main() -> i32 {
+    let mut m: HashMap<i32, i32> = HashMap::new();
+    m.insert(1, 10);
+    *m.entry(1).or_insert(99) += 5;
+    match m.get(&1) { Some(x) => *x, None => 0 }
+}

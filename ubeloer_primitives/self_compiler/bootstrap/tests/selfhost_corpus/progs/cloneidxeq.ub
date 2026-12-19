@@ -1,0 +1,30 @@
+// R228 regression: an unannotated `let w = words[i].clone()` (Vec-INDEX receiver)
+// must record w: String. Before the fix infer_method_call's clone-returns-Self
+// rule was gated `!is_infer` and the index receiver resolved to Infer (Trap-2),
+// so `.clone()` fell to fresh_infer -> w non-String -> `words[j] == w` took the
+// native first-word compare instead of __ubeloer_str_eq -> equal Strings compared
+// UNEQUAL -> the distinct count OVER-counted (3 instead of 2). Expected exit = 2.
+fn count_distinct(words: &Vec<String>) -> i64 {
+    let mut d: i64 = 0;
+    let n = words.len();
+    let mut i = 0;
+    while i < n {
+        let w = words[i].clone();
+        let mut seen = false;
+        let mut j = 0;
+        while j < i {
+            if words[j] == w { seen = true; }
+            j = j + 1;
+        }
+        if !seen { d = d + 1; }
+        i = i + 1;
+    }
+    d
+}
+fn main() -> i32 {
+    let mut words: Vec<String> = Vec::new();
+    words.push(String::from("the"));
+    words.push(String::from("cat"));
+    words.push(String::from("the"));
+    count_distinct(&words) as i32
+}

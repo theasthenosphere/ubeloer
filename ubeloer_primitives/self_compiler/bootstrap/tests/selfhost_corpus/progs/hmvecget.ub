@@ -1,0 +1,18 @@
+// item K (R219) regression: HashMap<String,Vec<i64>> -- a Vec VALUE is a POINTER type stored
+// RAW, so *get().unwrap() must ELIDE the terminal deref. Without the fix the over-deref loads
+// the Vec header's first word (its len) and then .len()/[] treat THAT as a Vec pointer -> wild
+// read / SIGSEGV. With the elision the payload IS the real &Vec: .len()==3 (+3), element
+// [1]==50 (+50) -> 53.
+fn main() -> i32 {
+    let mut m: HashMap<String, Vec<i64>> = HashMap::new();
+    let mut v: Vec<i64> = Vec::new();
+    v.push(40);
+    v.push(50);
+    v.push(60);
+    m.insert(String::from("a"), v);
+    let k = String::from("a");
+    let mut acc: i64 = 0;
+    acc += (*m.get(&k).unwrap()).len() as i64;
+    acc += (*m.get(&k).unwrap())[1];
+    acc as i32
+}

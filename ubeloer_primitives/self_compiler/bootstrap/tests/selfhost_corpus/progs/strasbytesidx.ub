@@ -1,0 +1,11 @@
+// R227 CONTROL -- `s.as_bytes()[i]` INDEXING (the direct str-byte read path, lower_index /
+// .py _lower_index as_bytes bypass) is UNAFFECTED by the for-loop detector change. A
+// dynamic-index sum over "ABC" exercises the runtime byte read, disjoint from lower_for.
+// bytes 65+66+67 = 198. Pins canon == stage2 == 198.
+fn main() -> i32 {
+    let s = String::from("ABC");
+    let mut c: i64 = 0;
+    let mut i: usize = 0;
+    while i < 3 { c = c + (s.as_bytes()[i] as i64); i = i + 1; }
+    c as i32
+}

@@ -1,0 +1,182 @@
+// B10 std::net ERGONOMIC twin (FULLY-sigil-block): the BEHAVIORAL twin of
+// net_socketpair_rust.ub (same hermetic socketpair round-trip, same stdout "XYZ", same exit 3)
+// written entirely in {fn}/{enum}/op-line sigil over the free-function try_* + Result + `?`
+// (try) subset + a typed NetError enum. Sigil has no method-call surface yet, so this is not a
+// byte-identical AST twin of the struct/method form; both producers must agree on stdout+exit
+// under the crucible canon-vs-stage2 parity pass. stdout asserted via net_socketpair_rust.out.
+
+{fn: store_byte}
+  {params}
+    @addr :: usize :
+    @val :: u8 :
+  {/params}
+  @ret :: usize :
+  @ptr :: &mut u8 : (cast addr &mut u8)
+  !set (deref ptr) : val
+  ~result :: usize : (add addr 1)
+{/fn: store_byte}
+
+{fn: load_byte}
+  {params}
+    @addr :: usize :
+  {/params}
+  @ret :: u8 :
+  @ptr :: &u8 : (cast addr &u8)
+  ~result :: u8 : (deref ptr)
+{/fn: load_byte}
+
+{fn: sys_mmap_anon}
+  {params}
+    @size :: usize :
+  {/params}
+  @ret :: usize :
+  ~result :: usize : (cast (fcall __ubeloer_syscall6 9 0 size 3 34 (sub 0 1) 0) usize)
+{/fn: sys_mmap_anon}
+
+{fn: sys_socketpair}
+  {params}
+    @domain :: usize :
+    @ty :: usize :
+    @proto :: usize :
+    @fds :: usize :
+  {/params}
+  @ret :: i32 :
+  ~result :: i32 : (cast (fcall __ubeloer_syscall4 53 domain ty proto fds) i32)
+{/fn: sys_socketpair}
+
+{fn: sys_send}
+  {params}
+    @fd :: i32 :
+    @buf :: usize :
+    @n :: usize :
+    @flags :: usize :
+  {/params}
+  @ret :: isize :
+  ~result :: isize : (fcall __ubeloer_syscall6 44 (cast fd usize) buf n flags 0 0)
+{/fn: sys_send}
+
+{fn: sys_recv}
+  {params}
+    @fd :: i32 :
+    @buf :: usize :
+    @n :: usize :
+    @flags :: usize :
+  {/params}
+  @ret :: isize :
+  ~result :: isize : (fcall __ubeloer_syscall6 45 (cast fd usize) buf n flags 0 0)
+{/fn: sys_recv}
+
+{fn: sys_write}
+  {params}
+    @fd :: i32 :
+    @buf :: usize :
+    @n :: usize :
+  {/params}
+  @ret :: isize :
+  ~result :: isize : (fcall __ubeloer_syscall3 1 (cast fd usize) buf n)
+{/fn: sys_write}
+
+{enum: NetError}
+  @ConnRefused :
+  @AddrInUse :
+  @Timeout :
+  @Other :
+{/enum: NetError}
+
+{fn: errno_to_net}
+  {params}
+    @e :: i32 :
+  {/params}
+  @ret :: NetError :
+  {flow: result}
+    !kind : if
+    !cond : eq e 111
+    {then}
+      ~result :: NetError : NetError::ConnRefused
+    {/then}
+    {else}
+      ~result :: NetError : NetError::Other
+    {/else}
+  {/flow: result}
+{/fn: errno_to_net}
+
+{fn: try_send_net}
+  {params}
+    @fd :: i32 :
+    @buf :: usize :
+    @n :: usize :
+  {/params}
+  @ret :: Result<usize, NetError> :
+  @s :: isize : (fcall sys_send fd buf n 0)
+  {flow: result}
+    !kind : if
+    !cond : lt s 0
+    {then}
+      ~result :: Result<usize, NetError> : (fcall Err (fcall errno_to_net (cast (sub 0 s) i32)))
+    {/then}
+    {else}
+      ~result :: Result<usize, NetError> : (fcall Ok (cast s usize))
+    {/else}
+  {/flow: result}
+{/fn: try_send_net}
+
+{fn: try_recv_net}
+  {params}
+    @fd :: i32 :
+    @buf :: usize :
+    @n :: usize :
+  {/params}
+  @ret :: Result<usize, NetError> :
+  @r :: isize : (fcall sys_recv fd buf n 0)
+  {flow: result}
+    !kind : if
+    !cond : lt r 0
+    {then}
+      ~result :: Result<usize, NetError> : (fcall Err (fcall errno_to_net (cast (sub 0 r) i32)))
+    {/then}
+    {else}
+      ~result :: Result<usize, NetError> : (fcall Ok (cast r usize))
+    {/else}
+  {/flow: result}
+{/fn: try_recv_net}
+
+{fn: exchange}
+  {params}
+    @fda :: i32 :
+    @fdb :: i32 :
+    @data :: usize :
+    @back :: usize :
+  {/params}
+  @ret :: Result<usize, NetError> :
+  @s :: usize : (try (fcall try_send_net fda data 3))
+  @r :: usize : (try (fcall try_recv_net fdb back 3))
+  ~result :: Result<usize, NetError> : (fcall Ok r)
+{/fn: exchange}
+
+{fn: main}
+  @ret :: i32 :
+  @buf :: usize : (fcall sys_mmap_anon 4096)
+  @fds :: usize : buf
+  @sp :: i32 : (fcall sys_socketpair 1 1 0 fds)
+  @fda :: i32 : (cast (fcall load_byte fds) i32)
+  @fdb :: i32 : (cast (fcall load_byte (add fds 4)) i32)
+  @q :: usize : (add buf 64)
+  !set q : (fcall store_byte q 88)
+  !set q : (fcall store_byte q 89)
+  !set q : (fcall store_byte q 90)
+  @back :: usize : (add buf 128)
+  {flow: n}
+    !kind : match
+    !scrut : (fcall exchange fda fdb (add buf 64) back)
+    {arm}
+      !pat : Ok(k)
+      ~body : (cast k i32)
+    {/arm}
+    {arm}
+      !pat : Err(e)
+      ~body : (sub 0 1)
+    {/arm}
+  {/flow: n}
+  @wr :: isize : (fcall sys_write 1 back (cast n usize))
+  ~result :: i32 : n
+{/fn: main}

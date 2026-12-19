@@ -1,0 +1,2 @@
+// B9-phase1 regression: primitive integer arithmetic chain is UNAFFECTED.
+fn main() -> i32 { let a = 3; let b = 4; a * b + 2 }

@@ -1,0 +1,11 @@
+// F2 regression: a match-arm guard (`Pattern if cond => body`) must gate the arm.
+// n=17, guard 17<10 is FALSE -> the guarded arm must NOT fire; control falls to the
+// catch-all. Before the fix `arm.guard` was never read, so the guarded arm fired
+// unconditionally and this returned 111. Correct = 222.
+fn main() -> i32 {
+    let n = 17;
+    match n {
+        x if x < 10 => 111,
+        x => 222,
+    }
+}

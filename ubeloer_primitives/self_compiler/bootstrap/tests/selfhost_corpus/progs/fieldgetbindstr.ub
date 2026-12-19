@@ -1,0 +1,18 @@
+// item FF (R236) regression -- String FACET on a struct-FIELD map. A let-bound get on a
+// HashMap<String,String> FIELD `let sv = db.names.get(&k).unwrap(); sv.len()`. The
+// get-receiver `db.names` is an Expr::Field, so the Z2 String let-typing corrector's
+// Path-only hashmap_get_value_type_name returned "" -> sv was not rebuilt as &String ->
+// sv.len() collapsed to bare "len" -> __ubeloer_dual_len (Vec layout [base+8]) on a native
+// String [u32 len @0][content @4] -> garbage. The FF Field arm resolves the value NAME via
+// field_decl_ty so sv: &String and sv.len() dispatches to String::len. "hello" -> 5.
+struct Db {
+    names: HashMap<String, String>,
+    n: i64,
+}
+fn main() -> i32 {
+    let mut db = Db { names: HashMap::new(), n: 0 };
+    db.names.insert(String::from("k"), String::from("hello"));
+    let k = String::from("k");
+    let sv = db.names.get(&k).unwrap();
+    sv.len() as i32
+}

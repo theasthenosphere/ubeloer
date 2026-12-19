@@ -1,0 +1,96 @@
+// Reference RSA-2048 PKCS#1 v1.5 SHA-256 verification, public exponent 65537.
+// Public inputs only. The caller must authenticate the modulus independently.
+fn rsa_limbs(bytes: &Vec<u8>) -> Vec<u32> {
+    let mut out: Vec<u32> = Vec::new();
+    let mut i: usize = 0;
+    while i < 64 {
+        let off: usize = 256 - (i + 1) * 4;
+        let w: u32 = ((bytes[off] as u32) << 24) | ((bytes[off + 1] as u32) << 16) |
+                     ((bytes[off + 2] as u32) << 8) | (bytes[off + 3] as u32);
+        out.push(w); i = i + 1;
+    }
+    out
+}
+fn rsa_ge(a: &Vec<u32>, b: &Vec<u32>) -> bool {
+    let mut i: usize = 64;
+    while i > 0 {
+        i = i - 1;
+        if a[i] > b[i] { return true; }
+        if a[i] < b[i] { return false; }
+    }
+    true
+}
+// a,b are reduced. The sum is less than 2*n, so one subtraction suffices.
+fn rsa_add_mod(a: &Vec<u32>, b: &Vec<u32>, n: &Vec<u32>) -> Vec<u32> {
+    let mut out: Vec<u32> = Vec::new();
+    let mut carry: u64 = 0;
+    let mut i: usize = 0;
+    while i < 64 {
+        let sum: u64 = (a[i] as u64) + (b[i] as u64) + carry;
+        out.push(sum as u32); carry = sum >> 32; i = i + 1;
+    }
+    if carry != 0 || rsa_ge(&out, n) {
+        let mut borrow: u64 = 0;
+        let mut j: usize = 0;
+        while j < 64 {
+            let lhs: u64 = (out[j] as u64) + 4294967296u64;
+            let rhs: u64 = (n[j] as u64) + borrow;
+            let diff: u64 = lhs - rhs;
+            out[j] = diff as u32;
+            borrow = if diff < 4294967296u64 { 1 } else { 0 };
+            j = j + 1;
+        }
+    }
+    out
+}
+fn rsa_mul_mod(a: &Vec<u32>, b: &Vec<u32>, n: &Vec<u32>) -> Vec<u32> {
+    let mut result: Vec<u32> = Vec::new();
+    let mut x: Vec<u32> = Vec::new();
+    let mut i: usize = 0;
+    while i < 64 { result.push(0); x.push(a[i]); i = i + 1; }
+    let mut bit: usize = 0;
+    while bit < 2048 {
+        if ((b[bit / 32] >> (bit % 32)) & 1) != 0 {
+            result = rsa_add_mod(&result, &x, n);
+        }
+        x = rsa_add_mod(&x, &x, n);
+        bit = bit + 1;
+    }
+    result
+}
+pub fn rsa2048_verify_sha256(modulus: &Vec<u8>, signature: &Vec<u8>,
+                              message: &Vec<u8>) -> bool {
+    if modulus.len() != 256 || signature.len() != 256 { return false; }
+    if modulus[0] < 128 || (modulus[255] & 1) == 0 { return false; }
+    let n = rsa_limbs(modulus);
+    let sig = rsa_limbs(signature);
+    if rsa_ge(&sig, &n) { return false; }
+    let mut power: Vec<u32> = Vec::new();
+    let mut i: usize = 0;
+    while i < 64 { power.push(sig[i]); i = i + 1; }
+    let mut square: usize = 0;
+    while square < 16 { power = rsa_mul_mod(&power, &power, &n); square = square + 1; }
+    let decoded = rsa_mul_mod(&power, &sig, &n);
+    // Require the entire encoded message, including the exact DER prefix.
+    let hash = native_ledger::sha256(message);
+    let digest = native_ledger::ledger_digest_bytes(&hash);
+    let mut prefix: Vec<u8> = Vec::new();
+    prefix.push(48); prefix.push(49); prefix.push(48); prefix.push(13);
+    prefix.push(6); prefix.push(9); prefix.push(96); prefix.push(134);
+    prefix.push(72); prefix.push(1); prefix.push(101); prefix.push(3);
+    prefix.push(4); prefix.push(2); prefix.push(1); prefix.push(5);
+    prefix.push(0); prefix.push(4); prefix.push(32);
+    let mut pos: usize = 0;
+    while pos < 256 {
+        let little: usize = 255 - pos;
+        let actual: u8 = (decoded[little / 4] >> ((little % 4) * 8)) as u8;
+        let mut expected: u8 = 255;
+        if pos == 0 || pos == 204 { expected = 0; }
+        if pos == 1 { expected = 1; }
+        if pos >= 205 && pos < 224 { expected = prefix[pos - 205]; }
+        if pos >= 224 { expected = digest[pos - 224]; }
+        if actual != expected { return false; }
+        pos = pos + 1;
+    }
+    true
+}

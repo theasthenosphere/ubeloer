@@ -1,0 +1,10 @@
+// REGRESSION TWIN: (a..b).fold(init, |acc, x| BODY) on a parenthesized integer Range
+// — was compile-refuse exit 91. try_lower_iter_fold only matched .iter()/.into_iter()
+// receivers; a Range receiver returned None and the dispatcher fell through to refuse.
+// Fix (parser/parser.ub parse_dot_expr + build_range_fold): a Range receiver desugars
+// at parse time to a fused for-loop  { let mut acc = init; for x in a..b { acc = BODY; } acc }
+// riding the already-proven for-range lowering. Vec/iter receivers skip the Range guard
+// (recv_is_range) and hit the untouched lower-path try_lower_iter_fold. Self-host-safe:
+// the compiler source uses no range-value .fold() (0 uses), so the desugar is dead during
+// self-compilation and canon==stage2 parity holds. Oracle: 0 + 1+2+3+4+5 = 15.
+fn main() -> i32 { let s: i32 = (1..6).fold(0, |a, x| a + x); s }

@@ -1,0 +1,1 @@
+fn main() -> i32 { i128::from_str_radix("100", 10).unwrap() as i32 }

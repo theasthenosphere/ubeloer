@@ -1,0 +1,15 @@
+// EXPANSION-c1 twin (sigil): `main` re-spelled in the sigil {fn:} block --
+// `(add (fcall call A) (fcall call B))` == `call(A) + call(B)` (two byte-identical free-call
+// operands summed). Trait/structs/impls + generic `fn call<T>` stay Rust (deferred). Same AST
+// as cgen_multi.ub -> same per-instantiation monomorphization (call__A + call__B) -> identical
+// ELF. Exit 30.
+trait Show { fn show(&self) -> i32; }
+struct A;
+struct B;
+impl Show for A { fn show(&self) -> i32 { 5 } }
+impl Show for B { fn show(&self) -> i32 { 25 } }
+fn call<T: Show>(x: T) -> i32 { x.show() }
+{fn: main}
+  @ret :: i32 :
+  ~result :: i32 : (add (fcall call A) (fcall call B))
+{/fn: main}

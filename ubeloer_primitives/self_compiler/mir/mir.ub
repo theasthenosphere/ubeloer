@@ -1,0 +1,268 @@
+// mir.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: IntTy, UIntTy, FloatTy, Mutability, Region, FnSig, GenericArgs, Ty, Const, PlaceElem, Place, Operand, … (+21 more)
+// Depends on: stdlib, lexer::token::Span
+
+{use: crate::stdlib::{String, Vec, Box, Option, Dict}}
+{use: crate::self_compiler::lexer::token::Span}
+pub {enum: IntTy}
+  @I8 :
+  @I16 :
+  @I32 :
+  @I64 :
+  @I128 :
+  @Isize :
+{/enum: IntTy}
+pub {enum: UIntTy}
+  @U8 :
+  @U16 :
+  @U32 :
+  @U64 :
+  @U128 :
+  @Usize :
+{/enum: UIntTy}
+pub {enum: FloatTy}
+  @F32 :
+  @F64 :
+{/enum: FloatTy}
+pub {enum: Mutability}
+  @Mut :
+  @Immut :
+{/enum: Mutability}
+pub {struct: Region}
+  @name :: String :
+{/struct: Region}
+pub {struct: FnSig}
+  @inputs :: Vec<Ty> :
+  @output :: Option<Box<Ty>> :
+  @is_unsafe :: bool :
+{/struct: FnSig}
+pub {struct: GenericArgs}
+  @args :: Vec<Ty> :
+{/struct: GenericArgs}
+pub {enum: Ty}
+  @Int( IntTy ) :
+  @UInt( UIntTy ) :
+  @Float( FloatTy ) :
+  @Bool :
+  @Char :
+  @Str :
+  @Unit :
+  @Tuple( Vec<Ty> ) :
+  @Array( Box<Ty>, usize ) :
+  @Slice( Box<Ty> ) :
+  @Ref( Region, Box<Ty>, Mutability ) :
+  @RawPtr( Box<Ty>, Mutability ) :
+  @Fn( FnSig ) :
+  @Path( String, GenericArgs ) :
+  @Param( usize ) :
+  @Infer( usize ) :
+  @Never :
+  @Error :
+{/enum: Ty}
+pub {enum: Const}
+  @Scalar( u128, Ty ) :
+  @ZeroSized( Ty ) :
+  @Aggregate( Vec<Const>, Ty ) :
+  @Unevaluated( String ) :
+  @Str( String ) :
+  @ExternStatic( String, Ty ) :
+{/enum: Const}
+pub {type: LocalId}
+  @alias :: usize :
+{/type: LocalId}
+pub {type: BasicBlockId}
+  @alias :: usize :
+{/type: BasicBlockId}
+pub {enum: PlaceElem}
+  @Field( usize, Option<Ty> ) :
+  @Index( LocalId, usize, bool ) :
+  @Subslice( LocalId, LocalId ) :
+  @Deref :
+  @Downcast( usize ) :
+{/enum: PlaceElem}
+pub {struct: Place}
+  @local :: LocalId :
+  @projection :: Vec<PlaceElem> :
+{/struct: Place}
+pub {enum: Operand}
+  @Copy( Place ) :
+  @Move( Place ) :
+  @Constant( Const ) :
+{/enum: Operand}
+pub {enum: BinOp}
+  @Add :
+  @Sub :
+  @Mul :
+  @Div :
+  @Rem :
+  @BitAnd :
+  @BitOr :
+  @BitXor :
+  @Shl :
+  @Shr :
+  @Eq :
+  @Ne :
+  @Lt :
+  @Gt :
+  @Le :
+  @Ge :
+{/enum: BinOp}
+pub {enum: UnOp}
+  @Neg :
+  @Not :
+{/enum: UnOp}
+pub {enum: CastKind}
+  @IntToInt :
+  @FloatToFloat :
+  @IntToFloat :
+  @FloatToInt :
+  @PtrToInt :
+  @IntToPtr :
+  @Misc :
+{/enum: CastKind}
+pub {enum: AggregateKind}
+  @Tuple :
+  @Struct :
+  @Enum :
+  @Array :
+  @Closure :
+{/enum: AggregateKind}
+pub {enum: Rvalue}
+  @Use( Operand ) :
+  @BinaryOp( BinOp, Operand, Operand ) :
+  @UnaryOp( UnOp, Operand ) :
+  @Ref( Region, Mutability, Place ) :
+  @AddressOf( Mutability, Place ) :
+  @Cast( CastKind, Operand, Ty ) :
+  @Aggregate( AggregateKind, Option<String>, Vec<Operand> ) :
+  @Discriminant( Place ) :
+  @Repeat( Operand, usize ) :
+  @Len( Place ) :
+{/enum: Rvalue}
+pub {enum: Statement}
+  @Assign( Place, Rvalue ) :
+  @StorageLive( LocalId ) :
+  @StorageDead( LocalId ) :
+  @Nop :
+  @SetStatic( String, Rvalue ) :
+{/enum: Statement}
+pub {struct: SwitchTargets}
+  @values :: Vec<(i128, BasicBlockId)> :
+  @otherwise :: BasicBlockId :
+{/struct: SwitchTargets}
+pub {enum: Terminator}
+  @Goto( BasicBlockId ) :
+  @SwitchInt( Operand, SwitchTargets ) :
+  @Return :
+  @Unreachable :
+  @Drop( Place, BasicBlockId, Option<BasicBlockId> ) :
+  @Call( Operand, Vec<Operand>, Option<Place>, Option<BasicBlockId> ) :
+  @Assert( Operand, bool, BasicBlockId, String ) :
+{/enum: Terminator}
+pub {struct: Local}
+  @id :: LocalId :
+  @ty :: Ty :
+  @mutability :: Mutability :
+  @name :: Option<String> :
+  @source_info :: Option<Span> :
+{/struct: Local}
+pub {struct: BasicBlock}
+  @id :: BasicBlockId :
+  @statements :: Vec<Statement> :
+  @terminator :: Option<Terminator> :
+  @is_cleanup :: bool :
+{/struct: BasicBlock}
+pub {struct: MirBody}
+  @locals :: Vec<Local> :
+  @basic_blocks :: Vec<BasicBlock> :
+  @arg_count :: usize :
+  @return_local :: LocalId :
+{/struct: MirBody}
+pub {struct: MirFn}
+  @name :: String :
+  @params :: Vec<(String, Ty)> :
+  @return_type :: Ty :
+  @body :: Option<MirBody> :
+  @generics :: Option<Generic> :
+  @where_clauses :: Vec<WherePredicate> :
+  @is_async :: bool :
+  @span :: Option<Span> :
+{/struct: MirFn}
+pub {struct: MirStruct}
+  @name :: String :
+  @fields :: Vec<(Option<String>, Ty)> :
+  @kind :: String :
+  @generics :: Option<Generic> :
+  @span :: Option<Span> :
+{/struct: MirStruct}
+pub {struct: MirEnum}
+  @name :: String :
+  @variants :: Vec<(String, String, Vec<(Option<String>, Ty)>)> :
+  @generics :: Option<Generic> :
+  @span :: Option<Span> :
+{/struct: MirEnum}
+pub {struct: MirTrait}
+  @name :: String :
+  @methods :: Vec<MirFn> :
+  @associated_types :: Vec<String> :
+  @supertraits :: Vec<String> :
+  @generics :: Option<Generic> :
+  @span :: Option<Span> :
+{/struct: MirTrait}
+pub {struct: MirImpl}
+  @trait_name :: Option<String> :
+  @self_type_name :: String :
+  @methods :: Vec<MirFn> :
+  @associated_types :: Dict<String, Ty> :
+  @generics :: Option<Generic> :
+  @span :: Option<Span> :
+{/struct: MirImpl}
+pub {struct: MirConst}
+  @name :: String :
+  @ty :: Ty :
+  @value :: Option<Const> :
+  @span :: Option<Span> :
+{/struct: MirConst}
+pub {struct: MirStatic}
+  @name :: String :
+  @ty :: Ty :
+  @value :: Option<Const> :
+  @is_mut :: bool :
+  @span :: Option<Span> :
+{/struct: MirStatic}
+pub {struct: MirTypeAlias}
+  @name :: String :
+  @ty :: Ty :
+  @generics :: Option<Generic> :
+  @span :: Option<Span> :
+{/struct: MirTypeAlias}
+pub {enum: MirItem}
+  @Fn( MirFn ) :
+  @Struct( MirStruct ) :
+  @Enum( MirEnum ) :
+  @Trait( MirTrait ) :
+  @Impl( MirImpl ) :
+  @Const( MirConst ) :
+  @Static( MirStatic ) :
+  @TypeAlias( MirTypeAlias ) :
+{/enum: MirItem}
+pub {struct: MirCrate}
+  @items :: Vec<MirItem> :
+  @name :: String :
+{/struct: MirCrate}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      249

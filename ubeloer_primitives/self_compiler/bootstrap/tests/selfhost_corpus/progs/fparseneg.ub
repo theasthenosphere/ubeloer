@@ -1,0 +1,7 @@
+// FEATURE TWIN: negative float parse "-2.25" -> -2.25 (leading '-' sign handling).
+// Round-trips through *2.0 to also exercise f64 arithmetic on the parsed value. 112.
+fn main() -> i32 {
+    let x: f64 = "-2.25".parse::<f64>().unwrap();
+    let d: f64 = x * 2.0;
+    if x > -2.26 && x < -2.24 && d > -4.51 && d < -4.49 { 112 } else { 0 }
+}

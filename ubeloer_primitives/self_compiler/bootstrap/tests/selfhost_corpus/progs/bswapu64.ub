@@ -1,0 +1,1 @@
+fn main() -> i32 { let x:u64=72623859790382856u64; println!("{}", x.swap_bytes()); 0 }

@@ -1,0 +1,6 @@
+// format! general desugar -- escaped braces {{ }} around a hole: "{{{}}}" -> "{5}".
+// Verifies {{ -> '{', }} -> '}' unescape (same as println! interleaving). Expect 38.
+fn main() -> i32 {
+    let a = format!("{{{}}}", 5);
+    if a == String::from("{5}") && a.len() == 3 { 38 } else { 1 }
+}

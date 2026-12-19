@@ -1,0 +1,6 @@
+// B9-phase1: operator overloading. `a + b` on a user struct with `impl Add`
+// desugars to P::add(a, b) instead of a primitive integer add of two struct
+// pointers (which was garbage -> SIGSEGV on the next field deref).
+struct P { x: i32, y: i32 }
+impl Add for P { fn add(self, o: P) -> P { P { x: self.x + o.x, y: self.y + o.y } } }
+fn main() -> i32 { let a = P { x: 2, y: 3 }; let b = P { x: 4, y: 1 }; let c = a + b; c.x + c.y }

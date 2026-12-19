@@ -1,0 +1,25 @@
+// TWIN: a Vec<String> struct FIELD renders each element Debug-QUOTED. struct
+// Strs { names: Vec<String> } with names = ["a","b"] MUST build the exact 26 bytes
+// `Strs { names: ["a", "b"] }` -- the element render routes through the same
+// scalar-by-type helper as a bare stringy field, so String elements are wrapped in
+// double-quotes (`"a"`, `"b"`) and joined by `, `. Expected bytes hand-computed
+// below (NON-circular: they encode the RIGHT answer matching Rust derive(Debug),
+// independent of compiler output). Baseline @96bdd4f: container fields refuse ->
+// empty String -> len 0 != 26 -> exit 1. Fixed -> exit 73.
+struct Strs { names: Vec<String> }
+fn main() -> i32 {
+    let mut ns: Vec<String> = Vec::new();
+    ns.push(String::from("a"));
+    ns.push(String::from("b"));
+    let st = Strs { names: ns };
+    let out = format!("{:?}", st);
+    let by = out.as_bytes();
+    let exp: [u8; 26] = [83,116,114,115,32,123,32,110,97,109,101,115,58,32,91,34,97,34,44,32,34,98,34,93,32,125];
+    let mut ok = out.len() == 26;
+    let mut i = 0;
+    while i < 26 {
+        if ok && by[i] != exp[i] { ok = false; }
+        i = i + 1;
+    }
+    if ok { 73 } else { 1 }
+}

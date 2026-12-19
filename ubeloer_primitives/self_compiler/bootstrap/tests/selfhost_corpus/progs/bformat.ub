@@ -1,0 +1,20 @@
+// b12 regression: format!("{}", <int>) builds a real String via the desugar to a
+// to_string call (linker -> __ubeloer_int_to_str) + the type-inference fix that types
+// format! as String so `let s = format!(..)` -> s.len() dispatches String::len (not the
+// noop bare `len`). Covers a LITERAL int arg and a VARIABLE int arg; checks the byte
+// CONTENT, not just the length. UNFIXED native format! returns an empty String -> a.len()
+// != 2 -> exit 1 (not 88). NOTE: format! renders via the UNSIGNED int_to_str runtime, so
+// a negative arg prints its 2's-complement (same as to_string); use println! for signed.
+fn main() -> i32 {
+    let a = format!("{}", 42);
+    let ab = a.as_bytes();
+    let n: i32 = 70000;
+    let b = format!("{}", n);
+    let bb = b.as_bytes();
+    if a.len() == 2 && ab[0] == 52 && ab[1] == 50
+        && b.len() == 5 && bb[0] == 55 && bb[4] == 48 {
+        88
+    } else {
+        1
+    }
+}

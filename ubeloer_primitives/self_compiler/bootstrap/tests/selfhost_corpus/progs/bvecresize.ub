@@ -1,0 +1,7 @@
+// b05b -- `Vec::resize(n, v)` grow+fill (was a no-op). [1,2].resize(4,7) -> [1,2,7,7];
+// len*10 + last = 40 + 7 = 47. Pins canon == stage2 == 47.
+fn main() -> i32 {
+    let mut v = vec![1, 2];
+    v.resize(4, 7);
+    (v.len() as i32) * 10 + v[3]
+}

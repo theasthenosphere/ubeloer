@@ -1,0 +1,17 @@
+// R194 BUG A -- un-annotated `let got = <place-expr>` + a binding-arm match.
+// A `let got = x` (local-read RHS, no annotation) leaves got's type Infer (infer_expr
+// is unreliable for place exprs). `match got { z => .. }` (a lone binding arm, no
+// literal/range/variant to supply a scalar signal) then read is_scalar=false ->
+// Rvalue::Discriminant(got) -> codegen LoadMem[got+0] DEREFS the scalar VALUE as a
+// pointer -> SIGSEGV. Fix: lower_match treats an Infer scrutinee with NO enum-variant
+// arm as the memory-safe scalar case (the binding arm copies the value regardless).
+// Pins == 63.
+fn main() -> i32 {
+    let x: i64 = 51;
+    let got = x;                          // untyped local-read RHS -> Infer
+    let out = match got { z => z + 1 };   // binding-arm match on Infer scrutinee -> 52
+    let y: i64 = 10;
+    let got2 = y;                         // untyped local-read RHS -> Infer
+    let out2 = match got2 { w => w + 1 }; // 11
+    (out + out2) as i32                   // exit 63
+}

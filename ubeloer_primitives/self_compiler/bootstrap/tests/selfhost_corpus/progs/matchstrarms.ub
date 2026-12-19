@@ -1,0 +1,42 @@
+// `match` on a STRING scrutinee dispatches per-arm. Regression twin for the silent-wrong
+// where EVERY string arm was dropped and control always fell to the wildcard: the
+// literal-pattern -> switch-value converter handled Int/Bool/Char/Byte and ended in an
+// EMPTY `_` catch-all, so a String pattern produced no switch value and the guarded emit
+// was skipped entirely. `s == "b"` was correct the whole time -- only match-arm dispatch
+// had no path to the comparison. Fixed by lowering a str scrutinee to a sequential
+// compare-chain over the proven `==` path instead of SwitchInt.
+// Pins ALL THREE cases, because a test that only checked the wildcard would have passed
+// before the fix: first arm, a middle arm, and the genuine fallthrough.
+fn pick(s: &str) -> i64 {
+    match s {
+        "alpha" => 1,
+        "beta"  => 2,
+        "gamma" => 4,
+        _       => 8,
+    }
+}
+// Or-pattern arms carry most of the load-bearing string matches in the compiler's own
+// source (container/Option/str method dispatch, the linker's short CLI flags), so they
+// get their own case: every alternative must select the SAME body, and a non-listed
+// string must still reach the catch-all.
+fn kind(s: &str) -> i64 {
+    match s {
+        "pop" | "pop_back" | "pop_front" => 1,
+        "len" | "is_empty"               => 2,
+        _                                => 4,
+    }
+}
+// Weights are powers of two so each arm occupies its own bit of the exit code and a
+// wrong dispatch cannot alias a right one. Exit status is 8-bit, so the total stays < 256.
+fn main() -> i32 {
+    let mut n: i64 = 0;
+    n = n + pick("alpha") * 1;    // first arm        -> 1   (was 8)
+    n = n + pick("beta")  * 2;    // middle arm       -> 4   (was 16)
+    n = n + pick("gamma") * 4;    // last named arm   -> 16  (was 32)
+    n = n + pick("delta") * 8;    // real fallthrough -> 64  (unchanged)
+    n = n + kind("pop")       * 1;  // first alternative of an Or-arm  -> 1
+    n = n + kind("pop_front") * 2;  // LAST alternative of that arm    -> 2
+    n = n + kind("is_empty")  * 8;  // second Or-arm                   -> 16
+    n = n + kind("zzz")       * 16; // catch-all still reachable       -> 64
+    n as i32                      // 168 correct; 85 = Or-arms dead; 120 = every arm dead
+}

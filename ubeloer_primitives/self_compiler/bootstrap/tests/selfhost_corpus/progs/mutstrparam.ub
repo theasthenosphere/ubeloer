@@ -1,0 +1,11 @@
+// R222 (item I) regression: push_str on a `&mut String` FUNCTION PARAMETER must
+// propagate to the caller. app appends "M" twice through &mut out, so out = "MM"
+// (len 2). Pre-R222 this returned 0 (the callee rebound its private pointer copy,
+// lost on return). Deterministic expected exit = 2. (canon == stage2 == 2.)
+fn app(s: &mut String) { s.push_str("M"); }
+fn main() -> i32 {
+    let mut out = String::from("");
+    app(&mut out);
+    app(&mut out);
+    out.len() as i32
+}

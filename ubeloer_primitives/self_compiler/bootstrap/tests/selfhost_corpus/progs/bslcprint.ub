@@ -1,0 +1,8 @@
+// Range-slice local index used where its TYPE is needed: `println!("{}", s[1])`.
+// Pre-fix printed the UNPRINTABLE sentinel (result local left Infer). The slice local is
+// now registered in inferred_vec so fmt_arg_int_ty resolves s[1]'s element type. Prints v[2].
+fn main() {
+    let v = vec![10, 20, 30, 40, 50];
+    let s = &v[1..4];
+    println!("{}", s[1]);
+}

@@ -1,0 +1,9 @@
+// R217 Part 2 -- `for x in a.iter()` over a fixed-array [T;N] LOCAL. Same box-direct fix as
+// refarrayiter: the `.iter()` receiver was `.as_ref()`-peeled corrupt so R155 was skipped.
+// 10+20+30+40 = 100.
+fn main() -> i32 {
+    let a: [i64; 4] = [10, 20, 30, 40];
+    let mut s: i64 = 0;
+    for x in a.iter() { s = s + *x; }
+    s as i32
+}

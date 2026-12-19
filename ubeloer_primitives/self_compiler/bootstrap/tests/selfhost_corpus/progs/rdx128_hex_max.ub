@@ -1,0 +1,8 @@
+// 128-bit radix Display ({:x}) of u128 — walks the {lo,hi} carrier MSB-first,
+// base_bits at a time (drop-hi bug: single-word path rendered only the low word).
+fn main() -> i32 {
+    let x: u128 = 340282366920938463463374607431768211455;
+    let s: String = format!("{:x}", x);
+    println!("{}", s);
+    0
+}

@@ -1,0 +1,194 @@
+// =============================================================================
+// std_io.ub -- REFERENCE snippet: native-safe typed wrappers over __ubeloer_syscallN.
+// =============================================================================
+// SEE ALSO (B10 std::io/std::net ergonomic layer): the raw sys_*/try_* wrappers below are
+// promoted into reusable Result-returning structs in the stdlib modules --
+//   stdlib/io/mod.ub  : File { fd } + open_at/create_at/read_at/write_at/seek/close + IoError
+//   stdlib/net/mod.ub : TcpStream / TcpListener { fd } + connect_at/bind_at/accept_at/
+//                       send_at/recv_at + make_sockaddr_in + NetError
+// (each with a byte-identical *_sigil.ub twin). Because there is no `use` import, consumption
+// is copy-paste/prelude-prepend, exactly like this file. The hermetic round-trips are pinned
+// as selfhost-corpus regression twins: io_file_{rust,sigil}.ub + net_socketpair_{rust,sigil}.ub.
+//
+// This is USER SOURCE, not part of the compiler bundle. It is NOT built into any ELF by
+// tools/build_full_native.py, NOT registered in the selfhost corpus, and requires ZERO
+// compiler change and ZERO backend work (no R171-class internal fix): the __ubeloer_syscallN
+// symbols are already routed to the embedded syscall bodies (emit/elf/crate_to_elf.ub
+// emit_syscall_bodies + syscall_stub_index name-route), so any user prog may call them
+// UNDECLARED -- in BOTH the Rust and the {fn}-sigil dialect. e1_fileio.ub / e1_fileio_sigil.ub
+// are the proven, byte-identical twin that exercises the FILE arm of this API.
+//
+// x86-64 syscall numbers used below:
+//   read=0 write=1 open=2 close=3 lseek=8 mmap=9
+//   socket=41 connect=42 accept=43 sendto=44 recvfrom=45 shutdown=48 bind=49 listen=50
+//   socketpair=53 setsockopt=54
+// open() flags/mode:  O_RDONLY=0   O_WRONLY|O_CREAT|O_TRUNC=577   mode 0644=420
+// socket() args:      AF_UNIX=1    AF_INET=2    SOCK_STREAM=1
+//
+// CALLING CONVENTION (see emit_syscall_bodies): __ubeloer_syscallN(nr, a1, .. aN) puts `nr`
+// in rax and shifts the SysV arg regs into the Linux syscall arg regs, then `syscall; ret`.
+// A raw usize IS the pointer argument: store_byte casts an address to &mut u8 and derefs to
+// write a byte; load_byte casts to &u8 and derefs to read one. Buffers come from an mmap'd
+// page (sys_mmap_anon) -- a .ub string literal is [u32 len][bytes] with NO trailing NUL, so a
+// path for open() is assembled byte-by-byte with a trailing 0 (see nul_path below).
+// =============================================================================
+
+// ---- raw memory primitives (a usize address is the buffer) ------------------
+fn store_byte(addr: usize, val: u8) -> usize {
+    let ptr: &mut u8 = addr as &mut u8;
+    *ptr = val;
+    addr + 1
+}
+fn load_byte(addr: usize) -> u8 {
+    let ptr: &u8 = addr as &u8;
+    *ptr
+}
+
+// ---- anonymous scratch page: mmap(NULL, size, PROT_READ|WRITE, MAP_PRIVATE|ANON, -1, 0) --
+fn sys_mmap_anon(size: usize) -> usize {
+    __ubeloer_syscall6(9, 0, size, 3, 34, 0 - 1, 0) as usize
+}
+
+// ---- nul_path: write a caller byte at `dst`, returning dst+1 (thread it), then terminate --
+// Usage pattern (assemble "/tmp/x\0" into an mmap page):
+//   let base: usize = sys_mmap_anon(4096);
+//   let mut q: usize = base;
+//   q = store_byte(q, 47); q = store_byte(q, 116); ...   // path bytes
+//   q = nul_path(q);                                     // trailing NUL
+//   let fd: i32 = sys_open(base, 577, 420);              // base is the NUL-terminated path
+fn nul_path(dst: usize) -> usize {
+    store_byte(dst, 0)
+}
+
+// ---- FILE syscalls ----------------------------------------------------------
+fn sys_open(path: usize, flags: usize, mode: usize) -> i32 {
+    __ubeloer_syscall3(2, path, flags, mode) as i32
+}
+fn sys_read(fd: i32, buf: usize, n: usize) -> isize {
+    __ubeloer_syscall3(0, fd as usize, buf, n)
+}
+fn sys_write(fd: i32, buf: usize, n: usize) -> isize {
+    __ubeloer_syscall3(1, fd as usize, buf, n)
+}
+fn sys_close(fd: i32) -> i32 {
+    __ubeloer_syscall1(3, fd as usize) as i32
+}
+fn sys_lseek(fd: i32, off: isize, whence: usize) -> isize {
+    __ubeloer_syscall3(8, fd as usize, off as usize, whence)
+}
+
+// ---- SOCKET family (E4) -----------------------------------------------------
+// socket(AF_INET=2, SOCK_STREAM=1, 0) -> fd. Proven to return a real fd (fd 3) via
+// (fcall __ubeloer_syscall3 41 2 1 0).
+fn sys_socket(domain: usize, ty: usize, proto: usize) -> i32 {
+    __ubeloer_syscall3(41, domain, ty, proto) as i32
+}
+fn sys_bind(fd: i32, addr: usize, addrlen: usize) -> i32 {
+    __ubeloer_syscall3(49, fd as usize, addr, addrlen) as i32
+}
+fn sys_listen(fd: i32, backlog: usize) -> i32 {
+    __ubeloer_syscall2(50, fd as usize, backlog) as i32
+}
+fn sys_accept(fd: i32, addr: usize, addrlen: usize) -> i32 {
+    __ubeloer_syscall3(43, fd as usize, addr, addrlen) as i32
+}
+fn sys_connect(fd: i32, addr: usize, addrlen: usize) -> i32 {
+    __ubeloer_syscall3(42, fd as usize, addr, addrlen) as i32
+}
+// socketpair(domain, type, protocol, &fds) -> 0; fds is an int[2] (2x i32) in an mmap page.
+// AF_UNIX=1 + SOCK_STREAM=1 gives a hermetic in-kernel connected byte-stream pair (no network)
+// -- proven by e4_socketpair.ub / e4_socketpair_sigil.ub (byte-identical twin, exit 42).
+fn sys_socketpair(domain: usize, ty: usize, proto: usize, fds: usize) -> i32 {
+    __ubeloer_syscall4(53, domain, ty, proto, fds) as i32
+}
+// send/recv == sendto/recvfrom with a NULL dest-addr (addr=0, addrlen=0).
+fn sys_send(fd: i32, buf: usize, n: usize, flags: usize) -> isize {
+    __ubeloer_syscall6(44, fd as usize, buf, n, flags, 0, 0)
+}
+fn sys_recv(fd: i32, buf: usize, n: usize, flags: usize) -> isize {
+    __ubeloer_syscall6(45, fd as usize, buf, n, flags, 0, 0)
+}
+fn sys_shutdown(fd: i32, how: usize) -> i32 {
+    __ubeloer_syscall2(48, fd as usize, how) as i32
+}
+fn sys_setsockopt(fd: i32, level: usize, optname: usize, optval: usize, optlen: usize) -> i32 {
+    __ubeloer_syscall5(54, fd as usize, level, optname, optval, optlen) as i32
+}
+
+// ---- Result<i32,i32> wrappers: Ok(fd)/Err(errno) over the fd-returning syscalls ----------
+// A Linux syscall reports failure by returning a NEGATIVE errno (e.g. -2 = ENOENT, -13 = EACCES)
+// -- there is no errno global here. These thin wrappers turn that convention into a real
+// Result<i32,i32>: Ok(r) when the raw return is >= 0, else Err(0 - r) (the POSITIVE errno). They
+// compose with the `?` operator inside a Result-returning user fn, so a fd-producing sequence
+// reads top-to-bottom and short-circuits on the first failure with the exact errno. Result is a
+// BUILTIN (no `enum Result` decl), Ok/Err are enum ctors, and `?` lowers natively via
+// mir::lower_try -- proven end-to-end by cresult.ub / cresult_sigil.ub (byte-identical twin,
+// exit 93, both the Ok and Err `?` paths). The `0 - r` errno negation uses only sub (the sigil
+// op-line arithmetic set), so each wrapper has a byte-identical {fn}-sigil form. Example:
+//   fn open_ro_then_close(path: usize) -> Result<i32, i32> {
+//       let fd: i32 = try_open(path, 0, 0)?;   // O_RDONLY; Err(errno) short-circuits here
+//       try_close(fd)                          // Ok(0) on success
+//   }
+fn try_open(path: usize, flags: usize, mode: usize) -> Result<i32, i32> {
+    let fd: i32 = sys_open(path, flags, mode);
+    if fd < 0 { Err(0 - fd) } else { Ok(fd) }
+}
+fn try_close(fd: i32) -> Result<i32, i32> {
+    let r: i32 = sys_close(fd);
+    if r < 0 { Err(0 - r) } else { Ok(r) }
+}
+fn try_socket(domain: usize, ty: usize, proto: usize) -> Result<i32, i32> {
+    let fd: i32 = sys_socket(domain, ty, proto);
+    if fd < 0 { Err(0 - fd) } else { Ok(fd) }
+}
+fn try_bind(fd: i32, addr: usize, addrlen: usize) -> Result<i32, i32> {
+    let r: i32 = sys_bind(fd, addr, addrlen);
+    if r < 0 { Err(0 - r) } else { Ok(r) }
+}
+fn try_listen(fd: i32, backlog: usize) -> Result<i32, i32> {
+    let r: i32 = sys_listen(fd, backlog);
+    if r < 0 { Err(0 - r) } else { Ok(r) }
+}
+fn try_accept(fd: i32, addr: usize, addrlen: usize) -> Result<i32, i32> {
+    let r: i32 = sys_accept(fd, addr, addrlen);
+    if r < 0 { Err(0 - r) } else { Ok(r) }
+}
+fn try_connect(fd: i32, addr: usize, addrlen: usize) -> Result<i32, i32> {
+    let r: i32 = sys_connect(fd, addr, addrlen);
+    if r < 0 { Err(0 - r) } else { Ok(r) }
+}
+
+// ---- sockaddr_in constructor (E4) -------------------------------------------
+// make_sockaddr_in: assemble a 16-byte `struct sockaddr_in` at `buf` for connect()/bind():
+//   [0..1]  sin_family = AF_INET (2), a u16 in HOST/LE order -> bytes {2, 0}
+//   [2..3]  sin_port    = BIG-ENDIAN (network order) -> {port/256, port%256}
+//   [4..7]  sin_addr    = BIG-ENDIAN dotted quad a.b.c.d (127.0.0.1 -> {127,0,0,1})
+//   [8..15] 8 zero pad
+// The sigil op-lines have only add/sub/mul/div/rem (no shift/mask), so the big-endian port
+// split is (port / 256) hi, (port % 256) lo -- no bitwise op required. Proven by
+// docs/examples/e4_tcp_client.ub against a live 127.0.0.1 TCP server (agent-verified round-trip).
+// Usage:
+//   let base: usize = sys_mmap_anon(4096);
+//   make_sockaddr_in(base, 8071, 127, 0, 0, 1);   // 127.0.0.1:8071
+//   let fd: i32 = sys_socket(2, 1, 0);            // AF_INET, SOCK_STREAM
+//   sys_connect(fd, base, 16);
+fn make_sockaddr_in(buf: usize, port: usize, a: u8, b: u8, c: u8, d: u8) -> usize {
+    let p: usize = buf;
+    p = store_byte(p, 2);
+    p = store_byte(p, 0);
+    p = store_byte(p, (port / 256) as u8);
+    p = store_byte(p, (port % 256) as u8);
+    p = store_byte(p, a);
+    p = store_byte(p, b);
+    p = store_byte(p, c);
+    p = store_byte(p, d);
+    p = store_byte(p, 0);
+    p = store_byte(p, 0);
+    p = store_byte(p, 0);
+    p = store_byte(p, 0);
+    p = store_byte(p, 0);
+    p = store_byte(p, 0);
+    p = store_byte(p, 0);
+    p = store_byte(p, 0);
+    p
+}

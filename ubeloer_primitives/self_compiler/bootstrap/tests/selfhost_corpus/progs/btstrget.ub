@@ -1,0 +1,8 @@
+// BTreeMap<String,V> storage subset (get): String-key get returns the right value.
+// (String-key ORDERED ITERATION is deferred -- scalar keys only for ordering.)
+fn main() -> i32 {
+    let mut m: BTreeMap<String, i32> = BTreeMap::new();
+    m.insert(String::from("b"), 20);
+    m.insert(String::from("a"), 10);
+    match m.get(&String::from("a")) { Some(x) => *x, None => 0 }
+}

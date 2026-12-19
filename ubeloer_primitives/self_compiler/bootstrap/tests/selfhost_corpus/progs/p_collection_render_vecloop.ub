@@ -1,0 +1,12 @@
+// HAZARD: elementwise print of a Vec<i64> between two markers.
+fn main() -> i32 {
+    println!("BEGIN");
+    let v: Vec<i64> = vec![7, 14, 21];
+    let mut i = 0;
+    while i < 3 {
+        println!("e={}", v[i]);
+        i = i + 1;
+    }
+    println!("END");
+    0
+}

@@ -1,0 +1,229 @@
+// B10 std::io ERGONOMIC twin (FULLY-sigil-block): the BEHAVIORAL twin of io_file_rust.ub
+// (same hermetic /tmp round-trip, same exit 42) written entirely in {fn}/{enum}/op-line sigil.
+// Sigil has NO method-call surface yet, so this cannot be a byte-identical AST twin of the
+// struct/method form; instead it exercises the SAME error-handling ergonomics over the
+// free-function try_* + Result + `?` (try) subset + a typed IoError enum. Both producers must
+// agree on exit code (42) under the crucible canon-vs-stage2 parity pass.
+//
+//   {enum: IoError} .. {/enum}          == enum IoError { .. }
+//   @fw :: i32 : (try (fcall try_open_io ..))   == let fw = try_open_io(..)?;
+//   {flow: n} !kind : match ..          == let n = match round_trip(..) { Ok(k)=>.., Err(e)=>.. }
+// Path "/tmp/ub_b10_iofile.bin" assembled store_byte-by-store_byte; bytes {7,11,24}
+// written+read+summed = 42, folded with the returned count n so a short-write can't alias 42.
+
+{fn: store_byte}
+  {params}
+    @addr :: usize :
+    @val :: u8 :
+  {/params}
+  @ret :: usize :
+  @ptr :: &mut u8 : (cast addr &mut u8)
+  !set (deref ptr) : val
+  ~result :: usize : (add addr 1)
+{/fn: store_byte}
+
+{fn: load_byte}
+  {params}
+    @addr :: usize :
+  {/params}
+  @ret :: u8 :
+  @ptr :: &u8 : (cast addr &u8)
+  ~result :: u8 : (deref ptr)
+{/fn: load_byte}
+
+{fn: sys_mmap_anon}
+  {params}
+    @size :: usize :
+  {/params}
+  @ret :: usize :
+  ~result :: usize : (cast (fcall __ubeloer_syscall6 9 0 size 3 34 (sub 0 1) 0) usize)
+{/fn: sys_mmap_anon}
+
+{fn: sys_open}
+  {params}
+    @path :: usize :
+    @flags :: usize :
+    @mode :: usize :
+  {/params}
+  @ret :: i32 :
+  ~result :: i32 : (cast (fcall __ubeloer_syscall3 2 path flags mode) i32)
+{/fn: sys_open}
+
+{fn: sys_read}
+  {params}
+    @fd :: i32 :
+    @buf :: usize :
+    @n :: usize :
+  {/params}
+  @ret :: isize :
+  ~result :: isize : (fcall __ubeloer_syscall3 0 (cast fd usize) buf n)
+{/fn: sys_read}
+
+{fn: sys_write}
+  {params}
+    @fd :: i32 :
+    @buf :: usize :
+    @n :: usize :
+  {/params}
+  @ret :: isize :
+  ~result :: isize : (fcall __ubeloer_syscall3 1 (cast fd usize) buf n)
+{/fn: sys_write}
+
+{fn: sys_close}
+  {params}
+    @fd :: i32 :
+  {/params}
+  @ret :: i32 :
+  ~result :: i32 : (cast (fcall __ubeloer_syscall1 3 (cast fd usize)) i32)
+{/fn: sys_close}
+
+{enum: IoError}
+  @NotFound :
+  @PermissionDenied :
+  @AlreadyExists :
+  @UnexpectedEof :
+  @Other :
+{/enum: IoError}
+
+{fn: errno_to_io}
+  {params}
+    @e :: i32 :
+  {/params}
+  @ret :: IoError :
+  {flow: result}
+    !kind : if
+    !cond : eq e 2
+    {then}
+      ~result :: IoError : IoError::NotFound
+    {/then}
+    {else}
+      ~result :: IoError : IoError::Other
+    {/else}
+  {/flow: result}
+{/fn: errno_to_io}
+
+{fn: try_open_io}
+  {params}
+    @path :: usize :
+    @flags :: usize :
+    @mode :: usize :
+  {/params}
+  @ret :: Result<i32, IoError> :
+  @fd :: i32 : (fcall sys_open path flags mode)
+  {flow: result}
+    !kind : if
+    !cond : lt fd 0
+    {then}
+      ~result :: Result<i32, IoError> : (fcall Err (fcall errno_to_io (sub 0 fd)))
+    {/then}
+    {else}
+      ~result :: Result<i32, IoError> : (fcall Ok fd)
+    {/else}
+  {/flow: result}
+{/fn: try_open_io}
+
+{fn: try_write_io}
+  {params}
+    @fd :: i32 :
+    @buf :: usize :
+    @n :: usize :
+  {/params}
+  @ret :: Result<usize, IoError> :
+  @w :: isize : (fcall sys_write fd buf n)
+  {flow: result}
+    !kind : if
+    !cond : lt w 0
+    {then}
+      ~result :: Result<usize, IoError> : (fcall Err (fcall errno_to_io (cast (sub 0 w) i32)))
+    {/then}
+    {else}
+      ~result :: Result<usize, IoError> : (fcall Ok (cast w usize))
+    {/else}
+  {/flow: result}
+{/fn: try_write_io}
+
+{fn: try_read_io}
+  {params}
+    @fd :: i32 :
+    @buf :: usize :
+    @n :: usize :
+  {/params}
+  @ret :: Result<usize, IoError> :
+  @r :: isize : (fcall sys_read fd buf n)
+  {flow: result}
+    !kind : if
+    !cond : lt r 0
+    {then}
+      ~result :: Result<usize, IoError> : (fcall Err (fcall errno_to_io (cast (sub 0 r) i32)))
+    {/then}
+    {else}
+      ~result :: Result<usize, IoError> : (fcall Ok (cast r usize))
+    {/else}
+  {/flow: result}
+{/fn: try_read_io}
+
+{fn: round_trip}
+  {params}
+    @path :: usize :
+    @data :: usize :
+    @back :: usize :
+  {/params}
+  @ret :: Result<usize, IoError> :
+  @fw :: i32 : (try (fcall try_open_io path 577 420))
+  @w :: usize : (try (fcall try_write_io fw data 3))
+  @cw :: i32 : (fcall sys_close fw)
+  @fr :: i32 : (try (fcall try_open_io path 0 0))
+  @r :: usize : (try (fcall try_read_io fr back 3))
+  @cr :: i32 : (fcall sys_close fr)
+  ~result :: Result<usize, IoError> : (fcall Ok r)
+{/fn: round_trip}
+
+{fn: main}
+  @ret :: i32 :
+  @buf :: usize : (fcall sys_mmap_anon 4096)
+  @p :: usize : buf
+  !set p : (fcall store_byte p 47)
+  !set p : (fcall store_byte p 116)
+  !set p : (fcall store_byte p 109)
+  !set p : (fcall store_byte p 112)
+  !set p : (fcall store_byte p 47)
+  !set p : (fcall store_byte p 117)
+  !set p : (fcall store_byte p 98)
+  !set p : (fcall store_byte p 95)
+  !set p : (fcall store_byte p 98)
+  !set p : (fcall store_byte p 49)
+  !set p : (fcall store_byte p 48)
+  !set p : (fcall store_byte p 95)
+  !set p : (fcall store_byte p 105)
+  !set p : (fcall store_byte p 111)
+  !set p : (fcall store_byte p 102)
+  !set p : (fcall store_byte p 105)
+  !set p : (fcall store_byte p 108)
+  !set p : (fcall store_byte p 101)
+  !set p : (fcall store_byte p 46)
+  !set p : (fcall store_byte p 98)
+  !set p : (fcall store_byte p 105)
+  !set p : (fcall store_byte p 110)
+  !set p : (fcall store_byte p 0)
+  @d :: usize : (add buf 64)
+  !set d : (fcall store_byte d 7)
+  !set d : (fcall store_byte d 11)
+  !set d : (fcall store_byte d 24)
+  {flow: n}
+    !kind : match
+    !scrut : (fcall round_trip buf (add buf 64) (add buf 128))
+    {arm}
+      !pat : Ok(k)
+      ~body : (cast k i32)
+    {/arm}
+    {arm}
+      !pat : Err(e)
+      ~body : (sub 0 1)
+    {/arm}
+  {/flow: n}
+  @s0 :: i64 : (cast (fcall load_byte (add buf 128)) i64)
+  @s1 :: i64 : (cast (fcall load_byte (add buf 129)) i64)
+  @s2 :: i64 : (cast (fcall load_byte (add buf 130)) i64)
+  @sum :: i64 : (add (add s0 s1) s2)
+  ~result :: i32 : (cast (sub (add sum (cast n i64)) 3) i32)
+{/fn: main}

@@ -1,0 +1,7 @@
+// Format engine -- {:o} octal + {:X} uppercase hex in one multi-arg string.
+// 255 -> "377" and "FF". STDOUT "FF 377\n", exit 0. Sidecar-checked (fmteng_oct.out).
+fn main() -> i32 {
+    let n: i64 = 255;
+    println!("{:X} {:o}", n, n);
+    0
+}

@@ -1,0 +1,10 @@
+// format! WIDTH ({:0N}) with a computed signed negative (unary neg). Regression from
+// 966586a: rendered the unsigned magnitude (no sign, wrong digits). Fixed: sign derived
+// from the inferred expression type. -x width 5 with x=5 -> "-0005".
+// STDOUT "-0005\n", exit 0. Sidecar-checked (fmtf_cnegwid.out).
+fn main() -> i32 {
+    let x: i64 = 5;
+    let s: String = format!("{:05}", -x);
+    println!("{}", s);
+    0
+}

@@ -1,0 +1,2 @@
+// B3 float method: f64 .round() -> __ubeloer_fround (half AWAY from zero, Rust). round(2.5) = 3.
+fn main() -> i32 { let x: f64 = 2.5; x.round() as i32 }

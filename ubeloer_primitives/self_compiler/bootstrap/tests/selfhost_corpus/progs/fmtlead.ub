@@ -1,0 +1,7 @@
+// format! general desugar -- leading AND trailing literal, VARIABLE (not literal)
+// int arg. Exercises the local-int classifier path. Expect exit 36.
+fn main() -> i32 {
+    let n: i64 = 70000;
+    let a = format!("<{}>", n);
+    if a == String::from("<70000>") && a.len() == 7 { 36 } else { 1 }
+}

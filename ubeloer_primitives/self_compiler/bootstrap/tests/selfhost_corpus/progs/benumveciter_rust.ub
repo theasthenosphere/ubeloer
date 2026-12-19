@@ -1,0 +1,26 @@
+// Regression: `.iter()` over a Vec<u8> BOUND FROM AN ENUM VARIANT payload.
+// A match binding is neither a param, a struct field, nor a push-registered
+// byte-packed local, so vec_iter_stride historically fell to the DEFAULT 8-byte
+// stride and read a 1-byte-packed buffer OFF THE END into adjacent heap -- a
+// silent-wrong read whose garbage differed between canon and stage2 (a
+// canon!=stage2 parity divergence). Fixed by sizing the iterator stride from the
+// RESOLVED element type (u8 -> 1), the way index access already does.
+// rustc-derived oracle: fold over [85,66,67,33,126,7] with s = s*251 + x,
+// masked & 0xff = 156. A regression to stride-8 changes this (and diverges).
+enum Blob { Bytes(Vec<u8>), Tag(i64) }
+fn fold(b: &Blob) -> i64 {
+    match b {
+        Blob::Bytes(data) => {
+            let mut s: i64 = 0;
+            for x in data.iter() { s = s * 251 + *x as i64; }
+            s
+        }
+        Blob::Tag(_) => 0,
+    }
+}
+fn main() -> i32 {
+    let mut v: Vec<u8> = Vec::new();
+    v.push(85); v.push(66); v.push(67); v.push(33); v.push(126); v.push(7);
+    let b: Blob = Blob::Bytes(v);
+    (fold(&b) & 0xff) as i32
+}

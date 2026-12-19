@@ -1,0 +1,20 @@
+// vecu8for -- `for b in &data` over a BYTE-PACKED Vec<u8> must stride by 1, not 8. A
+// `Vec<u8>` grown by `.push(u8)` is byte-packed (push_byte, 1 byte/elem), but the counted
+// for-vec index loop hardcoded word-stride 8, so it read GARBAGE: v[0] loaded the qword at
+// byte offset 0 = 0x00030201 = 197121 (bytes [1,2,3] LE), then offsets 8/16 (out of the
+// 3-byte payload). Baseline @ddbc99e exit = 197121 truncated = 1 (wrong). Fix: a per-vec
+// STORAGE-mode registry (bytepacked_vec_locals) marks the push_byte receiver local so
+// lower_for_vec strides by 1 (VEC_GET_BYTE). The DEFAULT stays word-stride 8, so the
+// compiler's own UNANNOTATED word-stored buffers (const_emit's `buf`) are unperturbed.
+// Correct 1 + 2 + 3 = 6. Pins canon == stage2 == 6 (was 1 pre-fix).
+fn main() -> i32 {
+    let mut data: Vec<u8> = Vec::new();
+    data.push(1u8);
+    data.push(2u8);
+    data.push(3u8);
+    let mut s: i64 = 0;
+    for b in &data {
+        s = s + (*b as i64);
+    }
+    s as i32
+}

@@ -1,0 +1,8 @@
+// B5-phase2 twin (regression): find still returns the FIRST match.
+// "hello".find("l") -> Some(2).
+fn main() -> i32 {
+    match "hello".find("l") {
+        Some(i) => i as i32,
+        None => 99,
+    }
+}

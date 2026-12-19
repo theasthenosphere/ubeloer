@@ -1,0 +1,66 @@
+# UBELoER
+
+UBELoER is a self-hosting language compiler that emits native x86-64 ELF programs.
+The compiler supports an OS target. Operating systems and their SDKs are separate projects.
+GEODE is maintained separately.
+
+## Bootstrap
+
+Verify the Linux x86-64 RC2 seed from its directory.
+
+```sh
+cd ubeloer_primitives/self_compiler/bootstrap/seeds
+sha256sum -c SHA256SUMS
+```
+
+The seed accepts a source path and an output path. Run it only on trusted source.
+
+## Verification
+
+From the repository root run
+
+```sh
+bash tools/ci_check.sh inventory
+python3 -m pip install --require-hashes --only-binary=:all: -r tools/ci-requirements.txt
+bash tools/ci_check.sh proof
+```
+
+The full self-host corpus requires Linux x86-64 and additional resources.
+See the language reference under `ubeloer_primitives/self_compiler/docs/`.
+The optional Python bootstrap lane is frozen.
+
+## License
+
+UBELoER project code and documentation use Apache License 2.0.
+See LICENSE and NOTICE. Third-party material retains its own terms.
+
+## Native and corpus checks
+
+On Linux x86-64, set `SCRATCH` to an existing writable scratch directory and
+`TMPDIR` to the same directory. From the repository root run
+
+```sh
+SEED="$PWD/ubeloer_primitives/self_compiler/bootstrap/seeds/rc2.seed"
+CORPUS=ubeloer_primitives/self_compiler/bootstrap/tests/selfhost_corpus
+bash "$CORPUS/run_corpus.sh" "$SEED" "$SCRATCH/corpus"
+bash "$CORPUS/run_reject.sh" "$SEED"
+python3 tools/test_native_modules.py --compiler "$SEED"
+python3 tools/test_north_star_modules.py --compiler "$SEED"
+python3 tools/test_annotated_native.py --compiler "$SEED"
+```
+
+The reject suite records one known permissive case. The AnTT translator
+supports a restricted subset of annotated programs. Its checks do not establish
+correctness of the whole compiler.
+
+For a compiler rebuild, bundle the source and pass it to the seed. This can
+require substantial memory and several minutes on a Linux x86-64 machine.
+
+```sh
+python3 ubeloer_primitives/self_compiler/tools/bundle_sources.py "$SCRATCH/compiler.ub" --compact
+"$SEED" "$SCRATCH/compiler.ub" "$SCRATCH/next-compiler"
+sha256sum "$SEED" "$SCRATCH/next-compiler"
+```
+
+The native cryptographic modules are reference implementations. They have not
+been reviewed for side channels and are unsuitable for production secrets.

@@ -1,0 +1,6 @@
+// GATE-3 pattern-slice twin (Rust dialect): a match with an INCLUSIVE RANGE pattern arm.
+// `1..=9` -> Pattern::Range(Some(Lit(Int(1))), Some(Lit(Int(9))), inclusive:true). n=5 is
+// in [1,9] -> arm 1. Proves parse_sigil_pattern's `rangeinc(lo hi)` builds the IDENTICAL
+// Pattern::Range -> identical ELF as cpat_range_sigil. (Explicit `: i32` matches the sigil's
+// typed let so both ASTs carry Some(i32).) Exit = 1.
+fn main() -> i32 { let n: i32 = 5; match n { 1..=9 => 1, _ => 0 } }

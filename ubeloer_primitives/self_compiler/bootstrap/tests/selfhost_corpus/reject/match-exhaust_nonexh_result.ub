@@ -1,0 +1,12 @@
+// Non-exhaustive match on a Result scrutinee — `Ok` arm only, no `Err`, no catch-all.
+//
+// THE FIFTH BYPASS of the E0004 refusal, twin of match-exhaust_nonexh_option. Compiled, ran,
+// and returned 16 — an uninitialised value — with `r == Err(3)`.
+//
+// Pinned SEPARATELY from the Option case rather than folded into it. Sibling asymmetry is a
+// confirmed defect class in this tree: the Result-combinator bug closed earlier in this same
+// session was exactly that shape — `filter` received a guard and `map` never did. Option and
+// Result are tracked by two independent pairs of flags in the checker, so a regression could
+// plausibly hit one and not the other. One program covering both would pass while half the
+// rule was broken.
+fn main() -> i32 { let r: Result<i32, i32> = Err(3); let n = match r { Ok(x) => x }; n }

@@ -1,0 +1,8 @@
+// format! {:Nx} space-width COMBINED with hex (no zero flag). 255 in width 4 -> "  ff".
+// STDOUT "  ff\n", exit 0. Sidecar-checked (fmtf_wsx.out).
+fn main() -> i32 {
+    let h: i64 = 255;
+    let s: String = format!("{:4x}", h);
+    println!("{}", s);
+    0
+}

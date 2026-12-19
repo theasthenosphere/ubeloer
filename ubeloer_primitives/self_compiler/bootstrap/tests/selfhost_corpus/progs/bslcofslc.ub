@@ -1,0 +1,8 @@
+// Slice OF a slice: `let s=&v[1..5]; let t=&s[1..3]`. The slice-descriptor local is
+// re-sliced (its [desc+0] is deref'd for the sub-base). t=[30,40]. Oracle: 2*10+30+40 = 90.
+fn main() -> i32 {
+    let v = vec![10, 20, 30, 40, 50];
+    let s = &v[1..5];
+    let t = &s[1..3];
+    (t.len() as i32) * 10 + (t[0] + t[1]) as i32
+}

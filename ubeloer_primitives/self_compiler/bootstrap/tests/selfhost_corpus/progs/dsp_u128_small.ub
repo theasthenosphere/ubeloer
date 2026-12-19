@@ -1,0 +1,7 @@
+// {} Display of a SMALL u128 (fits in the low chunk) — must render byte-
+// identically to the old single-word i64::to_string path. STDOUT "12345\n".
+fn main() -> i32 {
+    let x: u128 = 12345;
+    println!("{}", x);
+    0
+}

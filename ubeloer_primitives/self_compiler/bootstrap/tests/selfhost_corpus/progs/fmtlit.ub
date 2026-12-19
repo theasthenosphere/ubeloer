@@ -1,0 +1,6 @@
+// format! general desugar -- pure literal, ZERO holes/args. UNFIXED -> empty.
+// Content + length checked. Expect exit 35.
+fn main() -> i32 {
+    let a = format!("hello");
+    if a == String::from("hello") && a.len() == 5 { 35 } else { 1 }
+}

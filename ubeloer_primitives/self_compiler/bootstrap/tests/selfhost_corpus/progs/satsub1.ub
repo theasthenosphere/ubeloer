@@ -1,0 +1,1 @@
+fn main() -> i32 { 20u8.saturating_sub(6u8) as i32 }

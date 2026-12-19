@@ -1,0 +1,8 @@
+// format! {:N} min field width, SPACE-padded, right-aligned. 42 in width 5 -> "   42".
+// STDOUT "   42\n", exit 0. Sidecar-checked (fmtf_wsp.out).
+fn main() -> i32 {
+    let a: i64 = 42;
+    let s: String = format!("{:5}", a);
+    println!("{}", s);
+    0
+}

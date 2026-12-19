@@ -1,0 +1,12 @@
+// GATE-3 slice-7' twin (sigil) -- THE MILESTONE: a COMPLETE array construct+index+cast fn
+// in PURE sigil, no Rust helper. {fn: main} whose body BUILDS the array via the new (arr ...)
+// literal form (slice-7'), INDEXES it via (index ...) (slice-6'), and CASTS via (cast ...)
+// (slice-7'). BYTE-IDENTICAL to carr.ub -> identical ELF:
+//   @a :: [i64;3] : (arr 10 20 30)         == let a: [i64;3] = [10,20,30]   (Expr::Array, [i64;3] via parse_type)
+//   ~result :: i32 : (cast (index a 1) i32) == a[1] as i32                   (Expr::As(Index(Path(a),Lit 1), i32))
+// a[1]=20 -> 20 as i32 = 20.
+{fn: main}
+  @ret :: i32 :
+  @a :: [i64; 3] : (arr 10 20 30)
+  ~result :: i32 : (cast (index a 1) i32)
+{/fn: main}

@@ -1,0 +1,3 @@
+// user mod: a fn defined in a module, called via `m::f()`. -> 9
+mod m { pub fn f() -> i32 { 9 } }
+fn main() -> i32 { m::f() }

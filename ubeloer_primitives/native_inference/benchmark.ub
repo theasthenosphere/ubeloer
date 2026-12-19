@@ -1,0 +1,31 @@
+// Scalar CPU benchmark with deterministic synthetic weights.
+fn main() -> i32 {
+    let mut x: Vec<f64> = Vec::new();
+    let mut i: usize = 0;
+    while i < 512 {
+        x.push(((i % 19) as f64 - 9.0) / 10.0);
+        i = i + 1;
+    }
+    let mut weights: Vec<f64> = Vec::new();
+    let mut j: usize = 0;
+    while j < 4 * 32 * 32 + 2 * 32 * 64 {
+        weights.push(((j % 17) as f64 - 8.0) / 100.0);
+        j = j + 1;
+    }
+    let mut checksum: f64 = 0.0;
+    let mut step: usize = 0;
+    while step < 4 {
+        match native_inference::infer_transformer_block(&x, &weights, 32, 64, 0.00001) {
+            Some(out) => {
+                let mut k: usize = 0;
+                while k < out.len() { checksum = checksum + out[k]; k = k + 1; }
+                x = out;
+            },
+            None => { return 1; },
+        }
+        step = step + 1;
+    }
+    if checksum != checksum { return 2; }
+    println!("{}", checksum);
+    0
+}

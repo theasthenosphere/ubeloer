@@ -1,0 +1,10 @@
+// R157 regression: `.len()` on a fixed array [T;N] returns the COMPILE-TIME constant N,
+// not the Vec/String len intrinsic (which reads [base+8] = element index 1 -- a flat
+// inline array has no length header, so [base+8] is garbage AND an OOB-gadget feeder when
+// used as a loop bound). Fix: array_len_of_recv resolves N from the local's Ty::Array(_,N)
+// and lowers a Const::Scalar(N) instead of the len-intrinsic Call. Must hold on canon AND
+// stage2 (the owned-array path resolves identically on both producers).
+fn main() -> i32 {
+    let a: [i32; 5] = [10, 20, 30, 40, 50];
+    a.len() as i32
+}

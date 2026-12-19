@@ -1,0 +1,8 @@
+// CHAINED TERMINAL: v.iter().filter(pred).any(pred2) fused to one for-loop with a
+// short-circuit break. v=[1..6], even {2,4,6}; any(>3) -> 4,6 pass -> true -> 1.
+// Was compile-refuse exit 91 (combinator chain into any/all/fold). Pins canon==stage2==1.
+fn main() -> i32 {
+    let mut v: Vec<i32> = Vec::new();
+    v.push(1); v.push(2); v.push(3); v.push(4); v.push(5); v.push(6);
+    if v.iter().filter(|x| x % 2 == 0).any(|y| y > 3) { 1 } else { 0 }
+}

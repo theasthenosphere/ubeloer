@@ -1,0 +1,129 @@
+// E1 real-programs (FULLY-sigil-block twin): the SAME OS FILE-I/O round-trip as
+// e1_fileio.ub, written ENTIRELY in {fn}/{params}/op-line sigil form -- NO Rust, NO extern
+// decl. This is the E1 milestone: a PURE-SIGIL program doing real OS I/O. Every function is
+// a {fn: NAME} block; every syscall is `(fcall __ubeloer_syscallN ...)` (the routed stub
+// symbols, valid UNDECLARED). BYTE-IDENTICAL AST to e1_fileio.ub -> identical ELF, proving
+// the sigil syscall path builds the same codegen as Rust.
+//
+//   @ptr :: &mut u8 : (cast addr &mut u8)  == `let ptr: &mut u8 = addr as &mut u8;`
+//   !set (deref ptr) : val                 == `*ptr = val;`           (Assign(Unary(Deref)))
+//   ~result :: T : (deref ptr)             == `*ptr`                  (tail Unary(Deref))
+//   @buf :: usize : (fcall sys_mmap)       == `let buf: usize = sys_mmap();` (zero-arg Call)
+//   !set p : (fcall store_byte p 47)       == `p = store_byte(p, 47);` (Semi(Assign(Call)))
+//   (sub 0 1) == `0 - 1` (the mmap fd = -1);  (add s0 s1) left-nested == `s0 + s1 + s2`.
+// Path "/tmp/ub_e1_fileio_a876e49.bin\0" is assembled store_byte-by-store_byte (trailing 0);
+// bytes {7,11,24} written+read+summed -> exit 42.
+
+{fn: store_byte}
+  {params}
+    @addr :: usize :
+    @val :: u8 :
+  {/params}
+  @ret :: usize :
+  @ptr :: &mut u8 : (cast addr &mut u8)
+  !set (deref ptr) : val
+  ~result :: usize : (add addr 1)
+{/fn: store_byte}
+
+{fn: load_byte}
+  {params}
+    @addr :: usize :
+  {/params}
+  @ret :: u8 :
+  @ptr :: &u8 : (cast addr &u8)
+  ~result :: u8 : (deref ptr)
+{/fn: load_byte}
+
+{fn: sys_mmap}
+  @ret :: usize :
+  ~result :: usize : (cast (fcall __ubeloer_syscall6 9 0 4096 3 34 (sub 0 1) 0) usize)
+{/fn: sys_mmap}
+
+{fn: sys_open}
+  {params}
+    @path :: usize :
+    @flags :: usize :
+    @mode :: usize :
+  {/params}
+  @ret :: i32 :
+  ~result :: i32 : (cast (fcall __ubeloer_syscall3 2 path flags mode) i32)
+{/fn: sys_open}
+
+{fn: sys_write}
+  {params}
+    @fd :: i32 :
+    @buf :: usize :
+    @n :: usize :
+  {/params}
+  @ret :: isize :
+  ~result :: isize : (fcall __ubeloer_syscall3 1 (cast fd usize) buf n)
+{/fn: sys_write}
+
+{fn: sys_read}
+  {params}
+    @fd :: i32 :
+    @buf :: usize :
+    @n :: usize :
+  {/params}
+  @ret :: isize :
+  ~result :: isize : (fcall __ubeloer_syscall3 0 (cast fd usize) buf n)
+{/fn: sys_read}
+
+{fn: sys_close}
+  {params}
+    @fd :: i32 :
+  {/params}
+  @ret :: i32 :
+  ~result :: i32 : (cast (fcall __ubeloer_syscall1 3 (cast fd usize)) i32)
+{/fn: sys_close}
+
+{fn: main}
+  @ret :: i32 :
+  @buf :: usize : (fcall sys_mmap)
+  @p :: usize : buf
+  !set p : (fcall store_byte p 47)
+  !set p : (fcall store_byte p 116)
+  !set p : (fcall store_byte p 109)
+  !set p : (fcall store_byte p 112)
+  !set p : (fcall store_byte p 47)
+  !set p : (fcall store_byte p 117)
+  !set p : (fcall store_byte p 98)
+  !set p : (fcall store_byte p 95)
+  !set p : (fcall store_byte p 101)
+  !set p : (fcall store_byte p 49)
+  !set p : (fcall store_byte p 95)
+  !set p : (fcall store_byte p 102)
+  !set p : (fcall store_byte p 105)
+  !set p : (fcall store_byte p 108)
+  !set p : (fcall store_byte p 101)
+  !set p : (fcall store_byte p 105)
+  !set p : (fcall store_byte p 111)
+  !set p : (fcall store_byte p 95)
+  !set p : (fcall store_byte p 97)
+  !set p : (fcall store_byte p 56)
+  !set p : (fcall store_byte p 55)
+  !set p : (fcall store_byte p 54)
+  !set p : (fcall store_byte p 101)
+  !set p : (fcall store_byte p 52)
+  !set p : (fcall store_byte p 57)
+  !set p : (fcall store_byte p 46)
+  !set p : (fcall store_byte p 98)
+  !set p : (fcall store_byte p 105)
+  !set p : (fcall store_byte p 110)
+  !set p : (fcall store_byte p 0)
+  @d :: usize : (add buf 64)
+  !set d : (fcall store_byte d 7)
+  !set d : (fcall store_byte d 11)
+  !set d : (fcall store_byte d 24)
+  @fdw :: i32 : (fcall sys_open buf 577 420)
+  @w :: isize : (fcall sys_write fdw (add buf 64) 3)
+  @cw :: i32 : (fcall sys_close fdw)
+  @fdr :: i32 : (fcall sys_open buf 0 0)
+  @r :: isize : (fcall sys_read fdr (add buf 128) 3)
+  @cr :: i32 : (fcall sys_close fdr)
+  @s0 :: i64 : (cast (fcall load_byte (add buf 128)) i64)
+  @s1 :: i64 : (cast (fcall load_byte (add buf 129)) i64)
+  @s2 :: i64 : (cast (fcall load_byte (add buf 130)) i64)
+  @sum :: i64 : (add (add s0 s1) s2)
+  ~result :: i32 : (cast sum i32)
+{/fn: main}

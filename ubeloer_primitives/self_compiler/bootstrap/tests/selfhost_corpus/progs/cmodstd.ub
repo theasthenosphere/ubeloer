@@ -1,0 +1,5 @@
+// user mod (regression): the flatten pass coexists with `use std::` + Vec --
+// a module fn feeds a value into a std Vec. -> 9
+use std::vec::Vec;
+mod m { pub fn f() -> i32 { 9 } }
+fn main() -> i32 { let mut v: Vec<i32> = Vec::new(); v.push(m::f()); v[0] }

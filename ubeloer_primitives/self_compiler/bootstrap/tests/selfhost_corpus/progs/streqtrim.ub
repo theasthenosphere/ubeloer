@@ -1,0 +1,5 @@
+// EXTERMINATE(string-method ==) -- `<str-method>() == String` must CONTENT-compare,
+// not pointer-compare. `.trim()` LHS with a heap String::from RHS: before the fix
+// eqne_operand_is_stringy did not recognize trim, so this pointer-compared -> 0
+// (silent wrong). Now the trimmed "ab" equals String::from("ab") by content -> 1.
+fn main() -> i32 { let s = String::from(" ab "); if s.trim() == String::from("ab") { 1 } else { 0 } }

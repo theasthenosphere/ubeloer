@@ -1,0 +1,1 @@
+fn main() -> i32 { if is_whitespace(' ') && is_whitespace('\t') && is_whitespace('\n') && is_whitespace('\r') && !is_whitespace('a') { 1 } else { 0 } }

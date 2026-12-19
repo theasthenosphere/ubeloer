@@ -1,0 +1,15 @@
+// vecu8fold -- `v.iter().fold(0, |a, x| a + *x)` over a BYTE-PACKED Vec<u8> must stride
+// the read by 1, not word-8. try_lower_iter_fold hardcoded PlaceElem::Index stride 8, so
+// the closure's `*x` loaded qwords (bytes [5,10,15] LE) plus out-of-payload junk ->
+// GARBAGE (baseline @ac5593d != 30). Fix: try_lower_iter_fold consults the
+// bytepacked_vec_locals storage registry (same lookup as the proven lower_for_vec
+// consult) and strides 1 for marked locals; the default stays word-stride 8. Correct
+// 0 + 5 + 10 + 15 = 30. Pins canon == stage2 == 30.
+fn main() -> i32 {
+    let mut v: Vec<u8> = Vec::new();
+    v.push(5u8);
+    v.push(10u8);
+    v.push(15u8);
+    let s: i32 = v.iter().fold(0, |a, x| a + *x);
+    s
+}

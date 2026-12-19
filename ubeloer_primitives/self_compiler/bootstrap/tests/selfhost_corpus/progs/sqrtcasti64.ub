@@ -1,0 +1,6 @@
+// item JJ (R240) regression -- unbound sqrt-cast through an intermediate i64 cast:
+// `(x.sqrt()) as i64 as i32`. The INNER cast `(x.sqrt()) as i64` is the MethodCall-inner
+// case (Paren-stripped -> MethodCall sqrt) that the new call-free arm classifies Float ->
+// CastKind::FloatToInt -> cvttsd2si -> 7 (i64); the OUTER `as i32` is a plain int-to-int
+// narrow. sqrt(49.0)=7.0. Pins canon == stage2 == 7.
+fn main() -> i32 { let x: f64 = 49.0; (x.sqrt()) as i64 as i32 }

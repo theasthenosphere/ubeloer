@@ -1,0 +1,6 @@
+// Non-exhaustive STRING match on a function PARAMETER -- both bypasses at once, and the
+// worst-behaved shape: it returned an UNINITIALISED value, context-dependent rather than a
+// consistent wrong branch (a matching arm yielded 0 in isolation, while two calls summed
+// in one expression yielded 8).
+fn pick(s: &str) -> i32 { match s { "a" => 11, "b" => 22 } }
+fn main() -> i32 { pick("zzz") }

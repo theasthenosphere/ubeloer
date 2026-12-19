@@ -1,0 +1,7 @@
+// R221 EXTEND CONTROL -- scalar copy `let m = n` (already green pre-R221). Confirms the
+// generalized Path-copy is IDEMPOTENT for an integer source -> 42 on BOTH producers.
+fn main() -> i32 {
+    let n = 42;
+    let m = n;
+    m
+}

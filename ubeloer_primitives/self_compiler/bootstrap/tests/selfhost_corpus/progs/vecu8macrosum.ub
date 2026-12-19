@@ -1,0 +1,13 @@
+// vecu8macrosum -- `.iter().sum()` over a MACRO-built byte-packed Vec<u8> must stride the read
+// by 1, not word-8. Same root cause as vecu8macroiter: `vec![1u8,2u8,3u8]` marks the RESULT
+// TEMP byte-packed but not the `let v` binding local, so emit_iter_sum (which consults the
+// bytepacked_vec_locals storage registry) word-strode 8 over the 3-byte payload -> GARBAGE at
+// baseline @3c020f1. Fix: bytepacked_propagate_binding carries the temp's mark onto the
+// let-bound local, so BOTH the for-loop and the reduction sites stride 1 for a macro-built u8
+// vec. The default stays word-stride 8, so the compiler's own word-stored buffers are
+// unperturbed. Correct 1 + 2 + 3 = 6. Pins canon == stage2 == 6.
+fn main() -> i32 {
+    let v: Vec<u8> = vec![1u8, 2u8, 3u8];
+    let s: i32 = v.iter().sum();
+    s
+}

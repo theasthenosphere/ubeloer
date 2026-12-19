@@ -1,0 +1,16 @@
+{struct: S}
+  @a :: i64 :
+  @b :: i64 :
+{/struct: S}
+{fn: f}
+  {params}
+    @n :: i64 :
+  {/params}
+  @ret :: i64 :
+  @s (new S a {body} @t :: i64 : n !set t : (add t 1) ~result t {/body} b (mul n 2))
+  ~result (add (field s a) (field s b))
+{/fn: f}
+{fn: main}
+  @ret :: i32 :
+  ~result (cast (fcall f 5) i32)
+{/fn: main}

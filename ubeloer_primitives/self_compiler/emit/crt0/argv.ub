@@ -1,0 +1,41 @@
+// argv.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: args_count, arg_at, env_get, args_all, program_name
+// Depends on: (none)
+
+{fn: args_count}
+  @ret :: i32 :
+{/fn: args_count}
+{fn: arg_at}
+  {params}
+    @idx :: i32 :
+  {/params}
+  @ret :: Option<&str> :
+{/fn: arg_at}
+{fn: env_get}
+  {params}
+    @name :: &str :
+  {/params}
+  @ret :: Option<String> :
+{/fn: env_get}
+{fn: args_all}
+  @ret :: Vec<String> :
+{/fn: args_all}
+{fn: program_name}
+  @ret :: Option<&str> :
+{/fn: program_name}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      22

@@ -1,0 +1,7 @@
+// COMPUTED-WIDE-ARG-TWIN: a u128 MULTIPLY used DIRECTLY as a {:o} format arg
+// (b*3 = 6<<63 -> octal 6 followed by 21 zeros). Guards the wide octal radix path.
+fn main() -> i32 {
+    let b: u128 = 18446744073709551616;
+    println!("{:o}", b * 3);
+    0
+}

@@ -1,0 +1,22 @@
+// item N (R223) regression: `.is_empty()` DIRECTLY on a get-CHAIN String receiver
+// `m.get(&k).unwrap().is_empty()` (HashMap<String,String>). Same class as hmgetlen: without
+// the recovered VALUE type the receiver name stayed "" so the ->String::is_empty redirect
+// never fired -> bare "is_empty" -> __ubeloer_is_empty (Vec layout, reads len @+8) on a
+// native String [u32 len @0][content @4] -> garbage. The R223 get-chain branch resolves the
+// value to String so __ubeloer_string_is_empty reads the u32 length @0.
+// ""=>is_empty true (+6); "full"=>!is_empty (+4) -> 10.
+fn main() -> i32 {
+    let mut m: HashMap<String, String> = HashMap::new();
+    m.insert(String::from("a"), String::from(""));
+    m.insert(String::from("b"), String::from("full"));
+    let ka = String::from("a");
+    let kb = String::from("b");
+    let mut acc: i32 = 0;
+    if m.get(&ka).unwrap().is_empty() {
+        acc += 6;
+    }
+    if !m.get(&kb).unwrap().is_empty() {
+        acc += 4;
+    }
+    acc
+}

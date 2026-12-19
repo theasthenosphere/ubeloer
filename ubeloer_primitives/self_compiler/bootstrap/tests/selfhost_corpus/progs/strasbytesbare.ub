@@ -1,0 +1,7 @@
+// R227 -- `for b in s.as_bytes()` (BARE, no trailing .iter(); &[u8]'s IntoIterator yields
+// &u8, so the body derefs *b) routes through the same detect_str_bytes_source `.as_bytes()`
+// arm to lower_for_str_bytes. Before R227 this ALSO fell to the R217 __panic_oob stub ->
+// exit 101. Same byte-sum path/result as the .iter() and .bytes() forms.
+// "ABC" bytes 65+66+67 = 198. Pins canon == stage2 == 198.
+fn cs(s: &String) -> i64 { let mut c: i64 = 0; for b in s.as_bytes() { c = c + (*b as i64); } c }
+fn main() -> i32 { let s = String::from("ABC"); cs(&s) as i32 }

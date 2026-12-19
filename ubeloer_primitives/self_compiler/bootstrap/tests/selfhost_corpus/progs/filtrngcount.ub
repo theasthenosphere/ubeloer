@@ -1,0 +1,2 @@
+// (a..b).filter(pred).count(): (1..7) even -> 3.
+fn main() -> i32 { (1..7).filter(|x| x % 2 == 0).count() as i32 }

@@ -1,0 +1,7 @@
+// {:.2} FLOAT precision, trailing zeros kept. 2.0 {:.2} -> "2.00".
+// STDOUT "2.00\n", exit 0. Sidecar-checked (fmtf_precf200.out).
+fn main() -> i32 {
+    let b: f64 = 2.0;
+    println!("{}", format!("{:.2}", b));
+    0
+}

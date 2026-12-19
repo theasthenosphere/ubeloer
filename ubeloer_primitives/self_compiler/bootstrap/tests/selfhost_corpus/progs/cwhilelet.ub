@@ -1,0 +1,13 @@
+// GATE-3 cf-extra twin (Rust dialect): a WHILE-LET `while let St::Go(n) = nxt(i) { .. }`.
+// parse_while_expr DESUGARS while-let to `loop { match nxt(i) { St::Go(n) => { .. }, _ =>
+// break } }` (no Let-cond variant). This is the reference the sigil twin must match. The
+// scrutinee `nxt(i)` is re-evaluated each iteration; i climbs 0->1->2->3, sum=1+2+3=6,
+// then nxt(3)=St::Stop breaks. Exit = 6.
+enum St { Go(i64), Stop }
+fn nxt(n: i64) -> St { if n < 3 { St::Go(n + 1) } else { St::Stop } }
+fn main() -> i32 {
+    let mut i: i64 = 0;
+    let mut sum: i64 = 0;
+    while let St::Go(n) = nxt(i) { i = n; sum = sum + n; }
+    sum as i32
+}

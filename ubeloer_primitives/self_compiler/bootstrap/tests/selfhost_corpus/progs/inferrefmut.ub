@@ -1,0 +1,9 @@
+// R221 -- inferred `let r = &mut x` on a SCALAR. Confirms the R221 override records a
+// &mut inference (Ty::Ref(_, i32, Mut)) too and does NOT regress scalar mutable-ref
+// deref-assign/read. x=40; *r = *r + 2 -> x=42.
+fn main() -> i32 {
+    let mut x: i32 = 40;
+    let r = &mut x;
+    *r = *r + 2;
+    *r
+}

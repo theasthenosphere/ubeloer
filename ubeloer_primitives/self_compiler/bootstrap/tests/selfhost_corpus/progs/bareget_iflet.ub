@@ -1,0 +1,12 @@
+// R238 regression -- if-let binding on a bare get. `if let Some(sv) = m.get(&k) { *sv }
+// else { 0 }`. The if-let binds sv through the SAME lower_pattern_binding /
+// resolve_some_ok_payload_ty path as a match Some-arm; the scrutinee get() types Option<&i64>
+// so sv: &i64 and `*sv` unboxes. Guards that the if-let payload-binding path stays correct.
+// HashMap<String,i64> {k:99} -> 99.
+fn main() -> i32 {
+    let mut m: HashMap<String, i64> = HashMap::new();
+    m.insert(String::from("k"), 99);
+    let k = String::from("k");
+    let r = if let Some(sv) = m.get(&k) { *sv } else { 0 };
+    (r & 0xff) as i32
+}

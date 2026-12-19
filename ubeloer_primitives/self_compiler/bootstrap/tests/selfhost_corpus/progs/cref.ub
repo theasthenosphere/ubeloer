@@ -1,0 +1,4 @@
+// GATE-3 slice-operand-extras twin (Rust dialect): take a REFERENCE then DEREF it.
+// `&x` is Expr::Ref(Path(x), false); `*r` is Expr::Unary(UnaryOp::Deref, Path(r)) = 55.
+// main returns i32; exit = 55.
+fn main() -> i32 { let x: i32 = 55; let r: &i32 = &x; *r }

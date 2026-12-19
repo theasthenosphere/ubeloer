@@ -1,0 +1,1 @@
+fn id<T>(x: T) -> T { x } fn main() -> i32 { id::<i64>(5) as i32 }

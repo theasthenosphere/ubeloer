@@ -1,0 +1,18 @@
+// FIXPOINT BLOCKER #3 repro (match form): the match-arm twin of enumvecfor.ub. A
+// `Vec<T>` enum payload bound via a `match` arm `E::V(items) => ..` and iterated with
+// `for x in items`. Same BLK3 name-carrying-shadow fix path (the TupleStruct binding
+// arm is shared by if-let and match), so `items` types as Vec and the for-loop lowers
+// instead of hitting the __panic_oob loud stub. 10+20+12 = 42.
+enum Node { Block(Vec<i64>) }
+fn main() -> i32 {
+    let n = Node::Block(vec![10, 20, 12]);
+    let mut s: i64 = 0;
+    match n {
+        Node::Block(items) => {
+            for x in items {
+                s = s + x;
+            }
+        }
+    }
+    s as i32
+}

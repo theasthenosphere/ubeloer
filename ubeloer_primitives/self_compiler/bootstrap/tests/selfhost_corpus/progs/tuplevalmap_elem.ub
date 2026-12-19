@@ -1,0 +1,15 @@
+// TUPLE value CONTROL (the struct arm DELIBERATELY excludes tuples). A tuple-VALUED get-bind
+// `let v = m.get(&k).unwrap()` (HashMap<String,(i64,f64)>) then v.0 (numeric elem, type-
+// agnostic) and v.1 f64 BIND-FIRST. These already work on both producers (numeric field index
+// + infer-resolved f64), so this is a no-regress CONTROL proving the struct arm's struct-only
+// guard leaves tuple values UNTOUCHED. (The one broken tuple shape -- String-elem method
+// v.0.len() -- is a deeper canon-vs-stage2-divergent defect, scoped out.) 11 + (2.5*4=10) = 21.
+fn main() -> i32 {
+    let mut m: HashMap<String, (i64, f64)> = HashMap::new();
+    m.insert(String::from("k"), (11, 2.5));
+    let key = String::from("k");
+    let v = m.get(&key).unwrap();
+    let a = v.0;
+    let f = v.1;
+    (a + (f * 4.0) as i64) as i32
+}

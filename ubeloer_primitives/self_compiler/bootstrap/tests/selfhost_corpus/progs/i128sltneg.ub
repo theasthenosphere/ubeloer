@@ -1,0 +1,15 @@
+// ORACLE NOTE: success value is 7, deliberately NOT 0. Every likely miscompile
+// degrades to 0 (a ~result 0 sink, an uninitialised temp, an unlowered path), so a
+// 0-expecting negative control passes under the exact failure it exists to catch.
+// i128/u128 {lo,hi} carrier Slice-1 twin: SIGNED lt with a NEGATIVE i128 whose
+// sign lives in the HIGH word. n = 3 - 5 = -2 (lo=0xFFFF..E, hi=-1 via borrow);
+// p = 3 (hi=+0 by sign-extension). The signed high-word compare (-1 < 0) decides
+// n < p. A purely low-word or unsigned-high compare would misorder them.
+// Hand-oracle: 0.
+fn main() -> i32 {
+    let big: i128 = 5;
+    let small: i128 = 3;
+    let n: i128 = small - big;
+    let p: i128 = 3;
+    if n < p { 7 } else { 1 }
+}

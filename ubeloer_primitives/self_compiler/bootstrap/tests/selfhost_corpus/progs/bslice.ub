@@ -1,0 +1,8 @@
+// BugF regression: a bound `let b = s.as_bytes(); b[i]` must read the right byte for
+// i>=1. It was lowering to VecGet (stride 8, qword), so b[1] read 8 bytes past the
+// data and returned 0; the fresh `s.as_bytes()[i]` form was already correct.
+fn main() -> i32 {
+    let s = "AZ09";
+    let b = s.as_bytes();
+    b[1] as i32
+}

@@ -1,0 +1,1 @@
+fn main() -> i32 { match 2147483647i32.checked_mul(2i32) { Some(v) => 1, None => 115 } }

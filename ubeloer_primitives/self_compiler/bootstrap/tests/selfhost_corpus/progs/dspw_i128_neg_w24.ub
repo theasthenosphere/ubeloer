@@ -1,0 +1,9 @@
+// {:W} space-pad of a NEGATIVE i128 = -2^64. Space-pad ordering: leading spaces
+// then '-' then the 20-digit magnitude, width 24 = 3 spaces + '-' + 20 digits.
+// STDOUT "   -18446744073709551616\n".
+fn main() -> i32 {
+    let x: i128 = -18446744073709551616;
+    let s: String = format!("{:24}", x);
+    println!("{}", s);
+    0
+}

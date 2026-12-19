@@ -1,0 +1,6 @@
+// REGRESSION TWIN: bare `str.split(d).count()` — an iterator terminal over a split source.
+// Before: only .collect() recognized split as a fusible source; count/sum/map-terminals
+// REFUSED (91). try_desugar_split_count (parser.ub) materializes the piece count with the
+// same `for x in SRC` for-loop the for-loop lowering already handles. "a,bb,ccc" -> 3 pieces.
+// Self-host-safe: the compiler source uses no split terminals. Pins canon == stage2 == 3.
+fn main() -> i32 { "a,bb,ccc".split(',').count() as i32 }

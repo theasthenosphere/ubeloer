@@ -1,0 +1,25 @@
+// enum `==`/`!=` compares DISCRIMINANTS. Regression twin for the silent-wrong where
+// enum equality ALWAYS returned false -- even for identical variants -- while `match`
+// and the `as` cast on the same values were already correct. Half the truth table was
+// accidentally right, so a test checking only the unequal case would have passed; this
+// pins BOTH halves. Payload variants compare by variant, not structurally.
+enum K { A, B, C }
+enum P { X(i64), Y(i64) }
+fn main() -> i32 {
+    let x: K = K::B;
+    let y: K = K::B;
+    let z: K = K::C;
+    let mut n: i64 = 0;
+    if x == K::B { n = n + 1; }        // was false before the fix
+    if x == y    { n = n + 2; }        // was false before the fix
+    if x == K::A { n = n + 100; }      // must stay false
+    if x == z    { n = n + 100; }      // must stay false
+    if x != K::A { n = n + 4; }        // != must work too
+    if x != K::B { n = n + 100; }      // must stay false
+    let p: P = P::Y(3);
+    let q: P = P::Y(9);
+    let r: P = P::X(3);
+    if p == q { n = n + 8; }           // same variant, differing payload -> equal
+    if p == r { n = n + 100; }         // different variant -> not equal
+    n as i32
+}

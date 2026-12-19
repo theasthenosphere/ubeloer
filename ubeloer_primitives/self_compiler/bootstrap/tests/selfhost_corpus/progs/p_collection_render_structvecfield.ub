@@ -1,0 +1,9 @@
+// HAZARD: struct with a CONTAINER-VALUED field printed via println!("{:?}"), markers around.
+struct Bag { n: i64, xs: Vec<i64> }
+fn main() -> i32 {
+    println!("A");
+    let b = Bag { n: 5, xs: vec![2, 4] };
+    println!("{:?}", b);
+    println!("B");
+    0
+}

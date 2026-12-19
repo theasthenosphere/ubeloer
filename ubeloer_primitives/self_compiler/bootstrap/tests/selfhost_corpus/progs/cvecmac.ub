@@ -1,0 +1,5 @@
+// GATE-3 slice-macro twin (Rust dialect): the vec! macro. `vec![10,20,12]` parses (via
+// parse_macro_call) to Expr::Call(Path(vec), [10,20,12]) -- NOT Expr::Array; the backend
+// desugars that Call to Vec::new()+push (a real heap Vec). Isolates the (mac ...) sigil
+// form's 3-arg case. v[0]+v[1]+v[2] = 42, cast to i32 -> exit 42.
+fn main() -> i32 { let v: Vec<i64> = vec![10, 20, 12]; (v[0] + v[1] + v[2]) as i32 }

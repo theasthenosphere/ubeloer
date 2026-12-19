@@ -1,0 +1,9 @@
+// F2 regression: a TRUE guard still fires the guarded arm (the guard fix must not
+// break the guard-true path). n=5, guard 5<10 is TRUE -> 111.
+fn main() -> i32 {
+    let n = 5;
+    match n {
+        x if x < 10 => 111,
+        x => 222,
+    }
+}

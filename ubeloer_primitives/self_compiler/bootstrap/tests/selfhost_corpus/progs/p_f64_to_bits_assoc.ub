@@ -1,0 +1,19 @@
+// ALTERNATE-FORM twin: the ASSOCIATED spelling `f64::to_bits(x)` must agree with the
+// METHOD spelling `x.to_bits()`. This is the split that motivated the fix -- the method
+// form SILENTLY returned 0 (a K1 noop stub) while the associated form REFUSED with exit
+// 91, i.e. the same capability was wrong in two different ways depending on spelling.
+// Both now route to the same bare Rvalue::Use reinterpret, so they must be bit-identical.
+// Rust oracle (rustc 1.98.0-nightly): the two spellings are the same function; 1.5 ->
+// 0x3FF8000000000000, 0.1 -> 0x3FB999999999999A, -0.0 -> 0x8000000000000000.
+fn main() -> i32 {
+    let a: f64 = 1.5;
+    let b: f64 = 0.1;
+    let c: f64 = -0.0;
+    if f64::to_bits(a) != 0x3FF8000000000000 { return 31; }
+    if f64::to_bits(b) != 0x3FB999999999999A { return 32; }
+    if f64::to_bits(c) != 0x8000000000000000 { return 33; }
+    if f64::to_bits(a) != a.to_bits() { return 34; }
+    if f64::to_bits(b) != b.to_bits() { return 35; }
+    if f64::to_bits(c) != c.to_bits() { return 36; }
+    79
+}

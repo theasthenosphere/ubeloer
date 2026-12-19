@@ -1,0 +1,12 @@
+// R142 regression: integer range-pattern match arms. is_scalar reduced to the
+// (Trap-6) scrutinee_ty read because Range carried no scalar signal -> Discriminant
+// emitted on the scalar -> the emitted program SIGSEGV'd. Corpus had no range-match.
+fn main() -> i32 {
+    let x: i32 = 7;
+    let a = match x { 1..=5 => 1, 6..=10 => 2, _ => 3 };
+    let y: i32 = -3;
+    let b = match y { -5..=-1 => 5, _ => 0 };
+    let z: i32 = 4;
+    let c = match z { 1 | 3..=5 => 4, _ => 0 };
+    a * 100 + b * 10 + c
+}

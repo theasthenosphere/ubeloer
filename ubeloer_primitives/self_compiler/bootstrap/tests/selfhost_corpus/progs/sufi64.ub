@@ -1,0 +1,6 @@
+// ORACLE NOTE: this test's natural answer IS 0 (an emptied/none/zero-count case), which is
+// also what every likely miscompile returns -- a ~result 0 sink, an uninitialised temp, an
+// unlowered path. `main` therefore offsets the probe by 7 so "correctly 0" is distinguishable
+// from "defaulted to 0". The tested logic below is UNCHANGED.
+fn probe() -> i32 { let x = 5000000000i64; (x % 1000) as i32 }
+fn main() -> i32 { probe() + 7 }

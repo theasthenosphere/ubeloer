@@ -1,0 +1,4 @@
+// R224 P1: array LOCAL passed by `&` to a `&[T]` param. `f(&a)` where a:[i64;3] must
+// build a {data_ptr=&a[0], len=3} descriptor. Oracle: 3.
+fn f(xs: &[i64]) -> i64 { xs.len() as i64 }
+fn main() -> i32 { let a: [i64; 3] = [5, 7, 9]; f(&a) as i32 }

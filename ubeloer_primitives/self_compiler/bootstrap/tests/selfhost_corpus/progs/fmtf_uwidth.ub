@@ -1,0 +1,11 @@
+// format! width {:0N} of an unsigned top-bit-set value: the width path (from c16c26a)
+// ALSO derived the sign from raw bits, so u64::MAX printed "-...". Gated to signed-only
+// now. Width 8 is under the natural length (20 digits) so no padding is added.
+// u64::MAX -> "18446744073709551615".
+// STDOUT "18446744073709551615\n", exit 0. Sidecar-checked (fmtf_uwidth.out).
+fn main() -> i32 {
+    let um: u64 = 18446744073709551615;
+    let s: String = format!("{:08}", um);
+    println!("{}", s);
+    0
+}

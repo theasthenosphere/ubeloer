@@ -1,0 +1,14 @@
+// f64-literal adversarial: classic decimal-fraction non-associativity through
+// BARE float literals (0.1, 0.2, 0.3, 0.7, 7.0). These literals are NOT exactly
+// representable, so the lexer's mantissa*10 + d / pow10 path must land on the
+// SAME nearest-double a hardware compiler would. The arithmetic then exposes
+// IEEE rounding: 0.1+0.2 = 0.30000000000000004 (> 0.3 AND != 0.3), and
+// 0.7/0.1 = 6.999999999999999 (< 7.0). A shared lexer rounding bug (e.g. both
+// producers truncating mantissa one digit short) would flip these compares
+// IDENTICALLY and slip past canon-vs-stage2 parity -- the oracle 111 catches it.
+fn main() -> i32 {
+    let a: i32 = if 0.1 + 0.2 > 0.3 { 1 } else { 0 };
+    let b: i32 = if 0.1 + 0.2 != 0.3 { 1 } else { 0 };
+    let c: i32 = if 0.7 / 0.1 < 7.0 { 1 } else { 0 };
+    a * 100 + b * 10 + c
+}

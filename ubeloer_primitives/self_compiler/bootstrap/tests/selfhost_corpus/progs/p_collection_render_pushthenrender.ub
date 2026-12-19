@@ -1,0 +1,12 @@
+// HAZARD: MUTATE a Vec (push) and only THEN move it into a struct field and {:?} it --
+// does the container render use the CURRENT length, or a stale/initial one?
+struct S { xs: Vec<i64> }
+fn main() -> i32 {
+    println!("A");
+    let mut v: Vec<i64> = vec![1, 2, 3];
+    v.push(4);
+    let s = S { xs: v };
+    println!("{:?}", s);
+    println!("B");
+    0
+}

@@ -1,0 +1,11 @@
+// F2 regression: guard-FALSE on the first tuple arm must flow to the SECOND tuple
+// arm (both irrefutable, both must be reachable). a=2,b=9: guard x>y (2>9) FALSE ->
+// second arm y-x = 9-2 = 7.
+fn main() -> i32 {
+    let a = 2;
+    let b = 9;
+    match (a, b) {
+        (x, y) if x > y => x - y,
+        (x, y) => y - x,
+    }
+}

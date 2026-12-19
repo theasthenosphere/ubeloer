@@ -1,0 +1,10 @@
+// i128/u128 {lo,hi} carrier — wide MUL, SMALL*SMALL (both hi=0) stays correct.
+// 6*7 = 42 fits entirely in the low word (hi=0). Regression guard: the wide-mul
+// path must reproduce the ordinary low-64 product byte-for-byte for values that
+// never touch the high word. Read back via narrow cast (lo survives). Stable on
+// baseline and post-mul. Hand-oracle: 42.
+fn main() -> i32 {
+    let a: u128 = 6;
+    let b: u128 = 7;
+    (a * b) as i32
+}

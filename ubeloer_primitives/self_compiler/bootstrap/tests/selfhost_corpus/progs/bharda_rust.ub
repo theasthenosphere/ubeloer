@@ -1,0 +1,21 @@
+// P3c-1 hard-class regression: multi-statement match-arm BLOCK body + if-as-operand (arg) +
+// match-as-operand (sub-expression). Exercises all three inline control-flow-as-value forms.
+enum V { I(i64), F(i64) }
+fn classify(v: V) -> i64 {
+    match v {
+        V::I(x) => { let y = x + 1; y * 2 }
+        V::F(x) => x,
+    }
+}
+fn pick(c: bool) -> i64 {
+    // if-as-operand: the if is an argument sub-expression, not the whole RHS
+    add1(if c { 10 } else { 20 })
+}
+fn add1(n: i64) -> i64 { n + 1 }
+fn main() -> i32 {
+    let a = classify(V::I(3));            // (3+1)*2 = 8
+    let b = classify(V::F(5));            // 5
+    let c = pick(true);                   // add1(10) = 11
+    let d = match a { 8 => 100, _ => 0 } + 1;  // match-as-operand: 100 + 1 = 101
+    (a + b + c + d) as i32                // 8 + 5 + 11 + 101 = 125
+}

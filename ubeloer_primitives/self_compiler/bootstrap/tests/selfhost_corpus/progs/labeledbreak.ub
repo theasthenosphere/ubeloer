@@ -1,0 +1,27 @@
+// REGRESSION TWIN: labeled break/continue — `'label: for/while/loop` + `break 'label`
+// / `continue 'label` (capability-matrix bug #8, was parse-refuse rc=50). AST + lexer
+// already carried the label (While/For/Loop + Break/Continue have Option<String>; lexer
+// emits 'x -> TokenKind::Lifetime); the gap was parser + lowering. Parser (parser.ub):
+// try_take_label / parse_loop_after_label / parse_labeled_loop inject the label into the
+// loop node; break/continue parse a trailing 'label. Lowering (lower.ub): loop_stack is
+// (BB,BB,String); each loop entry sets current_loop_label (apply_loop_label) and pushes it;
+// lower_break/lower_continue resolve the target by top-down label match (resolve_loop_index),
+// falling back to innermost when unlabeled. Verifies break'outer (a=4), continue'label (b=3),
+// and a labeled loop with a break VALUE (r=7). Oracle 7. Self-host-safe (compiler uses no
+// labeled loops, so Python stage-0 needs no change).
+fn main() -> i32 {
+    let mut a = 0;
+    'outer: for i in 0..5 {
+        for j in 0..5 { if i + j == 4 { break 'outer; } a = a + 1; }
+    }                                                        // a = 4
+    let mut b = 0;
+    'o2: for i in 0..3 {
+        for j in 0..3 { if j == 1 { continue 'o2; } b = b + 1; }
+    }                                                        // b = 3
+    let mut c = 0;
+    let r = 'l: loop { c = c + 1; if c == 7 { break 'l c; } };  // r = 7
+    let ca = if a == 4 { 1 } else { 0 };
+    let cb = if b == 3 { 2 } else { 0 };
+    let cr = if r == 7 { 4 } else { 0 };
+    ca + cb + cr                                             // 7
+}

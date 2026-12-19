@@ -1,0 +1,14 @@
+// #FE-const-str regression twin: a String::from(<literal>) value held in a
+// binding (a const-like String) that the compiler serializes into the const
+// table (emit_string in mom/const_emit), PLUS a bool print which drives the
+// format-engine emit_bool_print -> emit_puts_str -> emit_string path where this
+// latent const-serializer crash lived. Before the fix, emit_string derived the
+// byte count from `value.as_bytes().len()`, which misread a huge length for a
+// rodata-identity String::from pointer and SIGSEGV'd; `value.len()` fixes it.
+// hello=5 chars. Deterministic: stdout "hello\ntrue\n", exit 5.
+fn main() -> i32 {
+    let s: String = String::from("hello");
+    println!("{}", s);
+    println!("{}", true);
+    return s.len() as i32;
+}

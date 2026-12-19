@@ -1,0 +1,4 @@
+fn main() -> i32 {
+    let i: i32 = 107;
+    if i == 107 { 1 } else { 0 }
+}

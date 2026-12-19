@@ -1,0 +1,18 @@
+// R229 regression: scan a `&[u8]` slice PARAMETER in a loop, comparing each byte
+// to a CONSTANT byte literal. Comparing against a constant (not a symmetric second
+// slice read) exposes the stride-8 miscompile: canon read p[i>0] at byte*8 (0/OOB)
+// so the 'x' bytes past index 0 were never counted. The R229 stride-1 fix makes
+// canon == stage2. "xaxbxxcx" has 'x' at indices 0,2,4,5,7 -> count 5.
+fn count_x(b: &[u8], n: usize) -> i32 {
+    let mut c: i32 = 0;
+    for i in 0..n {
+        if b[i] == b'x' {
+            c = c + 1;
+        }
+    }
+    c
+}
+fn main() -> i32 {
+    let s = "xaxbxxcx";
+    count_x(s.as_bytes(), 8)
+}

@@ -1,0 +1,8 @@
+// format! {:x} lowercase hex builds a String (not the println! direct path).
+// 255 -> "ff". STDOUT "ff\n", exit 0. Sidecar-checked (fmtf_hex.out).
+fn main() -> i32 {
+    let n: i64 = 255;
+    let s: String = format!("{:x}", n);
+    println!("{}", s);
+    0
+}

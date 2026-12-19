@@ -1,0 +1,10 @@
+// R225 (item R2) CONTROL: an IMMUTABLE `&out` fn arg with NO prior `&mut out`. The
+// local is NOT homed, so `&out` returns the register String VALUE (thin ref) exactly
+// as before -- R225's new branch fires ONLY when is_addr_taken && is_string_local.
+// This must stay correct (it was already correct pre-R225). out="hello" (len 5).
+// Deterministic expected exit = 5. (canon == stage2 == 5.)
+fn len_of(s: &String) -> i64 { s.len() as i64 }
+fn main() -> i32 {
+    let out: String = String::from("hello");
+    len_of(&out) as i32
+}

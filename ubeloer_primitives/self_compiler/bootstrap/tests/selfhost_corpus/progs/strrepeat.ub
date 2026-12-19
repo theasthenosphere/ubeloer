@@ -1,0 +1,6 @@
+// @loud-sink: `<str>.repeat(n) -> String` -- lowered to CALL_DIRECT
+// __ubeloer_str_repeat(str_ptr, n) (a fixed-byte body in crate_to_elf.ub / builder.py)
+// that allocs len*n+5, writes the u32 len, copies the orig bytes n times. Result typed
+// String (type_inference repeat arm) so the chained .len() routes to String::len.
+// "ab".repeat(3) = "ababab", len 6. Pins canon == stage2 == 6.
+fn main() -> i32 { "ab".repeat(3).len() as i32 }

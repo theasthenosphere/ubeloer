@@ -1,0 +1,15 @@
+// ORACLE NOTE: success value is 7, deliberately NOT 0. Every likely miscompile
+// degrades to 0 (a ~result 0 sink, an uninitialised temp, an unlowered path), so a
+// 0-expecting negative control passes under the exact failure it exists to catch.
+// i128/u128 {lo,hi} carrier — CAST MATRIX: i64 as u128 (SIGNED source -> unsigned
+// wide dest) SIGN-extends the high word (source signedness wins over dest). So
+// (-1i64) as u128 = 2^128-1 (u128::MAX), a huge value > 2^64 — not 2^64-1. This is
+// the second mismatch case (dest-keyed default would zero-extend; source-keyed
+// correctly sign-extends). Read back by COMPARE > 2^64. Hand-oracle: 0.
+fn main() -> i32 {
+    let n: i64 = 0 - 1;
+    let a: u128 = n as u128;
+    let m: u64 = 18446744073709551615;
+    let two64: u128 = (m as u128) + 1;
+    if a > two64 { 7 } else { 1 }
+}

@@ -1,0 +1,25 @@
+// Or-pattern DIVERGENT-POSITION binding: `E::A(x,_,_) | E::B(_,x,_) | E::C(_,_,x)`
+// must bind `x` from the slot belonging to WHICHEVER alternative matched at
+// runtime -- not always alternative 0's slot.
+//
+// Regression twin for R249. There is ONE MIR block per ARM, never per
+// alternative, and the binding was lowered ONCE from alternative 0, so every
+// alternative read alternative 0's field: measured A=1 B=4 C=7 where rustc
+// gives 1/5/9. BOTH producers were wrong IDENTICALLY, so canon-vs-stage2
+// parity stayed green -- this is a pure ORACLE gap, and this twin is the
+// oracle. PARITY CANNOT SEE THIS BUG; only the expected value below can.
+//
+// Each alternative binds a DIFFERENT position AND carries a different payload,
+// and the weights (1/3/10) are chosen so that reading any wrong slot changes
+// the total: correct = 1*1 + 5*3 + 9*10 = 106; the pre-fix wrong binding
+// (1/4/7) = 1*1 + 4*3 + 7*10 = 83. Expected exit is derived from rustc
+// (independent oracle), never captured from current output.
+enum E { A(i64, i64, i64), B(i64, i64, i64), C(i64, i64, i64) }
+fn pick(e: E) -> i64 {
+    match e {
+        E::A(x, _, _) | E::B(_, x, _) | E::C(_, _, x) => x,
+    }
+}
+fn main() -> i32 {
+    (pick(E::A(1, 2, 3)) * 1 + pick(E::B(4, 5, 6)) * 3 + pick(E::C(7, 8, 9)) * 10) as i32
+}

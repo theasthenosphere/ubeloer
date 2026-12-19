@@ -1,0 +1,8 @@
+{fn: main}
+  @ret :: i32 :
+  @s (fcall String::from "hello world")
+  @a (cast (call (index s (range 6 _)) len) i32)
+  @b (cast (call (index s (range 0 _)) len) i32)
+  @c (cast (call (index s (range 1 4)) len) i32)
+  ~result (add (add (mul a 30) b) c)
+{/fn: main}

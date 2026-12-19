@@ -1,0 +1,974 @@
+// zzz_mono_dispatch_c3.ub — C3 passes — default-method materialization + struct monomorphization.
+//
+// dm_* materializes trait default methods into concrete impls (materialize_default_methods,
+// dm_extend_impl); sm_* monomorphizes generic structs per use site (sm_scan_items/expr/
+// stmt drive the discovery, structmono_items + sm_monomorphize_struct emit concrete
+// defs). Sits alongside zzz_mono_dispatch's fn instantiation.
+
+// Naming: the `zzz_` prefix is DELIBERATE — tools/bundle_sources.py globs
+//       emit/runtime/*.ub sorted, and these passes must parse after the
+//       modules they reference. Not migration scaffold: they are live passes,
+//       called from mir/lower.ub (see queue postmortem 2026-09-29: moving them
+//       out breaks the bundle with unresolved mono/inline symbols).
+//
+// Owns: crate_has_default_method_target, dm_collect_defaults, dm_impl_trait_name, dm_impl_defines, materialize_default_methods, dm_extend_impl, crate_has_structmono_target, sm_type_name_ctx, sm_struct_concrete, sm_tfield_name, sm_has_generic_impl, sm_type_head_name, … (+7 more)
+// Depends on: stdlib, parser::ast
+
+{use: crate::stdlib::{String, Vec, Option, Box}}
+{use: crate::self_compiler::parser::ast}
+{fn: crate_has_default_method_target}
+  {params}
+    @items :: &Vec<ast::Item> :
+  {/params}
+  @ret :: bool :
+  @dm_trait :: Vec<String> : (fcall Vec::new)
+  @dm_method :: Vec<String> : (fcall Vec::new)
+  !do : (fcall dm_collect_defaults items (refmut dm_trait) (refmut dm_method))
+  {flow: stmt}
+    !kind : if
+    !cond : (eq (call dm_trait len) 0)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  @j :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt j (call items len))
+    {body}
+      {flow: stmt}
+        !kind : iflet
+        !pat : ast::Item::Impl(im)
+        !scrut : (ref (index items j))
+        {then}
+          @tname :: String : (fcall dm_impl_trait_name im)
+          {flow: result}
+            !kind : if
+            !cond : (not (fcall str_eq_ub (call tname as_str) ""))
+            {then}
+              @d :: usize : 0
+              {flow: result}
+                !kind : while
+                !cond : (lt d (call dm_trait len))
+                {body}
+                  {flow: stmt}
+                    !kind : if
+                    !cond : (and (fcall str_eq_ub (call (index dm_trait d) as_str) (call tname as_str)) (not (fcall dm_impl_defines im (call (index dm_method d) as_str))))
+                    {then}
+                      !return : true
+                    {/then}
+                  {/flow: stmt}
+                  !set d : (add d 1)
+                {/body}
+              {/flow: result}
+            {/then}
+          {/flow: result}
+        {/then}
+      {/flow: stmt}
+      !set j : (add j 1)
+    {/body}
+  {/flow: stmt}
+  ~result false
+{/fn: crate_has_default_method_target}
+{fn: dm_collect_defaults}
+  {params}
+    @items :: &Vec<ast::Item> :
+    @dm_trait :: &mut Vec<String> :
+    @dm_method :: &mut Vec<String> :
+  {/params}
+  @i :: usize : 0
+  {flow: result}
+    !kind : while
+    !cond : (lt i (call items len))
+    {body}
+      {flow: stmt}
+        !kind : iflet
+        !pat : ast::Item::Trait(t)
+        !scrut : (ref (index items i))
+        {then}
+          @si :: usize : 0
+          {flow: result}
+            !kind : while
+            !cond : (lt si (call (field t items) len))
+            {body}
+              {flow: stmt}
+                !kind : iflet
+                !pat : ast::Item::Fn(f)
+                !scrut : (ref (index (field t items) si))
+                {then}
+                  @has_body :: bool : (match (call (field f body) as_deref) (arm Some(_) true) (arm None false))
+                  {flow: result}
+                    !kind : if
+                    !cond : has_body
+                    {then}
+                      !do : (call dm_trait push (call (field t name) clone))
+                      !do : (call dm_method push (call (field f name) clone))
+                    {/then}
+                  {/flow: result}
+                {/then}
+              {/flow: stmt}
+              !set si : (add si 1)
+            {/body}
+          {/flow: result}
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: result}
+{/fn: dm_collect_defaults}
+{fn: dm_impl_trait_name}
+  {params}
+    @im :: &ast::ItemImpl :
+  {/params}
+  @ret :: String :
+  {flow: result}
+    !kind : match
+    !scrut : (ref (field im trait_path))
+    {arm}
+      !pat : Some(tp)
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (ge (call (field tp segments) len) 1)
+          {then}
+            ~result (call (field (index (field tp segments) 0) ident) clone)
+          {/then}
+          {else}
+            ~result (fcall String::new)
+          {/else}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : None
+      ~body : (fcall String::new)
+    {/arm}
+  {/flow: result}
+{/fn: dm_impl_trait_name}
+{fn: dm_impl_defines}
+  {params}
+    @im :: &ast::ItemImpl :
+    @mname :: &str :
+  {/params}
+  @ret :: bool :
+  @k :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt k (call (field im items) len))
+    {body}
+      {flow: stmt}
+        !kind : iflet
+        !pat : ast::Item::Fn(f)
+        !scrut : (ref (index (field im items) k))
+        {then}
+          {flow: result}
+            !kind : if
+            !cond : (fcall str_eq_ub (call (field f name) as_str) mname)
+            {then}
+              !return : true
+            {/then}
+          {/flow: result}
+        {/then}
+      {/flow: stmt}
+      !set k : (add k 1)
+    {/body}
+  {/flow: stmt}
+  ~result false
+{/fn: dm_impl_defines}
+{fn: materialize_default_methods}
+  {params}
+    @items :: &Vec<ast::Item> :
+  {/params}
+  @ret :: Vec<ast::Item> :
+  @dm_trait :: Vec<String> : (fcall Vec::new)
+  @dm_method :: Vec<String> : (fcall Vec::new)
+  @dm_fn :: Vec<ast::ItemFn> : (fcall Vec::new)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call items len))
+    {body}
+      {flow: stmt}
+        !kind : iflet
+        !pat : ast::Item::Trait(t)
+        !scrut : (ref (index items i))
+        {then}
+          @si :: usize : 0
+          {flow: result}
+            !kind : while
+            !cond : (lt si (call (field t items) len))
+            {body}
+              {flow: stmt}
+                !kind : iflet
+                !pat : ast::Item::Fn(f)
+                !scrut : (ref (index (field t items) si))
+                {then}
+                  @has_body :: bool : (match (call (field f body) as_deref) (arm Some(_) true) (arm None false))
+                  {flow: result}
+                    !kind : if
+                    !cond : has_body
+                    {then}
+                      !do : (call dm_trait push (call (field t name) clone))
+                      !do : (call dm_method push (call (field f name) clone))
+                      !do : (call dm_fn push (call f clone))
+                    {/then}
+                  {/flow: result}
+                {/then}
+              {/flow: stmt}
+              !set si : (add si 1)
+            {/body}
+          {/flow: result}
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  @out :: Vec<ast::Item> : (fcall Vec::new)
+  @j :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt j (call items len))
+    {body}
+      @handled :: bool : false
+      {flow: stmt}
+        !kind : iflet
+        !pat : ast::Item::Impl(im)
+        !scrut : (ref (index items j))
+        {then}
+          @tname :: String : (fcall dm_impl_trait_name im)
+          {flow: result}
+            !kind : if
+            !cond : (not (fcall str_eq_ub (call tname as_str) ""))
+            {then}
+              @nim :: ast::ItemImpl : (fcall dm_extend_impl im (call tname as_str) (ref dm_trait) (ref dm_method) (ref dm_fn))
+              !do : (call out push (fcall ast::Item::Impl nim))
+              !set handled : true
+            {/then}
+          {/flow: result}
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (not handled)
+        {then}
+          !do : (call out push (call (index items j) clone))
+        {/then}
+      {/flow: stmt}
+      !set j : (add j 1)
+    {/body}
+  {/flow: stmt}
+  ~result out
+{/fn: materialize_default_methods}
+{fn: dm_extend_impl}
+  {params}
+    @im :: &ast::ItemImpl :
+    @tname :: &str :
+    @dm_trait :: &Vec<String> :
+    @dm_method :: &Vec<String> :
+    @dm_fn :: &Vec<ast::ItemFn> :
+  {/params}
+  @ret :: ast::ItemImpl :
+  @new_items :: Vec<ast::Item> : (fcall Vec::new)
+  @k :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt k (call (field im items) len))
+    {body}
+      !do : (call new_items push (call (index (field im items) k) clone))
+      !set k : (add k 1)
+    {/body}
+  {/flow: stmt}
+  @d :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt d (call dm_trait len))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (and (fcall str_eq_ub (call (index dm_trait d) as_str) tname) (not (fcall dm_impl_defines im (call (index dm_method d) as_str))))
+        {then}
+          !do : (call new_items push (fcall ast::Item::Fn (call (index dm_fn d) clone)))
+        {/then}
+      {/flow: stmt}
+      !set d : (add d 1)
+    {/body}
+  {/flow: stmt}
+  @st :: &ast::Type : (ref (deref (field im self_type)))
+  ~result (new ast::ItemImpl generics (call (field im generics) clone) trait_path (call (field im trait_path) clone) self_type (fcall Box::new (call st clone)) items new_items span (call (field im span) clone))
+{/fn: dm_extend_impl}
+{fn: crate_has_structmono_target}
+  {params}
+    @items :: &Vec<ast::Item> :
+  {/params}
+  @ret :: bool :
+  @ctx :: MonoCtx : (fcall sm_type_name_ctx items)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call items len))
+    {body}
+      {flow: stmt}
+        !kind : iflet
+        !pat : ast::Item::Struct(s)
+        !scrut : (ref (index items i))
+        {then}
+          {flow: result}
+            !kind : if
+            !cond : (gt (call (fcall sm_struct_concrete items s (ref ctx)) len) 0)
+            {then}
+              !return : true
+            {/then}
+          {/flow: result}
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result false
+{/fn: crate_has_structmono_target}
+{fn: sm_type_name_ctx}
+  {params}
+    @items :: &Vec<ast::Item> :
+  {/params}
+  @ret :: MonoCtx :
+  @ctx :: MonoCtx : (fcall mono_ctx_new)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call items len))
+    {body}
+      {flow: stmt}
+        !kind : match
+        !scrut : (ref (index items i))
+        {arm}
+          !pat : ast::Item::Struct(s)
+          {body}
+            !do : (call (field ctx type_names) push (call (field s name) clone))
+          {/body}
+        {/arm}
+        {arm}
+          !pat : ast::Item::Enum(e)
+          {body}
+            !do : (call (field ctx type_names) push (call (field e name) clone))
+          {/body}
+        {/arm}
+        {arm}
+          !pat : _
+          {body}
+          {/body}
+        {/arm}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result ctx
+{/fn: sm_type_name_ctx}
+{fn: sm_struct_concrete}
+  {params}
+    @items :: &Vec<ast::Item> :
+    @s :: &ast::ItemStruct :
+    @ctx :: &MonoCtx :
+  {/params}
+  @ret :: String :
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (call (field (field s generics) type_params) len) 1)
+    {then}
+      !return : (fcall String::new)
+    {/then}
+  {/flow: stmt}
+  @tp :: String : (call (field (index (field (field s generics) type_params) 0) name) clone)
+  @tfield :: String : (fcall sm_tfield_name s (call tp as_str))
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall str_eq_ub (call tfield as_str) "")
+    {then}
+      !return : (fcall String::new)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (not (fcall sm_has_generic_impl items (call (field s name) as_str)))
+    {then}
+      !return : (fcall String::new)
+    {/then}
+  {/flow: stmt}
+  @seen :: Vec<String> : (fcall Vec::new)
+  !do : (fcall sm_scan_items items (call (field s name) as_str) (call tfield as_str) ctx (refmut seen))
+  @result :: String : (fcall String::new)
+  @si :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt si (call seen len))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall str_eq_ub (call result as_str) "")
+        {then}
+          !set result : (call (index seen si) clone)
+        {/then}
+        {else}
+          {flow: result}
+            !kind : if
+            !cond : (not (fcall str_eq_ub (call result as_str) (call (index seen si) as_str)))
+            {then}
+              !return : (fcall String::new)
+            {/then}
+          {/flow: result}
+        {/else}
+      {/flow: stmt}
+      !set si : (add si 1)
+    {/body}
+  {/flow: stmt}
+  ~result result
+{/fn: sm_struct_concrete}
+{fn: sm_tfield_name}
+  {params}
+    @s :: &ast::ItemStruct :
+    @tp :: &str :
+  {/params}
+  @ret :: String :
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call (field s fields) len))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall mono_type_is_named (ref (deref (field (index (field s fields) i) ty))) tp)
+        {then}
+          {flow: result}
+            !kind : match
+            !scrut : (ref (field (index (field s fields) i) name))
+            {arm}
+              !pat : Some(n)
+              {body}
+                !return : (call n clone)
+              {/body}
+            {/arm}
+            {arm}
+              !pat : None
+              {body}
+              {/body}
+            {/arm}
+          {/flow: result}
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result (fcall String::new)
+{/fn: sm_tfield_name}
+{fn: sm_has_generic_impl}
+  {params}
+    @items :: &Vec<ast::Item> :
+    @sname :: &str :
+  {/params}
+  @ret :: bool :
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call items len))
+    {body}
+      {flow: stmt}
+        !kind : iflet
+        !pat : ast::Item::Impl(im)
+        !scrut : (ref (index items i))
+        {then}
+          {flow: result}
+            !kind : if
+            !cond : (ge (call (field (field im generics) type_params) len) 1)
+            {then}
+              @st :: &ast::Type : (ref (deref (field im self_type)))
+              {flow: result}
+                !kind : if
+                !cond : (fcall str_eq_ub (call (fcall sm_type_head_name st) as_str) sname)
+                {then}
+                  !return : true
+                {/then}
+              {/flow: result}
+            {/then}
+          {/flow: result}
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result false
+{/fn: sm_has_generic_impl}
+{fn: sm_type_head_name}
+  {params}
+    @t :: &ast::Type :
+  {/params}
+  @ret :: String :
+  {flow: result}
+    !kind : match
+    !scrut : t
+    {arm}
+      !pat : ast::Type::Path(p)
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (ge (call (field p segments) len) 1)
+          {then}
+            ~result (call (field (index (field p segments) (sub (call (field p segments) len) 1)) ident) clone)
+          {/then}
+          {else}
+            ~result (fcall String::new)
+          {/else}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (fcall String::new)
+    {/arm}
+  {/flow: result}
+{/fn: sm_type_head_name}
+{fn: sm_scan_items}
+  {params}
+    @items :: &Vec<ast::Item> :
+    @sname :: &str :
+    @tfield :: &str :
+    @ctx :: &MonoCtx :
+    @out :: &mut Vec<String> :
+  {/params}
+  @i :: usize : 0
+  {flow: result}
+    !kind : while
+    !cond : (lt i (call items len))
+    {body}
+      {flow: stmt}
+        !kind : match
+        !scrut : (ref (index items i))
+        {arm}
+          !pat : ast::Item::Fn(f)
+          {body}
+            {flow: result}
+              !kind : match
+              !scrut : (call (field f body) as_deref)
+              {arm}
+                !pat : Some(b)
+                ~body : (fcall sm_scan_expr b sname tfield ctx out)
+              {/arm}
+              {arm}
+                !pat : None
+                {body}
+                {/body}
+              {/arm}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : ast::Item::Impl(im)
+          {body}
+            @k :: usize : 0
+            {flow: result}
+              !kind : while
+              !cond : (lt k (call (field im items) len))
+              {body}
+                {flow: stmt}
+                  !kind : iflet
+                  !pat : ast::Item::Fn(mf)
+                  !scrut : (ref (index (field im items) k))
+                  {then}
+                    {flow: result}
+                      !kind : match
+                      !scrut : (call (field mf body) as_deref)
+                      {arm}
+                        !pat : Some(b)
+                        ~body : (fcall sm_scan_expr b sname tfield ctx out)
+                      {/arm}
+                      {arm}
+                        !pat : None
+                        {body}
+                        {/body}
+                      {/arm}
+                    {/flow: result}
+                  {/then}
+                {/flow: stmt}
+                !set k : (add k 1)
+              {/body}
+            {/flow: result}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : _
+          {body}
+          {/body}
+        {/arm}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: result}
+{/fn: sm_scan_items}
+{fn: sm_scan_expr}
+  {params}
+    @e :: &ast::Expr :
+    @sname :: &str :
+    @tfield :: &str :
+    @ctx :: &MonoCtx :
+    @out :: &mut Vec<String> :
+  {/params}
+  {flow: result}
+    !kind : match
+    !scrut : e
+    {arm}
+      !pat : ast::Expr::Struct(path, fields, base)
+      {body}
+        @is_target :: bool : (and (ge (call (field path segments) len) 1) (fcall str_eq_ub (call (field (index (field path segments) (sub (call (field path segments) len) 1)) ident) as_str) sname))
+        @fi :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt fi (call fields len))
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (and is_target (fcall str_eq_ub (call (field (index fields fi) name) as_str) tfield))
+              {then}
+                @c :: String : (fcall mono_arg_type_name (ref (field (index fields fi) value)) ctx)
+                {flow: result}
+                  !kind : if
+                  !cond : (not (fcall str_eq_ub (call c as_str) ""))
+                  {then}
+                    !do : (call out push c)
+                  {/then}
+                {/flow: result}
+              {/then}
+            {/flow: stmt}
+            !do : (fcall sm_scan_expr (ref (field (index fields fi) value)) sname tfield ctx out)
+            !set fi : (add fi 1)
+          {/body}
+        {/flow: stmt}
+        {flow: result}
+          !kind : match
+          !scrut : (call base as_deref)
+          {arm}
+            !pat : Some(b)
+            ~body : (fcall sm_scan_expr b sname tfield ctx out)
+          {/arm}
+          {arm}
+            !pat : None
+            {body}
+            {/body}
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Call(func, args)
+      {body}
+        !do : (fcall sm_scan_expr func sname tfield ctx out)
+        !do : (fcall sm_scan_args args sname tfield ctx out)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::MethodCall(recv, _n, args)
+      {body}
+        !do : (fcall sm_scan_expr recv sname tfield ctx out)
+        !do : (fcall sm_scan_args args sname tfield ctx out)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Binary(_op, l, r)
+      {body}
+        !do : (fcall sm_scan_expr l sname tfield ctx out)
+        !do : (fcall sm_scan_expr r sname tfield ctx out)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Unary(_op, x)
+      ~body : (fcall sm_scan_expr x sname tfield ctx out)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Field(x, _n)
+      ~body : (fcall sm_scan_expr x sname tfield ctx out)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Index(b, ix)
+      {body}
+        !do : (fcall sm_scan_expr b sname tfield ctx out)
+        !do : (fcall sm_scan_expr ix sname tfield ctx out)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Ref(x, _m)
+      ~body : (fcall sm_scan_expr x sname tfield ctx out)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Deref(x)
+      ~body : (fcall sm_scan_expr x sname tfield ctx out)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Paren(x)
+      ~body : (fcall sm_scan_expr x sname tfield ctx out)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::As(x, _t)
+      ~body : (fcall sm_scan_expr x sname tfield ctx out)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Tuple(xs)
+      ~body : (fcall sm_scan_args xs sname tfield ctx out)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Array(xs)
+      ~body : (fcall sm_scan_args xs sname tfield ctx out)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Assign(l, r)
+      {body}
+        !do : (fcall sm_scan_expr l sname tfield ctx out)
+        !do : (fcall sm_scan_expr r sname tfield ctx out)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::AssignOp(_op, l, r)
+      {body}
+        !do : (fcall sm_scan_expr l sname tfield ctx out)
+        !do : (fcall sm_scan_expr r sname tfield ctx out)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Return(x)
+      {body}
+        {flow: result}
+          !kind : match
+          !scrut : (call x as_deref)
+          {arm}
+            !pat : Some(inner)
+            ~body : (fcall sm_scan_expr inner sname tfield ctx out)
+          {/arm}
+          {arm}
+            !pat : None
+            {body}
+            {/body}
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::If(cnd, thn, els)
+      {body}
+        !do : (fcall sm_scan_expr cnd sname tfield ctx out)
+        !do : (fcall sm_scan_expr thn sname tfield ctx out)
+        {flow: result}
+          !kind : match
+          !scrut : (call els as_deref)
+          {arm}
+            !pat : Some(e2)
+            ~body : (fcall sm_scan_expr e2 sname tfield ctx out)
+          {/arm}
+          {arm}
+            !pat : None
+            {body}
+            {/body}
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::While(cnd, bdy, _l)
+      {body}
+        !do : (fcall sm_scan_expr cnd sname tfield ctx out)
+        !do : (fcall sm_scan_expr bdy sname tfield ctx out)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Loop(bdy, _l)
+      ~body : (fcall sm_scan_expr bdy sname tfield ctx out)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Block(stmts, tail)
+      {body}
+        @si :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt si (call stmts len))
+          {body}
+            !do : (fcall sm_scan_stmt (ref (index stmts si)) sname tfield ctx out)
+            !set si : (add si 1)
+          {/body}
+        {/flow: stmt}
+        {flow: result}
+          !kind : match
+          !scrut : (call tail as_deref)
+          {arm}
+            !pat : Some(t)
+            ~body : (fcall sm_scan_expr t sname tfield ctx out)
+          {/arm}
+          {arm}
+            !pat : None
+            {body}
+            {/body}
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      {body}
+      {/body}
+    {/arm}
+  {/flow: result}
+{/fn: sm_scan_expr}
+{fn: sm_scan_args}
+  {params}
+    @xs :: &Vec<ast::Expr> :
+    @sname :: &str :
+    @tfield :: &str :
+    @ctx :: &MonoCtx :
+    @out :: &mut Vec<String> :
+  {/params}
+  @i :: usize : 0
+  {flow: result}
+    !kind : while
+    !cond : (lt i (call xs len))
+    {body}
+      !do : (fcall sm_scan_expr (ref (index xs i)) sname tfield ctx out)
+      !set i : (add i 1)
+    {/body}
+  {/flow: result}
+{/fn: sm_scan_args}
+{fn: sm_scan_stmt}
+  {params}
+    @s :: &ast::Stmt :
+    @sname :: &str :
+    @tfield :: &str :
+    @ctx :: &MonoCtx :
+    @out :: &mut Vec<String> :
+  {/params}
+  {flow: result}
+    !kind : match
+    !scrut : s
+    {arm}
+      !pat : ast::Stmt::Let(_pat, _ty, init)
+      {body}
+        {flow: result}
+          !kind : match
+          !scrut : (call init as_deref)
+          {arm}
+            !pat : Some(e)
+            ~body : (fcall sm_scan_expr e sname tfield ctx out)
+          {/arm}
+          {arm}
+            !pat : None
+            {body}
+            {/body}
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Stmt::Expr(e)
+      ~body : (fcall sm_scan_expr e sname tfield ctx out)
+    {/arm}
+    {arm}
+      !pat : ast::Stmt::Semi(e)
+      ~body : (fcall sm_scan_expr e sname tfield ctx out)
+    {/arm}
+    {arm}
+      !pat : _
+      {body}
+      {/body}
+    {/arm}
+  {/flow: result}
+{/fn: sm_scan_stmt}
+{fn: structmono_items}
+  {params}
+    @items :: &Vec<ast::Item> :
+  {/params}
+  @ret :: Vec<ast::Item> :
+  @ctx :: MonoCtx : (fcall sm_type_name_ctx items)
+  @out :: Vec<ast::Item> : (fcall Vec::new)
+  @j :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt j (call items len))
+    {body}
+      @handled :: bool : false
+      {flow: stmt}
+        !kind : iflet
+        !pat : ast::Item::Struct(s)
+        !scrut : (ref (index items j))
+        {then}
+          @concrete :: String : (fcall sm_struct_concrete items s (ref ctx))
+          {flow: result}
+            !kind : if
+            !cond : (not (fcall str_eq_ub (call concrete as_str) ""))
+            {then}
+              @tp :: String : (call (field (index (field (field s generics) type_params) 0) name) clone)
+              @ms :: ast::ItemStruct : (fcall sm_monomorphize_struct s (call tp as_str) (call concrete as_str))
+              !do : (call out push (fcall ast::Item::Struct ms))
+              !set handled : true
+            {/then}
+          {/flow: result}
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (not handled)
+        {then}
+          !do : (call out push (call (index items j) clone))
+        {/then}
+      {/flow: stmt}
+      !set j : (add j 1)
+    {/body}
+  {/flow: stmt}
+  ~result out
+{/fn: structmono_items}
+{fn: sm_monomorphize_struct}
+  {params}
+    @s :: &ast::ItemStruct :
+    @tp :: &str :
+    @c :: &str :
+  {/params}
+  @ret :: ast::ItemStruct :
+  @new_fields :: Vec<ast::Field> : (fcall Vec::new)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call (field s fields) len))
+    {body}
+      @nt :: ast::Type : (fcall mono_subst_type (ref (deref (field (index (field s fields) i) ty))) tp c)
+      !do : (call new_fields push (new ast::Field name (call (field (index (field s fields) i) name) clone) ty (fcall Box::new nt) vis (new ast::Visibility is_pub (field (field (index (field s fields) i) vis) is_pub) span None) span (call (field (index (field s fields) i) span) clone)))
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result (new ast::ItemStruct name (call (field s name) clone) generics (fcall mono_empty_generic) fields new_fields kind (fcall sm_clone_kind (ref (field s kind))) vis (new ast::Visibility is_pub (field (field s vis) is_pub) span None) span (call (field s span) clone))
+{/fn: sm_monomorphize_struct}
+{fn: sm_clone_kind}
+  {params}
+    @k :: &ast::StructKind :
+  {/params}
+  @ret :: ast::StructKind :
+  {flow: result}
+    !kind : match
+    !scrut : k
+    {arm}
+      !pat : ast::StructKind::Unit
+      ~body : ast::StructKind::Unit
+    {/arm}
+    {arm}
+      !pat : ast::StructKind::Tuple
+      ~body : ast::StructKind::Tuple
+    {/arm}
+    {arm}
+      !pat : ast::StructKind::Named
+      ~body : ast::StructKind::Named
+    {/arm}
+  {/flow: result}
+{/fn: sm_clone_kind}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      946

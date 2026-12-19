@@ -1,0 +1,7 @@
+// Integer-literal overflow guard, POSITIVE twin: i64::MAX must still lex+compile
+// as a signed 64-bit literal. The parser.ub parse_let overflow check rejects an
+// int literal that overflows a signed target (value magnitude > i64::MAX); the
+// boundary value i64::MAX (9223372036854775807) is exactly representable and MUST
+// pass. A too-aggressive check (rejecting >= i64::MAX, or the lexer wrapping)
+// would break this. `a % 250` == 57 pins the full value lexed correctly.
+fn main() -> i32 { let a: i64 = 9223372036854775807; (a % 250) as i32 }

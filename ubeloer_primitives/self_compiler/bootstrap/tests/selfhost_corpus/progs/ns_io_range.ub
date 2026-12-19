@@ -1,0 +1,8 @@
+fn valid(ptr: u64, len: u64) -> bool {
+    if ptr < 67108864 || ptr > 83886080 { return false; }
+    len <= 83886080 - ptr
+}
+fn main() -> i32 {
+    if !valid(67108864, 16) || valid(83886079, 2) || valid(18446744073709551615, 2) { return 1; }
+    0
+}

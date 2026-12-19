@@ -1,0 +1,1 @@
+fn add2<T>(a: T, b: T) -> T { a + b } fn main() -> i32 { add2::<i64>(3, 4) as i32 }

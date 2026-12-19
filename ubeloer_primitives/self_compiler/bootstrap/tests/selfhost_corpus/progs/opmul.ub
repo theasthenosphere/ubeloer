@@ -1,0 +1,4 @@
+// B9-phase1: operator overloading. `a * b` routes to P::mul when impl Mul exists.
+struct P { x: i32, y: i32 }
+impl Mul for P { fn mul(self, o: P) -> P { P { x: self.x * o.x, y: self.y * o.y } } }
+fn main() -> i32 { let a = P { x: 2, y: 3 }; let b = P { x: 3, y: 2 }; let c = a * b; c.x + c.y }

@@ -1,0 +1,6 @@
+// use-import (fn): a nested-module fn (`a::b::g`) brought unqualified into scope
+// by a 3-segment `use a::b::g;`. The flatten pass hoists it to the top-level
+// symbol `a::b::g`; the alias binds the bare `g` to it. -> 7.
+mod a { mod b { pub fn g() -> i64 { 7 } } }
+use a::b::g;
+fn main() -> i32 { g() as i32 }

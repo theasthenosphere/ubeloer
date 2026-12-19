@@ -1,0 +1,2 @@
+// B6-phase1 regression: plain 1D array index must stay byte-for-byte unchanged.
+fn main() -> i32 { let a: [i32; 3] = [10, 20, 30]; a[1] }

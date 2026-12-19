@@ -1,0 +1,149 @@
+enum Value {
+    IntV(i64),
+    FloatV(f64),
+}
+
+enum Op {
+    Add,
+    Sub,
+    Mul,
+}
+
+struct Instr {
+    kind: i64,
+    op: i64,
+    ival: i64,
+    fval: f64,
+}
+
+fn pop(stack: &mut Vec<Value>) -> Value {
+    match stack.pop() {
+        Some(v) => v,
+        None => Value::IntV(0),
+    }
+}
+
+fn opcode_to_op(c: i64) -> Op {
+    match c {
+        0 => Op::Add,
+        1 => Op::Sub,
+        _ => Op::Mul,
+    }
+}
+
+fn apply_bin(op: Op, a: Value, b: Value) -> Value {
+    match (a, b) {
+        (Value::IntV(x), Value::IntV(y)) => {
+            let r = match op {
+                Op::Add => x + y,
+                Op::Sub => x - y,
+                Op::Mul => x * y,
+            };
+            Value::IntV(r)
+        }
+        (Value::IntV(x), Value::FloatV(y)) => {
+            let xf = x as f64;
+            let r = match op {
+                Op::Add => xf + y,
+                Op::Sub => xf - y,
+                Op::Mul => xf * y,
+            };
+            Value::FloatV(r)
+        }
+        (Value::FloatV(x), Value::IntV(y)) => {
+            let yf = y as f64;
+            let r = match op {
+                Op::Add => x + yf,
+                Op::Sub => x - yf,
+                Op::Mul => x * yf,
+            };
+            Value::FloatV(r)
+        }
+        (Value::FloatV(x), Value::FloatV(y)) => {
+            let r = match op {
+                Op::Add => x + y,
+                Op::Sub => x - y,
+                Op::Mul => x * y,
+            };
+            Value::FloatV(r)
+        }
+    }
+}
+
+fn scale(op: Op, x: i64) -> i64 {
+    match (op, x) {
+        (Op::Add, n) => n + 1,
+        (Op::Sub, n) => n - 1,
+        (Op::Mul, n) => n * 2,
+    }
+}
+
+fn to_i64(v: Value) -> i64 {
+    match v {
+        Value::IntV(x) => x,
+        Value::FloatV(x) => x as i64,
+    }
+}
+
+fn do_bin(stack: &mut Vec<Value>, op: Op) {
+    let b = pop(stack);
+    let a = pop(stack);
+    let r = apply_bin(op, a, b);
+    stack.push(r);
+}
+
+fn classify(n: i64) -> i64 {
+    match n {
+        x if x > 100 => 2,
+        x if x > 50 => 1,
+        _ => 0,
+    }
+}
+
+fn run(prog: &[Instr]) -> i64 {
+    let mut stack: Vec<Value> = Vec::new();
+    for ins in prog.iter() {
+        if ins.kind == 0 {
+            stack.push(Value::IntV(ins.ival));
+        } else if ins.kind == 1 {
+            stack.push(Value::FloatV(ins.fval));
+        } else {
+            let op = opcode_to_op(ins.op);
+            do_bin(&mut stack, op);
+        }
+    }
+    let top = pop(&mut stack);
+    to_i64(top)
+}
+
+fn main() -> i32 {
+    let prog: [Instr; 9] = [
+        Instr { kind: 0, op: 0, ival: 6, fval: 0.0 },
+        Instr { kind: 0, op: 0, ival: 7, fval: 0.0 },
+        Instr { kind: 2, op: 2, ival: 0, fval: 0.0 },
+        Instr { kind: 1, op: 0, ival: 0, fval: 3.5 },
+        Instr { kind: 2, op: 0, ival: 0, fval: 0.0 },
+        Instr { kind: 1, op: 0, ival: 0, fval: 2.0 },
+        Instr { kind: 2, op: 2, ival: 0, fval: 0.0 },
+        Instr { kind: 0, op: 0, ival: 4, fval: 0.0 },
+        Instr { kind: 2, op: 1, ival: 0, fval: 0.0 },
+    ];
+
+    let base = run(&prog);
+    let c = classify(base);
+    let scaled = scale(Op::Mul, base);
+    let adj = (match c {
+        1 => 10,
+        2 => 20,
+        _ => 0,
+    }) + scaled;
+
+    let mut total = adj;
+    let mut i = 0;
+    while i < 3 {
+        total = scale(Op::Add, total);
+        i = i + 1;
+    }
+
+    (total & 0xff) as i32
+}

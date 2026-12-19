@@ -1,0 +1,14 @@
+// R212b class-B regression: a while-block STATEMENT followed by `*p = 9`.
+fn go(p: &mut usize) {
+    let mut k: usize = 0;
+    while k < 3 {
+        k = k + 1;
+    }
+    *p = 9;
+}
+
+fn main() -> i32 {
+    let mut z: usize = 0;
+    go(&mut z);
+    z as i32
+}

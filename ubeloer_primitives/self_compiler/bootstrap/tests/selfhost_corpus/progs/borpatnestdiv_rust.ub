@@ -1,0 +1,36 @@
+// Or-pattern NESTED DIVERGENT-POSITION binding:
+// `E::A(Inner::W(x), _) | E::B(_, Inner::W(x))` must bind `x` from the path
+// belonging to WHICHEVER alternative matched at runtime -- not always
+// alternative 0's path.
+//
+// Regression twin for R252, the NESTED half of R249. R249 shipped a detector
+// (or_pattern_divergent / _or_divergent_positions) that compared only the
+// TOP-LEVEL slot index, so it looked for an Ident directly under the
+// constructor. Here the top level holds no Ident at all -- it holds
+// `Inner::W(x)` and `_` -- so the name list came back EMPTY, nothing was
+// compared, the pattern was reported NOT-divergent, R249's per-alternative
+// prologue was SKIPPED, and the legacy path bound `x` from alternative 0's
+// path. For an `E::B` value that path lands on B's i64 payload slot, which was
+// then dereferenced as an `Inner` POINTER: a wild deref.
+//
+// MEASURED PRE-FIX: EXIT 139 (SIGSEGV) with ZERO compile diagnostics, on code
+// rustc accepts. This is CRASH-ON-VALID-CODE, not a wrong value -- a strictly
+// worse failure than the flat case in borpatdiv_rust.
+//
+// PARITY CANNOT SEE THIS BUG. Both producers were wrong IDENTICALLY (canon
+// mir/lower.py carried the same depth-1 detector), so canon-vs-stage2 stayed
+// green. Only the expected value below is evidence, and it is derived from
+// rustc as an INDEPENDENT ORACLE -- never captured from current output.
+//
+// Weights are chosen so that reading the wrong payload changes the total
+// rather than coinciding with it: correct = 3*1 + 20*5 = 103.
+enum Inner { W(i64) }
+enum E { A(Inner, i64), B(i64, Inner) }
+fn pick(e: E) -> i64 {
+    match e {
+        E::A(Inner::W(x), _) | E::B(_, Inner::W(x)) => x,
+    }
+}
+fn main() -> i32 {
+    (pick(E::A(Inner::W(3), 100)) * 1 + pick(E::B(10, Inner::W(20))) * 5) as i32
+}

@@ -1,0 +1,3 @@
+// B5-phase1: inferred open-ended-from slice `s[6..]` bound to a `let` -> &str.
+// Was: unresolved type -> sub.len() returned 100.
+fn main() -> i32 { let s = String::from("hello world"); let sub = s[6..]; sub.len() as i32 }

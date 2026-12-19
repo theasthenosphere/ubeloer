@@ -1,0 +1,28 @@
+# Build artifacts & caches
+__pycache__/
+*.pyc
+.pytest_cache/
+.sigil-journal/
+*.o
+*.elf
+*.bin
+*.qcow2
+*.iso
+*.wad
+*.ppm
+*.png
+*.loe
+
+# Large binary/snapshot directories
+known_good/
+progress/
+doom/
+doomgeneric/
+genesis/
+
+# Archive bundles
+archive_2026-12-12/
+archive_2026-12-12.tar.gz
+
+# Local CI environment
+.ci-venv/

@@ -1,0 +1,16 @@
+// Non-exhaustive match on an Option scrutinee — `Some` arm only, no `None`, no catch-all.
+//
+// THE FOURTH BYPASS of the E0004 refusal, and with the Result twin the most consequential of
+// the five: Option matching is the commonest match shape in ordinary code. This COMPILED,
+// RAN, and returned 16 — an uninitialised value — with `o == None`.
+//
+// The mechanism is specific, and a user-declared enum with a missing variant was ALREADY
+// refused correctly, which is what pinpointed it: the enum path calls enum_variants_get, a
+// registry populated when a user DECLARES an enum. Option and Result are builtins and are
+// never declared, so the lookup returned None and the whole check silently skipped — the same
+// skip-on-unresolved shape as the three earlier bypasses.
+//
+// The fix gates on the ARMS instead: a `Some` pattern names its own enum, which needs no type
+// inference at all. That is the same gate-on-SYNTAX lesson that closed the parameter-scrutinee
+// and string-scrutinee bypasses, and it covers a parameter-bound Option for free.
+fn main() -> i32 { let o: Option<i32> = None; let n = match o { Some(x) => x }; n }

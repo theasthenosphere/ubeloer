@@ -1,0 +1,4 @@
+{fn: main}
+  @ret :: i32 :
+  ~result :: i32 : shr (bitand 12 10) 2
+{/fn: main}

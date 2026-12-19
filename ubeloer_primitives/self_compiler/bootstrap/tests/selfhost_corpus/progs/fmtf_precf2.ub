@@ -1,0 +1,7 @@
+// {:.2} FLOAT precision, round half away. 3.14159 {:.2} -> "3.14".
+// STDOUT "3.14\n", exit 0. Sidecar-checked (fmtf_precf2.out).
+fn main() -> i32 {
+    let a: f64 = 3.14159;
+    println!("{}", format!("{:.2}", a));
+    0
+}

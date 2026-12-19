@@ -1,0 +1,6 @@
+fn main() -> i32 {
+    let dim: usize = 4; let ff: usize = 5; let layers: usize = 2;
+    let block: usize = 4 * dim * dim + 2 * ff * dim;
+    if block != 104 || block * layers != 208 { return 1; }
+    0
+}

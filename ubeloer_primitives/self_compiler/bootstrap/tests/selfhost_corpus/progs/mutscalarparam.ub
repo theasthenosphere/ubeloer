@@ -1,0 +1,10 @@
+// R222 REGRESSION CONTROL: `&mut i64` param *n=*n+1 must STILL work (the scalar
+// frame-home mechanism the String fix extends, unchanged). inc() adds 1 twice through
+// &mut x; x = 6. Expected exit = 6.
+fn inc(n: &mut i64) { *n = *n + 1; }
+fn main() -> i32 {
+    let mut x: i64 = 4;
+    inc(&mut x);
+    inc(&mut x);
+    x as i32
+}

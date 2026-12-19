@@ -1,0 +1,9 @@
+// M2+M3 twin (Rust dialect): a trait Speak with a decl-only method `sound`, a named struct
+// Cat, an `impl Speak for Cat` supplying `sound`, and main constructing a Cat and calling
+// the trait method on the concrete receiver. `c.sound()` resolves through the trait impl to
+// return 42. KNOWN-CORRECT exit 42. Byte-identical to ctraitimpl_sigil.ub -- the proof that
+// {trait:} (M2) + {impl: Speak for Cat} (M3) lower to the SAME AST as the Rust surface.
+trait Speak { fn sound(&self) -> i32; }
+struct Cat { tag: i64 }
+impl Speak for Cat { fn sound(&self) -> i32 { 42 } }
+fn main() -> i32 { let c = Cat { tag: 3 }; c.sound() }

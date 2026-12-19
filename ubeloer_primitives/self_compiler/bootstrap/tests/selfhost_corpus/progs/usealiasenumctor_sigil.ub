@@ -1,0 +1,19 @@
+// GATE-3 slice-use: the FULLY-SIGIL-BLOCK `{use:}` import form (parse_use_block).
+// Sigil counterpart of usealiasenumctor.ub: `{use: crate::Op as MyOp}` registers a
+// LOAD-BEARING alias whose UNIT variants are CONSTRUCTED (`MyOp::Mul`) and MATCHED
+// (`MyOp::Add`/`MyOp::Sub`) via the alias -- identical to the Rust-dialect
+// `use crate::Op as MyOp;`. parse_use_block reuses the SAME parse_use_tree the Rust
+// parse_use calls, so the ItemUse (path/alias/is_glob/group) is byte-identical and
+// this compiles to the SAME exit-42 ELF as its Rust twin. 6 * 7 = 42.
+{use: crate::Op as MyOp}
+enum Op { Add, Sub, Mul }
+fn apply(o: MyOp, a: i32, b: i32) -> i32 {
+    match o {
+        MyOp::Add => a + b,
+        MyOp::Sub => a - b,
+        MyOp::Mul => a * b,
+    }
+}
+fn main() -> i32 {
+    apply(MyOp::Mul, 6, 7)
+}

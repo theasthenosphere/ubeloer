@@ -1,0 +1,12 @@
+// GATE-3 slice-5' twin (Rust dialect): a METHOD call `f.gety()` (Expr::MethodCall,
+// zero args) inside a helper fn. Modeled on the proven r6 receiver-by-value method
+// call. struct literal stays Rust; main builds Foo, moves it into callit, casts. -> 99.
+struct Foo { x: i64, y: i64 }
+impl Foo {
+    fn gety(&self) -> i64 { self.y }
+}
+fn callit(f: Foo) -> i64 { f.gety() }
+fn main() -> i32 {
+    let f = Foo { x: 11, y: 99 };
+    callit(f) as i32
+}

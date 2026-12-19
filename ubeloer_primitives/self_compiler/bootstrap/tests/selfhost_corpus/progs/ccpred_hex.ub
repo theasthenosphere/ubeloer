@@ -1,0 +1,1 @@
+fn main() -> i32 { if is_hex_digit('f') && is_hex_digit('B') && is_hex_digit('7') && !is_hex_digit('g') { 1 } else { 0 } }

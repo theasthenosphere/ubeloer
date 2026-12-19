@@ -1,0 +1,8 @@
+// `.iter().filter(|x| **x%2==0).cloned().collect()` -- filter+cloned collect.
+// evens of {1,2,3,4} = {2,4}, sum = 6 (proves the filter + count + contents).
+fn main() -> i32 {
+    let v: Vec<i32> = vec![1, 2, 3, 4].iter().filter(|x| **x % 2 == 0).cloned().collect();
+    let mut s: i32 = 0;
+    for e in v.iter() { s += *e; }
+    s
+}

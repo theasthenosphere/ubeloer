@@ -1,0 +1,319 @@
+// alloc.ub — bump + free-list heap allocator over mmap'd memory (the runtime's memory manager).
+//
+// init_heap mmaps DEFAULT_HEAP_SIZE, alloc/free/realloc manage blocks with
+// AllocHeader magic tags (MAGIC_LIVE/MAGIC_DEAD) and a free list; align_up,
+// alloc_round_pow2, try_free_list are the helpers. Public API = the four pub fns;
+// canonical declarations in emit/runtime/decls/stdlib_decls.ub.
+//
+// Owns: WORD_SIZE, DEFAULT_HEAP_SIZE, MIN_CHUNK, DEFAULT_ALIGN, MAX_ALIGN, HEADER_SIZE,
+//       MIN_BLOCK, MAGIC_LIVE, MAGIC_DEAD, ALLOC_ABORT_CODE, NULL_PTR, AllocHeader,
+//       FreeNode, init_heap, alloc, free, realloc, alloc_round_pow2, align_up, try_free_list
+// Depends on: runtime::syscalls
+
+{use: crate::runtime::syscalls::{mmap, munmap, exit_group}}
+{const: WORD_SIZE}
+  @ :: usize : 8
+{/const: WORD_SIZE}
+{const: DEFAULT_HEAP_SIZE}
+  @ :: usize : (mul (mul 4 1024) 1024)
+{/const: DEFAULT_HEAP_SIZE}
+{const: MIN_CHUNK}
+  @ :: usize : 4096
+{/const: MIN_CHUNK}
+{const: DEFAULT_ALIGN}
+  @ :: usize : 16
+{/const: DEFAULT_ALIGN}
+{const: MAX_ALIGN}
+  @ :: usize : 4096
+{/const: MAX_ALIGN}
+{const: HEADER_SIZE}
+  @ :: usize : 16
+{/const: HEADER_SIZE}
+{const: MIN_BLOCK}
+  @ :: usize : 16
+{/const: MIN_BLOCK}
+{const: MAGIC_LIVE}
+  @ :: usize : 12648430
+{/const: MAGIC_LIVE}
+{const: MAGIC_DEAD}
+  @ :: usize : 57005
+{/const: MAGIC_DEAD}
+{const: ALLOC_ABORT_CODE}
+  @ :: i32 : 134
+{/const: ALLOC_ABORT_CODE}
+{const: NULL_PTR}
+  @ :: *mut u8 : (cast 0 *mut u8)
+{/const: NULL_PTR}
+{struct: AllocHeader}
+  @size :: usize :
+  @tag :: usize :
+{/struct: AllocHeader}
+{struct: FreeNode}
+  @size :: usize :
+  @next :: *mut FreeNode :
+{/struct: FreeNode}
+{static mut: HEAP_BASE}
+  @ :: *mut u8 : NULL_PTR
+{/static: HEAP_BASE}
+{static mut: HEAP_SIZE}
+  @ :: usize : 0
+{/static: HEAP_SIZE}
+{static mut: BUMP_PTR}
+  @ :: *mut u8 : NULL_PTR
+{/static: BUMP_PTR}
+{static mut: HEAP_END}
+  @ :: *mut u8 : NULL_PTR
+{/static: HEAP_END}
+{static mut: FREE_LIST}
+  @ :: *mut FreeNode : (cast NULL_PTR *mut FreeNode)
+{/static: FREE_LIST}
+pub {fn: init_heap}
+  {params}
+    @size :: usize :
+  {/params}
+  @ret :: *mut u8 :
+  {flow: actual_size}
+    !kind : if
+    !cond : (lt size MIN_CHUNK)
+    {then}
+      ~result MIN_CHUNK
+    {/then}
+    {else}
+      ~result size
+    {/else}
+  {/flow: actual_size}
+  @base (fcall mmap NULL_PTR actual_size (bitor 1 2) (bitor 2 32) (neg 1) 0)
+  {flow: stmt}
+    !kind : if
+    !cond : (lt (cast base isize) 0)
+    {then}
+      !return : NULL_PTR
+    {/then}
+  {/flow: stmt}
+  !set HEAP_BASE : base
+  !set HEAP_SIZE : actual_size
+  !set BUMP_PTR : (cast (add (cast base usize) WORD_SIZE) *mut u8)
+  !set HEAP_END : (cast (add (cast base usize) actual_size) *mut u8)
+  !set FREE_LIST : (cast NULL_PTR *mut FreeNode)
+  ~result base
+{/fn: init_heap}
+pub {fn: alloc}
+  {params}
+    @size :: usize :
+    @alignment :: usize :
+  {/params}
+  @ret :: *mut u8 :
+  {flow: align}
+    !kind : if
+    !cond : (lt alignment DEFAULT_ALIGN)
+    {then}
+      ~result DEFAULT_ALIGN
+    {/then}
+    {else}
+      ~result (fcall alloc_round_pow2 alignment)
+    {/else}
+  {/flow: align}
+  {flow: alloc_size}
+    !kind : if
+    !cond : (lt size MIN_BLOCK)
+    {then}
+      ~result MIN_BLOCK
+    {/then}
+    {else}
+      ~result size
+    {/else}
+  {/flow: alloc_size}
+  @reused (fcall try_free_list alloc_size align)
+  {flow: stmt}
+    !kind : if
+    !cond : (ne reused NULL_PTR)
+    {then}
+      !return : reused
+    {/then}
+  {/flow: stmt}
+  @bump_addr :: usize : (cast BUMP_PTR usize)
+  @user_addr :: usize : (fcall align_up (add bump_addr HEADER_SIZE) align)
+  {flow: stmt}
+    !kind : if
+    !cond : (gt user_addr (cast HEAP_END usize))
+    {then}
+      !return : NULL_PTR
+    {/then}
+  {/flow: stmt}
+  @remaining :: usize : (sub (cast HEAP_END usize) user_addr)
+  {flow: stmt}
+    !kind : if
+    !cond : (gt alloc_size remaining)
+    {then}
+      !return : NULL_PTR
+    {/then}
+  {/flow: stmt}
+  @hdr (cast (sub user_addr HEADER_SIZE) *mut AllocHeader)
+  !set (field (deref hdr) size) : alloc_size
+  !set (field (deref hdr) tag) : MAGIC_LIVE
+  !set BUMP_PTR : (cast (add user_addr alloc_size) *mut u8)
+  ~result (cast user_addr *mut u8)
+{/fn: alloc}
+pub {fn: free}
+  {params}
+    @ptr :: *mut u8 :
+  {/params}
+  @ret :: () :
+  {flow: stmt}
+    !kind : if
+    !cond : (eq ptr NULL_PTR)
+    {then}
+      !return
+    {/then}
+  {/flow: stmt}
+  @addr :: usize : (cast ptr usize)
+  @base :: usize : (cast HEAP_BASE usize)
+  @end :: usize : (cast HEAP_END usize)
+  @out_of_range :: bool : (or (lt addr (add base HEADER_SIZE)) (ge addr end))
+  @misaligned :: bool : (ne (bitand addr (sub DEFAULT_ALIGN 1)) 0)
+  {flow: stmt}
+    !kind : if
+    !cond : (or out_of_range misaligned)
+    {then}
+      !do : (fcall exit_group ALLOC_ABORT_CODE)
+    {/then}
+  {/flow: stmt}
+  @hdr (cast (sub addr HEADER_SIZE) *mut AllocHeader)
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (field (deref hdr) tag) MAGIC_LIVE)
+    {then}
+      !do : (fcall exit_group ALLOC_ABORT_CODE)
+    {/then}
+  {/flow: stmt}
+  @bsize :: usize : (field (deref hdr) size)
+  !set (field (deref hdr) tag) : MAGIC_DEAD
+  @node (cast ptr *mut FreeNode)
+  !set (field (deref node) size) : bsize
+  !set (field (deref node) next) : FREE_LIST
+  !set FREE_LIST : node
+{/fn: free}
+pub {fn: realloc}
+  {params}
+    @ptr :: *mut u8 :
+    @new_size :: usize :
+  {/params}
+  @ret :: *mut u8 :
+  {flow: stmt}
+    !kind : if
+    !cond : (eq ptr NULL_PTR)
+    {then}
+      !return : (fcall alloc new_size DEFAULT_ALIGN)
+    {/then}
+  {/flow: stmt}
+  @hdr (cast (sub (cast ptr usize) HEADER_SIZE) *mut AllocHeader)
+  @old_size :: usize : (field (deref hdr) size)
+  @new_ptr (fcall alloc new_size DEFAULT_ALIGN)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq new_ptr NULL_PTR)
+    {then}
+      !return : NULL_PTR
+    {/then}
+  {/flow: stmt}
+  {flow: copy_size}
+    !kind : if
+    !cond : (lt old_size new_size)
+    {then}
+      ~result old_size
+    {/then}
+    {else}
+      ~result new_size
+    {/else}
+  {/flow: copy_size}
+  !do : (fcall crate::runtime::mem::memcpy new_ptr ptr copy_size)
+  !do : (fcall free ptr)
+  ~result new_ptr
+{/fn: realloc}
+{fn: alloc_round_pow2}
+  {params}
+    @x :: usize :
+  {/params}
+  @ret :: usize :
+  @p :: usize : DEFAULT_ALIGN
+  {flow: stmt}
+    !kind : while
+    !cond : (and (lt p x) (lt p MAX_ALIGN))
+    {body}
+      !set p : (mul p 2)
+    {/body}
+  {/flow: stmt}
+  ~result p
+{/fn: alloc_round_pow2}
+{fn: align_up}
+  {params}
+    @addr :: usize :
+    @alignment :: usize :
+  {/params}
+  @ret :: usize :
+  @m :: usize : (sub alignment 1)
+  @umax :: usize : (not (cast 0 usize))
+  {flow: stmt}
+    !kind : if
+    !cond : (gt addr (sub umax m))
+    {then}
+      !return : umax
+    {/then}
+  {/flow: stmt}
+  ~result (bitand (add addr m) (not m))
+{/fn: align_up}
+{fn: try_free_list}
+  {params}
+    @size :: usize :
+    @alignment :: usize :
+  {/params}
+  @ret :: *mut u8 :
+  @prev :: *mut FreeNode : (cast NULL_PTR *mut FreeNode)
+  @curr :: *mut FreeNode : FREE_LIST
+  {flow: stmt}
+    !kind : while
+    !cond : (ne curr (cast NULL_PTR *mut FreeNode))
+    {body}
+      @addr :: usize : (cast curr usize)
+      @curr_node (deref curr)
+      @node_size :: usize : (field curr_node size)
+      @mask :: usize : (sub alignment 1)
+      @fits :: bool : (and (ge node_size size) (eq (bitand addr mask) 0))
+      {flow: stmt}
+        !kind : if
+        !cond : fits
+        {then}
+          {flow: stmt}
+            !kind : if
+            !cond : (eq prev (cast NULL_PTR *mut FreeNode))
+            {then}
+              !set FREE_LIST : (field (deref curr) next)
+            {/then}
+            {else}
+              !set (field (deref prev) next) : (field (deref curr) next)
+            {/else}
+          {/flow: stmt}
+          @hdr (cast (sub addr HEADER_SIZE) *mut AllocHeader)
+          !set (field (deref hdr) tag) : MAGIC_LIVE
+          !return : (cast curr *mut u8)
+        {/then}
+      {/flow: stmt}
+      !set prev : curr
+      !set curr : (field (deref curr) next)
+    {/body}
+  {/flow: stmt}
+  ~result NULL_PTR
+{/fn: try_free_list}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      294

@@ -1,0 +1,7 @@
+// `.collect::<String>().len()` == 3. Turbofish String-collect now builds a REAL
+// String (String::new()+push), so this is the byte-len of "abc" (3), unchanged.
+// NOTE: len is a WEAK check -- a malformed Vec<char> has the SAME len (3). The
+// byte-identity is pinned by tfcollstr/tfcollstreq. Hand-oracle: 3.
+fn main() -> i32 {
+    "abc".chars().collect::<String>().len() as i32
+}

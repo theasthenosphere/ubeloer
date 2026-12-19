@@ -1,0 +1,4 @@
+// enum-explicit-discriminant: running counter. B and C continue from A=1, so
+// C = 3. e = E::C; e as i32 -> 3.
+enum E { A = 1, B, C }
+fn main() -> i32 { let e: E = E::C; e as i32 }

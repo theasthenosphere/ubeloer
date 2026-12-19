@@ -1,0 +1,1 @@
+fn main() -> i32 { let mut v: Vec<String> = Vec::new(); v.push(String::from("hi")); let t = String::from("hi"); if v[0] == t { return 1; } else { return 0; } }

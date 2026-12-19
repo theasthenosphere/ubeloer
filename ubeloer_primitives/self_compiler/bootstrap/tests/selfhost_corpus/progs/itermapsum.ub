@@ -1,0 +1,6 @@
+// Vec iterator adapter+reducer: v.iter().map(|x| *x*2).sum(). Was a SIGSEGV: the
+// parser desugars .map(unary-closure) into `match recv { Some(x)=>Some(*x*2),
+// None=>None }`, and the old .sum() stub deref'd that garbage. Now .sum() detects
+// the desugared Match, inlines the map body into the accumulate (acc=acc+vec[i]*2),
+// and never emits the map stub. Oracle: (1+2+3)*2 = 12.
+fn main() -> i32 { let v: Vec<i32> = vec![1, 2, 3]; let s: i32 = v.iter().map(|x| *x * 2).sum(); s }

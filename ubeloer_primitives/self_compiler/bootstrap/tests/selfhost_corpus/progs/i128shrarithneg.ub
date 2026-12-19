@@ -1,0 +1,16 @@
+// ORACLE NOTE: success value is 7, deliberately NOT 0. Every likely miscompile
+// degrades to 0 (a ~result 0 sink, an uninitialised temp, an unlowered path), so a
+// 0-expecting negative control passes under the exact failure it exists to catch.
+// i128/u128 {lo,hi} carrier — ARITHMETIC SHR of a negative i128 (sign lives in
+// the high word), crossing the word boundary. a = -(2^80) (built by 0 - 2^40*2^40,
+// hi negative); a >> 68 arithmetic = -(2^12), still negative — the sign bit must
+// FILL from the high word (Sar), not zero-fill. Read back by signed COMPARE < 0.
+// A logical (zero-fill) or low-word-only shift would make it non-negative -> wrong.
+// Hand-oracle: 0.
+fn main() -> i32 {
+    let t: i128 = 1099511627776;
+    let a: i128 = 0 - (t * t);
+    let sh: u32 = 68;
+    let x: i128 = a >> sh;
+    if x < 0 { 7 } else { 1 }
+}

@@ -1,0 +1,2 @@
+// B3 lexer: trailing-dot float literal `1.` == 1.0 (was rejected). 1.0*7.0 = 7.
+fn main() -> i32 { let x: f64 = 1.; (x * 7.0) as i32 }

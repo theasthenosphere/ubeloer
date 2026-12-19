@@ -1,0 +1,8 @@
+// Range-slice local iterated via `.iter()`: `let s=&v[1..4]; for x in s.iter()`. Oracle: 90.
+fn main() -> i32 {
+    let v = vec![10, 20, 30, 40, 50];
+    let s = &v[1..4];
+    let mut t = 0;
+    for x in s.iter() { t += *x; }
+    t as i32
+}

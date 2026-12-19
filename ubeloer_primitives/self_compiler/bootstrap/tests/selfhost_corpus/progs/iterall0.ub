@@ -1,0 +1,6 @@
+// ORACLE NOTE: success value is 7, deliberately NOT 0. Every likely miscompile
+// degrades to 0 (a ~result 0 sink, an uninitialised temp, an unlowered path), so a
+// 0-expecting negative control passes under the exact failure it exists to catch.
+// Vec iterator reducer: v.iter().all(pred) FALSE case (short-circuit break path).
+// None of [1,2,3] are > 5 -> the first element fails -> acc=0 -> false -> 0.
+fn main() -> i32 { let v: Vec<i32> = vec![1, 2, 3]; if v.iter().all(|x| *x > 5) { 1 } else { 7 } }

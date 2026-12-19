@@ -1,0 +1,14 @@
+// REGRESSION TWIN: s.split_whitespace() — was unsupported (for-loop fell through the
+// string cascade with no whitespace tokenizer; .collect() silently desugared to an empty
+// vec). Fix: detect_str_whitespace_source + lower_for_str_whitespace (mir/lower.ub, reusing
+// emit_is_ws + emit_str_split_yield) collapse whitespace runs and skip empty leading/trailing
+// tokens; "split_whitespace" added to the parser .collect() recognizer.
+// Self-host-safe: the compiler source never calls split_whitespace (0 uses).
+// "  a  bb c " has leading/double/trailing spaces -> 3 tokens (a, bb, c), NOT empties.
+// for-loop count = 3; collect of "one two three" len = 3. Both correct -> exit 3.
+fn main() -> i32 {
+    let mut fc = 0;
+    for _w in "  a  bb c ".split_whitespace() { fc = fc + 1; }   // 3 (empties skipped)
+    let v: Vec<&str> = "one two three".split_whitespace().collect();  // 3
+    if fc == 3 && v.len() == 3 { 3 } else { 99 }
+}

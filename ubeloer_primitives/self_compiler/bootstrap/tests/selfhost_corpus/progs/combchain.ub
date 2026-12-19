@@ -1,0 +1,30 @@
+// CHAINED combinators -- a combinator whose receiver is itself a combinator call.
+//
+// This twin exists because its ABSENCE let a defect ship. When Option/Result combinators
+// were routed to MIR, single-call forms were fixed and verified, but nothing in the corpus
+// chained them. Chained forms then failed to compile (`unresolved symbol map`, rc=91) and
+// the gate stayed green through a full deep crux.
+//
+// History of `e.map(f).map(g)` on Err(7):
+//   before the combinator fix : 1   -- the Err DISCRIMINANT, silent-wrong, compiled clean
+//   after it                  : rc=91 unresolved symbol map -- loud, no binary
+//   now                       : 7   -- correct
+//
+// Root cause both times was the same: cmb_recv_kind resolves the receiver via infer_expr,
+// and a chained receiver is a MethodCall expression that does not resolve. Fixed WITHOUT
+// inference -- a combinator returns the same kind it was called on, so the recognizer
+// recurses on ITS receiver.
+fn inc(x: i64) -> i64 { x + 1 }
+fn main() -> i32 {
+    let e: Result<i64,i64> = Err(7);
+    let o: Result<i64,i64> = Ok(5);
+    // chained combinators (each fix was tested singly, not chained)
+    let a: i64 = match e.map(|x| x + 1).map(|x| x * 2)      { Ok(v) => v, Err(x) => x };  // 7
+    let b: i64 = match o.map(|x| x + 1).map(|x| x * 2)      { Ok(v) => v, Err(x) => x };  // 12
+    let c: i64 = match e.map_err(|x| x + 1).map_err(inc)    { Ok(v) => v, Err(x) => x };  // 9
+    let d: i64 = match o.and_then(|x| Ok(x + 1)).map(inc)   { Ok(v) => v, Err(x) => x };  // 7
+    // Option chain
+    let s: Option<i64> = Some(3);
+    let f: i64 = match s.map(|x| x * 2).and_then(|x| Some(x + 1)) { Some(v) => v, None => 0 }; // 7
+    (a + b + c + d + f) as i32   // 7+12+9+7+7 = 42
+}

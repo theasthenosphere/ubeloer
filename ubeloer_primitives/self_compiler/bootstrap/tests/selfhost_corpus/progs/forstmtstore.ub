@@ -1,0 +1,14 @@
+// R212b class-B regression: a for-block STATEMENT followed by `*p = sum + 1`.
+fn go(p: &mut usize) {
+    let mut sum: usize = 0;
+    for i in 0..3 {
+        sum = sum + i;
+    }
+    *p = sum + 1;
+}
+
+fn main() -> i32 {
+    let mut z: usize = 0;
+    go(&mut z);
+    z as i32
+}

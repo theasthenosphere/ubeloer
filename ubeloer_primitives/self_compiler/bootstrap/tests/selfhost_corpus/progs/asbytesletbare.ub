@@ -1,0 +1,13 @@
+// R235 (item DD) -- BARE `let bytes = s.as_bytes(); for b in bytes` (no trailing .iter();
+// &[u8]'s IntoIterator). peel_ref_source leaves the bare Path `bytes` unchanged, so it
+// reaches the SAME detect_slice_local_iter as_bytes-provenance arm as the .iter() sibling
+// (one fix covers both). Before R235 this ALSO fell to the R217 __panic_oob stub (101).
+// Counts iterations (length), independent of the byte VALUE. "HELLO" -> length 5.
+// Pins canon == stage2 == 5.
+fn main() -> i32 {
+    let s = String::from("HELLO");
+    let bytes = s.as_bytes();
+    let mut cnt: i64 = 0;
+    for b in bytes { cnt = cnt + 1; }
+    cnt as i32
+}

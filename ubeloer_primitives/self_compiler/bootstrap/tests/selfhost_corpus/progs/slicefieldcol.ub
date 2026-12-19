@@ -1,0 +1,10 @@
+// R229 (item X) -- COLLISION guard: `height` is a field of BOTH Node (@2) and Other (@0).
+// `xs[0].height` on a `&[Node]` must resolve the TYPED (Node,height)->2 offset, not fall to
+// the collision-unsafe by-name fallback (-> field 0 = child). Oracle: Node.height = 9.
+struct Node { child: i64, val: i64, height: i64 }
+struct Other { height: i64 }
+fn geth(xs: &[Node]) -> i64 { xs[0].height }
+fn main() -> i32 {
+    let a: [Node; 1] = [Node{child:5, val:7, height:9}];
+    geth(&a) as i32
+}

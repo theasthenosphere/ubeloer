@@ -1,0 +1,15 @@
+// item FF (R236) CONTROL -- a PLAIN `&vm.field` bound then deref'd (the working case per the
+// isolation ladder) must stay correct. `let r = &vm.last; *r` -- r is a plain field
+// borrow, NOT a method-returned interior pointer, so its type is already &i64 and `*r`
+// unboxes. This proves FF is specifically the METHOD-RETURNED get() interior-ref + field
+// receiver + let-bind combo, not field-address-of in general. vm.last = 99 -> 99.
+struct Vm {
+    vars: HashMap<String, i64>,
+    last: i64,
+}
+fn main() -> i32 {
+    let mut vm = Vm { vars: HashMap::new(), last: 99 };
+    vm.vars.insert(String::from("z"), 7);
+    let r = &vm.last;
+    (*r) as i32
+}

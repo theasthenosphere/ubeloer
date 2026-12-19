@@ -1,0 +1,6 @@
+// b06b -- `<str>.trim()` strips leading/trailing ASCII whitespace (was noop -> 0/wrong).
+// "  hello  ".trim() = "hello", len 5. Pins canon == stage2 == 5.
+fn main() -> i32 {
+    let s = "  hello  ";
+    s.trim().len() as i32
+}

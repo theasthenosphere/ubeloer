@@ -1,0 +1,19 @@
+// R220 regression: `.len()` on a SCALAR Vec-INDEX String receiver `v[i].len()`.
+// Native infer_expr(Index) is Trap-2 unreliable, so the element temp is typed
+// Infer and the .len()->String::len redirect never fired -> bare "len" ->
+// __ubeloer_dual_len (Vec layout, reads [base+8]) on a native String
+// [u32 len @0][content @4] -> 0. The R220 receiver-recovery scalar-Index branch
+// resolves the element type via the native-safe resolve_vec_elem_type(base).
+// Covers literal AND variable index. "abc"=3 + "de"=2 + "fghij"=5 -> 10.
+fn main() -> i32 {
+    let mut v: Vec<String> = Vec::new();
+    v.push(String::from("abc"));
+    v.push(String::from("de"));
+    v.push(String::from("fghij"));
+    let i: usize = 2;
+    let mut acc: i32 = 0;
+    acc += v[0].len() as i32;
+    acc += v[1].len() as i32;
+    acc += v[i].len() as i32;
+    acc
+}

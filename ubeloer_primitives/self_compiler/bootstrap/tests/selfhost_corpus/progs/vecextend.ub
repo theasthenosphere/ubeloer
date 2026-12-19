@@ -1,0 +1,4 @@
+// @loud-sink: Vec::extend(other) appends every element of `other` to self via the proven
+// __ubeloer_vec_push in a counter loop over other.len(). Previously bare "extend" hit the
+// noop sink (nothing appended). a(2) + b(2) -> a.len() 4. Pins canon == stage2 == 4.
+fn main() -> i32 { let mut a: Vec<i32> = Vec::new(); a.push(1); a.push(2); let mut b: Vec<i32> = Vec::new(); b.push(3); b.push(4); a.extend(b); a.len() as i32 }

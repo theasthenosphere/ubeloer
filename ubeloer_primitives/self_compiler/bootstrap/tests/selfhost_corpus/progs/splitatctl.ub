@@ -1,0 +1,11 @@
+// Control pair for split_at: exercises the pre-existing str.get(Range)->Option<&str>
+// and tuple-destructure machinery split_at composes from, WITHOUT split_at itself.
+// str.get(1..4) of "hello" -> Some("ell") len 3; tuple (10,3) destructured.
+// Hand-oracle: 3 + 10 - 3 = 10.
+fn main() -> i32 {
+    let (x, y) = (10, 3);
+    match "hello".get(1..4) {
+        Some(s) => (s.len() as i32) + x - y,
+        None => 0,
+    }
+}

@@ -1,0 +1,15 @@
+// R229 (item X) -- read a struct field through a `&[T]` slice at offsets 0/8/16.
+// `xs[0].F` must resolve F's offset against the slice ELEMENT struct, not drop it to
+// field 0 (the id-field-0 defect). Oracle: a@0=11, b@8=22, c@16=33 all resolve -> 1+2+4=7.
+struct T3 { a: i64, b: i64, c: i64 }
+fn ga(xs: &[T3]) -> i64 { xs[0].a }
+fn gb(xs: &[T3]) -> i64 { xs[0].b }
+fn gc(xs: &[T3]) -> i64 { xs[0].c }
+fn main() -> i32 {
+    let s: [T3; 1] = [T3{a:11, b:22, c:33}];
+    let mut r = 0;
+    if ga(&s) == 11 { r = r + 1; }
+    if gb(&s) == 22 { r = r + 2; }
+    if gc(&s) == 33 { r = r + 4; }
+    r as i32
+}

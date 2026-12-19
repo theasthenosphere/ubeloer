@@ -1,0 +1,19 @@
+// TWIN (signedness discipline / NO-REGRESSION guard): {:?} Debug of an UNSIGNED
+// integer struct field with the top bit set must render the LARGE POSITIVE unsigned
+// magnitude, NEVER a '-1'. struct U { u: u64 } u = u64::MAX -> "U { u: 18446744073709551615 }"
+// (29 bytes). The signed-Debug fix keys on mir_ty_is_signed_int, so a Ty::UInt field
+// takes the plain unsigned i64::to_string path -- byte-identical to before the fix.
+// Expected bytes hand-computed below (NON-circular). Stable exit 82 BOTH before and
+// after the signed-Debug fix: guards that making SIGNED fields sign-aware did not
+// spuriously sign UNSIGNED fields (the #51 discipline).
+struct U { u: u64 }
+fn main() -> i32 {
+    let x = U { u: 18446744073709551615 };
+    let out = format!("{:?}", x);
+    let by = out.as_bytes();
+    let exp: [u8; 29] = [85,32,123,32,117,58,32,49,56,52,52,54,55,52,52,48,55,51,55,48,57,53,53,49,54,49,53,32,125];
+    let mut ok = out.len() == 29;
+    let mut i = 0;
+    while i < 29 { if ok && by[i] != exp[i] { ok = false; } i = i + 1; }
+    if ok { 82 } else { 1 }
+}

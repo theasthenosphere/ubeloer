@@ -1,0 +1,20 @@
+{struct: Thing}
+  @n :: i64 :
+{/struct: Thing}
+{impl: Thing}
+  pub {const: SIZE}
+    @ :: i64 : 64
+  {/const: SIZE}
+  {fn: get}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: i64 :
+    ~result (add (field self n) Thing::SIZE)
+  {/fn: get}
+{/impl: Thing}
+{fn: main}
+  @ret :: i32 :
+  @t (new Thing n 6)
+  ~result (cast (call t get) i32)
+{/fn: main}

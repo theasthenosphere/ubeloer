@@ -1,0 +1,13 @@
+struct Thing {
+    n: i64,
+}
+impl Thing {
+    pub const SIZE: i64 = 64;
+    fn get(&self) -> i64 {
+        self.n + Thing::SIZE
+    }
+}
+fn main() -> i32 {
+    let t = Thing { n: 6 };
+    t.get() as i32
+}

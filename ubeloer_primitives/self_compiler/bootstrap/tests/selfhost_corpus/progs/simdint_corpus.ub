@@ -1,0 +1,19 @@
+// Corpus promotion of probe_battery/CP22_simd_int.ub.
+// SIMD EP2: integer-lane SIMD intrinsics over packed 64-bit buffers.
+// vpaddq/vpxorq/vpaddd (elements packed as u64 words), in-place shift loops.
+fn main() -> i32 {
+  let a: [u64; 2] = [18, 30];
+  let b: [u64; 2] = [2, 4];
+  let mut o: [u64; 2] = [0, 0];
+  __ubeloer_vpaddq(&a as *const u64 as usize, &b as *const u64 as usize, &mut o as *mut u64 as usize);
+  if o[0] != 20 || o[1] != 34 { return 1; }
+  let mut v: [u64; 2] = [8589934593, 17179869187];   // [1|2<<32, 3|4<<32]
+  __ubeloer_vpslld(&mut v as *mut u64 as usize, 2);   // ×4 per 32-bit lane
+  if v[0] != 34359738372 { return 1; }   // (4)|(8<<32)
+  if v[1] != 68719476748 { return 1; }   // (12)|(16<<32)
+  let mut v2: [u64; 2] = [8589934593, 17179869187];
+  __ubeloer_vpslldq(&mut v2 as *mut u64 as usize, 2); // 2-byte shift = latch 16 bits
+  if v2[0] != 562949953486848 { return 1; }
+  if v2[1] != 1125899907039232 { return 1; }
+  42
+}

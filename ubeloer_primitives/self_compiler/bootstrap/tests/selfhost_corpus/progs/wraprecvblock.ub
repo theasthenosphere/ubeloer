@@ -1,0 +1,1 @@
+fn main() -> i32 { let y = { let s = String::from("abc"); s }.len() as i32; y }

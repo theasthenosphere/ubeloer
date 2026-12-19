@@ -1,0 +1,17 @@
+// REGRESSION TWIN: direct-chain `?`-then-method (Result). Previously: user-method `f()?.m()`
+// LOUD-REFUSED (exit 91); String-method `f()?.len()` was a SILENT-WRONG (returned 111 not the
+// real length). lower.ub lower_method_call now detects a top-level Try receiver (recv_has_top_try,
+// also under Parens) and desugars `<try>.m(args)` -> `{ let __try_chain = <try>; __try_chain.m(args) }`
+// (the let-bound form that already worked) — one desugar fixes user/String/Vec methods at once.
+// Vec/array indexing and non-Try receivers are untouched (gated on recv_has_top_try). Returns 42.
+struct Bx { v: i32 }
+impl Bx { fn rd(&self) -> i32 { self.v } }
+fn mkbx(ok: bool) -> Result<Bx, i32> { if ok { Ok(Bx { v: 15 }) } else { Err(1) } }
+fn mkstr(ok: bool) -> Result<String, i32> { if ok { Ok(String::from("abcdefghijkl")) } else { Err(2) } }
+fn run() -> Result<i32, i32> {
+    let a = mkbx(true)?.rd();
+    let b = (mkbx(true)?).rd();
+    let c = mkstr(true)?.len();
+    Ok(a + b + (c as i32))
+}
+fn main() -> i32 { match run() { Ok(v) => v, Err(e) => 100 + e } }

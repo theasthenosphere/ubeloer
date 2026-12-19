@@ -1,0 +1,17 @@
+// Non-exhaustive match on a BOOL scrutinee — no catch-all, only the `true` arm.
+//
+// THE THIRD BYPASS OF THE SAME REFUSAL. The first two (a function-PARAMETER scrutinee
+// and any string scrutinee) were closed 2026-07-25; this one survived them, and like
+// them it COMPILED, RAN, and returned an uninitialised value — here `1`, the unmatched
+// `true` arm's value, with `b == false`.
+//
+// Bool slipped through for a reason worth recording: the check refuses literal arms of
+// types a finite arm-set can NEVER cover — string, integer, char, byte — and bool was
+// deliberately and CORRECTLY excluded from that list, since `true` + `false` genuinely
+// do exhaust it. It was then never given a rule of its own. So the EASIEST exhaustiveness
+// case in the language was the one left uncovered, precisely because the framing that
+// caught the others did not apply to it.
+//
+// The same shape on `char` was already refused correctly, which is what made this
+// findable: sweeping the siblings of a family where one member had a confirmed defect.
+fn main() -> i32 { let b: bool = false; let n = match b { true => 1 }; n }

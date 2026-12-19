@@ -1,0 +1,16 @@
+// M1 twin (sigil): BOTH the generic `id<T>` fn AND main are FULLY-SIGIL {fn:} blocks. The
+// `{fn: id<T>}` tag carries its generic param via the SAME parse_generics() the Rust parse_fn
+// uses (M1), so the Generic{[T]} + params[x:T] + ret T + body `x` are BYTE-IDENTICAL to
+// cgenfn.ub's `fn id<T>(x:T)->T{x}` -> identical monomorphization (id__i32) -> identical ELF.
+// `(fcall id 88)` == `id(88)`. Exit 88. (First twin to exercise the sigil GENERIC-DECL form.)
+{fn: id<T>}
+  {params}
+    @x :: T :
+  {/params}
+  @ret :: T :
+  ~result :: T : x
+{/fn: id}
+{fn: main}
+  @ret :: i32 :
+  ~result :: i32 : (fcall id 88)
+{/fn: main}

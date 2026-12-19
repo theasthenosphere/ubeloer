@@ -1,0 +1,8 @@
+// iterator `.take(n).collect::<Vec<_>>()` -- CONTENT check, not just length. take(2)
+// of {10,20,30} must collect exactly [10,20] (order + values). len*100 + w[0] + w[1]
+// = 200 + 10 + 20 = 230. Pins the push-side of the index-gated take desugar.
+fn main() -> i32 {
+    let v: Vec<i64> = vec![10, 20, 30];
+    let w: Vec<i64> = v.iter().take(2).collect::<Vec<i64>>();
+    ((w.len() as i32) * 100) + (w[0] as i32) + (w[1] as i32)
+}

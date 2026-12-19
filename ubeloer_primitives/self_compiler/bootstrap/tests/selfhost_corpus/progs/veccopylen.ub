@@ -1,0 +1,11 @@
+// R221 EXTEND (Vec slice of the copy class) -- `let w = v; w.len()`. Same Path-copy class:
+// if canon dropped the Vec type on the roundtrip, len() mis-dispatched; generalized copy
+// records local_ty_at(v)=Vec -> Vec::len -> 3 on BOTH producers.
+fn main() -> i32 {
+    let mut v: Vec<i32> = Vec::new();
+    v.push(10);
+    v.push(20);
+    v.push(30);
+    let w = v;
+    w.len() as i32
+}

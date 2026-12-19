@@ -1,0 +1,7 @@
+// Closures Stage 2 -- a NON-CAPTURING closure literal passed DIRECTLY as a fn(..)
+// argument. `|x| x*2` (un-annotated param) lifts to a fresh top-level __closure_N fn and
+// reifies to a bare fn-pointer, which flows into apply's `g: fn(i64)->i64` parameter;
+// `g(n)` then does the Stage-1 INDIRECT call. Proves a lifted closure is both callable
+// and passable as a fn-ptr arg. Pins canon == stage2 == 14.
+fn apply(g: fn(i64) -> i64, n: i64) -> i64 { g(n) }
+fn main() -> i32 { (apply(|x| x * 2, 7)) as i32 }

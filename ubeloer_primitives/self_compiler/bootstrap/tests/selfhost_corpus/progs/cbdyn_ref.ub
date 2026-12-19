@@ -1,0 +1,17 @@
+// EXPANSION-c4 phase2 REGRESSION GUARD (Rust dialect): the WORKING `&dyn Show` multi-impl
+// path must be UNTOUCHED by the phase2 Box changes. Field-carrying structs + two impls
+// (A::show->self.n, B::show->self.n*10) drive the existing &dyn -> tagged-union enum
+// dispatch. Distinct from cdyn_multi (unit structs, exit 30): this pins the FIELD-carrying
+// &dyn multi form the phase2 Box twins share. KNOWN-CORRECT exit 23 (3 + 2*10).
+trait Show { fn show(&self) -> i32; }
+struct A { n: i32 }
+struct B { n: i32 }
+impl Show for A { fn show(&self) -> i32 { self.n } }
+impl Show for B { fn show(&self) -> i32 { self.n * 10 } }
+fn main() -> i32 {
+    let a = A { n: 3 };
+    let b = B { n: 2 };
+    let da: &dyn Show = &a;
+    let db: &dyn Show = &b;
+    da.show() + db.show()
+}

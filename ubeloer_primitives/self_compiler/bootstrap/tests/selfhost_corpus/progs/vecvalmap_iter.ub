@@ -1,0 +1,22 @@
+// item OO (R248) regression -- the MINIMAL panic shape. A Vec-VALUED HashMap get-bind
+// `let got = m.get(&k).unwrap()` (HashMap<String,Vec<i64>>) then `for e in got.iter()`.
+// Pre-fix `got` kept its Trap-2-lost Infer type: got.len()/got[i] worked (type-agnostic
+// intrinsics) but the TYPE-GATED `for e in got.iter()` fell to the unsupported generic-for
+// fall-through -> __ubeloer_loud_sink_noop -> __panic_oob (exit 101 on canon==stage2, the
+// item-OO bug). The R248 Vec arm of the R236 let-typing corrector rebuilds got: &Vec<i64>
+// (the type an explicit annotation records) so detect_vec_iter_source resolves the Vec
+// source and takes the real __ubeloer_vec_len for-vec fast path. sum 7+9 = 16.
+fn main() -> i32 {
+    let mut m: HashMap<String, Vec<i64>> = HashMap::new();
+    let mut v: Vec<i64> = Vec::new();
+    v.push(7);
+    v.push(9);
+    m.insert(String::from("k"), v);
+    let key = String::from("k");
+    let got = m.get(&key).unwrap();
+    let mut s: i64 = 0;
+    for e in got.iter() {
+        s += *e;
+    }
+    s as i32
+}

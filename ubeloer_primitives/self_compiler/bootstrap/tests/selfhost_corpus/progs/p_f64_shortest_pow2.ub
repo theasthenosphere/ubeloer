@@ -1,0 +1,16 @@
+// NEW TWIN (shortest-round-trip f64 Display): powers of two across the old
+// renderer's failure cliffs. 2^53 is the exactness limit the old dtoa's 1e6
+// scaling died at; 2^62 is where it emitted MORE significant digits than Rust
+// ("4611686018427387904" vs Rust's shortest "4611686018427388000"); 2^63 is where
+// the old float->int cast saturated to i64::MIN and produced ASCII punctuation.
+// All three now go through the exact-integer Dragon4 path.
+// Expectations derived from real rustc, never from this compiler.
+fn main() -> i32 {
+    let a: f64 = f64::from_bits(0x4340000000000000);   // 2^53
+    println!("{}", a);
+    let b: f64 = f64::from_bits(0x43D0000000000000);   // 2^62
+    println!("{}", b);
+    let c: f64 = f64::from_bits(0x43E0000000000000);   // 2^63
+    println!("{}", c);
+    102
+}

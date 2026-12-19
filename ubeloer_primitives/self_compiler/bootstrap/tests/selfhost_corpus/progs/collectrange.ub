@@ -1,0 +1,8 @@
+// `let v: Vec<i32> = (0..5).collect()` -- range collect materializes a real Vec.
+// sum(0..5) = 0+1+2+3+4 = 10 (proves count AND contents).
+fn main() -> i32 {
+    let v: Vec<i32> = (0..5).collect();
+    let mut s: i32 = 0;
+    for e in v.iter() { s += *e; }
+    s
+}

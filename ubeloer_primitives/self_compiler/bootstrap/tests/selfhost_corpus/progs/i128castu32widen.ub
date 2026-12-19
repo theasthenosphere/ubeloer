@@ -1,0 +1,13 @@
+// ORACLE NOTE: success value is 7, deliberately NOT 0. Every likely miscompile
+// degrades to 0 (a ~result 0 sink, an uninitialised temp, an unlowered path), so a
+// 0-expecting negative control passes under the exact failure it exists to catch.
+// i128/u128 {lo,hi} carrier — CAST MATRIX: u32 unsigned widen to u128. u32::MAX
+// as u128 = 4294967295 (hi=0), and stays strictly below 2^64. Exercises a narrow
+// unsigned source (< 64-bit) widening: hi must be zero-filled. Hand-oracle: 0.
+fn main() -> i32 {
+    let m: u32 = 4294967295;
+    let a: u128 = m as u128;
+    let n: u64 = 18446744073709551615;
+    let two64: u128 = (n as u128) + 1;
+    if a < two64 { 7 } else { 1 }
+}

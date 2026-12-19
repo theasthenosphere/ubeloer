@@ -1,0 +1,11 @@
+// item KK (R243) regression -- Option FACET of the match-bound &f64 deref cast. `match &opt
+// { Some(x) => (*x as i64 & 0xff) }` binds x: &f64 (Option<f64> borrowed), same class as the
+// enum-payload deref cast. Pre-fix the Unary(Deref) inner missed the float source -> Mov -> 0.
+// {Some(20.0)} -> 20.
+fn main() -> i32 {
+    let opt: Option<f64> = Some(20.0);
+    match &opt {
+        Some(x) => (*x as i64 & 0xff) as i32,
+        None => 0,
+    }
+}

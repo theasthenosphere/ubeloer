@@ -1,0 +1,9 @@
+// GATE-3 slice-operand-extras twin (sigil) -- exercises the new (ref ..) and (deref ..)
+// operand forms. `(ref x)` -> Expr::Ref(Path(x), false); `(deref r)` -> Expr::Unary(
+// UnaryOp::Deref, Path(r)). BYTE-IDENTICAL to cref.ub -> identical ELF. `*r` = 55; exit = 55.
+{fn: main}
+  @ret :: i32 :
+  @x :: i32 : 55
+  @r :: &i32 : (ref x)
+  ~result :: i32 : (deref r)
+{/fn: main}

@@ -1,0 +1,4 @@
+// CONTROL (must NOT change): a split-source .filter(pred).count() must STILL fuse as an iterator
+// terminal — iter_continuation_follows(.count) blocks the Option-filter rewrite. "a,bb,ccc" pieces
+// with len>=2 -> {bb,ccc} -> 2.
+fn main() -> i32 { "a,bb,ccc".split(',').filter(|p| p.len() >= 2).count() as i32 }

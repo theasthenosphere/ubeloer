@@ -1,0 +1,342 @@
+// ast.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: Visibility, PathSegment, Path, LitKind, BinOp, UnaryOp, TypeParam, LifetimeParam, ConstParam, WherePredicate, Generic, Param, … (+25 more)
+// Depends on: stdlib, lexer::token::Span
+
+{use: crate::stdlib::{String, Vec, Box, Option}}
+{use: crate::self_compiler::lexer::token::Span}
+pub {struct: Visibility}
+  @is_pub :: bool :
+  @span :: Option<Span> :
+{/struct: Visibility}
+pub {struct: PathSegment}
+  @ident :: String :
+  @generic_args :: Vec<Type> :
+  @span :: Option<Span> :
+{/struct: PathSegment}
+pub {struct: Path}
+  @segments :: Vec<PathSegment> :
+  @is_global :: bool :
+  @span :: Option<Span> :
+{/struct: Path}
+pub {enum: LitKind}
+  @Int( i128, String ) :
+  @Float( f64 ) :
+  @String( String ) :
+  @Char( char ) :
+  @Byte( u8 ) :
+  @ByteString( Vec<u8> ) :
+  @RawString( String ) :
+  @Bool( bool ) :
+{/enum: LitKind}
+pub {enum: BinOp}
+  @Add :
+  @Sub :
+  @Mul :
+  @Div :
+  @Rem :
+  @BitAnd :
+  @BitOr :
+  @BitXor :
+  @Shl :
+  @Shr :
+  @Eq :
+  @Ne :
+  @Lt :
+  @Gt :
+  @Le :
+  @Ge :
+  @And :
+  @Or :
+  @Range :
+  @RangeInclusive :
+  @Assign :
+  @AddAssign :
+  @SubAssign :
+  @MulAssign :
+  @DivAssign :
+  @RemAssign :
+  @BitAndAssign :
+  @BitOrAssign :
+  @BitXorAssign :
+  @ShlAssign :
+  @ShrAssign :
+  @As :
+{/enum: BinOp}
+pub {enum: UnaryOp}
+  @Neg :
+  @Not :
+  @Deref :
+  @Ref :
+  @RefMut :
+{/enum: UnaryOp}
+pub {struct: TypeParam}
+  @name :: String :
+  @bounds :: Vec<Path> :
+  @default :: Option<Box<Type>> :
+  @span :: Option<Span> :
+{/struct: TypeParam}
+pub {struct: LifetimeParam}
+  @name :: String :
+  @bounds :: Vec<String> :
+  @span :: Option<Span> :
+{/struct: LifetimeParam}
+pub {struct: ConstParam}
+  @name :: String :
+  @ty :: Box<Type> :
+  @span :: Option<Span> :
+{/struct: ConstParam}
+pub {struct: WherePredicate}
+  @ty :: Option<Box<Type>> :
+  @bounds :: Vec<Path> :
+  @lifetime :: Option<String> :
+  @lifetime_bounds :: Vec<String> :
+  @span :: Option<Span> :
+{/struct: WherePredicate}
+pub {struct: Generic}
+  @type_params :: Vec<TypeParam> :
+  @lifetime_params :: Vec<LifetimeParam> :
+  @const_params :: Vec<ConstParam> :
+  @where_predicates :: Vec<WherePredicate> :
+  @span :: Option<Span> :
+{/struct: Generic}
+pub {struct: Param}
+  @name :: String :
+  @pattern :: Option<Box<Pattern>> :
+  @ty :: Option<Box<Type>> :
+  @is_self :: bool :
+  @is_mut_self :: bool :
+  @is_ref_self :: bool :
+  @is_ref_mut_self :: bool :
+  @span :: Option<Span> :
+{/struct: Param}
+pub {struct: Field}
+  @name :: Option<String> :
+  @ty :: Box<Type> :
+  @vis :: Visibility :
+  @span :: Option<Span> :
+{/struct: Field}
+pub {struct: Variant}
+  @name :: String :
+  @fields :: Vec<Field> :
+  @discriminant :: Option<Box<Expr>> :
+  @kind :: VariantKind :
+  @span :: Option<Span> :
+{/struct: Variant}
+pub {enum: VariantKind}
+  @Unit :
+  @Tuple :
+  @Struct :
+{/enum: VariantKind}
+pub {struct: Arm}
+  @pattern :: Box<Pattern> :
+  @guard :: Option<Box<Expr>> :
+  @body :: Box<Expr> :
+  @span :: Option<Span> :
+{/struct: Arm}
+pub {enum: Type}
+  @Path( Path ) :
+  @Ref( Box<Type>, bool, Option<String> ) :
+  @RawPtr( Box<Type>, bool ) :
+  @Tuple( Vec<Type> ) :
+  @Array( Box<Type>, Box<Expr> ) :
+  @Slice( Box<Type> ) :
+  @Fn( Vec<Type>, Option<Box<Type>> ) :
+  @TraitObj( Path ) :
+  @Infer :
+  @Never :
+{/enum: Type}
+pub {enum: Pattern}
+  @Wildcard :
+  @Lit( LitKind ) :
+  @Ident( String, bool, bool, Option<Box<Pattern>> ) :
+  @Struct( Path, Vec<FieldPattern>, bool ) :
+  @Tuple( Vec<Pattern> ) :
+  @TupleStruct( Path, Vec<Pattern> ) :
+  @Ref( Box<Pattern>, bool ) :
+  @Or( Vec<Pattern> ) :
+  @Range( Option<Box<Expr>>, Option<Box<Expr>>, bool ) :
+  @Path( Path ) :
+  @Rest :
+{/enum: Pattern}
+pub {struct: FieldPattern}
+  @name :: String :
+  @pattern :: Pattern :
+  @span :: Option<Span> :
+{/struct: FieldPattern}
+pub {enum: Expr}
+  @Lit( LitKind ) :
+  @Path( Path ) :
+  @Binary( BinOp, Box<Expr>, Box<Expr> ) :
+  @Unary( UnaryOp, Box<Expr> ) :
+  @Call( Box<Expr>, Vec<Expr> ) :
+  @MethodCall( Box<Expr>, String, Vec<Expr> ) :
+  @Field( Box<Expr>, String ) :
+  @Index( Box<Expr>, Box<Expr> ) :
+  @Tuple( Vec<Expr> ) :
+  @Array( Vec<Expr> ) :
+  @Repeat( Box<Expr>, Box<Expr> ) :
+  @Struct( Path, Vec<FieldExpr>, Option<Box<Expr>> ) :
+  @Block( Vec<Stmt>, Option<Box<Expr>> ) :
+  @If( Box<Expr>, Box<Expr>, Option<Box<Expr>> ) :
+  @While( Box<Expr>, Box<Expr>, Option<String> ) :
+  @For( Box<Pattern>, Box<Expr>, Box<Expr>, Option<String> ) :
+  @Loop( Box<Expr>, Option<String> ) :
+  @Match( Box<Expr>, Vec<Arm> ) :
+  @Break( Option<Box<Expr>>, Option<String> ) :
+  @Continue( Option<String> ) :
+  @Return( Option<Box<Expr>> ) :
+  @Ref( Box<Expr>, bool ) :
+  @Deref( Box<Expr> ) :
+  @As( Box<Expr>, Box<Type> ) :
+  @Closure( Vec<Param>, Option<Box<Type>>, Box<Expr>, bool, bool ) :
+  @AsyncBlock( Box<Expr>, bool ) :
+  @Await( Box<Expr> ) :
+  @Try( Box<Expr> ) :
+  @Range( Option<Box<Expr>>, Option<Box<Expr>>, bool ) :
+  @Assign( Box<Expr>, Box<Expr> ) :
+  @AssignOp( BinOp, Box<Expr>, Box<Expr> ) :
+  @Paren( Box<Expr> ) :
+{/enum: Expr}
+pub {struct: FieldExpr}
+  @name :: String :
+  @value :: Expr :
+  @span :: Option<Span> :
+{/struct: FieldExpr}
+pub {enum: Stmt}
+  @Let( Box<Pattern>, Option<Box<Type>>, Option<Box<Expr>> ) :
+  @Expr( Box<Expr> ) :
+  @Semi( Box<Expr> ) :
+  @Item( Box<Item> ) :
+{/enum: Stmt}
+pub {enum: Item}
+  @Fn( ItemFn ) :
+  @Struct( ItemStruct ) :
+  @Enum( ItemEnum ) :
+  @Trait( ItemTrait ) :
+  @Impl( ItemImpl ) :
+  @Mod( ItemMod ) :
+  @Use( ItemUse ) :
+  @Const( ItemConst ) :
+  @Static( ItemStatic ) :
+  @Type( ItemType ) :
+  @ExternFn( ItemExternFn ) :
+  @ExternStatic( ItemExternStatic ) :
+{/enum: Item}
+pub {struct: ItemFn}
+  @name :: String :
+  @generics :: Generic :
+  @params :: Vec<Param> :
+  @ret_type :: Option<Box<Type>> :
+  @body :: Option<Box<Expr>> :
+  @vis :: Visibility :
+  @is_async :: bool :
+  @span :: Option<Span> :
+{/struct: ItemFn}
+pub {struct: ItemStruct}
+  @name :: String :
+  @generics :: Generic :
+  @fields :: Vec<Field> :
+  @kind :: StructKind :
+  @vis :: Visibility :
+  @span :: Option<Span> :
+{/struct: ItemStruct}
+pub {enum: StructKind}
+  @Unit :
+  @Tuple :
+  @Named :
+{/enum: StructKind}
+pub {struct: ItemEnum}
+  @name :: String :
+  @generics :: Generic :
+  @variants :: Vec<Variant> :
+  @vis :: Visibility :
+  @span :: Option<Span> :
+{/struct: ItemEnum}
+pub {struct: ItemTrait}
+  @name :: String :
+  @generics :: Generic :
+  @supertraits :: Vec<Path> :
+  @items :: Vec<Item> :
+  @vis :: Visibility :
+  @span :: Option<Span> :
+{/struct: ItemTrait}
+pub {struct: ItemImpl}
+  @generics :: Generic :
+  @trait_path :: Option<Path> :
+  @self_type :: Box<Type> :
+  @items :: Vec<Item> :
+  @span :: Option<Span> :
+{/struct: ItemImpl}
+pub {struct: ItemMod}
+  @name :: String :
+  @items :: Option<Vec<Item>> :
+  @vis :: Visibility :
+  @span :: Option<Span> :
+{/struct: ItemMod}
+pub {struct: ItemUse}
+  @path :: Option<Path> :
+  @alias :: Option<String> :
+  @is_glob :: bool :
+  @group :: Option<Vec<ItemUse>> :
+  @vis :: Visibility :
+  @span :: Option<Span> :
+{/struct: ItemUse}
+pub {struct: ItemConst}
+  @name :: String :
+  @ty :: Box<Type> :
+  @value :: Option<Box<Expr>> :
+  @vis :: Visibility :
+  @span :: Option<Span> :
+{/struct: ItemConst}
+pub {struct: ItemStatic}
+  @name :: String :
+  @ty :: Box<Type> :
+  @value :: Option<Box<Expr>> :
+  @is_mut :: bool :
+  @vis :: Visibility :
+  @span :: Option<Span> :
+{/struct: ItemStatic}
+pub {struct: ItemType}
+  @name :: String :
+  @generics :: Generic :
+  @ty :: Option<Box<Type>> :
+  @vis :: Visibility :
+  @span :: Option<Span> :
+{/struct: ItemType}
+pub {struct: ItemExternFn}
+  @name :: String :
+  @abi :: String :
+  @params :: Vec<Param> :
+  @ret_type :: Option<Box<Type>> :
+  @body :: Option<Box<Expr>> :
+  @vis :: Visibility :
+  @span :: Option<Span> :
+{/struct: ItemExternFn}
+pub {struct: ItemExternStatic}
+  @name :: String :
+  @abi :: String :
+  @ty :: Box<Type> :
+  @is_mut :: bool :
+  @vis :: Visibility :
+  @span :: Option<Span> :
+{/struct: ItemExternStatic}
+pub {struct: Crate}
+  @items :: Vec<Item> :
+  @span :: Option<Span> :
+{/struct: Crate}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      323

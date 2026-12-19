@@ -1,0 +1,6 @@
+// Delimiters inside a string remain data.
+fn main() -> i32 {
+    println!("{}", "//");
+    // This line must not consume the return.
+    42
+}

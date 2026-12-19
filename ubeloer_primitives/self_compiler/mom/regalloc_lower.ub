@@ -1,0 +1,1214 @@
+// regalloc_lower.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: RegFile, X86_64RegFile, RegFile for X86_64RegFile, ARM64RegFile, RegFile for ARM64RegFile, RiscV64RegFile, RegFile for RiscV64RegFile, regfile_for_target, PhysRegAllocResult, LiveRange, is_callee_saved_gpr, cs_push_unique, … (+5 more)
+// Depends on: stdlib, mom::microop, codegen::bytecode::Opcode
+
+{use: crate::stdlib::{String, Vec, HashMap, HashSet, Option, Result}}
+{use: crate::self_compiler::mom::microop::{PhysReg, RegClass, Target, RAX, RCX, RDX, RBX, RSP, RBP, RSI, RDI, R8, R9, R10, R11, R12, R13, R14, R15}}
+pub {trait: RegFile}
+  {fn: allocatable_gprs}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: Vec<PhysReg> :
+  {/fn: allocatable_gprs}
+  {fn: allocatable_xmms}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: Vec<PhysReg> :
+  {/fn: allocatable_xmms}
+  {fn: callee_saved}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: HashSet<PhysReg> :
+  {/fn: callee_saved}
+  {fn: int_arg_regs}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: Vec<PhysReg> :
+  {/fn: int_arg_regs}
+  {fn: float_arg_regs}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: Vec<PhysReg> :
+  {/fn: float_arg_regs}
+  {fn: return_reg}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: PhysReg :
+  {/fn: return_reg}
+  {fn: float_return_reg}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: PhysReg :
+  {/fn: float_return_reg}
+{/trait: RegFile}
+pub {struct: X86_64RegFile}
+{/struct: X86_64RegFile}
+{impl: RegFile for X86_64RegFile}
+  {fn: allocatable_gprs}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: Vec<PhysReg> :
+    ~result (mac vec RAX RCX RDX RBX RSI RDI R8 R9 R12 R13 R14 R15)
+  {/fn: allocatable_gprs}
+  {fn: allocatable_xmms}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: Vec<PhysReg> :
+    @regs (fcall Vec::new)
+    {flow: stmt}
+      !kind : for
+      !pat : i
+      !iter : (range 0 16)
+      {body}
+        !do : (call regs push (fcall PhysReg::xmm i))
+      {/body}
+    {/flow: stmt}
+    ~result regs
+  {/fn: allocatable_xmms}
+  {fn: callee_saved}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: HashSet<PhysReg> :
+    @set (fcall HashSet::new)
+    !do : (call set insert RBX)
+    !do : (call set insert R12)
+    !do : (call set insert R13)
+    !do : (call set insert R14)
+    !do : (call set insert R15)
+    !do : (call set insert RBP)
+    ~result set
+  {/fn: callee_saved}
+  {fn: int_arg_regs}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: Vec<PhysReg> :
+    ~result (mac vec RDI RSI RDX RCX R8 R9)
+  {/fn: int_arg_regs}
+  {fn: float_arg_regs}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: Vec<PhysReg> :
+    @regs (fcall Vec::new)
+    {flow: stmt}
+      !kind : for
+      !pat : i
+      !iter : (range 0 8)
+      {body}
+        !do : (call regs push (fcall PhysReg::xmm i))
+      {/body}
+    {/flow: stmt}
+    ~result regs
+  {/fn: float_arg_regs}
+  {fn: return_reg}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: PhysReg :
+    ~result RAX
+  {/fn: return_reg}
+  {fn: float_return_reg}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: PhysReg :
+    ~result (fcall PhysReg::xmm 0)
+  {/fn: float_return_reg}
+{/impl: RegFile}
+pub {struct: ARM64RegFile}
+{/struct: ARM64RegFile}
+{impl: RegFile for ARM64RegFile}
+  {fn: allocatable_gprs}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: Vec<PhysReg> :
+    @regs (fcall Vec::new)
+    {flow: stmt}
+      !kind : for
+      !pat : i
+      !iter : (range 0 30)
+      {body}
+        !do : (call regs push (fcall PhysReg::gpr i))
+      {/body}
+    {/flow: stmt}
+    ~result regs
+  {/fn: allocatable_gprs}
+  {fn: allocatable_xmms}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: Vec<PhysReg> :
+    @regs (fcall Vec::new)
+    {flow: stmt}
+      !kind : for
+      !pat : i
+      !iter : (range 0 32)
+      {body}
+        !do : (call regs push (fcall PhysReg::xmm i))
+      {/body}
+    {/flow: stmt}
+    ~result regs
+  {/fn: allocatable_xmms}
+  {fn: callee_saved}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: HashSet<PhysReg> :
+    @set (fcall HashSet::new)
+    {flow: stmt}
+      !kind : for
+      !pat : i
+      !iter : (range 19 30)
+      {body}
+        !do : (call set insert (fcall PhysReg::gpr i))
+      {/body}
+    {/flow: stmt}
+    ~result set
+  {/fn: callee_saved}
+  {fn: int_arg_regs}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: Vec<PhysReg> :
+    @regs (fcall Vec::new)
+    {flow: stmt}
+      !kind : for
+      !pat : i
+      !iter : (range 0 8)
+      {body}
+        !do : (call regs push (fcall PhysReg::gpr i))
+      {/body}
+    {/flow: stmt}
+    ~result regs
+  {/fn: int_arg_regs}
+  {fn: float_arg_regs}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: Vec<PhysReg> :
+    @regs (fcall Vec::new)
+    {flow: stmt}
+      !kind : for
+      !pat : i
+      !iter : (range 0 8)
+      {body}
+        !do : (call regs push (fcall PhysReg::xmm i))
+      {/body}
+    {/flow: stmt}
+    ~result regs
+  {/fn: float_arg_regs}
+  {fn: return_reg}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: PhysReg :
+    ~result (fcall PhysReg::gpr 0)
+  {/fn: return_reg}
+  {fn: float_return_reg}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: PhysReg :
+    ~result (fcall PhysReg::xmm 0)
+  {/fn: float_return_reg}
+{/impl: RegFile}
+pub {struct: RiscV64RegFile}
+{/struct: RiscV64RegFile}
+{impl: RegFile for RiscV64RegFile}
+  {fn: allocatable_gprs}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: Vec<PhysReg> :
+    @regs (fcall Vec::new)
+    {flow: stmt}
+      !kind : for
+      !pat : i
+      !iter : (range 5 32)
+      {body}
+        !do : (call regs push (fcall PhysReg::gpr i))
+      {/body}
+    {/flow: stmt}
+    ~result regs
+  {/fn: allocatable_gprs}
+  {fn: allocatable_xmms}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: Vec<PhysReg> :
+    @regs (fcall Vec::new)
+    {flow: stmt}
+      !kind : for
+      !pat : i
+      !iter : (range 0 32)
+      {body}
+        !do : (call regs push (fcall PhysReg::xmm i))
+      {/body}
+    {/flow: stmt}
+    ~result regs
+  {/fn: allocatable_xmms}
+  {fn: callee_saved}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: HashSet<PhysReg> :
+    @set (fcall HashSet::new)
+    {flow: stmt}
+      !kind : for
+      !pat : i
+      !iter : (range 8 16)
+      {body}
+        !do : (call set insert (fcall PhysReg::gpr i))
+      {/body}
+    {/flow: stmt}
+    ~result set
+  {/fn: callee_saved}
+  {fn: int_arg_regs}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: Vec<PhysReg> :
+    @regs (fcall Vec::new)
+    {flow: stmt}
+      !kind : for
+      !pat : i
+      !iter : (range 10 18)
+      {body}
+        !do : (call regs push (fcall PhysReg::gpr i))
+      {/body}
+    {/flow: stmt}
+    ~result regs
+  {/fn: int_arg_regs}
+  {fn: float_arg_regs}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: Vec<PhysReg> :
+    @regs (fcall Vec::new)
+    {flow: stmt}
+      !kind : for
+      !pat : i
+      !iter : (range 10 18)
+      {body}
+        !do : (call regs push (fcall PhysReg::xmm i))
+      {/body}
+    {/flow: stmt}
+    ~result regs
+  {/fn: float_arg_regs}
+  {fn: return_reg}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: PhysReg :
+    ~result (fcall PhysReg::gpr 10)
+  {/fn: return_reg}
+  {fn: float_return_reg}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: PhysReg :
+    ~result (fcall PhysReg::xmm 10)
+  {/fn: float_return_reg}
+{/impl: RegFile}
+pub {fn: regfile_for_target}
+  {params}
+    @target :: Target :
+  {/params}
+  @ret :: X86_64RegFile :
+  ~result X86_64RegFile
+{/fn: regfile_for_target}
+pub {struct: PhysRegAllocResult}
+  @vtp_keys :: Vec<usize> :
+  @vtp_vals :: Vec<PhysReg> :
+  @spill_count :: usize :
+  @gprs_used :: usize :
+  @xmms_used :: usize :
+  @callee_saved_used :: Vec<PhysReg> :
+{/struct: PhysRegAllocResult}
+{impl: PhysRegAllocResult}
+  pub {fn: new}
+    @ret :: PhysRegAllocResult :
+    ~result (new PhysRegAllocResult vtp_keys (fcall Vec::new) vtp_vals (fcall Vec::new) spill_count 0 gprs_used 0 xmms_used 0 callee_saved_used (fcall Vec::new))
+  {/fn: new}
+  pub {fn: vtp_get}
+    {params}
+      @self :: refself :
+      @vreg :: usize :
+    {/params}
+    @ret :: Option<PhysReg> :
+    @i :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt i (call (field self vtp_keys) len))
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (eq (index (field self vtp_keys) i) vreg)
+          {then}
+            !return : (fcall Some (call (index (field self vtp_vals) i) clone))
+          {/then}
+        {/flow: stmt}
+        !set i : (add i 1)
+      {/body}
+    {/flow: stmt}
+    ~result None
+  {/fn: vtp_get}
+  pub {fn: vtp_set}
+    {params}
+      @self :: refmutself :
+      @vreg :: usize :
+      @phys :: PhysReg :
+    {/params}
+    @i :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt i (call (field self vtp_keys) len))
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (eq (index (field self vtp_keys) i) vreg)
+          {then}
+            !set (index (field self vtp_vals) i) : phys
+            !return
+          {/then}
+        {/flow: stmt}
+        !set i : (add i 1)
+      {/body}
+    {/flow: stmt}
+    !do : (call (field self vtp_keys) push vreg)
+    !do : (call (field self vtp_vals) push phys)
+  {/fn: vtp_set}
+  pub {fn: vtp_remove}
+    {params}
+      @self :: refmutself :
+      @vreg :: usize :
+    {/params}
+    @ret :: PhysReg :
+    @i :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt i (call (field self vtp_keys) len))
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (eq (index (field self vtp_keys) i) vreg)
+          {then}
+            @r (call (index (field self vtp_vals) i) clone)
+            !set (index (field self vtp_keys) i) : 18446744073709551615
+            !return : r
+          {/then}
+        {/flow: stmt}
+        !set i : (add i 1)
+      {/body}
+    {/flow: stmt}
+    ~result (fcall PhysReg::stack vreg)
+  {/fn: vtp_remove}
+  pub {fn: phys_for}
+    {params}
+      @self :: refself :
+      @vreg :: usize :
+    {/params}
+    @ret :: PhysReg :
+    {flow: result}
+      !kind : match
+      !scrut : (call self vtp_get vreg)
+      {arm}
+        !pat : Some(phys)
+        ~body : phys
+      {/arm}
+      {arm}
+        !pat : None
+        ~body : (fcall PhysReg::stack vreg)
+      {/arm}
+    {/flow: result}
+  {/fn: phys_for}
+{/impl: PhysRegAllocResult}
+{struct: LiveRange}
+  @vreg :: usize :
+  @start :: usize :
+  @end :: usize :
+  @live_across_call :: bool :
+{/struct: LiveRange}
+{fn: is_callee_saved_gpr}
+  {params}
+    @p :: &PhysReg :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : (field p cls)
+    {arm}
+      !pat : RegClass::GPR
+      ~body : (or (eq (field p idx) 3) (and (ge (field p idx) 12) (le (field p idx) 15)))
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: is_callee_saved_gpr}
+{fn: cs_push_unique}
+  {params}
+    @v :: &mut Vec<PhysReg> :
+    @r :: PhysReg :
+  {/params}
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call v len))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (eq (field (index v i) idx) (field r idx))
+        {then}
+          !return
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  !do : (call v push r)
+{/fn: cs_push_unique}
+{fn: co_sort_active_by_end}
+  {params}
+    @ends :: &mut Vec<usize> :
+    @idxs :: &mut Vec<usize> :
+  {/params}
+  @n (call ends len)
+  @i :: usize : 1
+  {flow: result}
+    !kind : while
+    !cond : (lt i n)
+    {body}
+      @cur_end (index ends i)
+      @cur_idx (index idxs i)
+      @j :: usize : i
+      @moving :: bool : true
+      {flow: stmt}
+        !kind : while
+        !cond : moving
+        {body}
+          {flow: result}
+            !kind : if
+            !cond : (eq j 0)
+            {then}
+              !set moving : false
+            {/then}
+            {else}
+              {flow: result}
+                !kind : if
+                !cond : (gt (index ends (sub j 1)) cur_end)
+                {then}
+                  !set (index ends j) : (index ends (sub j 1))
+                  !set (index idxs j) : (index idxs (sub j 1))
+                  !set j : (sub j 1)
+                {/then}
+                {else}
+                  !set moving : false
+                {/else}
+              {/flow: result}
+            {/else}
+          {/flow: result}
+        {/body}
+      {/flow: stmt}
+      !set (index ends j) : cur_end
+      !set (index idxs j) : cur_idx
+      !set i : (add i 1)
+    {/body}
+  {/flow: result}
+{/fn: co_sort_active_by_end}
+pub {struct: PhysRegAllocator}
+  @target :: Target :
+{/struct: PhysRegAllocator}
+{impl: PhysRegAllocator}
+  pub {fn: new}
+    {params}
+      @target :: Target :
+    {/params}
+    @ret :: PhysRegAllocator :
+    ~result (new PhysRegAllocator target target)
+  {/fn: new}
+  pub {fn: allocate}
+    {params}
+      @self :: refself :
+      @regs_count :: usize :
+      @instructions :: &Vec<crate::self_compiler::codegen::bytecode::Instruction> :
+      @param_count :: usize :
+    {/params}
+    @ret :: PhysRegAllocResult :
+    @result (fcall PhysRegAllocResult::new)
+    {flow: stmt}
+      !kind : if
+      !cond : (eq regs_count 0)
+      {then}
+        !return : result
+      {/then}
+    {/flow: stmt}
+    @ranges (call self compute_liveness regs_count instructions param_count)
+    !do : (call ranges sort_by (closure a b : (call (field a start) cmp (ref (field b start)))))
+    @regfile (fcall regfile_for_target (ref (field self target)))
+    @gprs (call regfile allocatable_gprs)
+    @avail_callee_saved :: Vec<PhysReg> : (fcall Vec::new)
+    @avail_caller_saved :: Vec<PhysReg> : (fcall Vec::new)
+    @gi :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt gi (call gprs len))
+      {body}
+        @r (call (index gprs gi) clone)
+        {flow: stmt}
+          !kind : if
+          !cond : (fcall is_callee_saved_gpr (ref r))
+          {then}
+            !do : (call avail_callee_saved push r)
+          {/then}
+          {else}
+            !do : (call avail_caller_saved push r)
+          {/else}
+        {/flow: stmt}
+        !set gi : (add gi 1)
+      {/body}
+    {/flow: stmt}
+    @active_end :: Vec<usize> : (fcall Vec::new)
+    @active_idx :: Vec<usize> : (fcall Vec::new)
+    @next_spill :: usize : 0
+    {flow: stmt}
+      !kind : for
+      !pat : ri
+      !iter : (range 0 (call ranges len))
+      {body}
+        @lr_start (field (index ranges ri) start)
+        @lr_end (field (index ranges ri) end)
+        @lr_vreg (field (index ranges ri) vreg)
+        @lr_across (field (index ranges ri) live_across_call)
+        @new_active_end :: Vec<usize> : (fcall Vec::new)
+        @new_active_idx :: Vec<usize> : (fcall Vec::new)
+        @ak :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt ak (call active_end len))
+          {body}
+            @end (index active_end ak)
+            @aidx (index active_idx ak)
+            {flow: stmt}
+              !kind : if
+              !cond : (le end lr_start)
+              {then}
+                @freed_vreg (field (index ranges aidx) vreg)
+                {flow: result}
+                  !kind : match
+                  !scrut : (call result vtp_get freed_vreg)
+                  {arm}
+                    !pat : Some(phys)
+                    {body}
+                      {flow: result}
+                        !kind : iflet
+                        !pat : RegClass::GPR
+                        !scrut : (field phys cls)
+                        {then}
+                          {flow: result}
+                            !kind : if
+                            !cond : (fcall is_callee_saved_gpr (ref phys))
+                            {then}
+                              !do : (call avail_callee_saved push (call phys clone))
+                            {/then}
+                            {else}
+                              !do : (call avail_caller_saved push (call phys clone))
+                            {/else}
+                          {/flow: result}
+                        {/then}
+                      {/flow: result}
+                    {/body}
+                  {/arm}
+                  {arm}
+                    !pat : None
+                    {body}
+                    {/body}
+                  {/arm}
+                {/flow: result}
+              {/then}
+              {else}
+                !do : (call new_active_end push end)
+                !do : (call new_active_idx push aidx)
+              {/else}
+            {/flow: stmt}
+            !set ak : (add ak 1)
+          {/body}
+        {/flow: stmt}
+        !set active_end : new_active_end
+        !set active_idx : new_active_idx
+        @got :: bool : false
+        @chosen :: PhysReg : (fcall PhysReg::stack 0)
+        {flow: stmt}
+          !kind : if
+          !cond : lr_across
+          {then}
+            {flow: result}
+              !kind : if
+              !cond : (not (call avail_callee_saved is_empty))
+              {then}
+                !set chosen : (call (call avail_callee_saved pop) unwrap)
+                !set got : true
+              {/then}
+            {/flow: result}
+          {/then}
+          {else}
+            {flow: result}
+              !kind : if
+              !cond : (not (call avail_caller_saved is_empty))
+              {then}
+                !set chosen : (call (call avail_caller_saved pop) unwrap)
+                !set got : true
+              {/then}
+              {else}
+                {flow: result}
+                  !kind : if
+                  !cond : (not (call avail_callee_saved is_empty))
+                  {then}
+                    !set chosen : (call (call avail_callee_saved pop) unwrap)
+                    !set got : true
+                  {/then}
+                {/flow: result}
+              {/else}
+            {/flow: result}
+          {/else}
+        {/flow: stmt}
+        {flow: result}
+          !kind : if
+          !cond : got
+          {then}
+            {flow: stmt}
+              !kind : if
+              !cond : (fcall is_callee_saved_gpr (ref chosen))
+              {then}
+                !do : (fcall cs_push_unique (refmut (field result callee_saved_used)) (call chosen clone))
+              {/then}
+            {/flow: stmt}
+            !do : (call result vtp_set lr_vreg chosen)
+            !do : (call active_end push lr_end)
+            !do : (call active_idx push ri)
+            !do : (fcall co_sort_active_by_end (refmut active_end) (refmut active_idx))
+          {/then}
+          {else}
+            {flow: should_spill_active}
+              !kind : if
+              !cond : (not (call active_end is_empty))
+              {then}
+                @last (sub (call active_end len) 1)
+                ~result (gt (index active_end last) lr_end)
+              {/then}
+              {else}
+                ~result false
+              {/else}
+            {/flow: should_spill_active}
+            {flow: result}
+              !kind : if
+              !cond : should_spill_active
+              {then}
+                !do : (call active_end pop)
+                @spill_ri (call (call active_idx pop) unwrap)
+                @spill_vreg (field (index ranges spill_ri) vreg)
+                @spill_phys (call result vtp_remove spill_vreg)
+                !do : (call result vtp_set spill_vreg (fcall PhysReg::stack next_spill))
+                !set next_spill : (add next_spill 1)
+                {flow: result}
+                  !kind : if
+                  !cond : (and lr_across (not (fcall is_callee_saved_gpr (ref spill_phys))))
+                  {then}
+                    !do : (call avail_caller_saved push spill_phys)
+                    !do : (call result vtp_set lr_vreg (fcall PhysReg::stack next_spill))
+                    !set next_spill : (add next_spill 1)
+                  {/then}
+                  {else}
+                    {flow: stmt}
+                      !kind : if
+                      !cond : (fcall is_callee_saved_gpr (ref spill_phys))
+                      {then}
+                        !do : (fcall cs_push_unique (refmut (field result callee_saved_used)) (call spill_phys clone))
+                      {/then}
+                    {/flow: stmt}
+                    !do : (call result vtp_set lr_vreg spill_phys)
+                    !do : (call active_end push lr_end)
+                    !do : (call active_idx push ri)
+                    !do : (fcall co_sort_active_by_end (refmut active_end) (refmut active_idx))
+                  {/else}
+                {/flow: result}
+              {/then}
+              {else}
+                !do : (call result vtp_set lr_vreg (fcall PhysReg::stack next_spill))
+                !set next_spill : (add next_spill 1)
+              {/else}
+            {/flow: result}
+          {/else}
+        {/flow: result}
+      {/body}
+    {/flow: stmt}
+    !set (field result spill_count) : next_spill
+    @total_avail (add (call avail_callee_saved len) (call avail_caller_saved len))
+    !set (field result gprs_used) : (sub (call gprs len) total_avail)
+    !set (field result xmms_used) : 0
+    ~result result
+  {/fn: allocate}
+  {fn: compute_liveness}
+    {params}
+      @self :: refself :
+      @regs_count :: usize :
+      @instructions :: &Vec<crate::self_compiler::codegen::bytecode::Instruction> :
+      @param_count :: usize :
+    {/params}
+    @ret :: Vec<LiveRange> :
+    {use: crate::self_compiler::codegen::bytecode::Opcode}
+    @first_def :: Vec<i64> : (fcall Vec::new)
+    @last_use :: Vec<i64> : (fcall Vec::new)
+    @fdi :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt fdi regs_count)
+      {body}
+        !do : (call first_def push (neg 1))
+        !do : (call last_use push (neg 1))
+        !set fdi : (add fdi 1)
+      {/body}
+    {/flow: stmt}
+    @call_sites :: Vec<usize> : (fcall Vec::new)
+    {flow: stmt}
+      !kind : for
+      !pat : idx
+      !iter : (range 0 (call instructions len))
+      {body}
+        @instr (ref (index instructions idx))
+        {flow: is_call}
+          !kind : match
+          !scrut : (field instr opcode)
+          {arm}
+            !pat : Opcode::Call
+            ~body : true
+          {/arm}
+          {arm}
+            !pat : Opcode::CallIndirect
+            ~body : true
+          {/arm}
+          {arm}
+            !pat : Opcode::Alloc
+            ~body : true
+          {/arm}
+          {arm}
+            !pat : Opcode::ClosureInvoke
+            ~body : true
+          {/arm}
+          {arm}
+            !pat : Opcode::StrSlice
+            ~body : true
+          {/arm}
+          {arm}
+            !pat : Opcode::Tail
+            ~body : true
+          {/arm}
+          {arm}
+            !pat : Opcode::VecNew
+            ~body : true
+          {/arm}
+          {arm}
+            !pat : Opcode::VecPush
+            ~body : true
+          {/arm}
+          {arm}
+            !pat : Opcode::AllocString
+            ~body : true
+          {/arm}
+          {arm}
+            !pat : Opcode::Div
+            ~body : true
+          {/arm}
+          {arm}
+            !pat : Opcode::Mod
+            ~body : true
+          {/arm}
+          {arm}
+            !pat : Opcode::UDiv
+            ~body : true
+          {/arm}
+          {arm}
+            !pat : Opcode::UMod
+            ~body : true
+          {/arm}
+          {arm}
+            !pat : Opcode::Shl
+            ~body : true
+          {/arm}
+          {arm}
+            !pat : Opcode::Shr
+            ~body : true
+          {/arm}
+          {arm}
+            !pat : Opcode::Sar
+            ~body : true
+          {/arm}
+          {arm}
+            !pat : Opcode::AllocHeap
+            ~body : true
+          {/arm}
+          {arm}
+            !pat : Opcode::FreeHeap
+            ~body : true
+          {/arm}
+          {arm}
+            !pat : Opcode::ReallocHeap
+            ~body : true
+          {/arm}
+          {arm}
+            !pat : Opcode::Puts
+            ~body : true
+          {/arm}
+          {arm}
+            !pat : Opcode::Print
+            ~body : true
+          {/arm}
+          {arm}
+            !pat : Opcode::Eputs
+            ~body : true
+          {/arm}
+          {arm}
+            !pat : Opcode::Eprint
+            ~body : true
+          {/arm}
+          {arm}
+            !pat : _
+            ~body : false
+          {/arm}
+        {/flow: is_call}
+        {flow: stmt}
+          !kind : if
+          !cond : is_call
+          {then}
+            !do : (call call_sites push idx)
+          {/then}
+        {/flow: stmt}
+        {flow: result}
+          !kind : for
+          !pat : pos
+          !iter : (range 0 (call (field instr operands) len))
+          {body}
+            {flow: skip}
+              !kind : match
+              !scrut : (field instr opcode)
+              {arm}
+                !pat : Opcode::Jmp
+                ~body : (eq pos 0)
+              {/arm}
+              {arm}
+                !pat : Opcode::Jz | Opcode::Jnz | Opcode::Jg | Opcode::Jl | Opcode::Jge | Opcode::Jle
+                ~body : (eq pos 1)
+              {/arm}
+              {arm}
+                !pat : Opcode::Load | Opcode::Alloc | Opcode::AllocString
+                ~body : (eq pos 1)
+              {/arm}
+              {arm}
+                !pat : Opcode::ShlImm | Opcode::SarImm
+                ~body : (eq pos 1)
+              {/arm}
+              {arm}
+                !pat : Opcode::AddImm | Opcode::SubImm | Opcode::AndImm | Opcode::OrImm | Opcode::XorImm
+                ~body : (eq pos 2)
+              {/arm}
+              {arm}
+                !pat : Opcode::Call
+                ~body : (or (eq pos 0) (eq pos 1))
+              {/arm}
+              {arm}
+                !pat : Opcode::CallIndirect
+                ~body : (eq pos 1)
+              {/arm}
+              {arm}
+                !pat : Opcode::Panic | Opcode::ModLoad | Opcode::Exit
+                ~body : (eq pos 0)
+              {/arm}
+              {arm}
+                !pat : Opcode::Syscall
+                ~body : (eq pos 0)
+              {/arm}
+              {arm}
+                !pat : Opcode::ModResolve
+                ~body : (or (eq pos 0) (eq pos 1))
+              {/arm}
+              {arm}
+                !pat : Opcode::FieldGet | Opcode::EnumFieldGet
+                ~body : (eq pos 2)
+              {/arm}
+              {arm}
+                !pat : Opcode::FieldSet | Opcode::EnumFieldSet
+                ~body : (eq pos 1)
+              {/arm}
+              {arm}
+                !pat : Opcode::AggregateNew
+                ~body : (eq pos 1)
+              {/arm}
+              {arm}
+                !pat : Opcode::EnumNew
+                ~body : (or (eq pos 1) (eq pos 2))
+              {/arm}
+              {arm}
+                !pat : Opcode::Store
+                {body}
+                  {flow: result}
+                    !kind : if
+                    !cond : (eq (call (field instr operands) len) 3)
+                    {then}
+                      ~result (eq pos 1)
+                    {/then}
+                    {else}
+                      ~result false
+                    {/else}
+                  {/flow: result}
+                {/body}
+              {/arm}
+              {arm}
+                !pat : Opcode::LoadMem
+                {body}
+                  {flow: result}
+                    !kind : if
+                    !cond : (eq (call (field instr operands) len) 3)
+                    {then}
+                      ~result (eq pos 2)
+                    {/then}
+                    {else}
+                      ~result false
+                    {/else}
+                  {/flow: result}
+                {/body}
+              {/arm}
+              {arm}
+                !pat : _
+                ~body : false
+              {/arm}
+            {/flow: skip}
+            {flow: stmt}
+              !kind : if
+              !cond : skip
+              {then}
+                !continue
+              {/then}
+            {/flow: stmt}
+            @op (index (field instr operands) pos)
+            @op_usize (cast op usize)
+            {flow: result}
+              !kind : if
+              !cond : (and (ge op 0) (lt op_usize regs_count))
+              {then}
+                {flow: stmt}
+                  !kind : if
+                  !cond : (lt (index first_def op_usize) 0)
+                  {then}
+                    !set (index first_def op_usize) : (cast idx i64)
+                  {/then}
+                {/flow: stmt}
+                !set (index last_use op_usize) : (cast idx i64)
+              {/then}
+            {/flow: result}
+          {/body}
+        {/flow: result}
+      {/body}
+    {/flow: stmt}
+    @loop_starts :: Vec<usize> : (fcall Vec::new)
+    @loop_ends :: Vec<usize> : (fcall Vec::new)
+    {flow: stmt}
+      !kind : for
+      !pat : idx
+      !iter : (range 0 (call instructions len))
+      {body}
+        @instr (ref (index instructions idx))
+        @target :: Option<usize> : (match (field instr opcode) (arm Opcode::Jmp (fcall Some (cast (index (field instr operands) 0) usize))) (arm Opcode::Jz | Opcode::Jnz | Opcode::Jg | Opcode::Jl | Opcode::Jge | Opcode::Jle {body} {flow: result} !kind : if !cond : (gt (call (field instr operands) len) 1) {then} ~result (fcall Some (cast (index (field instr operands) 1) usize)) {/then} {else} ~result None {/else} {/flow: result} {/body}) (arm _ None))
+        {flow: result}
+          !kind : iflet
+          !pat : Some(t)
+          !scrut : target
+          {then}
+            {flow: result}
+              !kind : if
+              !cond : (le t idx)
+              {then}
+                !do : (call loop_starts push t)
+                !do : (call loop_ends push idx)
+              {/then}
+            {/flow: result}
+          {/then}
+        {/flow: result}
+      {/body}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : for
+      !pat : vreg
+      !iter : (range 0 regs_count)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (lt (index first_def vreg) 0)
+          {then}
+            !continue
+          {/then}
+        {/flow: stmt}
+        @v_start (cast (index first_def vreg) usize)
+        {flow: eff_start}
+          !kind : if
+          !cond : (and (ge vreg 1) (le vreg param_count))
+          {then}
+            ~result 0
+          {/then}
+          {else}
+            ~result v_start
+          {/else}
+        {/flow: eff_start}
+        {flow: v_end}
+          !kind : if
+          !cond : (ge (index last_use vreg) 0)
+          {then}
+            ~result (cast (index last_use vreg) usize)
+          {/then}
+          {else}
+            ~result v_start
+          {/else}
+        {/flow: v_end}
+        @lri :: usize : 0
+        {flow: result}
+          !kind : while
+          !cond : (lt lri (call loop_starts len))
+          {body}
+            @loop_start (index loop_starts lri)
+            @loop_end (index loop_ends lri)
+            {flow: stmt}
+              !kind : if
+              !cond : (and (and (lt eff_start loop_start) (ge v_end loop_start)) (le v_end loop_end))
+              {then}
+                {flow: current}
+                  !kind : if
+                  !cond : (ge (index last_use vreg) 0)
+                  {then}
+                    ~result (cast (index last_use vreg) usize)
+                  {/then}
+                  {else}
+                    ~result 0
+                  {/else}
+                {/flow: current}
+                {flow: stmt}
+                  !kind : if
+                  !cond : (gt loop_end current)
+                  {then}
+                    !set (index last_use vreg) : (cast loop_end i64)
+                  {/then}
+                {/flow: stmt}
+                !set v_end : (if (ge (index last_use vreg) 0) (cast (index last_use vreg) usize) v_end)
+              {/then}
+            {/flow: stmt}
+            !set lri : (add lri 1)
+          {/body}
+        {/flow: result}
+      {/body}
+    {/flow: stmt}
+    @ranges :: Vec<LiveRange> : (fcall Vec::new)
+    {flow: stmt}
+      !kind : for
+      !pat : vreg
+      !iter : (range 0 regs_count)
+      {body}
+        @key vreg
+        {flow: start}
+          !kind : if
+          !cond : (ge (index first_def key) 0)
+          {then}
+            ~result (cast (index first_def key) usize)
+          {/then}
+          {else}
+            ~result 0
+          {/else}
+        {/flow: start}
+        {flow: end}
+          !kind : if
+          !cond : (ge (index last_use key) 0)
+          {then}
+            ~result (add (cast (index last_use key) usize) 1)
+          {/then}
+          {else}
+            ~result (add start 1)
+          {/else}
+        {/flow: end}
+        {flow: stmt}
+          !kind : if
+          !cond : (le end start)
+          {then}
+            !set end : (add start 1)
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : (and (ge key 1) (le key param_count))
+          {then}
+            !set start : 0
+          {/then}
+        {/flow: stmt}
+        @live_across_call false
+        {flow: stmt}
+          !kind : for
+          !pat : ref c
+          !iter : (ref call_sites)
+          {body}
+            {flow: result}
+              !kind : if
+              !cond : (and (le start c) (lt c end))
+              {then}
+                {flow: vreg_last}
+                  !kind : if
+                  !cond : (ge (index last_use key) 0)
+                  {then}
+                    ~result (cast (index last_use key) usize)
+                  {/then}
+                  {else}
+                    ~result start
+                  {/else}
+                {/flow: vreg_last}
+                {flow: result}
+                  !kind : if
+                  !cond : (gt vreg_last c)
+                  {then}
+                    !set live_across_call : true
+                    !break
+                  {/then}
+                {/flow: result}
+              {/then}
+            {/flow: result}
+          {/body}
+        {/flow: stmt}
+        !do : (call ranges push (new LiveRange vreg key start start end end live_across_call live_across_call))
+      {/body}
+    {/flow: stmt}
+    ~result ranges
+  {/fn: compute_liveness}
+{/impl: PhysRegAllocator}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      1195

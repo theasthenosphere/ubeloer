@@ -1,0 +1,4 @@
+// batch25 -- `<str>.to_lowercase()` stdout twin. Mixed-case input, only 'A'..'Z'
+// shift down. "HeLLo"->"hello". Result is a real String so println! renders it.
+// Pins canon == stage2 stdout == "hello\n".
+fn main() -> i32 { println!("{}", "HeLLo".to_lowercase()); 0 }

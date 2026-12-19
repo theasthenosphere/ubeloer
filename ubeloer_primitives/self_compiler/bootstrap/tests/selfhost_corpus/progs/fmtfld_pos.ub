@@ -1,0 +1,14 @@
+// format! {} of a struct FIELD used DIRECTLY as the arg (`p.pos`). Baseline:
+// fmt_arg_int_ty did not handle Field, so fmt_build_string bailed and the result
+// was "". Fixed: field_decl_ty resolves the receiver struct's field Ty so the
+// field is recognised as a printable int. i64 pos field 42 -> "42".
+// STDOUT "42\n", exit 0. Sidecar-checked (fmtfld_pos.out).
+struct P {
+    pos: i64,
+}
+fn main() -> i32 {
+    let p = P { pos: 42 };
+    let s: String = format!("{}", p.pos);
+    println!("{}", s);
+    0
+}

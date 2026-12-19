@@ -1,0 +1,12 @@
+// f64-literal adversarial: const-fold a float-literal product to EXACTLY 250.0,
+// landing one step below the 255 exit-code ceiling to stress the 8-bit boundary
+// of `as i32` truncation feeding the process exit code. 12.5 and 20.0 are both
+// exactly representable, and 12.5 * 20.0 = 250.0 with no rounding, so cvttsd2si
+// must yield precisely 250 (any off-by-one mantissa/exponent codegen drift would
+// surface as 249/251 or a sign/overflow artifact near the byte edge). The result
+// also exercises a float-literal value > 127, which a buggy sign-extension of the
+// i32->exit path could corrupt.
+fn main() -> i32 {
+    let r: f64 = 12.5 * 20.0;
+    r as i32
+}

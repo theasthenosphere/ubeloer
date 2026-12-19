@@ -1,0 +1,21 @@
+// NAME: threadjoin
+// KIND: feature
+// THREADS-CORPUS-PIN (2026-10-06): std::thread::spawn + std::thread::join — user-facing sugar.
+//
+// WHY THIS EXISTS. emit/runtime/thread.ub's injector (marker `thread::`, rewrite into
+// __ubtr_* clone machinery + mailbox page) is proven by CP47 lineage probes, but the
+// corpus never exercised the user-facing spawn()/join() surface, so a regression in the
+// injector or the prelude would be INVISIBLE to the gate. This row pins:
+//   worker() returns 7; parent spawns via std::thread::spawn and joins; join blocks until
+//   the child exits and returns the child's exit code through the mailbox slot.
+// SUCCESS = 42 (parent sees joined value 7, then returns 42 on the way out).
+fn worker() -> i32 {
+    std::thread::exit(7)
+}
+fn main() -> i32 {
+    let h = std::thread::spawn(worker);
+    if h < 0 { return 5; }
+    let rc = std::thread::join(h);
+    if rc == 7 { return 42; }
+    9
+}

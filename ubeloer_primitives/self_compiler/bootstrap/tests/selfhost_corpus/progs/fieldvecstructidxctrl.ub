@@ -1,0 +1,12 @@
+// item HH (R237) CONTROL -- a Vec<struct> struct FIELD index MUST stay unchanged
+// (non-u8 element -> not forced to byte stride). Cell{a:20,b:3} at pts[2] -> 23.
+struct Cell { a: i64, b: i64 }
+struct Poly { pts: Vec<Cell>, n: i64 }
+fn main() -> i32 {
+    let mut v: Vec<Cell> = Vec::new();
+    let mut i: i64 = 0;
+    while i < 6 { v.push(Cell { a: i * 10, b: i + 1 }); i = i + 1; }
+    let p = Poly { pts: v, n: 6 };
+    let q = p.pts[2];
+    ((q.a + q.b) & 0xff) as i32
+}

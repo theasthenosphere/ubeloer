@@ -1,0 +1,30 @@
+// @loud-sink regression: f64::from_bits / f64::to_bits are exact inverses.
+// from_bits already worked (a bare Rvalue::Use, see fbits.ub); to_bits was a silent
+// noop returning 0, so this round-trip collapsed to 0 for every input but 0.0.
+// Covers the bands that break naive dtoa/bit handling: the exactness cliff (1e19),
+// the smallest subnormal, f64::MAX, a quiet NaN, and both infinities.
+// Rust oracle (rustc 1.98.0-nightly): f64::from_bits(b).to_bits() == b holds for ALL
+// of these -- INCLUDING NaN, because to_bits preserves the payload verbatim (it is a
+// reinterpret, not a value comparison; `nan == nan` is false but the BITS round-trip).
+// Bit patterns: 1e19=0x43E158E460913D00, min subnormal=0x1, f64::MAX=0x7FEF...F,
+// quiet NaN=0x7FF8000000000000, +inf=0x7FF0000000000000, -inf=0xFFF0000000000000.
+fn main() -> i32 {
+    let pats: Vec<u64> = vec![
+        0x3FF8000000000000,
+        0x0000000000000000,
+        0x8000000000000000,
+        0x43E158E460913D00,
+        0x0000000000000001,
+        0x7FEFFFFFFFFFFFFF,
+        0x7FF8000000000000,
+        0x7FF0000000000000,
+        0xFFF0000000000000,
+    ];
+    let mut i: i32 = 0;
+    for p in pats {
+        let x: f64 = f64::from_bits(p);
+        if x.to_bits() != p { return 20 + i; }
+        i = i + 1;
+    }
+    78
+}

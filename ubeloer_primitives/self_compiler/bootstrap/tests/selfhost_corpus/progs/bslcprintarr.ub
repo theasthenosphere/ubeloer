@@ -1,0 +1,7 @@
+// ARRAY-source range-slice local index printed: `let s=&arr[1..3]; println!("{}", s[0])`.
+// Prints arr[1].
+fn main() {
+    let arr = [10, 20, 30, 40, 50];
+    let s = &arr[1..3];
+    println!("{}", s[0]);
+}

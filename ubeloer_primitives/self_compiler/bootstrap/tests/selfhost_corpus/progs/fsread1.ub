@@ -1,0 +1,28 @@
+// FILE I/O Phase 2 corpus twin (Rust dialect): fs read -> Vec<u8> round-trip.
+// The source references std [cc] fs [cc] write / read, so ub_fs_inject prepends the fs
+// runtime and rewrites the qualified calls to direct, typed ub_fs_write / ub_fs_read.
+//
+// FLOW: write "ABC" (3 bytes: 65,66,67) to a distinctive /tmp path, then fs::read it
+// back as a Vec<u8> and confirm len==3 AND v[0]==65 ('A') AND v[2]==67 ('C') -> exit 42.
+// Any failure (open/write/read error, wrong length, wrong byte) yields 0, unmistakably
+// != 42. == -internal oracle (KNOWN-CORRECT real bytes), exit <= 255.
+fn main() -> i32 {
+    let _ = std::fs::write("/tmp/ub_fsread_corpus_a1b2c3.bin", "ABC");
+    match std::fs::read("/tmp/ub_fsread_corpus_a1b2c3.bin") {
+        Ok(v) => {
+            let n: usize = v.len();
+            if n == 3 {
+                let b0: u8 = v[0];
+                let b2: u8 = v[2];
+                if b0 == 65 {
+                    if b2 == 67 { 42 } else { 0 }
+                } else {
+                    0
+                }
+            } else {
+                0
+            }
+        }
+        Err(_) => 0,
+    }
+}

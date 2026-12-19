@@ -1,0 +1,52 @@
+// Corpus promotion of probe_battery/CP32_clonethreads.ub.
+// CP32: REAL multi-thread atomic-contention probe via clone(2).
+// Architecture (matches OS-threading ABI this compiler can express today):
+//  - Parent mmaps a MAP_SHARED|MAP_FIXED page at 0x5000_0000.
+//  - For each of N=4 children: parent mmaps a private 64KiB stack, preloads its
+//    top with the *entry address of child_main* (`child_main as usize` ABI —
+//    the language lets us cast a fn name to usize directly), then calls
+//    clone(CLONE_VM|FS|FILES|SIGHAND, child_stack=top-16). The child starts on its
+//    own rsp and runs child_main from entry.
+//  - Each child loops K=50000 times: __ubeloer_atomic_fadd(counter, 1). Final
+//    __ubeloer_atomic_store(done, 1) at its own done-slot; exit(60).
+//  - Parent spins on all 4 done slots == 1, then reads counter.
+//  - Expected counter = N*K = 200000 loses counter's PASSED under lock.
+fn child_main() -> i32 {
+  let page = 0x500000000 as usize;
+  let mut i = 0;
+  while i < 50000 {
+    __ubeloer_atomic_fadd(page, 1);
+    i = i + 1;
+  }
+  // child signals its own slot: r12 needs to survive — but cheaply: the entry ABI
+  // gives us no slot id. Compromise: each child increments done counter atomically.
+  __ubeloer_atomic_fadd(page + 2048, 1);
+  let _ = __ubeloer_syscall1(60, 0);
+  42
+}
+
+fn main() -> i32 {
+  let page = __ubeloer_syscall6(9, 0x500000000, 8192, 7, 49, 0 - 1, 0) as usize;
+  if page != 0x500000000 { return 90; }
+  let entry = child_main as usize;
+  let mut spawned = 0;
+  while spawned < 4 {
+    let stk = __ubeloer_syscall6(9, 0, 65536, 7, 34, 0 - 1, 0) as usize;
+    if stk == 0 { return 91; }
+    let top = stk + 65536;
+    __ubeloer_atomic_store(top - 16, entry);
+    let tid = __ubeloer_syscall6(56, 0x100 + 0x200 + 0x400 + 0x800, top - 16, 0, 0, 0) as i64;
+    if tid < 0 { return (60 + (0 - tid)) as i32; }
+    spawned = spawned + 1;
+  }
+  // parent spins on done counter == 4
+  let mut spins = 0;
+  loop {
+    let d = __ubeloer_atomic_load(page + 2048);
+    if d >= 4 { break; }
+    spins = spins + 1;
+    if spins > 400000000 { return 93; }
+  }
+  let c = __ubeloer_atomic_load(page);
+  if c == 200000 { 42 } else { c as i32 % 200 }
+}

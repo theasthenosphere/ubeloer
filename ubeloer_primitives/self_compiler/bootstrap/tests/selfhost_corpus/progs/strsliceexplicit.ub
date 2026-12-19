@@ -1,0 +1,2 @@
+// B5-phase1 regression: EXPLICIT `let sub:&str = s[1..4]` already worked; must stay correct.
+fn main() -> i32 { let s = String::from("hello world"); let sub: &str = s[1..4]; sub.len() as i32 }

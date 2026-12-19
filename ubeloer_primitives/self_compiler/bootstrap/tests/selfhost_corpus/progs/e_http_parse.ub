@@ -1,0 +1,83 @@
+// EXPANSION (e) HTTP-flavored DETERMINISTIC corpus twin of the live e_http_server.ub showcase.
+// Pure {fn}/op-line sigil, NO Rust, NO extern decl, ZERO compiler change. Deterministic (no socket,
+// no network) so it belongs in the selfhost corpus: it stores a FIXED HTTP request line in an mmap
+// page, reads the 3 method bytes back out, and exits with the method-token checksum.
+//
+// Request stored: "GET /path HTTP/1.0\r\n". Parse (CONDITIONAL-FREE by design -- see below):
+//   b0,b1,b2 = method bytes 'G','E','T' = 71,69,84  ->  exit = method-token checksum = 224
+// This reads the actual request-line method token out of the mmap page and returns its checksum,
+// so a codegen regression in load_byte / pointer casts / usize arithmetic trips the oracle.
+//
+// !! RE-MEASURED 2026-07-26: THE GAP BELOW NO LONGER REPRODUCES. A `!cond` comparing a
+// MEMORY-LOADED operand is correct at 8/20/40/80 preceding stores (16x the ~5 threshold
+// claimed below) and at 24 for the `if` form (~20 claimed). Some intervening fix closed it;
+// /tmp/e_http_notes.md is long gone so the commit is unrecoverable. The construct is now
+// PINNED by progs/loadcmp_sigil.ub (exit 20, verified on both producers).
+// This program stays conditional-free -- its expected exit is part of the oracle -- but the
+// advice below is HISTORY, not current guidance. Do not avoid the construct on its account.
+//
+// WHY CONDITIONAL-FREE: the ambitious version (a) SCANS for the two SP delimiters to compute the
+// PATH LENGTH (5 for "/path"), and (b) GATES the exit on `if b3 == SP`. BOTH hit the SAME compiler
+// codegen gap and are INTENTIONALLY avoided so the crucible corpus stays green -- see
+// /tmp/e_http_notes.md "SIGIL GAP". Isolated root cause: a `!cond` (in `if` OR `while`) that
+// compares a MEMORY-LOADED operand is miscompiled once enough preceding `!set p : (fcall store_byte
+// p ..)` statements create register/SSA pressure (loop `!cond` breaks at ~5 stores, `if` `!cond` at
+// ~20). It corrupts ONLY the comparison: the stored bytes read back correct, and plain arithmetic
+// on the same loaded values (this checksum) is correct. The live e_http_server.ub is UNAFFECTED --
+// its loop `!cond : lt i 64` tests a pure counter, not a loaded value.
+
+{fn: store_byte}
+  {params}
+    @addr :: usize :
+    @val :: u8 :
+  {/params}
+  @ret :: usize :
+  @ptr :: &mut u8 : (cast addr &mut u8)
+  !set (deref ptr) : val
+  ~result :: usize : (add addr 1)
+{/fn: store_byte}
+
+{fn: load_byte}
+  {params}
+    @addr :: usize :
+  {/params}
+  @ret :: u8 :
+  @ptr :: &u8 : (cast addr &u8)
+  ~result :: u8 : (deref ptr)
+{/fn: load_byte}
+
+{fn: sys_mmap}
+  @ret :: usize :
+  ~result :: usize : (cast (fcall __ubeloer_syscall6 9 0 4096 3 34 (sub 0 1) 0) usize)
+{/fn: sys_mmap}
+
+{fn: main}
+  @ret :: i32 :
+  @base :: usize : (fcall sys_mmap)
+  @p :: usize : base
+  !set p : (fcall store_byte p 71)   // G
+  !set p : (fcall store_byte p 69)   // E
+  !set p : (fcall store_byte p 84)   // T
+  !set p : (fcall store_byte p 32)   // SP
+  !set p : (fcall store_byte p 47)   // /
+  !set p : (fcall store_byte p 112)  // p
+  !set p : (fcall store_byte p 97)   // a
+  !set p : (fcall store_byte p 116)  // t
+  !set p : (fcall store_byte p 104)  // h
+  !set p : (fcall store_byte p 32)   // SP
+  !set p : (fcall store_byte p 72)   // H
+  !set p : (fcall store_byte p 84)   // T
+  !set p : (fcall store_byte p 84)   // T
+  !set p : (fcall store_byte p 80)   // P
+  !set p : (fcall store_byte p 47)   // /
+  !set p : (fcall store_byte p 49)   // 1
+  !set p : (fcall store_byte p 46)   // .
+  !set p : (fcall store_byte p 48)   // 0
+  !set p : (fcall store_byte p 13)   // CR
+  !set p : (fcall store_byte p 10)   // LF
+  @m0 :: usize : (cast (fcall load_byte (add base 0)) usize)
+  @m1 :: usize : (cast (fcall load_byte (add base 1)) usize)
+  @m2 :: usize : (cast (fcall load_byte (add base 2)) usize)
+  @sum :: usize : (add (add m0 m1) m2)
+  ~result :: i32 : (cast sum i32)
+{/fn: main}

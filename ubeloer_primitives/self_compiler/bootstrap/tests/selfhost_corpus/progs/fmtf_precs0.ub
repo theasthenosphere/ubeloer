@@ -1,0 +1,6 @@
+// {:.0} STRING precision -> empty. "hello" {:.0} -> "".
+// STDOUT "\n", exit 0. Sidecar-checked (fmtf_precs0.out).
+fn main() -> i32 {
+    println!("{}", format!("{:.0}", "hello"));
+    0
+}

@@ -1,0 +1,7 @@
+struct Foo { name: i64, a: i64, b: i64, c: i64, body: i64, }
+struct Bar { body: i64, }
+fn get(f: Foo) -> i64 { f.body }
+fn main() -> i32 {
+    let f = Foo { name: 1, a: 2, b: 3, c: 4, body: 99 };
+    get(f) as i32
+}

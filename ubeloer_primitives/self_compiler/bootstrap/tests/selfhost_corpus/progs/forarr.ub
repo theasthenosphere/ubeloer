@@ -1,0 +1,24 @@
+// R155 regression: `for x in a` over a fixed array `a: [T; N]`. Two bugs were
+// stacked here and BOTH crashed on canon while stage2 worked (the R145 trap class):
+//   (1) detect_array_iter_source resolved the loop source via infer_expr on a bare
+//       Path receiver -- unreliable on canon (Trap 2), so `for x in a` fell through
+//       to the Iterator::next noop stub -> null-cell deref SIGSEGV. Fixed: resolve
+//       the declared local type via lookup_local + local_ty_at (the proven channel).
+//   (2) the element read used PlaceElem::Index -> VEC_GET, which double-derefs
+//       element0 of the INLINE array block as a Vec data_ptr -> SIGSEGV on both.
+//       Fixed: route through the shared emit_array_elem_load (addr = base + i*8;
+//       *addr), the IDENTICAL shape lower_index produces for `a[i]`, plus the R121
+//       direct-statement body lowering (no dead unit temp that canon's allocator
+//       collides with the loop counter). Now identical on canon AND stage2.
+fn main() -> i32 {
+// ORACLE NOTE: the elements sum to 125, deliberately NOT 124. 124 is what `timeout`
+// returns when it KILLS a hung program, and run_corpus.sh compares that exit code
+// directly against the oracle -- so an oracle of 124 on a LOOP test would record PASS
+// on the exact failure this test guards against (a `for` that never terminates).
+    let a: [i32; 4] = [10, 20, 30, 65];
+    let mut s = 0;
+    for x in a {
+        s = s + x;
+    }
+    s
+}

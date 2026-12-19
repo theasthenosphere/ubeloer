@@ -1,0 +1,212 @@
+// source_map.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: SourceLocation, MicroopSourceMap, (+9 methods)
+// Depends on: stdlib, lexer::token::Span
+
+{use: crate::stdlib::{String, Vec, HashMap, Option}}
+{use: crate::self_compiler::lexer::token::Span}
+pub {struct: SourceLocation}
+  @microop_idx :: usize :
+  @instruction_idx :: Option<usize> :
+  @span :: Option<Span> :
+  @file :: String :
+  @line :: u32 :
+  @col :: u32 :
+{/struct: SourceLocation}
+{impl: SourceLocation}
+  pub {fn: new}
+    {params}
+      @microop_idx :: usize :
+    {/params}
+    @ret :: SourceLocation :
+    ~result (new SourceLocation microop_idx microop_idx instruction_idx None span None file (fcall String::new) line 0 col 0)
+  {/fn: new}
+  pub {fn: to_json_string}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: String :
+    @s (fcall String::from "{")
+    !do : (call s push_str "\"microop_idx\":")
+    !do : (call s push_str (ref (call (field self microop_idx) to_string)))
+    {flow: stmt}
+      !kind : match
+      !scrut : (field self instruction_idx)
+      {arm}
+        !pat : Some(idx)
+        {body}
+          !do : (call s push_str ",\"instruction_idx\":")
+          !do : (call s push_str (ref (call idx to_string)))
+        {/body}
+      {/arm}
+      {arm}
+        !pat : None
+        {body}
+        {/body}
+      {/arm}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (not (call (field self file) is_empty))
+      {then}
+        !do : (call s push_str ",\"file\":\"")
+        !do : (call s push_str (ref (field self file)))
+        !do : (call s push '"')
+      {/then}
+    {/flow: stmt}
+    !do : (call s push_str ",\"line\":")
+    !do : (call s push_str (ref (call (field self line) to_string)))
+    !do : (call s push_str ",\"col\":")
+    !do : (call s push_str (ref (call (field self col) to_string)))
+    !do : (call s push '}')
+    ~result s
+  {/fn: to_json_string}
+{/impl: SourceLocation}
+pub {struct: MicroopSourceMap}
+  @mop_to_instr :: HashMap<usize, usize> :
+  @locations :: HashMap<usize, SourceLocation> :
+  @resolved :: bool :
+{/struct: MicroopSourceMap}
+{impl: MicroopSourceMap}
+  pub {fn: new}
+    @ret :: MicroopSourceMap :
+    ~result (new MicroopSourceMap mop_to_instr (fcall HashMap::new) locations (fcall HashMap::new) resolved false)
+  {/fn: new}
+  pub {fn: record}
+    {params}
+      @self :: refmutself :
+      @microop_idx :: usize :
+      @instruction_idx :: usize :
+    {/params}
+    !do : (call (field self mop_to_instr) insert microop_idx instruction_idx)
+  {/fn: record}
+  pub {fn: resolve}
+    {params}
+      @self :: refmutself :
+      @bytecode_source_map :: &HashMap<usize, Option<Span>> :
+      @file :: &str :
+    {/params}
+    !do : (call (field self locations) clear)
+    {flow: stmt}
+      !kind : for
+      !pat : (ref mop_idx ref instr_idx)
+      !iter : (ref (field self mop_to_instr))
+      {body}
+        {flow: span}
+          !kind : match
+          !scrut : (call bytecode_source_map get (ref instr_idx))
+          {arm}
+            !pat : Some(s)
+            ~body : (call s clone)
+          {/arm}
+          {arm}
+            !pat : None
+            ~body : None
+          {/arm}
+        {/flow: span}
+        @(line col) (match (ref span) (arm Some(s) (fcall source_map_span_lc s)) (arm None (tuple 0 0)))
+        @loc (new SourceLocation microop_idx mop_idx instruction_idx (fcall Some instr_idx) span span file (fcall String::from file) line line col col)
+        !do : (call (field self locations) insert mop_idx loc)
+      {/body}
+    {/flow: stmt}
+    !set (field self resolved) : true
+  {/fn: resolve}
+  pub {fn: lookup}
+    {params}
+      @self :: refself :
+      @microop_idx :: usize :
+    {/params}
+    @ret :: Option<&SourceLocation> :
+    ~result (call (field self locations) get (ref microop_idx))
+  {/fn: lookup}
+  pub {fn: all_locations}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: Vec<&SourceLocation> :
+    @keys :: Vec<usize> : (call (call (call (field self locations) keys) cloned) collect)
+    !do : (call keys sort)
+    @result :: Vec<&SourceLocation> : (fcall Vec::new)
+    {flow: stmt}
+      !kind : for
+      !pat : k
+      !iter : (ref keys)
+      {body}
+        {flow: result}
+          !kind : match
+          !scrut : (call (field self locations) get k)
+          {arm}
+            !pat : Some(loc)
+            {body}
+              !do : (call result push loc)
+            {/body}
+          {/arm}
+          {arm}
+            !pat : None
+            {body}
+            {/body}
+          {/arm}
+        {/flow: result}
+      {/body}
+    {/flow: stmt}
+    ~result result
+  {/fn: all_locations}
+  pub {fn: to_json}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: String :
+    @locs (call self all_locations)
+    @s (fcall String::from "[")
+    {flow: stmt}
+      !kind : for
+      !pat : (i loc)
+      !iter : (call (call locs iter) enumerate)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (gt i 0)
+          {then}
+            !do : (call s push ',')
+          {/then}
+        {/flow: stmt}
+        !do : (call s push_str (ref (call loc to_json_string)))
+      {/body}
+    {/flow: stmt}
+    !do : (call s push ']')
+    ~result s
+  {/fn: to_json}
+  pub {fn: entry_count}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: usize :
+    ~result (call (field self mop_to_instr) len)
+  {/fn: entry_count}
+{/impl: MicroopSourceMap}
+
+// Reading span fields off a Some-bound pattern arm wipes the binding's declared ty in
+// the .ub pipeline (WARN-AMBFIELD bucket), so do it via a by-ref helper whose param is
+// typed. Typed fn params resolve cleanly through both producers.
+{fn: source_map_span_lc}
+  {params}
+    @s :: &Span :
+  {/params}
+  @ret :: (usize, usize) :
+  ~result (tuple (field s line) (field s col))
+{/fn: source_map_span_lc}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      182

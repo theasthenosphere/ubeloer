@@ -1,0 +1,35 @@
+// _start.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: (no exported top-level definitions)
+// Depends on: (none)
+
+{extern: fn _start}
+  @ret :: ! :
+{/extern: _start}
+{extern: fn __ubeloer_runtime_init}
+  @ret :: () :
+{/extern: __ubeloer_runtime_init}
+{extern: static mut __ubeloer_argc}
+  @ :: i64 :
+{/extern: __ubeloer_argc}
+{extern: static mut __ubeloer_argv}
+  @ :: *const *const u8 :
+{/extern: __ubeloer_argv}
+{extern: static mut __ubeloer_envp}
+  @ :: *const *const u8 :
+{/extern: __ubeloer_envp}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      16

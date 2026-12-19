@@ -1,0 +1,4 @@
+{fn: main}
+  @ret :: bool :
+  ~result :: bool : (< (+ 1 2) 4)
+{/fn: main}

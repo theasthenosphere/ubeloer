@@ -1,0 +1,13 @@
+// HAZARD: does -0.0 actually CARRY its sign bit (independent of Display)?
+// IEEE: -0.0 == 0.0 is TRUE, but 1.0/-0.0 = -inf and 1.0/0.0 = +inf, so -inf < +inf.
+// Rust oracle: "eq\n" then "neg-lt-pos\n".
+fn main() -> i32 {
+    let z: f64 = 0.0;
+    let nz: f64 = -z;
+    if nz == z { println!("eq"); } else { println!("ne"); }
+    let one: f64 = 1.0;
+    let r: f64 = one / nz;
+    let s: f64 = one / z;
+    if r < s { println!("neg-lt-pos"); } else { println!("not-lt"); }
+    0
+}

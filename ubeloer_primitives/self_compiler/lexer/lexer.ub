@@ -1,0 +1,2694 @@
+// lexer.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: kw_eq2, kw_eq3, kw_eq4, kw_eq5, kw_eq6, kw_eq8, keyword_lookup, build_keyword_table, Lexer, (+28 methods)
+// Depends on: stdlib, lexer::token, lexer::error
+
+{use: crate::stdlib::{String, Vec, HashMap, Option, Result}}
+{use: crate::self_compiler::lexer::token::{Token, TokenKind, Span}}
+{use: crate::self_compiler::lexer::error::{LexError, LexErrorKind}}
+{extern: fn __ubeloer_pow10_f64}
+  {params}
+    @mantissa :: i64 :
+    @exp10 :: i64 :
+  {/params}
+  @ret :: f64 :
+{/extern: __ubeloer_pow10_f64}
+{fn: kw_eq2}
+  {params}
+    @text :: &str :
+    @b0 :: u8 :
+    @b1 :: u8 :
+  {/params}
+  @ret :: bool :
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (call text len) 2)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call text as_bytes) 0) b0)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call text as_bytes) 1) b1)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  ~result true
+{/fn: kw_eq2}
+{fn: kw_eq3}
+  {params}
+    @text :: &str :
+    @b0 :: u8 :
+    @b1 :: u8 :
+    @b2 :: u8 :
+  {/params}
+  @ret :: bool :
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (call text len) 3)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call text as_bytes) 0) b0)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call text as_bytes) 1) b1)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call text as_bytes) 2) b2)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  ~result true
+{/fn: kw_eq3}
+{fn: kw_eq4}
+  {params}
+    @text :: &str :
+    @b0 :: u8 :
+    @b1 :: u8 :
+    @b2 :: u8 :
+    @b3 :: u8 :
+  {/params}
+  @ret :: bool :
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (call text len) 4)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call text as_bytes) 0) b0)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call text as_bytes) 1) b1)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call text as_bytes) 2) b2)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call text as_bytes) 3) b3)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  ~result true
+{/fn: kw_eq4}
+{fn: kw_eq5}
+  {params}
+    @text :: &str :
+    @b0 :: u8 :
+    @b1 :: u8 :
+    @b2 :: u8 :
+    @b3 :: u8 :
+    @b4 :: u8 :
+  {/params}
+  @ret :: bool :
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (call text len) 5)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call text as_bytes) 0) b0)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call text as_bytes) 1) b1)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call text as_bytes) 2) b2)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call text as_bytes) 3) b3)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call text as_bytes) 4) b4)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  ~result true
+{/fn: kw_eq5}
+{fn: kw_eq6}
+  {params}
+    @text :: &str :
+    @b0 :: u8 :
+    @b1 :: u8 :
+    @b2 :: u8 :
+    @b3 :: u8 :
+    @b4 :: u8 :
+    @b5 :: u8 :
+  {/params}
+  @ret :: bool :
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (call text len) 6)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call text as_bytes) 0) b0)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call text as_bytes) 1) b1)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call text as_bytes) 2) b2)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call text as_bytes) 3) b3)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call text as_bytes) 4) b4)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call text as_bytes) 5) b5)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  ~result true
+{/fn: kw_eq6}
+{fn: kw_eq8}
+  {params}
+    @text :: &str :
+    @b0 :: u8 :
+    @b1 :: u8 :
+    @b2 :: u8 :
+    @b3 :: u8 :
+    @b4 :: u8 :
+    @b5 :: u8 :
+    @b6 :: u8 :
+    @b7 :: u8 :
+  {/params}
+  @ret :: bool :
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (call text len) 8)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call text as_bytes) 0) b0)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call text as_bytes) 1) b1)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call text as_bytes) 2) b2)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call text as_bytes) 3) b3)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call text as_bytes) 4) b4)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call text as_bytes) 5) b5)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call text as_bytes) 6) b6)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (index (call text as_bytes) 7) b7)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  ~result true
+{/fn: kw_eq8}
+{fn: keyword_lookup}
+  {params}
+    @text :: &str :
+  {/params}
+  @ret :: Option<TokenKind> :
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq2 text 102 110)
+    {then}
+      !return : (fcall Some TokenKind::Fn)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq2 text 105 102)
+    {then}
+      !return : (fcall Some TokenKind::If)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq2 text 97 115)
+    {then}
+      !return : (fcall Some TokenKind::As)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq2 text 105 110)
+    {then}
+      !return : (fcall Some TokenKind::In)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq3 text 108 101 116)
+    {then}
+      !return : (fcall Some TokenKind::Let)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq3 text 109 117 116)
+    {then}
+      !return : (fcall Some TokenKind::Mut)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq3 text 102 111 114)
+    {then}
+      !return : (fcall Some TokenKind::For)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq3 text 112 117 98)
+    {then}
+      !return : (fcall Some TokenKind::Pub)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq3 text 117 115 101)
+    {then}
+      !return : (fcall Some TokenKind::Use)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq3 text 109 111 100)
+    {then}
+      !return : (fcall Some TokenKind::Mod)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq3 text 114 101 102)
+    {then}
+      !return : (fcall Some TokenKind::Ref)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq3 text 100 121 110)
+    {then}
+      !return : (fcall Some TokenKind::Dyn)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq4 text 101 108 115 101)
+    {then}
+      !return : (fcall Some TokenKind::Else)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq4 text 108 111 111 112)
+    {then}
+      !return : (fcall Some TokenKind::Loop)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq4 text 101 110 117 109)
+    {then}
+      !return : (fcall Some TokenKind::Enum)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq4 text 105 109 112 108)
+    {then}
+      !return : (fcall Some TokenKind::Impl)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq4 text 115 101 108 102)
+    {then}
+      !return : (fcall Some TokenKind::Self_)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq4 text 83 101 108 102)
+    {then}
+      !return : (fcall Some TokenKind::SelfType)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq4 text 109 111 118 101)
+    {then}
+      !return : (fcall Some TokenKind::Move)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq4 text 116 121 112 101)
+    {then}
+      !return : (fcall Some TokenKind::Type)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq4 text 116 114 117 101)
+    {then}
+      !return : (fcall Some TokenKind::True)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq5 text 119 104 105 108 101)
+    {then}
+      !return : (fcall Some TokenKind::While)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq5 text 98 114 101 97 107)
+    {then}
+      !return : (fcall Some TokenKind::Break)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq5 text 99 114 97 116 101)
+    {then}
+      !return : (fcall Some TokenKind::Crate)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq5 text 115 117 112 101 114)
+    {then}
+      !return : (fcall Some TokenKind::Super)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq5 text 97 115 121 110 99)
+    {then}
+      !return : (fcall Some TokenKind::Async)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq5 text 97 119 97 105 116)
+    {then}
+      !return : (fcall Some TokenKind::Await)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq5 text 99 111 110 115 116)
+    {then}
+      !return : (fcall Some TokenKind::Const)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq5 text 119 104 101 114 101)
+    {then}
+      !return : (fcall Some TokenKind::Where)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq5 text 109 97 116 99 104)
+    {then}
+      !return : (fcall Some TokenKind::Match)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq5 text 102 97 108 115 101)
+    {then}
+      !return : (fcall Some TokenKind::False)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq6 text 114 101 116 117 114 110)
+    {then}
+      !return : (fcall Some TokenKind::Return)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq6 text 115 116 114 117 99 116)
+    {then}
+      !return : (fcall Some TokenKind::Struct)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq6 text 115 116 97 116 105 99)
+    {then}
+      !return : (fcall Some TokenKind::Static)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq6 text 101 120 116 101 114 110)
+    {then}
+      !return : (fcall Some TokenKind::Extern)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq5 text 116 114 97 105 116)
+    {then}
+      !return : (fcall Some TokenKind::Trait)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall kw_eq8 text 99 111 110 116 105 110 117 101)
+    {then}
+      !return : (fcall Some TokenKind::Continue)
+    {/then}
+  {/flow: stmt}
+  ~result None
+{/fn: keyword_lookup}
+{fn: build_keyword_table}
+  @ret :: HashMap<&str, TokenKind> :
+  @kw (fcall HashMap::new)
+  !do : (call kw insert "fn" TokenKind::Fn)
+  !do : (call kw insert "let" TokenKind::Let)
+  !do : (call kw insert "mut" TokenKind::Mut)
+  !do : (call kw insert "if" TokenKind::If)
+  !do : (call kw insert "else" TokenKind::Else)
+  !do : (call kw insert "while" TokenKind::While)
+  !do : (call kw insert "for" TokenKind::For)
+  !do : (call kw insert "loop" TokenKind::Loop)
+  !do : (call kw insert "break" TokenKind::Break)
+  !do : (call kw insert "continue" TokenKind::Continue)
+  !do : (call kw insert "return" TokenKind::Return)
+  !do : (call kw insert "struct" TokenKind::Struct)
+  !do : (call kw insert "enum" TokenKind::Enum)
+  !do : (call kw insert "trait" TokenKind::Trait)
+  !do : (call kw insert "impl" TokenKind::Impl)
+  !do : (call kw insert "mod" TokenKind::Mod)
+  !do : (call kw insert "pub" TokenKind::Pub)
+  !do : (call kw insert "use" TokenKind::Use)
+  !do : (call kw insert "crate" TokenKind::Crate)
+  !do : (call kw insert "self" TokenKind::Self_)
+  !do : (call kw insert "Self" TokenKind::SelfType)
+  !do : (call kw insert "super" TokenKind::Super)
+  !do : (call kw insert "async" TokenKind::Async)
+  !do : (call kw insert "await" TokenKind::Await)
+  !do : (call kw insert "move" TokenKind::Move)
+  !do : (call kw insert "ref" TokenKind::Ref)
+  !do : (call kw insert "const" TokenKind::Const)
+  !do : (call kw insert "static" TokenKind::Static)
+  !do : (call kw insert "type" TokenKind::Type)
+  !do : (call kw insert "as" TokenKind::As)
+  !do : (call kw insert "where" TokenKind::Where)
+  !do : (call kw insert "dyn" TokenKind::Dyn)
+  !do : (call kw insert "match" TokenKind::Match)
+  !do : (call kw insert "in" TokenKind::In)
+  !do : (call kw insert "true" TokenKind::True)
+  !do : (call kw insert "false" TokenKind::False)
+  !do : (call kw insert "extern" TokenKind::Extern)
+  ~result kw
+{/fn: build_keyword_table}
+pub {struct: Lexer}
+  @input :: &str :
+  @pos :: usize :
+  @line :: u32 :
+  @col :: u32 :
+  @keywords :: HashMap<&str, TokenKind> :
+  @prev_is_dot :: bool :
+{/struct: Lexer}
+{impl: Lexer}
+  pub {fn: new}
+    {params}
+      @input :: &str :
+    {/params}
+    @ret :: Lexer :
+    ~result (new Lexer input input pos 0 line 1 col 1 keywords (fcall build_keyword_table) prev_is_dot false)
+  {/fn: new}
+  {fn: is_manifest_sigil_line}
+    {params}
+      @self :: refself :
+      @ch :: char :
+      @nxt :: Option<char> :
+    {/params}
+    @ret :: bool :
+    {flow: result}
+      !kind : match
+      !scrut : nxt
+      {arm}
+        !pat : Some(n)
+        {body}
+          @n_alpha (or (and (ge n 'a') (le n 'z')) (and (ge n 'A') (le n 'Z')))
+          {flow: result}
+            !kind : if
+            !cond : (eq ch '#')
+            {then}
+              ~result (or n_alpha (eq n ' '))
+            {/then}
+            {else}
+              ~result n_alpha
+            {/else}
+          {/flow: result}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : None
+        ~body : false
+      {/arm}
+    {/flow: result}
+  {/fn: is_manifest_sigil_line}
+  {fn: skip_manifest_header}
+    {params}
+      @self :: refmutself :
+    {/params}
+    {flow: result}
+      !kind : while
+      !cond : (not (call self is_at_end))
+      {body}
+        @ch (call self peek)
+        {flow: stmt}
+          !kind : if
+          !cond : (eq ch '\n')
+          {then}
+            !do : (call self advance)
+            !continue
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : (and (or (or (or (or (or (or (eq ch '#') (eq ch '!')) (eq ch '@')) (eq ch '*')) (eq ch '?')) (eq ch '~')) (eq ch '>')) (call self is_manifest_sigil_line ch (call self peek_at 1)))
+          {then}
+            {flow: stmt}
+              !kind : while
+              !cond : (and (not (call self is_at_end)) (ne (call self peek) '\n'))
+              {body}
+                !do : (call self advance)
+              {/body}
+            {/flow: stmt}
+            !continue
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : (eq ch '[')
+          {then}
+            {flow: stmt}
+              !kind : if
+              !cond : (and (lt (add (field self pos) 1) (call (field self input) len)) (eq (index (call (field self input) as_bytes) (add (field self pos) 1)) b'/'))
+              {then}
+                {flow: stmt}
+                  !kind : while
+                  !cond : (and (not (call self is_at_end)) (ne (call self peek) '\n'))
+                  {body}
+                    !do : (call self advance)
+                  {/body}
+                {/flow: stmt}
+                !continue
+              {/then}
+            {/flow: stmt}
+            {flow: stmt}
+              !kind : if
+              !cond : (and (and (and (and (and (and (and (and (and (and (and (and (and (lt (add (field self pos) 12) (call (field self input) len)) (eq (index (call (field self input) as_bytes) (add (field self pos) 0)) b'[')) (eq (index (call (field self input) as_bytes) (add (field self pos) 1)) b'd')) (eq (index (call (field self input) as_bytes) (add (field self pos) 2)) b'e')) (eq (index (call (field self input) as_bytes) (add (field self pos) 3)) b's')) (eq (index (call (field self input) as_bytes) (add (field self pos) 4)) b'c')) (eq (index (call (field self input) as_bytes) (add (field self pos) 5)) b'r')) (eq (index (call (field self input) as_bytes) (add (field self pos) 6)) b'i')) (eq (index (call (field self input) as_bytes) (add (field self pos) 7)) b'p')) (eq (index (call (field self input) as_bytes) (add (field self pos) 8)) b't')) (eq (index (call (field self input) as_bytes) (add (field self pos) 9)) b'i')) (eq (index (call (field self input) as_bytes) (add (field self pos) 10)) b'o')) (eq (index (call (field self input) as_bytes) (add (field self pos) 11)) b'n')) (eq (index (call (field self input) as_bytes) (add (field self pos) 12)) b']'))
+              {then}
+                {flow: stmt}
+                  !kind : while
+                  !cond : (and (not (call self is_at_end)) (ne (call self peek) '\n'))
+                  {body}
+                    !do : (call self advance)
+                  {/body}
+                {/flow: stmt}
+                {flow: stmt}
+                  !kind : while
+                  !cond : (not (call self is_at_end))
+                  {body}
+                    {flow: stmt}
+                      !kind : if
+                      !cond : (and (and (and (and (and (and (and (and (and (and (and (and (and (and (lt (add (field self pos) 13) (call (field self input) len)) (eq (index (call (field self input) as_bytes) (field self pos)) b'[')) (eq (index (call (field self input) as_bytes) (add (field self pos) 1)) b'/')) (eq (index (call (field self input) as_bytes) (add (field self pos) 2)) b'd')) (eq (index (call (field self input) as_bytes) (add (field self pos) 3)) b'e')) (eq (index (call (field self input) as_bytes) (add (field self pos) 4)) b's')) (eq (index (call (field self input) as_bytes) (add (field self pos) 5)) b'c')) (eq (index (call (field self input) as_bytes) (add (field self pos) 6)) b'r')) (eq (index (call (field self input) as_bytes) (add (field self pos) 7)) b'i')) (eq (index (call (field self input) as_bytes) (add (field self pos) 8)) b'p')) (eq (index (call (field self input) as_bytes) (add (field self pos) 9)) b't')) (eq (index (call (field self input) as_bytes) (add (field self pos) 10)) b'i')) (eq (index (call (field self input) as_bytes) (add (field self pos) 11)) b'o')) (eq (index (call (field self input) as_bytes) (add (field self pos) 12)) b'n')) (eq (index (call (field self input) as_bytes) (add (field self pos) 13)) b']'))
+                      {then}
+                        {flow: stmt}
+                          !kind : while
+                          !cond : (and (not (call self is_at_end)) (ne (call self peek) '\n'))
+                          {body}
+                            !do : (call self advance)
+                          {/body}
+                        {/flow: stmt}
+                        !break
+                      {/then}
+                    {/flow: stmt}
+                    !do : (call self advance)
+                  {/body}
+                {/flow: stmt}
+                !continue
+              {/then}
+            {/flow: stmt}
+            {flow: stmt}
+              !kind : if
+              !cond : (and (and (and (and (and (and (and (lt (add (field self pos) 6) (call (field self input) len)) (eq (index (call (field self input) as_bytes) (add (field self pos) 0)) b'[')) (eq (index (call (field self input) as_bytes) (add (field self pos) 1)) b'n')) (eq (index (call (field self input) as_bytes) (add (field self pos) 2)) b'o')) (eq (index (call (field self input) as_bytes) (add (field self pos) 3)) b't')) (eq (index (call (field self input) as_bytes) (add (field self pos) 4)) b'e')) (eq (index (call (field self input) as_bytes) (add (field self pos) 5)) b's')) (eq (index (call (field self input) as_bytes) (add (field self pos) 6)) b']'))
+              {then}
+                {flow: stmt}
+                  !kind : while
+                  !cond : (and (not (call self is_at_end)) (ne (call self peek) '\n'))
+                  {body}
+                    !do : (call self advance)
+                  {/body}
+                {/flow: stmt}
+                {flow: stmt}
+                  !kind : while
+                  !cond : (not (call self is_at_end))
+                  {body}
+                    {flow: stmt}
+                      !kind : if
+                      !cond : (and (and (and (and (and (and (and (and (lt (add (field self pos) 7) (call (field self input) len)) (eq (index (call (field self input) as_bytes) (field self pos)) b'[')) (eq (index (call (field self input) as_bytes) (add (field self pos) 1)) b'/')) (eq (index (call (field self input) as_bytes) (add (field self pos) 2)) b'n')) (eq (index (call (field self input) as_bytes) (add (field self pos) 3)) b'o')) (eq (index (call (field self input) as_bytes) (add (field self pos) 4)) b't')) (eq (index (call (field self input) as_bytes) (add (field self pos) 5)) b'e')) (eq (index (call (field self input) as_bytes) (add (field self pos) 6)) b's')) (eq (index (call (field self input) as_bytes) (add (field self pos) 7)) b']'))
+                      {then}
+                        {flow: stmt}
+                          !kind : while
+                          !cond : (and (not (call self is_at_end)) (ne (call self peek) '\n'))
+                          {body}
+                            !do : (call self advance)
+                          {/body}
+                        {/flow: stmt}
+                        !break
+                      {/then}
+                    {/flow: stmt}
+                    !do : (call self advance)
+                  {/body}
+                {/flow: stmt}
+                !continue
+              {/then}
+            {/flow: stmt}
+            {flow: stmt}
+              !kind : if
+              !cond : (and (and (and (and (and (and (and (and (and (and (and (lt (add (field self pos) 10) (call (field self input) len)) (eq (index (call (field self input) as_bytes) (add (field self pos) 0)) b'[')) (eq (index (call (field self input) as_bytes) (add (field self pos) 1)) b'c')) (eq (index (call (field self input) as_bytes) (add (field self pos) 2)) b'h')) (eq (index (call (field self input) as_bytes) (add (field self pos) 3)) b'a')) (eq (index (call (field self input) as_bytes) (add (field self pos) 4)) b'n')) (eq (index (call (field self input) as_bytes) (add (field self pos) 5)) b'g')) (eq (index (call (field self input) as_bytes) (add (field self pos) 6)) b'e')) (eq (index (call (field self input) as_bytes) (add (field self pos) 7)) b'l')) (eq (index (call (field self input) as_bytes) (add (field self pos) 8)) b'o')) (eq (index (call (field self input) as_bytes) (add (field self pos) 9)) b'g')) (eq (index (call (field self input) as_bytes) (add (field self pos) 10)) b']'))
+              {then}
+                {flow: stmt}
+                  !kind : while
+                  !cond : (and (not (call self is_at_end)) (ne (call self peek) '\n'))
+                  {body}
+                    !do : (call self advance)
+                  {/body}
+                {/flow: stmt}
+                {flow: stmt}
+                  !kind : while
+                  !cond : (not (call self is_at_end))
+                  {body}
+                    {flow: stmt}
+                      !kind : if
+                      !cond : (and (and (and (and (and (and (and (and (and (and (and (and (lt (add (field self pos) 11) (call (field self input) len)) (eq (index (call (field self input) as_bytes) (field self pos)) b'[')) (eq (index (call (field self input) as_bytes) (add (field self pos) 1)) b'/')) (eq (index (call (field self input) as_bytes) (add (field self pos) 2)) b'c')) (eq (index (call (field self input) as_bytes) (add (field self pos) 3)) b'h')) (eq (index (call (field self input) as_bytes) (add (field self pos) 4)) b'a')) (eq (index (call (field self input) as_bytes) (add (field self pos) 5)) b'n')) (eq (index (call (field self input) as_bytes) (add (field self pos) 6)) b'g')) (eq (index (call (field self input) as_bytes) (add (field self pos) 7)) b'e')) (eq (index (call (field self input) as_bytes) (add (field self pos) 8)) b'l')) (eq (index (call (field self input) as_bytes) (add (field self pos) 9)) b'o')) (eq (index (call (field self input) as_bytes) (add (field self pos) 10)) b'g')) (eq (index (call (field self input) as_bytes) (add (field self pos) 11)) b']'))
+                      {then}
+                        {flow: stmt}
+                          !kind : while
+                          !cond : (and (not (call self is_at_end)) (ne (call self peek) '\n'))
+                          {body}
+                            !do : (call self advance)
+                          {/body}
+                        {/flow: stmt}
+                        !break
+                      {/then}
+                    {/flow: stmt}
+                    !do : (call self advance)
+                  {/body}
+                {/flow: stmt}
+                !continue
+              {/then}
+            {/flow: stmt}
+            {flow: stmt}
+              !kind : if
+              !cond : (and (and (and (and (and (and (and (and (and (and (and (lt (add (field self pos) 10) (call (field self input) len)) (eq (index (call (field self input) as_bytes) (add (field self pos) 0)) b'[')) (eq (index (call (field self input) as_bytes) (add (field self pos) 1)) b'd')) (eq (index (call (field self input) as_bytes) (add (field self pos) 2)) b'i')) (eq (index (call (field self input) as_bytes) (add (field self pos) 3)) b'r')) (eq (index (call (field self input) as_bytes) (add (field self pos) 4)) b'e')) (eq (index (call (field self input) as_bytes) (add (field self pos) 5)) b'c')) (eq (index (call (field self input) as_bytes) (add (field self pos) 6)) b't')) (eq (index (call (field self input) as_bytes) (add (field self pos) 7)) b'i')) (eq (index (call (field self input) as_bytes) (add (field self pos) 8)) b'v')) (eq (index (call (field self input) as_bytes) (add (field self pos) 9)) b'e')) (eq (index (call (field self input) as_bytes) (add (field self pos) 10)) b']'))
+              {then}
+                {flow: stmt}
+                  !kind : while
+                  !cond : (and (not (call self is_at_end)) (ne (call self peek) '\n'))
+                  {body}
+                    !do : (call self advance)
+                  {/body}
+                {/flow: stmt}
+                {flow: stmt}
+                  !kind : while
+                  !cond : (not (call self is_at_end))
+                  {body}
+                    {flow: stmt}
+                      !kind : if
+                      !cond : (and (and (and (and (and (and (and (and (and (and (and (and (lt (add (field self pos) 11) (call (field self input) len)) (eq (index (call (field self input) as_bytes) (field self pos)) b'[')) (eq (index (call (field self input) as_bytes) (add (field self pos) 1)) b'/')) (eq (index (call (field self input) as_bytes) (add (field self pos) 2)) b'd')) (eq (index (call (field self input) as_bytes) (add (field self pos) 3)) b'i')) (eq (index (call (field self input) as_bytes) (add (field self pos) 4)) b'r')) (eq (index (call (field self input) as_bytes) (add (field self pos) 5)) b'e')) (eq (index (call (field self input) as_bytes) (add (field self pos) 6)) b'c')) (eq (index (call (field self input) as_bytes) (add (field self pos) 7)) b't')) (eq (index (call (field self input) as_bytes) (add (field self pos) 8)) b'i')) (eq (index (call (field self input) as_bytes) (add (field self pos) 9)) b'v')) (eq (index (call (field self input) as_bytes) (add (field self pos) 10)) b'e')) (eq (index (call (field self input) as_bytes) (add (field self pos) 11)) b']'))
+                      {then}
+                        {flow: stmt}
+                          !kind : while
+                          !cond : (and (not (call self is_at_end)) (ne (call self peek) '\n'))
+                          {body}
+                            !do : (call self advance)
+                          {/body}
+                        {/flow: stmt}
+                        !break
+                      {/then}
+                    {/flow: stmt}
+                    !do : (call self advance)
+                  {/body}
+                {/flow: stmt}
+                !continue
+              {/then}
+            {/flow: stmt}
+            !return
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : (or (eq ch ' ') (eq ch '\t'))
+          {then}
+            @save (field self pos)
+            @save_line (field self line)
+            @save_col (field self col)
+            {flow: stmt}
+              !kind : while
+              !cond : (and (not (call self is_at_end)) (or (eq (call self peek) ' ') (eq (call self peek) '\t')))
+              {body}
+                !do : (call self advance)
+              {/body}
+            {/flow: stmt}
+            {flow: stmt}
+              !kind : if
+              !cond : (call self is_at_end)
+              {then}
+                !return
+              {/then}
+            {/flow: stmt}
+            @nxt (call self peek)
+            {flow: stmt}
+              !kind : if
+              !cond : (and (or (or (or (or (or (or (eq nxt '#') (eq nxt '!')) (eq nxt '@')) (eq nxt '*')) (eq nxt '?')) (eq nxt '~')) (eq nxt '>')) (call self is_manifest_sigil_line nxt (call self peek_at 1)))
+              {then}
+                {flow: stmt}
+                  !kind : while
+                  !cond : (and (not (call self is_at_end)) (ne (call self peek) '\n'))
+                  {body}
+                    !do : (call self advance)
+                  {/body}
+                {/flow: stmt}
+                !continue
+              {/then}
+            {/flow: stmt}
+            {flow: stmt}
+              !kind : if
+              !cond : (eq nxt '\n')
+              {then}
+                !do : (call self advance)
+                !continue
+              {/then}
+            {/flow: stmt}
+            {flow: stmt}
+              !kind : if
+              !cond : (or (not (call self has_sigil_block_ahead)) (call self starts_with_code_line))
+              {then}
+                !set (field self pos) : save
+                !set (field self line) : save_line
+                !set (field self col) : save_col
+                !return
+              {/then}
+            {/flow: stmt}
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : (and (call self has_sigil_block_ahead) (not (call self starts_with_code_line)))
+          {then}
+            {flow: stmt}
+              !kind : while
+              !cond : (and (not (call self is_at_end)) (ne (call self peek) '\n'))
+              {body}
+                !do : (call self advance)
+              {/body}
+            {/flow: stmt}
+            !continue
+          {/then}
+        {/flow: stmt}
+        !return
+      {/body}
+    {/flow: result}
+  {/fn: skip_manifest_header}
+  {fn: bytes_match_at}
+    {params}
+      @self :: refself :
+      @idx :: usize :
+      @pat :: &str :
+    {/params}
+    @ret :: bool :
+    @bytes (call (field self input) as_bytes)
+    @pbytes (call pat as_bytes)
+    @plen (call pat len)
+    {flow: stmt}
+      !kind : if
+      !cond : (gt (add idx plen) (call (field self input) len))
+      {then}
+        !return : false
+      {/then}
+    {/flow: stmt}
+    @i :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt i plen)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (ne (index bytes (add idx i)) (index pbytes i))
+          {then}
+            !return : false
+          {/then}
+        {/flow: stmt}
+        !set i : (add i 1)
+      {/body}
+    {/flow: stmt}
+    ~result true
+  {/fn: bytes_match_at}
+  {fn: is_sigil_block_start_at}
+    {params}
+      @self :: refself :
+      @idx :: usize :
+    {/params}
+    @ret :: bool :
+    {flow: stmt}
+      !kind : if
+      !cond : (or (or (or (call self bytes_match_at idx "{fn:") (call self bytes_match_at idx "{struct:")) (or (call self bytes_match_at idx "{enum:") (call self bytes_match_at idx "{impl:"))) (or (or (call self bytes_match_at idx "{trait:") (call self bytes_match_at idx "{type:")) (or (call self bytes_match_at idx "{use:") (call self bytes_match_at idx "{const:"))))
+      {then}
+        !return : true
+      {/then}
+    {/flow: stmt}
+    ~result (or (or (call self bytes_match_at idx "{static") (call self bytes_match_at idx "{extern:")) (or (call self bytes_match_at idx "{mod:") (call self bytes_match_at idx "pub {")))
+  {/fn: is_sigil_block_start_at}
+  {fn: has_sigil_block_ahead}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: bool :
+    @bytes (call (field self input) as_bytes)
+    @n (call (field self input) len)
+    @i :: usize : (field self pos)
+    {flow: stmt}
+      !kind : while
+      !cond : (lt i n)
+      {body}
+        {flow: stmt}
+          !kind : while
+          !cond : (and (lt i n) (or (eq (index bytes i) (cast ' ' u8)) (eq (index bytes i) (cast '\t' u8))))
+          {body}
+            !set i : (add i 1)
+          {/body}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : (call self is_sigil_block_start_at i)
+          {then}
+            !return : true
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : while
+          !cond : (and (lt i n) (ne (index bytes i) (cast '\n' u8)))
+          {body}
+            !set i : (add i 1)
+          {/body}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : (lt i n)
+          {then}
+            !set i : (add i 1)
+          {/then}
+        {/flow: stmt}
+      {/body}
+    {/flow: stmt}
+    ~result false
+  {/fn: has_sigil_block_ahead}
+  {fn: starts_with_code_line}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: bool :
+    @p (field self pos)
+    {flow: stmt}
+      !kind : if
+      !cond : (or (eq (call self peek) '{') (or (call self bytes_match_at p "//") (call self bytes_match_at p "/*")))
+      {then}
+        !return : true
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (or (or (call self bytes_match_at p "fn ") (call self bytes_match_at p "pub ")) (or (call self bytes_match_at p "struct ") (call self bytes_match_at p "enum ")))
+      {then}
+        !return : true
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (or (or (call self bytes_match_at p "impl ") (call self bytes_match_at p "trait ")) (or (call self bytes_match_at p "use ") (call self bytes_match_at p "mod ")))
+      {then}
+        !return : true
+      {/then}
+    {/flow: stmt}
+    ~result (or (or (call self bytes_match_at p "const ") (call self bytes_match_at p "static ")) (or (or (call self bytes_match_at p "type ") (call self bytes_match_at p "extern ")) (call self bytes_match_at p "async ")))
+  {/fn: starts_with_code_line}
+  pub {fn: tokenize}
+    {params}
+      @self :: refmutself :
+    {/params}
+    @ret :: Result<Vec<Token>, LexError> :
+    !do : (call self skip_manifest_header)
+    @tokens (fcall Vec::new)
+    {flow: stmt}
+      !kind : loop
+      {body}
+        @tok (try (call self next_token))
+        {flow: is_eof}
+          !kind : match
+          !scrut : (ref (field tok kind))
+          {arm}
+            !pat : TokenKind::Eof
+            ~body : true
+          {/arm}
+          {arm}
+            !pat : _
+            ~body : false
+          {/arm}
+        {/flow: is_eof}
+        !do : (call tokens push tok)
+        {flow: result}
+          !kind : if
+          !cond : is_eof
+          {then}
+            !break
+          {/then}
+        {/flow: result}
+      {/body}
+    {/flow: stmt}
+    ~result (fcall Ok tokens)
+  {/fn: tokenize}
+  pub {fn: next_token}
+    {params}
+      @self :: refmutself :
+    {/params}
+    @ret :: Result<Token, LexError> :
+    @tok (try (call self next_token_impl))
+    !set (field self prev_is_dot) : (match (ref (field tok kind)) (arm TokenKind::Dot true) (arm _ false))
+    ~result (fcall Ok tok)
+  {/fn: next_token}
+  {fn: next_token_impl}
+    {params}
+      @self :: refmutself :
+    {/params}
+    @ret :: Result<Token, LexError> :
+    !do : (try (call self skip_whitespace_and_comments))
+    {flow: stmt}
+      !kind : if
+      !cond : (call self is_at_end)
+      {then}
+        !return : (fcall Ok (fcall Token::new TokenKind::Eof (fcall Span::new (field self pos) (field self pos) (field self line) (field self col))))
+      {/then}
+    {/flow: stmt}
+    @start (field self pos)
+    @start_line (field self line)
+    @start_col (field self col)
+    @ch (call self peek)
+    {flow: stmt}
+      !kind : if
+      !cond : (and (eq ch 'b') (lt (add (field self pos) 1) (call (field self input) len)))
+      {then}
+        @next (cast (index (call (field self input) as_bytes) (add (field self pos) 1)) char)
+        {flow: stmt}
+          !kind : if
+          !cond : (or (eq next '\'') (eq next '"'))
+          {then}
+            !return : (call self scan_byte_literal start start_line start_col)
+          {/then}
+        {/flow: stmt}
+        {flow: result}
+          !kind : if
+          !cond : (and (eq next 'r') (lt (add (field self pos) 2) (call (field self input) len)))
+          {then}
+            @next2 (cast (index (call (field self input) as_bytes) (add (field self pos) 2)) char)
+            {flow: result}
+              !kind : if
+              !cond : (or (eq next2 '"') (eq next2 '#'))
+              {then}
+                !return : (call self scan_byte_literal start start_line start_col)
+              {/then}
+            {/flow: result}
+          {/then}
+        {/flow: result}
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (and (eq ch 'r') (lt (add (field self pos) 1) (call (field self input) len)))
+      {then}
+        @next (cast (index (call (field self input) as_bytes) (add (field self pos) 1)) char)
+        {flow: result}
+          !kind : if
+          !cond : (or (eq next '"') (eq next '#'))
+          {then}
+            !return : (call self scan_raw_string start start_line start_col)
+          {/then}
+        {/flow: result}
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (or (eq ch '_') (call ch is_ascii_alphabetic))
+      {then}
+        !return : (call self scan_ident_or_keyword start start_line start_col)
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (call ch is_ascii_digit)
+      {then}
+        !return : (call self scan_number start start_line start_col)
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (eq ch '"')
+      {then}
+        !return : (call self scan_string start start_line start_col)
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (eq ch '\'')
+      {then}
+        !return : (call self scan_char_or_lifetime start start_line start_col)
+      {/then}
+    {/flow: stmt}
+    ~result (call self scan_punctuation start start_line start_col)
+  {/fn: next_token_impl}
+  {fn: skip_whitespace_and_comments}
+    {params}
+      @self :: refmutself :
+    {/params}
+    @ret :: Result<(), LexError> :
+    {flow: result}
+      !kind : loop
+      {body}
+        {flow: stmt}
+          !kind : while
+          !cond : (and (not (call self is_at_end)) (call (call self peek) is_ascii_whitespace))
+          {body}
+            !do : (call self advance)
+          {/body}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : (call self is_at_end)
+          {then}
+            !return : (fcall Ok (tuple))
+          {/then}
+        {/flow: stmt}
+        @is_line_comment (and (and (lt (add (field self pos) 1) (call (field self input) len)) (eq (index (call (field self input) as_bytes) (field self pos)) b'/')) (eq (index (call (field self input) as_bytes) (add (field self pos) 1)) b'/'))
+        {flow: stmt}
+          !kind : if
+          !cond : is_line_comment
+          {then}
+            {flow: stmt}
+              !kind : while
+              !cond : (and (lt (field self pos) (call (field self input) len)) (ne (index (call (field self input) as_bytes) (field self pos)) b'\n'))
+              {body}
+                !do : (call self advance)
+              {/body}
+            {/flow: stmt}
+            !continue
+          {/then}
+        {/flow: stmt}
+        @is_block_comment (and (and (lt (add (field self pos) 1) (call (field self input) len)) (eq (index (call (field self input) as_bytes) (field self pos)) b'/')) (eq (index (call (field self input) as_bytes) (add (field self pos) 1)) b'*'))
+        {flow: stmt}
+          !kind : if
+          !cond : is_block_comment
+          {then}
+            @comment_start (field self pos)
+            @comment_line (field self line)
+            @comment_col (field self col)
+            !do : (call self advance)
+            !do : (call self advance)
+            @depth :: u32 : 1
+            {flow: stmt}
+              !kind : while
+              !cond : (gt depth 0)
+              {body}
+                {flow: stmt}
+                  !kind : if
+                  !cond : (call self is_at_end)
+                  {then}
+                    !return : (fcall Err (fcall LexError::new LexErrorKind::UnterminatedBlockComment (fcall Span::new comment_start (field self pos) comment_line comment_col)))
+                  {/then}
+                {/flow: stmt}
+                @p1 (lt (add (field self pos) 1) (call (field self input) len))
+                @open (and (and p1 (eq (index (call (field self input) as_bytes) (field self pos)) b'/')) (eq (index (call (field self input) as_bytes) (add (field self pos) 1)) b'*'))
+                @close (and (and p1 (eq (index (call (field self input) as_bytes) (field self pos)) b'*')) (eq (index (call (field self input) as_bytes) (add (field self pos) 1)) b'/'))
+                {flow: result}
+                  !kind : if
+                  !cond : open
+                  {then}
+                    !do : (call self advance)
+                    !do : (call self advance)
+                    !set depth : (add depth 1)
+                  {/then}
+                  {else}
+                    {flow: result}
+                      !kind : if
+                      !cond : close
+                      {then}
+                        !do : (call self advance)
+                        !do : (call self advance)
+                        !set depth : (sub depth 1)
+                      {/then}
+                      {else}
+                        !do : (call self advance)
+                      {/else}
+                    {/flow: result}
+                  {/else}
+                {/flow: result}
+              {/body}
+            {/flow: stmt}
+            !continue
+          {/then}
+        {/flow: stmt}
+        !return : (fcall Ok (tuple))
+      {/body}
+    {/flow: result}
+  {/fn: skip_whitespace_and_comments}
+  {fn: scan_ident_or_keyword}
+    {params}
+      @self :: refmutself :
+      @start :: usize :
+      @start_line :: u32 :
+      @start_col :: u32 :
+    {/params}
+    @ret :: Result<Token, LexError> :
+    {flow: stmt}
+      !kind : while
+      !cond : (and (not (call self is_at_end)) (or (call (call self peek) is_ascii_alphanumeric) (eq (call self peek) '_')))
+      {body}
+        !do : (call self advance)
+      {/body}
+    {/flow: stmt}
+    @text (ref (index (field self input) (range start (field self pos))))
+    @span (fcall Span::new start (field self pos) start_line start_col)
+    {flow: stmt}
+      !kind : if
+      !cond : (eq text "_")
+      {then}
+        !return : (fcall Ok (fcall Token::new TokenKind::Underscore span))
+      {/then}
+    {/flow: stmt}
+    {flow: result}
+      !kind : match
+      !scrut : (fcall keyword_lookup text)
+      {arm}
+        !pat : Some(kind)
+        ~body : (fcall Ok (fcall Token::new kind span))
+      {/arm}
+      {arm}
+        !pat : None
+        ~body : (fcall Ok (fcall Token::new (fcall TokenKind::Ident (fcall String::from text)) span))
+      {/arm}
+    {/flow: result}
+  {/fn: scan_ident_or_keyword}
+  {fn: trailing_dot_is_float}
+    {params}
+      @self :: refself :
+      @next_idx :: usize :
+    {/params}
+    @ret :: bool :
+    {flow: stmt}
+      !kind : if
+      !cond : (ge next_idx (call (field self input) len))
+      {then}
+        !return : true
+      {/then}
+    {/flow: stmt}
+    @c1 :: u8 : (index (call (field self input) as_bytes) next_idx)
+    @c1_letter :: bool : (or (and (ge c1 b'a') (le c1 b'z')) (and (ge c1 b'A') (le c1 b'Z')))
+    @c1_ident :: bool : (or c1_letter (eq c1 b'_'))
+    {flow: stmt}
+      !kind : if
+      !cond : (and (ne c1 b'.') (not c1_ident))
+      {then}
+        !return : true
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (or (eq c1 b'e') (eq c1 b'E'))
+      {then}
+        @ae :: usize : (add next_idx 1)
+        {flow: stmt}
+          !kind : if
+          !cond : (ge ae (call (field self input) len))
+          {then}
+            !return : false
+          {/then}
+        {/flow: stmt}
+        @ce :: u8 : (index (call (field self input) as_bytes) ae)
+        @cd :: u8 : (if (and (or (eq ce b'+') (eq ce b'-')) (lt (add ae 1) (call (field self input) len))) (index (call (field self input) as_bytes) (add ae 1)) ce)
+        !return : (and (ge cd b'0') (le cd b'9'))
+      {/then}
+    {/flow: stmt}
+    ~result false
+  {/fn: trailing_dot_is_float}
+  {fn: scan_number}
+    {params}
+      @self :: refmutself :
+      @start :: usize :
+      @start_line :: u32 :
+      @start_col :: u32 :
+    {/params}
+    @ret :: Result<Token, LexError> :
+    @is_float false
+    @mantissa :: i64 : 0
+    @frac_digits :: i64 : 0
+    @sig_digits :: i64 : 0
+    @int_dropped :: i64 : 0
+    @int_value :: u64 : 0
+    @wl_wide :: bool : false
+    @wl_digit_end :: usize : 0
+    {flow: stmt}
+      !kind : if
+      !cond : (and (eq (call self peek) '0') (lt (add (field self pos) 1) (call (field self input) len)))
+      {then}
+        @prefix (cast (index (call (field self input) as_bytes) (add (field self pos) 1)) char)
+        {flow: result}
+          !kind : if
+          !cond : (or (or (or (or (or (eq prefix 'x') (eq prefix 'X')) (eq prefix 'o')) (eq prefix 'O')) (eq prefix 'b')) (eq prefix 'B'))
+          {then}
+            !do : (call self advance)
+            !do : (call self advance)
+            @radix :: u64 : (if (or (eq prefix 'x') (eq prefix 'X')) 16 (if (or (eq prefix 'o') (eq prefix 'O')) 8 2))
+            @value :: u64 : 0
+            @ovf_umax :: u64 : 18446744073709551615
+            @ovf_thresh :: u64 : (div ovf_umax (cast radix u64))
+            @ovf_rem :: u64 : (rem ovf_umax (cast radix u64))
+            @scanning :: bool : true
+            {flow: stmt}
+              !kind : while
+              !cond : (and scanning (not (call self is_at_end)))
+              {body}
+                @pk :: char : (call self peek)
+                {flow: result}
+                  !kind : if
+                  !cond : (not (or (call pk is_ascii_alphanumeric) (eq pk '_')))
+                  {then}
+                    !set scanning : false
+                  {/then}
+                  {else}
+                    {flow: result}
+                      !kind : if
+                      !cond : (eq pk '_')
+                      {then}
+                        !do : (call self advance)
+                      {/then}
+                      {else}
+                        @nb :: u8 : (index (call (field self input) as_bytes) (field self pos))
+                        @dv :: u64 : (fcall Self::radix_digit_value nb)
+                        {flow: result}
+                          !kind : if
+                          !cond : (ge dv radix)
+                          {then}
+                            !set scanning : false
+                          {/then}
+                          {else}
+                            @val_u64 :: u64 : (cast value u64)
+                            @dv_u64 :: u64 : (cast dv u64)
+                            {flow: stmt}
+                              !kind : if
+                              !cond : (or (gt val_u64 ovf_thresh) (and (eq val_u64 ovf_thresh) (gt dv_u64 ovf_rem)))
+                              {then}
+                                !return : (fcall Err (fcall LexError::new (fcall LexErrorKind::InvalidNumber (fcall String::from "integer literal out of range: exceeds 64-bit maximum")) (fcall Span::new start (field self pos) start_line start_col)))
+                              {/then}
+                            {/flow: stmt}
+                            !set value : (add (mul value radix) dv)
+                            !do : (call self advance)
+                          {/else}
+                        {/flow: result}
+                      {/else}
+                    {/flow: result}
+                  {/else}
+                {/flow: result}
+              {/body}
+            {/flow: stmt}
+            // §A A6: the hex-digit scan stops at the first non-hex char; the loop below would then
+            // greedily eat trailing letters as a "suffix", so `0xZZ` lexed to IntLit(0,"ZZ") silently.
+            // A valid integer suffix starts with `u`/`i`; any OTHER trailing letter is an invalid digit.
+            // (char-only test — self-host-safe, unlike a &str-eq/or-chain which canon refuses to compile.)
+            {flow: stmt}
+              !kind : if
+              !cond : (and (and (not (call self is_at_end)) (call (call self peek) is_ascii_alphabetic)) (and (ne (call self peek) 'u') (ne (call self peek) 'i')))
+              {then}
+                !return : (fcall Err (fcall LexError::new (fcall LexErrorKind::InvalidNumber (fcall String::from "invalid hex literal: trailing character is not a hex digit or a valid integer suffix")) (fcall Span::new start (field self pos) start_line start_col)))
+              {/then}
+            {/flow: stmt}
+            @hex_suffix_start (field self pos)
+            {flow: stmt}
+              !kind : while
+              !cond : (and (not (call self is_at_end)) (or (call (call self peek) is_ascii_alphanumeric) (eq (call self peek) '_')))
+              {body}
+                !do : (call self advance)
+              {/body}
+            {/flow: stmt}
+            @hex_suffix (ref (index (field self input) (range hex_suffix_start (field self pos))))
+            @span (fcall Span::new start (field self pos) start_line start_col)
+            !return : (fcall Ok (fcall Token::new (fcall TokenKind::IntLit (cast value i128) (fcall String::from hex_suffix)) span))
+          {/then}
+        {/flow: result}
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : while
+      !cond : (and (not (call self is_at_end)) (or (call (call self peek) is_ascii_digit) (eq (call self peek) '_')))
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (ne (call self peek) '_')
+          {then}
+            @nb :: u8 : (index (call (field self input) as_bytes) (field self pos))
+            @d :: i64 : (cast (sub nb 48) i64)
+            @iv_u64 :: u64 : (cast int_value u64)
+            {flow: stmt}
+              !kind : if
+              !cond : (or (gt iv_u64 1844674407370955161) (and (eq iv_u64 1844674407370955161) (gt d 5)))
+              {then}
+                !set wl_wide : true
+              {/then}
+            {/flow: stmt}
+            {flow: stmt}
+              !kind : if
+              !cond : (not wl_wide)
+              {then}
+                !set int_value : (add (mul int_value 10) (cast d u64))
+              {/then}
+            {/flow: stmt}
+            {flow: result}
+              !kind : if
+              !cond : (or (ne mantissa 0) (ne d 0))
+              {then}
+                {flow: result}
+                  !kind : if
+                  !cond : (lt sig_digits 18)
+                  {then}
+                    !set mantissa : (add (mul mantissa 10) d)
+                    !set sig_digits : (add sig_digits 1)
+                  {/then}
+                  {else}
+                    !set int_dropped : (add int_dropped 1)
+                  {/else}
+                {/flow: result}
+              {/then}
+            {/flow: result}
+          {/then}
+        {/flow: stmt}
+        !do : (call self advance)
+      {/body}
+    {/flow: stmt}
+    !set wl_digit_end : (field self pos)
+    {flow: stmt}
+      !kind : if
+      !cond : (and (and (not (call self is_at_end)) (eq (call self peek) '.')) (not (field self prev_is_dot)))
+      {then}
+        @next_idx (add (field self pos) 1)
+        {flow: has_digit_after}
+          !kind : if
+          !cond : (lt next_idx (call (field self input) len))
+          {then}
+            @nb (index (call (field self input) as_bytes) next_idx)
+            ~result (and (ge nb b'0') (le nb b'9'))
+          {/then}
+          {else}
+            ~result false
+          {/else}
+        {/flow: has_digit_after}
+        {flow: result}
+          !kind : if
+          !cond : has_digit_after
+          {then}
+            !set is_float : true
+            !do : (call self advance)
+            {flow: result}
+              !kind : while
+              !cond : (and (not (call self is_at_end)) (or (call (call self peek) is_ascii_digit) (eq (call self peek) '_')))
+              {body}
+                {flow: stmt}
+                  !kind : if
+                  !cond : (ne (call self peek) '_')
+                  {then}
+                    @nb :: u8 : (index (call (field self input) as_bytes) (field self pos))
+                    @d :: i64 : (cast (sub nb 48) i64)
+                    {flow: result}
+                      !kind : if
+                      !cond : (or (ne mantissa 0) (ne d 0))
+                      {then}
+                        {flow: result}
+                          !kind : if
+                          !cond : (lt sig_digits 18)
+                          {then}
+                            !set mantissa : (add (mul mantissa 10) d)
+                            !set frac_digits : (add frac_digits 1)
+                            !set sig_digits : (add sig_digits 1)
+                          {/then}
+                        {/flow: result}
+                      {/then}
+                      {else}
+                        !set frac_digits : (add frac_digits 1)
+                      {/else}
+                    {/flow: result}
+                  {/then}
+                {/flow: stmt}
+                !do : (call self advance)
+              {/body}
+            {/flow: result}
+          {/then}
+          {else}
+            {flow: stmt}
+              !kind : if
+              !cond : (call self trailing_dot_is_float next_idx)
+              {then}
+                !set is_float : true
+                !do : (call self advance)
+              {/then}
+            {/flow: stmt}
+          {/else}
+        {/flow: result}
+      {/then}
+    {/flow: stmt}
+    @exp_val :: i64 : 0
+    @exp_neg :: bool : false
+    @int_suffix :: String : (fcall String::from "")
+    {flow: stmt}
+      !kind : if
+      !cond : (and (not (call self is_at_end)) (or (eq (call self peek) 'e') (eq (call self peek) 'E')))
+      {then}
+        !set is_float : true
+        !do : (call self advance)
+        {flow: stmt}
+          !kind : if
+          !cond : (and (not (call self is_at_end)) (or (eq (call self peek) '+') (eq (call self peek) '-')))
+          {then}
+            {flow: stmt}
+              !kind : if
+              !cond : (eq (call self peek) '-')
+              {then}
+                !set exp_neg : true
+              {/then}
+            {/flow: stmt}
+            !do : (call self advance)
+          {/then}
+        {/flow: stmt}
+        {flow: result}
+          !kind : while
+          !cond : (and (not (call self is_at_end)) (or (call (call self peek) is_ascii_digit) (eq (call self peek) '_')))
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (ne (call self peek) '_')
+              {then}
+                @nb :: u8 : (index (call (field self input) as_bytes) (field self pos))
+                !set exp_val : (add (mul exp_val 10) (cast (sub nb 48) i64))
+              {/then}
+            {/flow: stmt}
+            !do : (call self advance)
+          {/body}
+        {/flow: result}
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (and (not (call self is_at_end)) (call (call self peek) is_ascii_alphabetic))
+      {then}
+        @suffix_start (field self pos)
+        {flow: stmt}
+          !kind : while
+          !cond : (and (not (call self is_at_end)) (call (call self peek) is_ascii_alphanumeric))
+          {body}
+            !do : (call self advance)
+          {/body}
+        {/flow: stmt}
+        @suffix (ref (index (field self input) (range suffix_start (field self pos))))
+        !set int_suffix : (fcall String::from suffix)
+        {flow: result}
+          !kind : if
+          !cond : (or (eq suffix "f32") (eq suffix "f64"))
+          {then}
+            !set is_float : true
+          {/then}
+        {/flow: result}
+      {/then}
+    {/flow: stmt}
+    @text (ref (index (field self input) (range start (field self pos))))
+    @span (fcall Span::new start (field self pos) start_line start_col)
+    {flow: result}
+      !kind : if
+      !cond : is_float
+      {then}
+        @signed_exp :: i64 : (if exp_neg (sub 0 exp_val) exp_val)
+        @exp10 :: i64 : (add (sub signed_exp frac_digits) int_dropped)
+        @_m :: i64 : mantissa
+        @_e10 :: i64 : exp10
+        {flow: stmt}
+          !kind : while
+          !cond : (and (gt _e10 22) (le _m 922337203685477580))
+          {body}
+            !set _m : (mul _m 10)
+            !set _e10 : (sub _e10 1)
+          {/body}
+        {/flow: stmt}
+        @v :: f64 : (fcall __ubeloer_pow10_f64 _m _e10)
+        ~result (fcall Ok (fcall Token::new (fcall TokenKind::FloatLit v) span))
+      {/then}
+      {else}
+        {flow: result}
+          !kind : if
+          !cond : wl_wide
+          {then}
+            @wl_suf :: String : (fcall String::from "#")
+            !do : (call wl_suf push_str (ref (index (field self input) (range start wl_digit_end))))
+            !do : (call wl_suf push_str "#")
+            !do : (call wl_suf push_str (call int_suffix as_str))
+            ~result (fcall Ok (fcall Token::new (fcall TokenKind::IntLit 0 wl_suf) span))
+          {/then}
+          {else}
+            ~result (fcall Ok (fcall Token::new (fcall TokenKind::IntLit (cast int_value i128) int_suffix) span))
+          {/else}
+        {/flow: result}
+      {/else}
+    {/flow: result}
+  {/fn: scan_number}
+  {fn: radix_digit_value}
+    {params}
+      @nb :: u8 :
+    {/params}
+    @ret :: u64 :
+    {flow: result}
+      !kind : if
+      !cond : (and (ge nb 48) (le nb 57))
+      {then}
+        ~result (cast (sub nb 48) u64)
+      {/then}
+      {else}
+        {flow: result}
+          !kind : if
+          !cond : (and (ge nb 97) (le nb 102))
+          {then}
+            ~result (cast (add (sub nb 97) 10) u64)
+          {/then}
+          {else}
+            {flow: result}
+              !kind : if
+              !cond : (and (ge nb 65) (le nb 70))
+              {then}
+                ~result (cast (add (sub nb 65) 10) u64)
+              {/then}
+              {else}
+                ~result 99
+              {/else}
+            {/flow: result}
+          {/else}
+        {/flow: result}
+      {/else}
+    {/flow: result}
+  {/fn: radix_digit_value}
+  {fn: finish_int_literal}
+    {params}
+      @self :: refself :
+      @text :: &str :
+      @span :: Span :
+    {/params}
+    @ret :: Result<Token, LexError> :
+    @clean (call text replace "_" "")
+    @(num_text suffix) (fcall Self::strip_number_suffix (ref clean))
+    @value :: i128 : (try (call (if (or (call num_text starts_with "0x") (call num_text starts_with "0X")) (fcall i128::from_str_radix (ref (index num_text (range 2 _))) 16) (if (or (call num_text starts_with "0o") (call num_text starts_with "0O")) (fcall i128::from_str_radix (ref (index num_text (range 2 _))) 8) (if (or (call num_text starts_with "0b") (call num_text starts_with "0B")) (fcall i128::from_str_radix (ref (index num_text (range 2 _))) 2) (call num_text parse)))) map_err (closure _ : (fcall LexError::new (fcall LexErrorKind::InvalidNumber (fcall String::from text)) (call span clone)))))
+    ~result (fcall Ok (fcall Token::new (fcall TokenKind::IntLit value (fcall String::from suffix)) span))
+  {/fn: finish_int_literal}
+  {fn: finish_float_literal}
+    {params}
+      @self :: refself :
+      @text :: &str :
+      @span :: Span :
+    {/params}
+    @ret :: Result<Token, LexError> :
+    @clean (call text replace "_" "")
+    @(num_text _suffix) (fcall Self::strip_number_suffix (ref clean))
+    @value :: f64 : (try (call (call num_text parse) map_err (closure _ : (fcall LexError::new (fcall LexErrorKind::InvalidNumber (fcall String::from text)) (call span clone)))))
+    ~result (fcall Ok (fcall Token::new (fcall TokenKind::FloatLit value) span))
+  {/fn: finish_float_literal}
+  {fn: strip_number_suffix}
+    {params}
+      @text :: &str :
+    {/params}
+    @ret :: (&str, &str) :
+    @suffixes (arr "i128" "i64" "i32" "i16" "i8" "u128" "u64" "u32" "u16" "u8" "f64" "f32" "usize" "isize")
+    {flow: stmt}
+      !kind : for
+      !pat : suffix
+      !iter : (ref suffixes)
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (call text ends_with suffix)
+          {then}
+            @end (sub (call text len) (call suffix len))
+            !return : (tuple (ref (index text (range _ end))) suffix)
+          {/then}
+        {/flow: result}
+      {/body}
+    {/flow: stmt}
+    ~result (tuple text "")
+  {/fn: strip_number_suffix}
+  {fn: scan_string}
+    {params}
+      @self :: refmutself :
+      @start :: usize :
+      @start_line :: u32 :
+      @start_col :: u32 :
+    {/params}
+    @ret :: Result<Token, LexError> :
+    !do : (call self advance)
+    @value (fcall String::new)
+    {flow: stmt}
+      !kind : while
+      !cond : (and (not (call self is_at_end)) (ne (call self peek) '"'))
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (eq (call self peek) '\\')
+          {then}
+            !do : (call self advance)
+            @escaped (try (call self scan_escape_sequence start start_line start_col))
+            !do : (call value push escaped)
+          {/then}
+          {else}
+            !do : (call value push (call self peek))
+            !do : (call self advance)
+          {/else}
+        {/flow: result}
+      {/body}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (call self is_at_end)
+      {then}
+        !return : (fcall Err (fcall LexError::new LexErrorKind::UnterminatedString (fcall Span::new start (field self pos) start_line start_col)))
+      {/then}
+    {/flow: stmt}
+    !do : (call self advance)
+    @span (fcall Span::new start (field self pos) start_line start_col)
+    ~result (fcall Ok (fcall Token::new (fcall TokenKind::StringLit value) span))
+  {/fn: scan_string}
+  {fn: scan_escape_sequence}
+    {params}
+      @self :: refmutself :
+      @lit_start :: usize :
+      @lit_line :: u32 :
+      @lit_col :: u32 :
+    {/params}
+    @ret :: Result<char, LexError> :
+    {flow: stmt}
+      !kind : if
+      !cond : (call self is_at_end)
+      {then}
+        !return : (fcall Err (fcall LexError::new LexErrorKind::UnterminatedString (fcall Span::new lit_start (field self pos) lit_line lit_col)))
+      {/then}
+    {/flow: stmt}
+    @ch (call self peek)
+    !do : (call self advance)
+    {flow: result}
+      !kind : match
+      !scrut : ch
+      {arm}
+        !pat : 'n'
+        ~body : (fcall Ok '\n')
+      {/arm}
+      {arm}
+        !pat : 'r'
+        ~body : (fcall Ok '\r')
+      {/arm}
+      {arm}
+        !pat : 't'
+        ~body : (fcall Ok '\t')
+      {/arm}
+      {arm}
+        !pat : '\\'
+        ~body : (fcall Ok '\\')
+      {/arm}
+      {arm}
+        !pat : '"'
+        ~body : (fcall Ok '"')
+      {/arm}
+      {arm}
+        !pat : '\''
+        ~body : (fcall Ok '\'')
+      {/arm}
+      {arm}
+        !pat : '0'
+        ~body : (fcall Ok '\0')
+      {/arm}
+      {arm}
+        !pat : 'x'
+        {body}
+          @hi (try (call self expect_hex_digit lit_start lit_line lit_col))
+          @lo (try (call self expect_hex_digit lit_start lit_line lit_col))
+          @val (bitor (shl hi 4) lo)
+          ~result (fcall Ok (cast val char))
+        {/body}
+      {/arm}
+      {arm}
+        !pat : 'u'
+        ~body : (call self scan_unicode_escape lit_start lit_line lit_col)
+      {/arm}
+      {arm}
+        !pat : _
+        ~body : (fcall Err (fcall LexError::new (fcall LexErrorKind::InvalidEscape ch) (fcall Span::new lit_start (field self pos) lit_line lit_col)))
+      {/arm}
+    {/flow: result}
+  {/fn: scan_escape_sequence}
+  {fn: expect_hex_digit}
+    {params}
+      @self :: refmutself :
+      @lit_start :: usize :
+      @lit_line :: u32 :
+      @lit_col :: u32 :
+    {/params}
+    @ret :: Result<u8, LexError> :
+    {flow: stmt}
+      !kind : if
+      !cond : (call self is_at_end)
+      {then}
+        !return : (fcall Err (fcall LexError::new LexErrorKind::UnterminatedString (fcall Span::new lit_start (field self pos) lit_line lit_col)))
+      {/then}
+    {/flow: stmt}
+    @ch (call self peek)
+    !do : (call self advance)
+    {flow: result}
+      !kind : match
+      !scrut : ch
+      {arm}
+        !pat : rangeinc('0' '9')
+        ~body : (fcall Ok (sub (cast ch u8) b'0'))
+      {/arm}
+      {arm}
+        !pat : rangeinc('a' 'f')
+        ~body : (fcall Ok (add (sub (cast ch u8) b'a') 10))
+      {/arm}
+      {arm}
+        !pat : rangeinc('A' 'F')
+        ~body : (fcall Ok (add (sub (cast ch u8) b'A') 10))
+      {/arm}
+      {arm}
+        !pat : _
+        ~body : (fcall Err (fcall LexError::new (fcall LexErrorKind::InvalidEscape ch) (fcall Span::new lit_start (field self pos) lit_line lit_col)))
+      {/arm}
+    {/flow: result}
+  {/fn: expect_hex_digit}
+  {fn: scan_unicode_escape}
+    {params}
+      @self :: refmutself :
+      @lit_start :: usize :
+      @lit_line :: u32 :
+      @lit_col :: u32 :
+    {/params}
+    @ret :: Result<char, LexError> :
+    {flow: stmt}
+      !kind : if
+      !cond : (or (call self is_at_end) (ne (call self peek) '{'))
+      {then}
+        !return : (fcall Err (fcall LexError::new (fcall LexErrorKind::InvalidUnicodeEscape (fcall String::from "missing {")) (fcall Span::new lit_start (field self pos) lit_line lit_col)))
+      {/then}
+    {/flow: stmt}
+    !do : (call self advance)
+    @hex_str (fcall String::new)
+    {flow: stmt}
+      !kind : while
+      !cond : (and (not (call self is_at_end)) (ne (call self peek) '}'))
+      {body}
+        !do : (call hex_str push (call self peek))
+        !do : (call self advance)
+      {/body}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (call self is_at_end)
+      {then}
+        !return : (fcall Err (fcall LexError::new (fcall LexErrorKind::InvalidUnicodeEscape hex_str) (fcall Span::new lit_start (field self pos) lit_line lit_col)))
+      {/then}
+    {/flow: stmt}
+    !do : (call self advance)
+    @code_point (try (call (fcall u32::from_str_radix (ref hex_str) 16) map_err (closure _ : (fcall LexError::new (fcall LexErrorKind::InvalidUnicodeEscape (call hex_str clone)) (fcall Span::new lit_start (field self pos) lit_line lit_col)))))
+    ~result (call (fcall char::from_u32 code_point) ok_or_else (closure : (fcall LexError::new (fcall LexErrorKind::InvalidUnicodeEscape hex_str) (fcall Span::new lit_start (field self pos) lit_line lit_col))))
+  {/fn: scan_unicode_escape}
+  {fn: scan_char_or_lifetime}
+    {params}
+      @self :: refmutself :
+      @start :: usize :
+      @start_line :: u32 :
+      @start_col :: u32 :
+    {/params}
+    @ret :: Result<Token, LexError> :
+    !do : (call self advance)
+    {flow: stmt}
+      !kind : if
+      !cond : (call self is_at_end)
+      {then}
+        !return : (fcall Err (fcall LexError::new LexErrorKind::UnterminatedCharLiteral (fcall Span::new start (field self pos) start_line start_col)))
+      {/then}
+    {/flow: stmt}
+    @ch (call self peek)
+    @is_alpha_start (or (call ch is_ascii_alphabetic) (eq ch '_'))
+    @pos1 (add (field self pos) 1)
+    @pos2 (add (field self pos) 2)
+    @next_is_squote (and (lt pos1 (call (field self input) len)) (eq (index (call (field self input) as_bytes) pos1) b'\''))
+    {flow: after_next_is_ident}
+      !kind : if
+      !cond : (lt pos2 (call (field self input) len))
+      {then}
+        @nb (index (call (field self input) as_bytes) pos2)
+        ~result (or (or (or (and (ge nb b'a') (le nb b'z')) (and (ge nb b'A') (le nb b'Z'))) (and (ge nb b'0') (le nb b'9'))) (eq nb b'_'))
+      {/then}
+      {else}
+        ~result false
+      {/else}
+    {/flow: after_next_is_ident}
+    @is_ident_path (and is_alpha_start (or (not next_is_squote) after_next_is_ident))
+    {flow: stmt}
+      !kind : if
+      !cond : is_ident_path
+      {then}
+        @ident_start (field self pos)
+        {flow: stmt}
+          !kind : while
+          !cond : (and (not (call self is_at_end)) (or (call (call self peek) is_ascii_alphanumeric) (eq (call self peek) '_')))
+          {body}
+            !do : (call self advance)
+          {/body}
+        {/flow: stmt}
+        @ident (ref (index (field self input) (range ident_start (field self pos))))
+        {flow: stmt}
+          !kind : if
+          !cond : (and (and (not (call self is_at_end)) (eq (call self peek) '\'')) (eq (call ident len) 1))
+          {then}
+            !do : (call self advance)
+            @span (fcall Span::new start (field self pos) start_line start_col)
+            !return : (fcall Ok (fcall Token::new (fcall TokenKind::CharLit (call (call (call ident chars) next) unwrap)) span))
+          {/then}
+        {/flow: stmt}
+        @span (fcall Span::new start (field self pos) start_line start_col)
+        !return : (fcall Ok (fcall Token::new (fcall TokenKind::Lifetime (fcall String::from ident)) span))
+      {/then}
+    {/flow: stmt}
+    {flow: char_val}
+      !kind : if
+      !cond : (eq ch '\\')
+      {then}
+        !do : (call self advance)
+        ~result (try (call self scan_escape_sequence start start_line start_col))
+      {/then}
+      {else}
+        !do : (call self advance)
+        ~result ch
+      {/else}
+    {/flow: char_val}
+    {flow: stmt}
+      !kind : if
+      !cond : (or (call self is_at_end) (ne (call self peek) '\''))
+      {then}
+        !return : (fcall Err (fcall LexError::new LexErrorKind::UnterminatedCharLiteral (fcall Span::new start (field self pos) start_line start_col)))
+      {/then}
+    {/flow: stmt}
+    !do : (call self advance)
+    @span (fcall Span::new start (field self pos) start_line start_col)
+    ~result (fcall Ok (fcall Token::new (fcall TokenKind::CharLit char_val) span))
+  {/fn: scan_char_or_lifetime}
+  {fn: scan_byte_literal}
+    {params}
+      @self :: refmutself :
+      @start :: usize :
+      @start_line :: u32 :
+      @start_col :: u32 :
+    {/params}
+    @ret :: Result<Token, LexError> :
+    !do : (call self advance)
+    {flow: stmt}
+      !kind : if
+      !cond : (eq (call self peek) '\'')
+      {then}
+        !do : (call self advance)
+        {flow: stmt}
+          !kind : if
+          !cond : (call self is_at_end)
+          {then}
+            !return : (fcall Err (fcall LexError::new LexErrorKind::UnterminatedCharLiteral (fcall Span::new start (field self pos) start_line start_col)))
+          {/then}
+        {/flow: stmt}
+        {flow: byte_val}
+          !kind : if
+          !cond : (eq (call self peek) '\\')
+          {then}
+            !do : (call self advance)
+            ~result (cast (try (call self scan_escape_sequence start start_line start_col)) u8)
+          {/then}
+          {else}
+            @b (cast (call self peek) u8)
+            !do : (call self advance)
+            ~result b
+          {/else}
+        {/flow: byte_val}
+        {flow: stmt}
+          !kind : if
+          !cond : (or (call self is_at_end) (ne (call self peek) '\''))
+          {then}
+            !return : (fcall Err (fcall LexError::new LexErrorKind::UnterminatedCharLiteral (fcall Span::new start (field self pos) start_line start_col)))
+          {/then}
+        {/flow: stmt}
+        !do : (call self advance)
+        @span (fcall Span::new start (field self pos) start_line start_col)
+        !return : (fcall Ok (fcall Token::new (fcall TokenKind::ByteLit byte_val) span))
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (eq (call self peek) '"')
+      {then}
+        !do : (call self advance)
+        @bytes (fcall Vec::new)
+        {flow: stmt}
+          !kind : while
+          !cond : (and (not (call self is_at_end)) (ne (call self peek) '"'))
+          {body}
+            {flow: result}
+              !kind : if
+              !cond : (eq (call self peek) '\\')
+              {then}
+                !do : (call self advance)
+                @escaped (try (call self scan_escape_sequence start start_line start_col))
+                !do : (call bytes push (cast escaped u8))
+              {/then}
+              {else}
+                !do : (call bytes push (cast (call self peek) u8))
+                !do : (call self advance)
+              {/else}
+            {/flow: result}
+          {/body}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : (call self is_at_end)
+          {then}
+            !return : (fcall Err (fcall LexError::new LexErrorKind::UnterminatedByteString (fcall Span::new start (field self pos) start_line start_col)))
+          {/then}
+        {/flow: stmt}
+        !do : (call self advance)
+        @span (fcall Span::new start (field self pos) start_line start_col)
+        !return : (fcall Ok (fcall Token::new (fcall TokenKind::ByteStringLit bytes) span))
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (eq (call self peek) 'r')
+      {then}
+        !do : (call self advance)
+        !return : (call self scan_raw_string_inner start start_line start_col true)
+      {/then}
+    {/flow: stmt}
+    @span (fcall Span::new start (field self pos) start_line start_col)
+    ~result (fcall Ok (fcall Token::new (fcall TokenKind::Ident (fcall String::from "b")) span))
+  {/fn: scan_byte_literal}
+  {fn: scan_raw_string}
+    {params}
+      @self :: refmutself :
+      @start :: usize :
+      @start_line :: u32 :
+      @start_col :: u32 :
+    {/params}
+    @ret :: Result<Token, LexError> :
+    !do : (call self advance)
+    ~result (call self scan_raw_string_inner start start_line start_col false)
+  {/fn: scan_raw_string}
+  {fn: scan_raw_string_inner}
+    {params}
+      @self :: refmutself :
+      @start :: usize :
+      @start_line :: u32 :
+      @start_col :: u32 :
+      @is_byte :: bool :
+    {/params}
+    @ret :: Result<Token, LexError> :
+    @hash_count :: u32 : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (and (not (call self is_at_end)) (eq (call self peek) '#'))
+      {body}
+        !set hash_count : (add hash_count 1)
+        !do : (call self advance)
+      {/body}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (or (call self is_at_end) (ne (call self peek) '"'))
+      {then}
+        !return : (fcall Err (fcall LexError::new LexErrorKind::UnterminatedRawString (fcall Span::new start (field self pos) start_line start_col)))
+      {/then}
+    {/flow: stmt}
+    !do : (call self advance)
+    @value (fcall String::new)
+    {flow: stmt}
+      !kind : loop
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (call self is_at_end)
+          {then}
+            !return : (fcall Err (fcall LexError::new LexErrorKind::UnterminatedRawString (fcall Span::new start (field self pos) start_line start_col)))
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : (eq (call self peek) '"')
+          {then}
+            !do : (call self advance)
+            @closing_hashes :: u32 : 0
+            {flow: stmt}
+              !kind : while
+              !cond : (and (and (lt closing_hashes hash_count) (not (call self is_at_end))) (eq (call self peek) '#'))
+              {body}
+                !set closing_hashes : (add closing_hashes 1)
+                !do : (call self advance)
+              {/body}
+            {/flow: stmt}
+            {flow: stmt}
+              !kind : if
+              !cond : (eq closing_hashes hash_count)
+              {then}
+                !break
+              {/then}
+            {/flow: stmt}
+            !do : (call value push '"')
+            {flow: stmt}
+              !kind : for
+              !pat : _
+              !iter : (range 0 closing_hashes)
+              {body}
+                !do : (call value push '#')
+              {/body}
+            {/flow: stmt}
+            !continue
+          {/then}
+        {/flow: stmt}
+        !do : (call value push (call self peek))
+        !do : (call self advance)
+      {/body}
+    {/flow: stmt}
+    @span (fcall Span::new start (field self pos) start_line start_col)
+    {flow: result}
+      !kind : if
+      !cond : is_byte
+      {then}
+        @bytes :: Vec<u8> : (call (call value bytes) collect)
+        ~result (fcall Ok (fcall Token::new (fcall TokenKind::ByteStringLit bytes) span))
+      {/then}
+      {else}
+        ~result (fcall Ok (fcall Token::new (fcall TokenKind::RawStringLit value) span))
+      {/else}
+    {/flow: result}
+  {/fn: scan_raw_string_inner}
+  {fn: scan_punctuation}
+    {params}
+      @self :: refmutself :
+      @start :: usize :
+      @start_line :: u32 :
+      @start_col :: u32 :
+    {/params}
+    @ret :: Result<Token, LexError> :
+    @ch (call self peek)
+    !do : (call self advance)
+    {flow: kind}
+      !kind : match
+      !scrut : ch
+      {arm}
+        !pat : '('
+        ~body : TokenKind::LParen
+      {/arm}
+      {arm}
+        !pat : ')'
+        ~body : TokenKind::RParen
+      {/arm}
+      {arm}
+        !pat : '{'
+        ~body : TokenKind::LBrace
+      {/arm}
+      {arm}
+        !pat : '}'
+        ~body : TokenKind::RBrace
+      {/arm}
+      {arm}
+        !pat : '['
+        ~body : TokenKind::LBracket
+      {/arm}
+      {arm}
+        !pat : ']'
+        ~body : TokenKind::RBracket
+      {/arm}
+      {arm}
+        !pat : ','
+        ~body : TokenKind::Comma
+      {/arm}
+      {arm}
+        !pat : ';'
+        ~body : TokenKind::Semicolon
+      {/arm}
+      {arm}
+        !pat : '#'
+        ~body : TokenKind::Hash
+      {/arm}
+      {arm}
+        !pat : '@'
+        ~body : TokenKind::At
+      {/arm}
+      {arm}
+        !pat : '?'
+        ~body : TokenKind::Question
+      {/arm}
+      {arm}
+        !pat : '~'
+        ~body : TokenKind::Tilde
+      {/arm}
+      {arm}
+        !pat : ':'
+        {body}
+          {flow: result}
+            !kind : if
+            !cond : (call self eat ':')
+            {then}
+              ~result TokenKind::DoubleColon
+            {/then}
+            {else}
+              ~result TokenKind::Colon
+            {/else}
+          {/flow: result}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : '.'
+        {body}
+          {flow: result}
+            !kind : if
+            !cond : (call self eat '.')
+            {then}
+              {flow: result}
+                !kind : if
+                !cond : (call self eat '.')
+                {then}
+                  ~result TokenKind::DotDotDot
+                {/then}
+                {else}
+                  {flow: result}
+                    !kind : if
+                    !cond : (call self eat '=')
+                    {then}
+                      ~result TokenKind::DotDotEq
+                    {/then}
+                    {else}
+                      ~result TokenKind::DotDot
+                    {/else}
+                  {/flow: result}
+                {/else}
+              {/flow: result}
+            {/then}
+            {else}
+              ~result TokenKind::Dot
+            {/else}
+          {/flow: result}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : '='
+        {body}
+          {flow: result}
+            !kind : if
+            !cond : (call self eat '=')
+            {then}
+              ~result TokenKind::EqEq
+            {/then}
+            {else}
+              {flow: result}
+                !kind : if
+                !cond : (call self eat '>')
+                {then}
+                  ~result TokenKind::FatArrow
+                {/then}
+                {else}
+                  ~result TokenKind::Eq
+                {/else}
+              {/flow: result}
+            {/else}
+          {/flow: result}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : '!'
+        {body}
+          {flow: result}
+            !kind : if
+            !cond : (call self eat '=')
+            {then}
+              ~result TokenKind::Ne
+            {/then}
+            {else}
+              ~result TokenKind::Bang
+            {/else}
+          {/flow: result}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : '<'
+        {body}
+          {flow: result}
+            !kind : if
+            !cond : (call self eat '<')
+            {then}
+              {flow: result}
+                !kind : if
+                !cond : (call self eat '=')
+                {then}
+                  ~result TokenKind::ShlEq
+                {/then}
+                {else}
+                  ~result TokenKind::Shl
+                {/else}
+              {/flow: result}
+            {/then}
+            {else}
+              {flow: result}
+                !kind : if
+                !cond : (call self eat '=')
+                {then}
+                  ~result TokenKind::Le
+                {/then}
+                {else}
+                  ~result TokenKind::Lt
+                {/else}
+              {/flow: result}
+            {/else}
+          {/flow: result}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : '>'
+        {body}
+          {flow: result}
+            !kind : if
+            !cond : (call self eat '>')
+            {then}
+              {flow: result}
+                !kind : if
+                !cond : (call self eat '=')
+                {then}
+                  ~result TokenKind::ShrEq
+                {/then}
+                {else}
+                  ~result TokenKind::Shr
+                {/else}
+              {/flow: result}
+            {/then}
+            {else}
+              {flow: result}
+                !kind : if
+                !cond : (call self eat '=')
+                {then}
+                  ~result TokenKind::Ge
+                {/then}
+                {else}
+                  ~result TokenKind::Gt
+                {/else}
+              {/flow: result}
+            {/else}
+          {/flow: result}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : '+'
+        {body}
+          {flow: result}
+            !kind : if
+            !cond : (call self eat '=')
+            {then}
+              ~result TokenKind::PlusEq
+            {/then}
+            {else}
+              ~result TokenKind::Plus
+            {/else}
+          {/flow: result}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : '-'
+        {body}
+          {flow: result}
+            !kind : if
+            !cond : (call self eat '>')
+            {then}
+              ~result TokenKind::Arrow
+            {/then}
+            {else}
+              {flow: result}
+                !kind : if
+                !cond : (call self eat '=')
+                {then}
+                  ~result TokenKind::MinusEq
+                {/then}
+                {else}
+                  ~result TokenKind::Minus
+                {/else}
+              {/flow: result}
+            {/else}
+          {/flow: result}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : '*'
+        {body}
+          {flow: result}
+            !kind : if
+            !cond : (call self eat '=')
+            {then}
+              ~result TokenKind::StarEq
+            {/then}
+            {else}
+              ~result TokenKind::Star
+            {/else}
+          {/flow: result}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : '/'
+        {body}
+          {flow: result}
+            !kind : if
+            !cond : (call self eat '=')
+            {then}
+              ~result TokenKind::SlashEq
+            {/then}
+            {else}
+              ~result TokenKind::Slash
+            {/else}
+          {/flow: result}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : '%'
+        {body}
+          {flow: result}
+            !kind : if
+            !cond : (call self eat '=')
+            {then}
+              ~result TokenKind::PercentEq
+            {/then}
+            {else}
+              ~result TokenKind::Percent
+            {/else}
+          {/flow: result}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : '^'
+        {body}
+          {flow: result}
+            !kind : if
+            !cond : (call self eat '=')
+            {then}
+              ~result TokenKind::CaretEq
+            {/then}
+            {else}
+              ~result TokenKind::Caret
+            {/else}
+          {/flow: result}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : '&'
+        {body}
+          {flow: result}
+            !kind : if
+            !cond : (call self eat '&')
+            {then}
+              ~result TokenKind::AmpAmp
+            {/then}
+            {else}
+              {flow: result}
+                !kind : if
+                !cond : (call self eat '=')
+                {then}
+                  ~result TokenKind::AmpEq
+                {/then}
+                {else}
+                  ~result TokenKind::Amp
+                {/else}
+              {/flow: result}
+            {/else}
+          {/flow: result}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : '|'
+        {body}
+          {flow: result}
+            !kind : if
+            !cond : (call self eat '|')
+            {then}
+              ~result TokenKind::PipePipe
+            {/then}
+            {else}
+              {flow: result}
+                !kind : if
+                !cond : (call self eat '=')
+                {then}
+                  ~result TokenKind::PipeEq
+                {/then}
+                {else}
+                  ~result TokenKind::Pipe
+                {/else}
+              {/flow: result}
+            {/else}
+          {/flow: result}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : _
+        {body}
+          !return : (fcall Err (fcall LexError::new (fcall LexErrorKind::UnexpectedChar ch) (fcall Span::new start (field self pos) start_line start_col)))
+        {/body}
+      {/arm}
+    {/flow: kind}
+    @span (fcall Span::new start (field self pos) start_line start_col)
+    ~result (fcall Ok (fcall Token::new kind span))
+  {/fn: scan_punctuation}
+  {fn: is_at_end}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: bool :
+    ~result (ge (field self pos) (call (field self input) len))
+  {/fn: is_at_end}
+  {fn: peek}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: char :
+    ~result (cast (index (call (field self input) as_bytes) (field self pos)) char)
+  {/fn: peek}
+  {fn: peek_at}
+    {params}
+      @self :: refself :
+      @offset :: usize :
+    {/params}
+    @ret :: Option<char> :
+    @idx (add (field self pos) offset)
+    {flow: result}
+      !kind : if
+      !cond : (lt idx (call (field self input) len))
+      {then}
+        ~result (fcall Some (cast (index (call (field self input) as_bytes) idx) char))
+      {/then}
+      {else}
+        ~result None
+      {/else}
+    {/flow: result}
+  {/fn: peek_at}
+  {fn: advance}
+    {params}
+      @self :: refmutself :
+    {/params}
+    {flow: result}
+      !kind : if
+      !cond : (lt (field self pos) (call (field self input) len))
+      {then}
+        {flow: stmt}
+          !kind : if
+          !cond : (eq (index (call (field self input) as_bytes) (field self pos)) b'\n')
+          {then}
+            !set (field self line) : (add (field self line) 1)
+            !set (field self col) : 1
+          {/then}
+          {else}
+            !set (field self col) : (add (field self col) 1)
+          {/else}
+        {/flow: stmt}
+        !set (field self pos) : (add (field self pos) 1)
+      {/then}
+    {/flow: result}
+  {/fn: advance}
+  {fn: eat}
+    {params}
+      @self :: refmutself :
+      @expected :: char :
+    {/params}
+    @ret :: bool :
+    {flow: result}
+      !kind : if
+      !cond : (and (not (call self is_at_end)) (eq (call self peek) expected))
+      {then}
+        !do : (call self advance)
+        ~result true
+      {/then}
+      {else}
+        ~result false
+      {/else}
+    {/flow: result}
+  {/fn: eat}
+{/impl: Lexer}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      2533

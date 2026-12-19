@@ -1,0 +1,36 @@
+// What: by-value MUTABLE parameter in SIGIL syntax -- `@mut n :: i32 :`.
+// Why:  TRI-REPRESENTATIONAL PARITY PIN. Until 2026-07-26 this construct worked in
+//       Rust-like syntax (`fn bump(mut n: i32)` -> exit 105) and could not be
+//       SPELLED in sigil at all: the sigil param production had no `mut` token and
+//       hardcoded Pattern::Ident's is_mut to false, so five candidate spellings all
+//       failed to parse. It was an OMISSION, not a design choice -- `mutself` and
+//       `refmutself` receivers already existed in that same production.
+//
+//       Found through a LANGUAGE_REFERENCE example that contradicted its own prose:
+//       the manual's `{fn: bump}` mutates a non-`mut` param while the sentence above
+//       it explains that you must mark the parameter `mut`.
+//
+// ORACLE: 110 = bump(5) + start = 105 + 5. Spec-derived, not producer-derived:
+//       105 is the exit code the EQUIVALENT RUST-LIKE program already produced
+//       before sigil could express this at all, and 5 is the caller's binding,
+//       which must be UNCHANGED because the parameter is by VALUE.
+//
+// The `+ start` is the load-bearing half. A by-REF miscompile -- writing the mut
+// flag into Pattern::Ident's is_ref slot instead of is_mut -- would still compile
+// and still mutate, so `bump` alone returns 105 either way. Only reading the
+// caller's binding back distinguishes the correct fix from the plausible wrong one:
+// under a by-ref lowering `start` would read 105 and the program would exit 210.
+{fn: bump}
+  {params}
+    @mut n :: i32 :
+  {/params}
+  @ret :: i32 :
+  !set n : (add n 100)
+  ~result n
+{/fn: bump}
+{fn: main}
+  @ret :: i32 :
+  @start :: i32 : 5
+  @bumped :: i32 : (fcall bump start)
+  ~result (add bumped start)
+{/fn: main}

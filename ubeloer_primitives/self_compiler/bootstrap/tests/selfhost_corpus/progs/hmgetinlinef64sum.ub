@@ -1,0 +1,17 @@
+// item CC (R234) coverage: inline `*m.get(&k).unwrap()` accumulated into an f64 local over
+// a few keys, then cast to int. Exercises the inline f64-map deref in float arith plus a
+// bound-local final cast. {a:10.0,b:20.0,c:5.0} sum=35.0 -> 35.
+fn main() -> i32 {
+    let mut m: HashMap<String, f64> = HashMap::new();
+    m.insert(String::from("a"), 10.0);
+    m.insert(String::from("b"), 20.0);
+    m.insert(String::from("c"), 5.0);
+    let ka = String::from("a");
+    let kb = String::from("b");
+    let kc = String::from("c");
+    let mut acc: f64 = 0.0;
+    acc = acc + *m.get(&ka).unwrap();
+    acc = acc + *m.get(&kb).unwrap();
+    acc = acc + *m.get(&kc).unwrap();
+    acc as i32
+}

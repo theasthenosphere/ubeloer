@@ -1,0 +1,16 @@
+// GATE-3 slice-5' twin (sigil): sumf's body uses the new (field ...) operand form,
+// BYTE-IDENTICAL to cfield.ub's `p.x + p.y` -> identical ELF. struct-literal construction
+// stays Rust (deferred sigil form); the sigil fn RECEIVES &P via {params} and exercises
+// ONLY field-access. `add (field p x) (field p y)` == `p.x + p.y`. x=7,y=9 -> 16.
+struct P { x: i64, y: i64 }
+{fn: sumf}
+  {params}
+    @p :: &P :
+  {/params}
+  @ret :: i64 :
+  ~result :: i64 : add (field p x) (field p y)
+{/fn: sumf}
+fn main() -> i32 {
+    let p = P { x: 7, y: 9 };
+    sumf(&p) as i32
+}

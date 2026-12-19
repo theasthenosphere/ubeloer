@@ -1,0 +1,6 @@
+// `s.chars().collect::<Vec<char>>()` -- chars collect. "hello" -> 5 chars.
+fn main() -> i32 {
+    let s: String = String::from("hello");
+    let cs: Vec<char> = s.chars().collect();
+    cs.len() as i32
+}

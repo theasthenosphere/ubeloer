@@ -1,0 +1,9 @@
+// CRUCIBLE GUARD: address-of a SCALAR struct field then deref. &p.y must yield the
+// field's SLOT ADDRESS (LeaField), not the field VALUE; *r reads through it -> 7.
+// Pre-fix &p.y returned 7-as-an-address and *7 SIGSEGV'd.
+struct Pt { x: i64, y: i64 }
+fn main() -> i32 {
+    let p = Pt { x: 5, y: 7 };
+    let r = &p.y;
+    (*r) as i32
+}

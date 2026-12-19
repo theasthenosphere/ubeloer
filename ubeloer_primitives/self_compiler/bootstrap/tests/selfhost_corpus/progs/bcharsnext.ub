@@ -1,0 +1,6 @@
+// b03 -- `<str>.chars().next() -> Option<char>` (was SIGSEGV; noop next + garbage-tag
+// match). first char of "hello" = 'h' = 104. Pins canon == stage2 == 104.
+fn main() -> i32 {
+    let s = "hello";
+    match s.chars().next() { Some(ch) => ch as i32, None => -1 }
+}

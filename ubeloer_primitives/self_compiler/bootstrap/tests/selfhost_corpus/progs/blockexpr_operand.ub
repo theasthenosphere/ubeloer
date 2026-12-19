@@ -1,0 +1,6 @@
+// R212b CONTROL: block-as-OPERAND (RHS of `let`) must STILL compose with `* 2`.
+fn main() -> i32 {
+    let c: bool = true;
+    let y = if c { 3 } else { 4 } * 2;
+    y
+}

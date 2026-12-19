@@ -1,0 +1,15 @@
+// R235 (item DD) -- `let bytes = s.as_bytes(); for b in bytes.iter()` (the R227 LET-BOUND
+// sibling). The peeled `.iter()` receiver is a Path LOCAL, not the INLINE `.as_bytes()`
+// MethodCall, so detect_str_bytes_source missed; local_ty_at lost the &[u8] type so
+// detect_slice_local_iter's slice arm missed too -> BOTH None -> the R217 __panic_oob loud
+// stub (exit 101, "index out of bounds", NO loop emitted). Fix: detect_slice_local_iter now
+// accepts the as_bytes_locals provenance (the SAME channel `bytes[i]` uses) and routes to
+// lower_for_slice_local (u8 stride-1 over the {data_ptr@0,len@8} descriptor). "ABC" bytes
+// 65+66+67 = 198. Pins canon == stage2 == 198 (was 101 pre-R235).
+fn main() -> i32 {
+    let s = String::from("ABC");
+    let bytes = s.as_bytes();
+    let mut cnt: i64 = 0;
+    for b in bytes.iter() { cnt = cnt + (*b as i64); }
+    cnt as i32
+}

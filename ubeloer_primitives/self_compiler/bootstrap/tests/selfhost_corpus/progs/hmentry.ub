@@ -1,0 +1,11 @@
+// B4 batch 22 root twin: HashMap entry().or_insert() on a NEW key. `entry`/
+// `or_insert` had no runtime intrinsic -> they fell to noop tagged-cell stubs, so
+// the `+= 5` was LOST and the new key never got its default (exit 0). Desugared
+// (mir/lower) to { if !m.contains_key(&k) { m.insert(k,d); } m.get_mut(&k).unwrap() },
+// yielding &mut V; `*ref += 5` stores through the interior pointer.
+// new key 1: default 0, +5 -> 5.
+fn main() -> i32 {
+    let mut m: HashMap<i32, i32> = HashMap::new();
+    *m.entry(1).or_insert(0) += 5;
+    match m.get(&1) { Some(x) => *x, None => 0 }
+}

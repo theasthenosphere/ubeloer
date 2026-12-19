@@ -1,0 +1,8 @@
+// format! {:b} binary builds a String. 10 -> "1010".
+// STDOUT "1010\n", exit 0. Sidecar-checked (fmtf_bin.out).
+fn main() -> i32 {
+    let n: i64 = 10;
+    let s: String = format!("{:b}", n);
+    println!("{}", s);
+    0
+}

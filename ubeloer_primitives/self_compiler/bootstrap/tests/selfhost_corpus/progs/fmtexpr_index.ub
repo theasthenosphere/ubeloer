@@ -1,0 +1,10 @@
+// FMT-INT Face 1 -- println!("{}", v[i]) indexing a Vec<i64> with a non-const usize. The
+// index result temp's element type is dropped by infer -> UNFIXED sentinel; the fix
+// recovers it via vec_source_elem_type so the int print path fires. STDOUT "30\n", exit 0.
+// Sidecar-checked (fmtexpr_index.out).
+fn main() -> i32 {
+    let v: Vec<i64> = vec![10, 20, 30];
+    let i: usize = 2;
+    println!("{}", v[i]);
+    0
+}

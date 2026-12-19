@@ -1,0 +1,11 @@
+// item OO (R248) CONTROL -- the String-value get-bind (R236/Z2) MUST stay &String. The Vec
+// arm is an `else` sibling of the scalar arm, itself an `else` of the String arm, so a
+// String value still takes the outer String branch -> sv: &String -> String::len (u32 @0),
+// NEVER the new Vec branch. HashMap<String,String> {k:"hello"} -> sv.len() == 5.
+fn main() -> i32 {
+    let mut m: HashMap<String, String> = HashMap::new();
+    m.insert(String::from("k"), String::from("hello"));
+    let k = String::from("k");
+    let sv = m.get(&k).unwrap();
+    sv.len() as i32
+}

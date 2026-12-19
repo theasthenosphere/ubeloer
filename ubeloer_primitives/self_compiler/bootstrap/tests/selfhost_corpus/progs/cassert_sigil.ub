@@ -1,0 +1,11 @@
+// GATE-3 slice-macro twin (sigil) -- exercises the new (mac ...) form with a NESTED op-expr
+// arg. `(mac assert (eq (add 1 1) 2))` -> Expr::Call(Path(assert), [Binary(Eq, Add(1,1), 2)]),
+// BYTE-IDENTICAL to cassert.ub's `assert!(1+1==2)` -> identical ELF. Bound to `@_u :: ()` so
+// the macro Call is a discarded statement (assert! returns ()); the `~result : 7` tail is the
+// exit. A PASSING assert must stay silent and must not change the exit code, so exit = 7
+// (the KNOWN-CORRECT value). The failing counterpart is cassertfail.ub -> 101.
+{fn: main}
+  @ret :: i32 :
+  @_u :: () : (mac assert (eq (add 1 1) 2))
+  ~result :: i32 : 7
+{/fn: main}

@@ -1,0 +1,12 @@
+// B4 batch 21: HashMap::get_mut on an ABSENT key is a clean no-op (must NOT
+// segfault, must NOT clobber another slot). get_mut(&9) misses -> smart_get
+// returns None -> the iflet binds nothing -> no write. key2 stays 20.
+fn main() -> i32 {
+    let mut m: HashMap<i32, i32> = HashMap::new();
+    m.insert(1, 10);
+    m.insert(2, 20);
+    if let Some(v) = m.get_mut(&9) {
+        *v = 99;
+    }
+    match m.get(&2) { Some(x) => *x, None => 0 }
+}

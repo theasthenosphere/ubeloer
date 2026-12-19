@@ -1,0 +1,25 @@
+// FILE I/O Phase 1 corpus twin (Rust dialect): a hermetic std-fs write->read round-trip.
+// Exercises the driver-side fs runtime injection + in-place qualified-call rewrite
+// (emit/runtime/fs.ub): the source references std [cc] fs [cc] write / read_to_string,
+// so ub_fs_inject prepends the fs runtime and rewrites the calls to direct ub_fs_write /
+// ub_fs_read_to_string, giving the compiler the real Result<String,_> signature.
+//
+// FLOW: write "hello" (5 bytes) to a distinctive /tmp path (O_WRONLY|O_CREAT|O_TRUNC,
+// safe under the SEQUENTIAL corpus runner), then read_to_string it back and confirm the
+// round-tripped String has len 5 AND first byte 'h' (104) -> exit 42. Any failure (open/
+// write/read error, wrong length, wrong byte) yields 0, unmistakably != 42.
+fn main() -> i32 {
+    let _ = std::fs::write("/tmp/ub_fsrw_corpus_7e3f9c.txt", "hello");
+    match std::fs::read_to_string("/tmp/ub_fsrw_corpus_7e3f9c.txt") {
+        Ok(s) => {
+            let n: usize = s.len();
+            let b: u8 = s.as_bytes()[0];
+            if n == 5 {
+                if b == 104 { 42 } else { 0 }
+            } else {
+                0
+            }
+        }
+        Err(_) => 0,
+    }
+}

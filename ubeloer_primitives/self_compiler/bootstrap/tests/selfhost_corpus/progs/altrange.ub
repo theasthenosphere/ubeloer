@@ -1,0 +1,1 @@
+fn pick(x: i32) -> i32 { match x { 2 | 4 => 8, 1..=5 => 1, _ => 0 } } fn main() -> i32 { pick(2) }

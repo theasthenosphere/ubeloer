@@ -1,0 +1,3 @@
+// iterator `.take_while(pred).sum()` over Vec::iter -- stateful latch, sum terminal.
+// take_while(**x<3) of {1,2,3,4,1} = {1,2} (stops at 3, no re-take) -> 1+2 = 3. Was refuse-91.
+fn main() -> i32 { let v: Vec<i64> = vec![1, 2, 3, 4, 1]; v.iter().take_while(|x| **x < 3).sum::<i64>() as i32 }

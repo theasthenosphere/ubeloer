@@ -1,0 +1,27 @@
+// HAZARD: {:?} where the STRING FIELD CONTENT is 0..4 chars. The corpus twin
+// (printdbgshort) varies the struct NAME length; this varies the FIELD VALUE length,
+// which is the untested half of the same dual_len/short-String region. Struct name
+// "Hold" is 4 chars deliberately, so the name path is NOT the variable under test.
+// Debug of a String quote-wraps (corpus convention fmtdbgstr: {:?} "hi" -> "\"hi\"").
+//
+// DERIVATION (hand, BEFORE running) -- 5 lines:
+//   Hold { v: "" }
+//   Hold { v: "a" }
+//   Hold { v: "ab" }
+//   Hold { v: "abc" }
+//   Hold { v: "abcd" }
+// exit 0.
+struct Hold { v: String }
+fn main() -> i32 {
+    let h0 = Hold { v: String::from("") };
+    let h1 = Hold { v: String::from("a") };
+    let h2 = Hold { v: String::from("ab") };
+    let h3 = Hold { v: String::from("abc") };
+    let h4 = Hold { v: String::from("abcd") };
+    println!("{:?}", h0);
+    println!("{:?}", h1);
+    println!("{:?}", h2);
+    println!("{:?}", h3);
+    println!("{:?}", h4);
+    0
+}

@@ -1,0 +1,11 @@
+// R229 CONTROL: indexing a Vec<u8> LOCAL (not a slice param) must be UNCHANGED --
+// it takes the base_decl_is_vec_u8 (local_path_vec_elem) fallback, since a local is
+// NOT in the params 1..=arg_count range so slice_param_stride is not consulted.
+// v[2] = 33.
+fn main() -> i32 {
+    let mut v: Vec<u8> = Vec::new();
+    v.push(11);
+    v.push(22);
+    v.push(33);
+    v[2] as i32
+}

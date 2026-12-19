@@ -1,0 +1,20 @@
+// R220 regression: another String method (`starts_with`) on a SCALAR Vec-INDEX
+// receiver `v[i].starts_with(..)`. Same class as vecidxlen: without the element
+// type the receiver name stayed "" so the ->String::starts_with redirect never
+// fired -> the noop/always-false route. The scalar-Index element-type recovery
+// resolves the receiver to String, so the byte-scan intrinsic runs.
+// v[0]="world".starts_with("wor") -> true (+9); v[1]="xyz" does NOT start with
+// "ab" (!starts_with -> +5) -> 14.
+fn main() -> i32 {
+    let mut v: Vec<String> = Vec::new();
+    v.push(String::from("world"));
+    v.push(String::from("xyz"));
+    let mut acc: i32 = 0;
+    if v[0].starts_with("wor") {
+        acc += 9;
+    }
+    if !v[1].starts_with("ab") {
+        acc += 5;
+    }
+    acc
+}

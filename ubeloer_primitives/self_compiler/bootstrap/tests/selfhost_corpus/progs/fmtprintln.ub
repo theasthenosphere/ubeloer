@@ -1,0 +1,6 @@
+// REGRESSION -- println! with literal text + int hole must STILL print to stdout
+// correctly (the working interleaving path fmt_render is untouched). STDOUT "val=7\n".
+fn main() -> i32 {
+    println!("val={}", 7);
+    0
+}

@@ -1,0 +1,26 @@
+// R216 regression: single byte-literal match patterns (site 1/2/6).
+// classify: plain literal-arm match over a u8 -> resolve_pattern_variant_tag
+// + SwitchInt values. digit_or_hash: a literal arm PRECEDING a byte-lit range
+// arm -> exercises the preceding-literal-guard pre-dispatch (site 2).
+fn classify(c: u8) -> i64 {
+    match c {
+        b'#' => 1,
+        b'-' => 2,
+        b'>' => 4,
+        _ => 8,
+    }
+}
+fn digit_or_hash(c: u8) -> i64 {
+    match c {
+        b'#' => 100,
+        b'0'..=b'9' => 3,
+        _ => 0,
+    }
+}
+fn main() -> i32 {
+    // '#'->1 '-'->2 '>'->4 'z'->8  => a = 15
+    let a = classify(b'#') + classify(b'-') + classify(b'>') + classify(b'z');
+    // '#'->100  '5'->3 (range)  'x'->0  => b = 103
+    let b = digit_or_hash(b'#') + digit_or_hash(b'5') + digit_or_hash(b'x');
+    (a + b) as i32   // 15 + 103 = 118
+}

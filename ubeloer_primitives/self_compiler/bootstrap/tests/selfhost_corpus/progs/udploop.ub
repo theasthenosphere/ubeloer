@@ -1,0 +1,27 @@
+fn main() -> i32 {
+  let port: usize = 30000usize + (__ubeloer_syscall1(39, 0) as usize % 20000usize);
+  let rx = std::net::UdpSocket::bind(port);
+  if rx < 0 { return 10; }
+  let tx = std::net::UdpSocket::bind(port + 1usize);
+  if tx < 0 { ub_net_close(rx); return 11; }
+  let ip = ub_net_parse_ipv4("127.0.0.1");
+  if ip != 2130706433 { ub_net_close(tx); ub_net_close(rx); return 12; }
+  if ub_net_parse_ipv4("999.0.0.1") != 0 - 1 { ub_net_close(tx); ub_net_close(rx); return 13; }
+  if ub_net_parse_ipv4("1.2.3") != 0 - 1 { ub_net_close(tx); ub_net_close(rx); return 14; }
+  let sent = ub_net_udp_sendto(tx, ip as usize, port, "gossip");
+  if sent != 6 { ub_net_close(tx); ub_net_close(rx); return 15; }
+  let page = ub_net_udp_recv(rx);
+  let rlen = __ubeloer_volatile_read64(page) % 4294967296;
+  let b0 = __ubeloer_volatile_read8(page + 4usize);
+  let b5 = __ubeloer_volatile_read8(page + 9usize);
+  ub_net_close(tx);
+  ub_net_close(rx);
+  if rlen == 6u64 {
+    if b0 == 103u8 {
+      if b5 == 112u8 {
+        return 42;
+      }
+    }
+  }
+  16
+}

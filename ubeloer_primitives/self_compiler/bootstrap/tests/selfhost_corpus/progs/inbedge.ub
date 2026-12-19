@@ -1,0 +1,8 @@
+// STAGE-1 bounds-check guard: idx==len-1 (the boundary) must PASS, not panic.
+// v[2]=88 (idx 2 == len 3 - 1) -> exit 88. jae (AE) must let idx==len-1 through.
+fn main() -> i32 {
+    let mut v: Vec<i32> = Vec::new();
+    v.push(1); v.push(2); v.push(3);
+    v[2] = 88;
+    v[2]
+}

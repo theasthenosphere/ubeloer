@@ -1,0 +1,22 @@
+// STRUCT value-shape arm (R248/OO sibling) regression -- bug capture, BARE-get form.
+// A struct-VALUED `let opt = m.get(&k)` (NOT fused with .unwrap) then `match opt { Some(v)
+// => v.prod() }`. Pre-fix `opt` kept Option<Infer> (the bare-get corrector only handled
+// String/scalar/Vec) -> resolve_some_ok_payload_ty typed v NON-ref -> v.prod() hit the same
+// local_ty_at "" -> bare method -> noop stub -> 0 (SHARED canon==stage2; the inline
+// `if let Some(v) = m.get(&k)` form already worked -- it bypasses the opt binding). The
+// R238 FACET A struct arm rebuilds opt: Option<&SvmB> so v resolves &SvmB and SvmB::prod
+// dispatches. 5 * 8 = 40.
+struct SvmB { a: i64, b: i64 }
+impl SvmB {
+    fn prod(&self) -> i64 { self.a * self.b }
+}
+fn main() -> i32 {
+    let mut m: HashMap<String, SvmB> = HashMap::new();
+    m.insert(String::from("k"), SvmB { a: 5, b: 8 });
+    let key = String::from("k");
+    let opt = m.get(&key);
+    match opt {
+        Some(v) => v.prod() as i32,
+        None => -1,
+    }
+}

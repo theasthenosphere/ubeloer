@@ -1,0 +1,15 @@
+// unsafe-block expression regression (Rust twin) — guards commit 932ce8a.
+//
+// canon parser.py:1737 parses `unsafe { ... }` as an unsafe block; parser.ub lacked
+// that arm, so the producers DIVERGED (stage2 parsed `unsafe` as a stray path + a
+// separate block). The naive "unsafe { EXPR }" case hid the bug because the block's
+// tail value survived the mis-parse — so this twin uses the unsafe block as a
+// SUBEXPRESSION inside arithmetic, where a mis-parse (unsafe-as-path followed by a
+// block inside a paren-expr) fails to parse -> refuse, NOT a coincidental 126. If the
+// unsafe arm is ever removed from parser.ub, this program stops exiting 126.
+//
+// Expectation is rustc-derived, NOT captured: (40 + 2) * 3 = 126. Exit fits 8 bits.
+fn main() -> i32 {
+    let x: i64 = (unsafe { 40 } + 2) * 3;
+    x as i32
+}

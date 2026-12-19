@@ -1,0 +1,9 @@
+// COMPUTED-WIDE-ARG-TWIN: a u128 MULTIPLY used DIRECTLY as a {:x} format arg via
+// format! (b*3 = 3<<64 -> hex 30000000000000000). Guards the wide radix path for a
+// computed expr (fmt_emit_radix_wide sees the full {lo,hi}).
+fn main() -> i32 {
+    let b: u128 = 18446744073709551616;
+    let s: String = format!("{:x}", b * 3);
+    println!("{}", s);
+    0
+}

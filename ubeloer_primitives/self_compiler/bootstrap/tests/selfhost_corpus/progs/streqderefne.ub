@@ -1,0 +1,13 @@
+// R214 -- `!=` deref variant (`a != *rb`). "the" != "cat" -> +5; "the" != "the"
+// -> no add. Result 5. Regresses the Ne path through str_eq with a peeled deref.
+fn main() -> i32 {
+    let a: String = String::from("the");
+    let b: String = String::from("cat");
+    let c: String = String::from("the");
+    let rb: &String = &b;
+    let rc: &String = &c;
+    let mut r: i32 = 0;
+    if a != *rb { r = r + 5; }
+    if a != *rc { r = r + 100; }
+    r
+}

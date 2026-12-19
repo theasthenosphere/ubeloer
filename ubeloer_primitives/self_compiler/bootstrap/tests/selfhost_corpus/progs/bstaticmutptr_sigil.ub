@@ -1,0 +1,8 @@
+{static mut: BUMP}
+  @ :: *mut u8 : (cast 0 *mut u8)
+{/static: BUMP}
+{fn: main}
+  @ret :: i32 :
+  !set BUMP : (cast 8 *mut u8)
+  ~result (cast (cast BUMP usize) i32)
+{/fn: main}

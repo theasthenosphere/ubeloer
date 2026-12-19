@@ -1,0 +1,12 @@
+// Gap 4b: a bare `{ ... }` SCOPING BLOCK used as a statement.
+fn g() -> i64 {
+    let mut x: i64 = 0;
+    {
+        let y: i64 = 3;
+        x = x + y;
+    }
+    x
+}
+fn main() -> i32 {
+    g() as i32
+}

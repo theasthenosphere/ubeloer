@@ -1,0 +1,11 @@
+// R197 BUG-G -- plain tuple-struct pattern destructuring in a match binds the
+// TAGLESS fields (slots 0,1), not the enum-variant i+1 offset, and the single
+// irrefutable arm is reached (pattern_is_irrefutable). R(40,45) -> 40+45 = 85.
+struct R(i64, i64);
+fn main() -> i32 {
+    let r = R(40, 45);
+    let v = match r {
+        R(a, b) => a + b,
+    };
+    return v as i32;
+}

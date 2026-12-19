@@ -1,0 +1,253 @@
+// section_builder.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: ElfSection, make_null_section, make_text_section, make_text_section_default, make_rodata_section, make_rodata_section_default, make_data_section, make_data_section_default, make_bss_section, make_bss_section_default, make_shstrtab_section, make_strtab_section, … (+6 more)
+// Depends on: emit::elf::elf_types, std::collections::HashMap
+
+{use: crate::emit::elf::elf_types::{SHT_PROGBITS, SHT_SYMTAB, SHT_STRTAB, SHT_RELA, SHT_NOTE, SHT_NOBITS, SHT_NULL, SHF_WRITE, SHF_ALLOC, SHF_EXECINSTR, Elf64Sym, Elf64Rela}}
+{use: std::collections::HashMap}
+pub {struct: ElfSection}
+  @name :: String :
+  @type_ :: u32 :
+  @flags :: u64 :
+  @data :: Vec<u8> :
+  @addralign :: u64 :
+  @entsize :: u64 :
+  @link :: u32 :
+  @info :: u32 :
+  @vaddr :: u64 :
+  @bss_size :: u64 :
+{/struct: ElfSection}
+{impl: ElfSection}
+  pub {fn: new}
+    @ret :: Self :
+    ~result (new ElfSection name (fcall String::new) type_ SHT_PROGBITS flags 0 data (fcall Vec::new) addralign 1 entsize 0 link 0 info 0 vaddr 0 bss_size 0)
+  {/fn: new}
+  pub {fn: size}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: u64 :
+    {flow: result}
+      !kind : if
+      !cond : (eq (field self type_) SHT_NOBITS)
+      {then}
+        ~result (field self bss_size)
+      {/then}
+      {else}
+        ~result (cast (call (field self data) len) u64)
+      {/else}
+    {/flow: result}
+  {/fn: size}
+{/impl: ElfSection}
+pub {fn: make_null_section}
+  @ret :: ElfSection :
+  ~result (new ElfSection name (fcall String::new) type_ SHT_NULL flags 0 data (fcall Vec::new) addralign 0 entsize 0 link 0 info 0 vaddr 0 bss_size 0)
+{/fn: make_null_section}
+pub {fn: make_text_section}
+  {params}
+    @code :: Vec<u8> :
+    @addralign :: u64 :
+  {/params}
+  @ret :: ElfSection :
+  ~result (new ElfSection name (fcall String::from ".text") type_ SHT_PROGBITS flags (bitor SHF_ALLOC SHF_EXECINSTR) data code addralign addralign entsize 0 link 0 info 0 vaddr 0 bss_size 0)
+{/fn: make_text_section}
+pub {fn: make_text_section_default}
+  {params}
+    @code :: Vec<u8> :
+  {/params}
+  @ret :: ElfSection :
+  ~result (fcall make_text_section code 16)
+{/fn: make_text_section_default}
+pub {fn: make_rodata_section}
+  {params}
+    @data :: Vec<u8> :
+    @addralign :: u64 :
+  {/params}
+  @ret :: ElfSection :
+  ~result (new ElfSection name (fcall String::from ".rodata") type_ SHT_PROGBITS flags SHF_ALLOC data data addralign addralign entsize 0 link 0 info 0 vaddr 0 bss_size 0)
+{/fn: make_rodata_section}
+pub {fn: make_rodata_section_default}
+  {params}
+    @data :: Vec<u8> :
+  {/params}
+  @ret :: ElfSection :
+  ~result (fcall make_rodata_section data 8)
+{/fn: make_rodata_section_default}
+pub {fn: make_data_section}
+  {params}
+    @data :: Vec<u8> :
+    @addralign :: u64 :
+  {/params}
+  @ret :: ElfSection :
+  ~result (new ElfSection name (fcall String::from ".data") type_ SHT_PROGBITS flags (bitor SHF_ALLOC SHF_WRITE) data data addralign addralign entsize 0 link 0 info 0 vaddr 0 bss_size 0)
+{/fn: make_data_section}
+pub {fn: make_data_section_default}
+  {params}
+    @data :: Vec<u8> :
+  {/params}
+  @ret :: ElfSection :
+  ~result (fcall make_data_section data 8)
+{/fn: make_data_section_default}
+// ABI_V1 §5 .note.ubmeta — one definition shared by the writer twins.
+pub {fn: make_note_ubmeta_section}
+  {params}
+    @abi_major :: u32 :
+    @abi_minor :: u32 :
+    @min_kernel :: u32 :
+    @flags :: u32 :
+  {/params}
+  @ret :: ElfSection :
+  @d :: Vec<u8> : (fcall Vec::new)
+  !do : (call d push 8)
+  !do : (call d push 0)
+  !do : (call d push 0)
+  !do : (call d push 0)
+  !do : (call d push 16)
+  !do : (call d push 0)
+  !do : (call d push 0)
+  !do : (call d push 0)
+  !do : (call d push 1)
+  !do : (call d push 0)
+  !do : (call d push 0)
+  !do : (call d push 0)
+  !do : (call d push 85)
+  !do : (call d push 66)
+  !do : (call d push 69)
+  !do : (call d push 76)
+  !do : (call d push 111)
+  !do : (call d push 69)
+  !do : (call d push 82)
+  !do : (call d push 0)
+  !do : (call d push (cast (bitand abi_major 255) u8))
+  !do : (call d push (cast (bitand (shr abi_major 8) 255) u8))
+  !do : (call d push (cast (bitand (shr abi_major 16) 255) u8))
+  !do : (call d push (cast (shr abi_major 24) u8))
+  !do : (call d push (cast (bitand abi_minor 255) u8))
+  !do : (call d push (cast (bitand (shr abi_minor 8) 255) u8))
+  !do : (call d push (cast (bitand (shr abi_minor 16) 255) u8))
+  !do : (call d push (cast (shr abi_minor 24) u8))
+  !do : (call d push (cast (bitand min_kernel 255) u8))
+  !do : (call d push (cast (bitand (shr min_kernel 8) 255) u8))
+  !do : (call d push (cast (bitand (shr min_kernel 16) 255) u8))
+  !do : (call d push (cast (shr min_kernel 24) u8))
+  !do : (call d push (cast (bitand flags 255) u8))
+  !do : (call d push (cast (bitand (shr flags 8) 255) u8))
+  !do : (call d push (cast (bitand (shr flags 16) 255) u8))
+  !do : (call d push (cast (shr flags 24) u8))
+  ~result (new ElfSection name (fcall String::from ".note.ubmeta") type_ SHT_NOTE flags SHF_ALLOC data d addralign 4 entsize 0 link 0 info 0 vaddr 0 bss_size 0)
+{/fn: make_note_ubmeta_section}
+pub {fn: make_note_ubmeta_section_default}
+  @ret :: ElfSection :
+  ~result (fcall make_note_ubmeta_section 1 0 23 0)
+{/fn: make_note_ubmeta_section_default}
+pub {fn: make_bss_section}
+  {params}
+    @size :: u64 :
+    @addralign :: u64 :
+  {/params}
+  @ret :: ElfSection :
+  ~result (new ElfSection name (fcall String::from ".bss") type_ SHT_NOBITS flags (bitor SHF_ALLOC SHF_WRITE) data (fcall Vec::new) addralign addralign entsize 0 link 0 info 0 vaddr 0 bss_size size)
+{/fn: make_bss_section}
+pub {fn: make_bss_section_default}
+  {params}
+    @size :: u64 :
+  {/params}
+  @ret :: ElfSection :
+  ~result (fcall make_bss_section size 8)
+{/fn: make_bss_section_default}
+pub {fn: make_shstrtab_section}
+  {params}
+    @data :: Vec<u8> :
+  {/params}
+  @ret :: ElfSection :
+  ~result (new ElfSection name (fcall String::from ".shstrtab") type_ SHT_STRTAB flags 0 data data addralign 1 entsize 0 link 0 info 0 vaddr 0 bss_size 0)
+{/fn: make_shstrtab_section}
+pub {fn: make_strtab_section}
+  {params}
+    @data :: Vec<u8> :
+  {/params}
+  @ret :: ElfSection :
+  ~result (new ElfSection name (fcall String::from ".strtab") type_ SHT_STRTAB flags 0 data data addralign 1 entsize 0 link 0 info 0 vaddr 0 bss_size 0)
+{/fn: make_strtab_section}
+pub {fn: make_symtab_section}
+  {params}
+    @data :: Vec<u8> :
+    @strtab_idx :: u32 :
+    @first_global_idx :: u32 :
+  {/params}
+  @ret :: ElfSection :
+  ~result (new ElfSection name (fcall String::from ".symtab") type_ SHT_SYMTAB flags 0 data data addralign 8 entsize (cast Elf64Sym::SIZE u64) link strtab_idx info first_global_idx vaddr 0 bss_size 0)
+{/fn: make_symtab_section}
+pub {fn: make_rela_section}
+  {params}
+    @name :: &str :
+    @data :: Vec<u8> :
+    @symtab_idx :: u32 :
+    @target_section_idx :: u32 :
+  {/params}
+  @ret :: ElfSection :
+  ~result (new ElfSection name (fcall String::from name) type_ SHT_RELA flags 0 data data addralign 8 entsize (cast Elf64Rela::SIZE u64) link symtab_idx info target_section_idx vaddr 0 bss_size 0)
+{/fn: make_rela_section}
+pub {struct: StringTable}
+  @data_buf :: Vec<u8> :
+  @intern :: HashMap<String, u32> :
+{/struct: StringTable}
+{impl: StringTable}
+  pub {fn: new}
+    @ret :: Self :
+    @st (new StringTable data_buf (fcall Vec::new) intern (fcall HashMap::new))
+    !do : (call (field st data_buf) push 0)
+    !do : (call (field st intern) insert (fcall String::new) 0)
+    ~result st
+  {/fn: new}
+  pub {fn: add}
+    {params}
+      @self :: refmutself :
+      @name :: &str :
+    {/params}
+    @ret :: u32 :
+    {flow: stmt}
+      !kind : iflet
+      !pat : Some(ref offset)
+      !scrut : (call (field self intern) get name)
+      {then}
+        !return : (deref offset)
+      {/then}
+    {/flow: stmt}
+    @offset (cast (call (field self data_buf) len) u32)
+    !do : (call (field self data_buf) extend_from_slice (call name as_bytes))
+    !do : (call (field self data_buf) push 0)
+    !do : (call (field self intern) insert (fcall String::from name) offset)
+    ~result offset
+  {/fn: add}
+  pub {fn: data}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: Vec<u8> :
+    ~result (call (field self data_buf) clone)
+  {/fn: data}
+  pub {fn: offset_of}
+    {params}
+      @self :: refself :
+      @name :: &str :
+    {/params}
+    @ret :: u32 :
+    ~result (deref (call (call (field self intern) get name) expect "string not interned"))
+  {/fn: offset_of}
+{/impl: StringTable}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      182

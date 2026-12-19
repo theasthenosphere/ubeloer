@@ -1,0 +1,8 @@
+{fn: main}
+  @ret :: i32 :
+  {struct: W}
+    @v :: f64 :
+  {/struct: W}
+  @w (new W v (cast 7 f64))
+  ~result (cast (field w v) i32)
+{/fn: main}

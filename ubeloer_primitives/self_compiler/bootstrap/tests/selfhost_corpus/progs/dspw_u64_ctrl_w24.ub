@@ -1,0 +1,9 @@
+// NARROW control: u64 {:24} decimal-with-width stays on the byte-identical
+// i64-temp path (dpwk==0 falls through). 5-digit value right-aligned in width
+// 24 = 19 leading spaces. STDOUT "                   12345\n".
+fn main() -> i32 {
+    let x: u64 = 12345;
+    let s: String = format!("{:24}", x);
+    println!("{}", s);
+    0
+}

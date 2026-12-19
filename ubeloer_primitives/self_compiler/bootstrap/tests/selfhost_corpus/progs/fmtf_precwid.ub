@@ -1,0 +1,7 @@
+// {:W.N} FLOAT width+precision, right-align space-pad. 3.14 {:8.2} -> "    3.14".
+// STDOUT "[    3.14]\n", exit 0. Sidecar-checked (fmtf_precwid.out).
+fn main() -> i32 {
+    let a: f64 = 3.14;
+    println!("[{}]", format!("{:8.2}", a));
+    0
+}

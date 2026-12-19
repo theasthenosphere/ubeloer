@@ -1,0 +1,64 @@
+// R192 spill-patch completeness guard: FLOAT CONVERSION under register pressure.
+// Forces the MovqFromXmm dst (i2f: MOVQ gpr<-XMM0) and MovqToXmm src (f2i: MOVQ
+// XMM0<-gpr) to SPILL to a STACK slot -- the class the R192 audit found unhandled
+// in BOTH .ub spill_patch_microops and .py _patch_microops_for_encoder. Sixteen f64
+// locals (f0..f15) are ALL live simultaneously across the f2i phase, which exceeds
+// the ~12 allocatable GPRs, so several float vregs are assigned STACK slots for
+// their whole life -- including the MovqFromXmm that DEFINES them (i2f) and the
+// MovqToXmm that reads them (f2i). Without the Movq spill arms the encoder mis-
+// encodes the STACK pseudo-reg as a garbage GPR and the round-trip loses the value.
+// PROVEN to BITE: neutralizing the two .ub Movq arms makes this prog miscompile.
+// (Runtime i2f requires the source be a VARIABLE, not a literal, so a0..a15 first.)
+// EXPECTED: round-trip sum(1..16) = 136. Pins canon==stage2==136.
+fn main() -> i32 {
+    let a0: i64 = 1;
+    let a1: i64 = 2;
+    let a2: i64 = 3;
+    let a3: i64 = 4;
+    let a4: i64 = 5;
+    let a5: i64 = 6;
+    let a6: i64 = 7;
+    let a7: i64 = 8;
+    let a8: i64 = 9;
+    let a9: i64 = 10;
+    let a10: i64 = 11;
+    let a11: i64 = 12;
+    let a12: i64 = 13;
+    let a13: i64 = 14;
+    let a14: i64 = 15;
+    let a15: i64 = 16;
+    let f0: f64 = a0 as f64;
+    let f1: f64 = a1 as f64;
+    let f2: f64 = a2 as f64;
+    let f3: f64 = a3 as f64;
+    let f4: f64 = a4 as f64;
+    let f5: f64 = a5 as f64;
+    let f6: f64 = a6 as f64;
+    let f7: f64 = a7 as f64;
+    let f8: f64 = a8 as f64;
+    let f9: f64 = a9 as f64;
+    let f10: f64 = a10 as f64;
+    let f11: f64 = a11 as f64;
+    let f12: f64 = a12 as f64;
+    let f13: f64 = a13 as f64;
+    let f14: f64 = a14 as f64;
+    let f15: f64 = a15 as f64;
+    let r0: i64 = f0 as i64;
+    let r1: i64 = f1 as i64;
+    let r2: i64 = f2 as i64;
+    let r3: i64 = f3 as i64;
+    let r4: i64 = f4 as i64;
+    let r5: i64 = f5 as i64;
+    let r6: i64 = f6 as i64;
+    let r7: i64 = f7 as i64;
+    let r8: i64 = f8 as i64;
+    let r9: i64 = f9 as i64;
+    let r10: i64 = f10 as i64;
+    let r11: i64 = f11 as i64;
+    let r12: i64 = f12 as i64;
+    let r13: i64 = f13 as i64;
+    let r14: i64 = f14 as i64;
+    let r15: i64 = f15 as i64;
+    (r0 + r1 + r2 + r3 + r4 + r5 + r6 + r7
+        + r8 + r9 + r10 + r11 + r12 + r13 + r14 + r15) as i32
+}

@@ -1,0 +1,20 @@
+// NEW TWIN (shortest-round-trip f64 Display): the SUBNORMAL range and the
+// subnormal/normal boundary. The old truncating dtoa rendered every one of these
+// as "0" -- it carried at most 6 fractional digits. Rust's Display is POSITIONAL
+// and never scientific, so 5e-324 is "0." followed by 323 zeros and 751 digits;
+// this twin is therefore also the renderer's longest-output case (1078 bytes) and
+// pins the 1104-byte caller buffer in fmt_emit_float.
+// from_bits is used rather than decimal literals so the exact bit pattern is
+// pinned and the test does not depend on the literal parser's exponent handling.
+// Expectations derived from real rustc, never from this compiler.
+fn main() -> i32 {
+    let a: f64 = f64::from_bits(0x0000000000000001);   // min positive subnormal
+    println!("{}", a);
+    let b: f64 = f64::from_bits(0x0000000000000002);
+    println!("{}", b);
+    let c: f64 = f64::from_bits(0x000FFFFFFFFFFFFF);   // max subnormal
+    println!("{}", c);
+    let d: f64 = f64::from_bits(0x0010000000000000);   // min normal
+    println!("{}", d);
+    101
+}

@@ -1,0 +1,11 @@
+// F4 (R204): insert the SAME key twice with different f64 values; get must return the
+// LATEST. First 1.0, then 7.0 -> get -> 7.0 -> 7. Exercises the overwrite path: the second
+// insert boxes the new value and hashmap_insert replaces the slot; get derefs the latest
+// box. 7 & 0xff = 7.
+fn main() -> i32 {
+    let mut m: HashMap<String, f64> = HashMap::new();
+    m.insert(String::from("k"), 1.0);
+    m.insert(String::from("k"), 7.0);
+    let v = *m.get(&String::from("k")).unwrap();
+    (v as i64 & 0xff) as i32
+}

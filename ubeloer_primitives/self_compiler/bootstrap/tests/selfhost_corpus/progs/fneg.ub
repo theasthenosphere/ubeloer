@@ -1,0 +1,11 @@
+// BUG-1 regression: f64 UNARY NEGATION `-x`. Pre-fix mir/lower.ub's lower_unary
+// mapped Neg to the integer Opcode::Neg ALWAYS (two's-complement of the IEEE bits)
+// -- and the dedicated Fneg encoder is a broken zero-clear XORPD placeholder. A
+// float Neg now lowers to Terminator::Call(__ubeloer_fneg), a 1-arg sign-bit flip
+// (XOR with 0x8000000000000000), bypassing the broken opcode exactly like the R150
+// fadd/fsub/fmul/fdiv Call-stubs. The operand `-(b)` is Unary(Neg, Paren(Path b)),
+// so lower_unary strips the Paren before the Path-local float check (else it falls
+// to the unreliable infer path -> int neg). __ubeloer_fneg is emitted byte-identical
+// by builder.py (canon side) and emit/elf/crate_to_elf.ub (stage2 side). This pins
+// canon == stage2 == 3 for `a + -(b)` = 10.0 + (-7.0) = 3.0.
+fn main() -> i32 { let a: f64 = 10 as f64; let b: f64 = 7 as f64; (a + -(b)) as i32 }

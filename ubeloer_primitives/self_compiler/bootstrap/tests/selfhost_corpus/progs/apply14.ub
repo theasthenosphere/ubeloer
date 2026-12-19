@@ -1,0 +1,9 @@
+// Closure Stage 1 -- INDIRECT call through a fn-ptr PARAMETER. `g` is a parameter of
+// type fn(i64)->i64 (a local of Ty::Fn holding a code address); `g(n)` must emit an
+// INDIRECT call through g's vreg. The MIR call-lowering decides direct-vs-indirect via
+// the native-safe parallel-Vec shadow (lookup_local), NOT the Trap-2 HashMap
+// name_to_local.contains_key -- which natively MISSED a param name and emitted a DIRECT
+// call to a noop-stub symbol "g" (returned 0). Pins canon == stage2 == 14.
+fn apply(g: fn(i64) -> i64, n: i64) -> i64 { g(n) }
+fn dbl(x: i64) -> i64 { x * 2 }
+fn main() -> i32 { apply(dbl, 7) as i32 }

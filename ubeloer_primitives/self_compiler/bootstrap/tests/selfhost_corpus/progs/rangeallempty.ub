@@ -1,0 +1,3 @@
+// REGRESSION TWIN: (a..a).all(pred) over an EMPTY range — vacuously TRUE (loop body never
+// runs; acc stays true). (5..5) is empty -> 1. Also pins .fold-init-return via all/any acc.
+fn main() -> i32 { if (5..5).all(|x| x > 100) { 1 } else { 0 } }

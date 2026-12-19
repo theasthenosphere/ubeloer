@@ -1,0 +1,16 @@
+// item Z2 regression: an unannotated LET-BOUND get-result loses its String type ->
+// `.len()` reads the Vec layout on a String -> 0. `let nv = m.get(&k).unwrap(); nv.len()`
+// (HashMap<String,String>). The BOUND counterpart of the R223 INLINE fix: the get->unwrap
+// chain hits the Trap-2 infer-scope gap so nv is recorded NON-String; nv.len() (a Path
+// receiver) then recovers via local_ty_at -> extract_type_name -> "" -> bare "len" ->
+// __ubeloer_dual_len (Vec layout [base+8]) on a native String [u32 len @0][content @4] -> 0
+// on BOTH canon AND stage2 (shared codegen bug, not a parity split). The Z2 let-init
+// corrector rebuilds nv's type as &String via hashmap_get_value_type_name so nv.len()
+// dispatches to String::len (u32 length @0). "abcd" -> 4.
+fn main() -> i32 {
+    let mut m: HashMap<String, String> = HashMap::new();
+    m.insert(String::from("k"), String::from("abcd"));
+    let k = String::from("k");
+    let nv = m.get(&k).unwrap();
+    nv.len() as i32
+}

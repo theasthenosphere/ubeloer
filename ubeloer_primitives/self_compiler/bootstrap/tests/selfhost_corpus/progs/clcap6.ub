@@ -1,0 +1,11 @@
+// CLOSURE CAPTURE twin (batch 29, Phase 2): a CAPTURING closure `|x:i32| x + n`
+// PASSED BY VALUE as a fn(i32)->i32 argument to `apply`, then called there `f(x)`.
+// Phase 1 handled a DIRECT call `g(5)` by statically threading the env; passing g
+// across the call boundary LOSES that static side-table, so `apply` would invoke the
+// ENV POINTER as a code pointer (baseline SIGSEGV, exit 139). Phase 2 LOUD-TRAPS the
+// escape: the capturing-closure arg is lowered to the __panic_oob code pointer, so
+// apply's indirect call lands on a clean panic. The semantically-correct value is 15
+// (10 + 5); a correct env-threaded escape ABI is deferred (Phase 3). This twin gates
+// that the escape is LOUD (exit 101), NEVER a silent SIGSEGV (139) regression.
+fn apply(f: fn(i32) -> i32, x: i32) -> i32 { f(x) }
+fn main() -> i32 { let n = 10; let g = |x: i32| x + n; apply(g, 5) }

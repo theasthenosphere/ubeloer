@@ -1,0 +1,13 @@
+// TWIN: println! {:?} on a flat scalar-field struct. Delegates through the same
+// fmt_build_string dtoa path the float println! uses (re-issued as println!("{}",
+// <rendered String>)), so stdout is `Rec { n: 7, s: "hi", b: true }` + newline (31
+// bytes; sidecar-checked byte-exact in printdbgstruct.out). Baseline @8f28256: a
+// println! struct arg is NOT a float -> the delegate branch does not fire -> the
+// generic print path emits the UNPRINTABLE sentinel, NOT the struct rendering ->
+// stdout sidecar mismatches (twin fires). Fixed: exact render, exit 0.
+struct Rec { n: i32, s: &str, b: bool }
+fn main() -> i32 {
+    let r = Rec { n: 7, s: "hi", b: true };
+    println!("{:?}", r);
+    0
+}

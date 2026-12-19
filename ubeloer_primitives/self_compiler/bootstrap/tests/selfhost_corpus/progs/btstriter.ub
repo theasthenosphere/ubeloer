@@ -1,0 +1,17 @@
+// REGRESSION TWIN: BTreeMap<String,_> ordered iteration. Insert "c","a","b" -> 3,1,2;
+// String-key iteration MUST yield ascending lexicographic order a(1) < b(2) < c(3) => 123.
+// Was a LOUD compile-refusal (would otherwise sort String keys by POINTER). FIXED via a
+// lexicographic __ubeloer_str_lt comparator + __ubeloer_btree_sorted_pairs_str sort variant,
+// selected in lower_for_btreemap for String/str keys. Self-host-safe: compiler uses no
+// BTreeMap<String> (0 uses); helpers emitted by crate_to_elf.ub (canon+stage2 agree; s4==s5).
+fn main() -> i32 {
+    let mut m: BTreeMap<String, i32> = BTreeMap::new();
+    m.insert(String::from("c"), 3);
+    m.insert(String::from("a"), 1);
+    m.insert(String::from("b"), 2);
+    let mut acc: i32 = 0;
+    for (k, v) in &m {
+        acc = acc * 10 + *v;
+    }
+    acc
+}

@@ -1,0 +1,14 @@
+// let-annotation-driven collect into String must build a REAL String, not the
+// old malformed one (Vec<char> bound into a String, len/bytes read garbage).
+// The `: String` annotation selects the String accumulator (String::new()+push),
+// mirroring what turbofish `.collect::<String>()` was believed to do.
+// Verify content, not just length: len==3 AND bytes 'a','b','c'. Hand-oracle: 4.
+fn main() -> i32 {
+    let s: String = "abc".chars().collect();
+    let mut ok: i32 = 0;
+    if s.len() == 3 { ok = ok + 1; }
+    if s.as_bytes()[0] == 97 { ok = ok + 1; }
+    if s.as_bytes()[1] == 98 { ok = ok + 1; }
+    if s.as_bytes()[2] == 99 { ok = ok + 1; }
+    ok
+}

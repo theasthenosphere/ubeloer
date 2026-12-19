@@ -1,0 +1,13 @@
+// CLOSURE CAPTURE twin (Phase 2, literal-arg gap): a CAPTURING closure LITERAL
+// `|x| x + k` passed BY VALUE directly as a fn(i32)->i32 argument to `apply` -- the
+// literal-arg sibling of clcap6's by-name `apply(g, 5)`. The literal form slipped PAST
+// the by-name capturing-escape guard: cap_arg_is_capturing matched only a named Path
+// arg, so this closure lowered to its ENV pointer and apply's indirect call jumped into
+// capture DATA -> SILENT SIGSEGV (baseline exit 139). The classifier now ALSO detects a
+// capturing closure LITERAL arg (closure_is_noncapturing == false) and routes it to the
+// same __panic_oob code pointer, so apply's indirect call lands on a LOUD, deterministic
+// panic (exit 101), NEVER a silent crash. The semantically-correct value is 105 (100+5);
+// a correct env-threaded escape ABI is deferred (Phase 3). This twin gates that the
+// escape is LOUD (exit 101), NEVER a silent SIGSEGV (139).
+fn apply(f: fn(i32) -> i32, x: i32) -> i32 { f(x) }
+fn main() -> i32 { let k: i32 = 100; apply(|x| x + k, 5) }

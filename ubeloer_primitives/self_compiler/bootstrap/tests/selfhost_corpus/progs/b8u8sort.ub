@@ -1,0 +1,6 @@
+// B8 QUEEN: Vec<u8> element-moving mutator (sort) must move BYTES, not words.
+// Before fix, read_index_elem/write_index_elem hardcoded stride 8 -> byte-vec
+// word-stride access corrupted data. Push-built (vec![Nu8] literal drops the u8
+// suffix -> a SEPARATE pre-existing construction bug, out of B8 scope). sort
+// [3,1,2] -> [1,2,3]; 1*100+2*10+3 = 123. Pins canon == stage2 == 123.
+fn main() -> i32 { let mut v: Vec<u8> = Vec::new(); v.push(3u8); v.push(1u8); v.push(2u8); v.sort(); v[0] as i32 * 100 + v[1] as i32 * 10 + v[2] as i32 }

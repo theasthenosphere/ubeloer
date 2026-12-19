@@ -1,0 +1,17 @@
+// R238 FACET A regression -- struct-FIELD get receiver (the exact min_ii/vm_v2 shape).
+// `let opt = vm.regs.get(&k)` where `vm.regs` is a HashMap<String,i64> FIELD (an Expr::Field
+// receiver), then `match opt { Some(sv) => *sv }`. FACET A resolves V via the Field arm of
+// hashmap_get_value_scalar_ty (field_decl_ty) and rebuilds opt: Option<&i64> so `*sv`
+// unboxes. Field {acc:137} -> 137.
+struct Vm {
+    regs: HashMap<String, i64>,
+    pc: i64,
+}
+fn main() -> i32 {
+    let mut vm = Vm { regs: HashMap::new(), pc: 0 };
+    vm.regs.insert(String::from("acc"), 137);
+    let k = String::from("acc");
+    let opt = vm.regs.get(&k);
+    let r = match opt { Some(sv) => *sv, None => 0 };
+    (r & 0xff) as i32
+}

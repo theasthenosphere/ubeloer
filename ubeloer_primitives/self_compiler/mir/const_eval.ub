@@ -1,0 +1,588 @@
+// const_eval.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: ConstEnv, const_eval_expr, eval_lit, eval_unary, eval_binary, eval_path, eval_struct, eval_if, eval_block, eval_cast, eval_const_item, eval_array_length, … (+3 more)
+// Depends on: stdlib, lexer::token::Span, parser::ast, mir::mir, mir::diagnostics::ConstEvalError
+
+{use: crate::stdlib::{String, Vec, HashMap, Option, Result, Box}}
+{use: crate::self_compiler::lexer::token::Span}
+{use: crate::self_compiler::parser::ast::{Expr, LitKind, BinOp, UnaryOp, Pattern, Stmt}}
+{use: crate::self_compiler::mir::mir::{Ty, IntTy, UIntTy, FloatTy, Const}}
+{use: crate::self_compiler::mir::diagnostics::ConstEvalError}
+pub {struct: ConstEnv}
+  @bindings :: HashMap<String, Const> :
+{/struct: ConstEnv}
+{impl: ConstEnv}
+  pub {fn: new}
+    @ret :: ConstEnv :
+    ~result (new ConstEnv bindings (fcall HashMap::new))
+  {/fn: new}
+  pub {fn: define}
+    {params}
+      @self :: refmutself :
+      @name :: String :
+      @value :: Const :
+    {/params}
+    !do : (call (field self bindings) insert name value)
+  {/fn: define}
+  pub {fn: lookup}
+    {params}
+      @self :: refself :
+      @name :: &str :
+    {/params}
+    @ret :: Option<&Const> :
+    ~result (call (field self bindings) get name)
+  {/fn: lookup}
+{/impl: ConstEnv}
+pub {fn: const_eval_expr}
+  {params}
+    @expr :: &Expr :
+    @env :: &mut ConstEnv :
+  {/params}
+  @ret :: Result<Const, ConstEvalError> :
+  {flow: result}
+    !kind : match
+    !scrut : expr
+    {arm}
+      !pat : Expr::Lit(lit)
+      ~body : (fcall Ok (fcall eval_lit lit))
+    {/arm}
+    {arm}
+      !pat : Expr::Unary(op, inner)
+      ~body : (fcall eval_unary op inner env)
+    {/arm}
+    {arm}
+      !pat : Expr::Binary(op, lhs, rhs)
+      ~body : (fcall eval_binary op lhs rhs env)
+    {/arm}
+    {arm}
+      !pat : Expr::Path(path)
+      ~body : (fcall eval_path path env)
+    {/arm}
+    {arm}
+      !pat : Expr::Tuple(elems)
+      {body}
+        @elem_consts :: Vec<Const> : (fcall Vec::new)
+        {flow: stmt}
+          !kind : for
+          !pat : e
+          !iter : elems
+          {body}
+            !do : (call elem_consts push (try (fcall const_eval_expr e env)))
+          {/body}
+        {/flow: stmt}
+        @unit_types :: Vec<Ty> : (fcall Vec::new)
+        {flow: stmt}
+          !kind : for
+          !pat : _e
+          !iter : elems
+          {body}
+            !do : (call unit_types push Ty::Unit)
+          {/body}
+        {/flow: stmt}
+        @ty (fcall Ty::Tuple unit_types)
+        ~result (fcall Ok (fcall Const::Aggregate elem_consts ty))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Expr::Array(elems)
+      {body}
+        @elem_consts :: Vec<Const> : (fcall Vec::new)
+        {flow: stmt}
+          !kind : for
+          !pat : e
+          !iter : elems
+          {body}
+            !do : (call elem_consts push (try (fcall const_eval_expr e env)))
+          {/body}
+        {/flow: stmt}
+        @ty (fcall Ty::Array (fcall Box::new Ty::Unit) (call elems len))
+        ~result (fcall Ok (fcall Const::Aggregate elem_consts ty))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Expr::Struct(path, fields, _base)
+      ~body : (fcall eval_struct path fields env)
+    {/arm}
+    {arm}
+      !pat : Expr::If(cond, then_branch, else_branch)
+      ~body : (fcall eval_if cond then_branch (call else_branch as_deref) env)
+    {/arm}
+    {arm}
+      !pat : Expr::Block(stmts, tail)
+      ~body : (fcall eval_block stmts (call tail as_deref) env)
+    {/arm}
+    {arm}
+      !pat : Expr::As(inner, target_ty)
+      ~body : (fcall eval_cast inner target_ty env)
+    {/arm}
+    {arm}
+      !pat : Expr::Paren(inner)
+      ~body : (fcall const_eval_expr inner env)
+    {/arm}
+    {arm}
+      !pat : Expr::Call(_, _)
+      ~body : (fcall Err (fcall ConstEvalError::new (fcall String::from "function calls are not allowed in const context") None (fcall Some (fcall String::from "only const fn can be called in const expressions"))))
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (fcall Err (fcall ConstEvalError::new (fcall String::from "expression is not const-evaluable") None None))
+    {/arm}
+  {/flow: result}
+{/fn: const_eval_expr}
+{fn: eval_lit}
+  {params}
+    @lit :: &LitKind :
+  {/params}
+  @ret :: Const :
+  {flow: result}
+    !kind : match
+    !scrut : lit
+    {arm}
+      !pat : LitKind::Int(val, _)
+      ~body : (fcall Const::Scalar (cast (deref val) u128) (fcall Ty::Int IntTy::I32))
+    {/arm}
+    {arm}
+      !pat : LitKind::Float(val)
+      ~body : (fcall Const::Scalar (cast (deref val) u128) (fcall Ty::Float FloatTy::F64))
+    {/arm}
+    {arm}
+      !pat : LitKind::Bool(val)
+      {body}
+        @v :: u128 : (if (deref val) 1 0)
+        ~result (fcall Const::Scalar v Ty::Bool)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : LitKind::Char(val)
+      ~body : (fcall Const::Scalar (cast (deref val) u128) Ty::Char)
+    {/arm}
+    {arm}
+      !pat : LitKind::String(_)
+      ~body : (fcall Const::Scalar 0 Ty::Str)
+    {/arm}
+    {arm}
+      !pat : LitKind::RawString(_)
+      ~body : (fcall Const::Scalar 0 Ty::Str)
+    {/arm}
+    {arm}
+      !pat : LitKind::Byte(val)
+      ~body : (fcall Const::Scalar (cast (deref val) u128) (fcall Ty::UInt UIntTy::U8))
+    {/arm}
+    {arm}
+      !pat : LitKind::ByteString(_)
+      ~body : (fcall Const::Scalar 0 Ty::Str)
+    {/arm}
+  {/flow: result}
+{/fn: eval_lit}
+{fn: eval_unary}
+  {params}
+    @op :: &UnaryOp :
+    @inner_expr :: &Expr :
+    @env :: &mut ConstEnv :
+  {/params}
+  @ret :: Result<Const, ConstEvalError> :
+  @inner (try (fcall const_eval_expr inner_expr env))
+  @(val ty) (match (ref inner) (arm Const::Scalar(v, t) (tuple (deref v) (call t clone))) (arm _ {body} !return : (fcall Err (fcall ConstEvalError::new (fcall String::from "cannot apply unary operator to non-scalar const") None None)) {/body}))
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : UnaryOp::Neg
+      {body}
+        @signed (cast val i128)
+        @negated (neg signed)
+        ~result (fcall Ok (fcall Const::Scalar (cast negated u128) ty))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : UnaryOp::Not
+      {body}
+        {flow: result}
+          !kind : iflet
+          !pat : Ty::Bool
+          !scrut : (ref ty)
+          {then}
+            @result :: u128 : (if (eq val 0) 1 0)
+            ~result (fcall Ok (fcall Const::Scalar result ty))
+          {/then}
+          {else}
+            ~result (fcall Ok (fcall Const::Scalar (not val) ty))
+          {/else}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (fcall Err (fcall ConstEvalError::new (fcall String::from "unsupported const unary operator") None None))
+    {/arm}
+  {/flow: result}
+{/fn: eval_unary}
+{fn: eval_binary}
+  {params}
+    @op :: &BinOp :
+    @lhs_expr :: &Expr :
+    @rhs_expr :: &Expr :
+    @env :: &mut ConstEnv :
+  {/params}
+  @ret :: Result<Const, ConstEvalError> :
+  @lhs (try (fcall const_eval_expr lhs_expr env))
+  @rhs (try (fcall const_eval_expr rhs_expr env))
+  @(lval lty) (match (ref lhs) (arm Const::Scalar(v, t) (tuple (deref v) (call t clone))) (arm _ {body} !return : (fcall Err (fcall ConstEvalError::new (fcall String::from "cannot apply binary operator to non-scalar consts") None None)) {/body}))
+  @(rval _rty) (match (ref rhs) (arm Const::Scalar(v, t) (tuple (deref v) (call t clone))) (arm _ {body} !return : (fcall Err (fcall ConstEvalError::new (fcall String::from "cannot apply binary operator to non-scalar consts") None None)) {/body}))
+  @lsigned (cast lval i128)
+  @rsigned (cast rval i128)
+  {flow: result}
+    !kind : match
+    !scrut : op
+    {arm}
+      !pat : BinOp::Add
+      ~body : (fcall Ok (fcall Const::Scalar (cast (add lsigned rsigned) u128) lty))
+    {/arm}
+    {arm}
+      !pat : BinOp::Sub
+      ~body : (fcall Ok (fcall Const::Scalar (cast (sub lsigned rsigned) u128) lty))
+    {/arm}
+    {arm}
+      !pat : BinOp::Mul
+      ~body : (fcall Ok (fcall Const::Scalar (cast (mul lsigned rsigned) u128) lty))
+    {/arm}
+    {arm}
+      !pat : BinOp::Div
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (eq rsigned 0)
+          {then}
+            !return : (fcall Err (fcall ConstEvalError::new (fcall String::from "division by zero in const evaluation") None None))
+          {/then}
+        {/flow: stmt}
+        ~result (fcall Ok (fcall Const::Scalar (cast (div lsigned rsigned) u128) lty))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : BinOp::Rem
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (eq rsigned 0)
+          {then}
+            !return : (fcall Err (fcall ConstEvalError::new (fcall String::from "remainder with divisor of zero in const evaluation") None None))
+          {/then}
+        {/flow: stmt}
+        ~result (fcall Ok (fcall Const::Scalar (cast (rem lsigned rsigned) u128) lty))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : BinOp::BitAnd
+      ~body : (fcall Ok (fcall Const::Scalar (bitand lval rval) lty))
+    {/arm}
+    {arm}
+      !pat : BinOp::BitOr
+      ~body : (fcall Ok (fcall Const::Scalar (bitor lval rval) lty))
+    {/arm}
+    {arm}
+      !pat : BinOp::BitXor
+      ~body : (fcall Ok (fcall Const::Scalar (bitxor lval rval) lty))
+    {/arm}
+    {arm}
+      !pat : BinOp::Shl
+      ~body : (fcall Ok (fcall Const::Scalar (shl lval (cast rval u32)) lty))
+    {/arm}
+    {arm}
+      !pat : BinOp::Shr
+      ~body : (fcall Ok (fcall Const::Scalar (shr lval (cast rval u32)) lty))
+    {/arm}
+    {arm}
+      !pat : BinOp::Eq
+      ~body : (fcall Ok (fcall Const::Scalar (if (eq lval rval) 1 0) Ty::Bool))
+    {/arm}
+    {arm}
+      !pat : BinOp::Ne
+      ~body : (fcall Ok (fcall Const::Scalar (if (ne lval rval) 1 0) Ty::Bool))
+    {/arm}
+    {arm}
+      !pat : BinOp::Lt
+      ~body : (fcall Ok (fcall Const::Scalar (if (lt lsigned rsigned) 1 0) Ty::Bool))
+    {/arm}
+    {arm}
+      !pat : BinOp::Gt
+      ~body : (fcall Ok (fcall Const::Scalar (if (gt lsigned rsigned) 1 0) Ty::Bool))
+    {/arm}
+    {arm}
+      !pat : BinOp::Le
+      ~body : (fcall Ok (fcall Const::Scalar (if (le lsigned rsigned) 1 0) Ty::Bool))
+    {/arm}
+    {arm}
+      !pat : BinOp::Ge
+      ~body : (fcall Ok (fcall Const::Scalar (if (ge lsigned rsigned) 1 0) Ty::Bool))
+    {/arm}
+    {arm}
+      !pat : BinOp::And
+      {body}
+        @result :: u128 : (if (and (ne lval 0) (ne rval 0)) 1 0)
+        ~result (fcall Ok (fcall Const::Scalar result Ty::Bool))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : BinOp::Or
+      {body}
+        @result :: u128 : (if (or (ne lval 0) (ne rval 0)) 1 0)
+        ~result (fcall Ok (fcall Const::Scalar result Ty::Bool))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (fcall Err (fcall ConstEvalError::new (fcall String::from "unsupported const binary operator") None None))
+    {/arm}
+  {/flow: result}
+{/fn: eval_binary}
+{fn: eval_path}
+  {params}
+    @path :: &crate::self_compiler::parser::ast::Path :
+    @env :: &ConstEnv :
+  {/params}
+  @ret :: Result<Const, ConstEvalError> :
+  {flow: stmt}
+    !kind : if
+    !cond : (not (call (field path segments) is_empty))
+    {then}
+      @name (ref (field (index (field path segments) 0) ident))
+      {flow: stmt}
+        !kind : iflet
+        !pat : Some(val)
+        !scrut : (call env lookup name)
+        {then}
+          !return : (fcall Ok (call val clone))
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (eq name "true")
+        {then}
+          !return : (fcall Ok (fcall Const::Scalar 1 Ty::Bool))
+        {/then}
+      {/flow: stmt}
+      {flow: result}
+        !kind : if
+        !cond : (eq name "false")
+        {then}
+          !return : (fcall Ok (fcall Const::Scalar 0 Ty::Bool))
+        {/then}
+      {/flow: result}
+    {/then}
+  {/flow: stmt}
+  ~result (fcall Err (fcall ConstEvalError::new (fcall String::from "unresolved const reference") None (fcall Some (fcall String::from "only previously-defined const items can be referenced in const context"))))
+{/fn: eval_path}
+{fn: eval_struct}
+  {params}
+    @path :: &crate::self_compiler::parser::ast::Path :
+    @fields :: &Vec<crate::self_compiler::parser::ast::FieldExpr> :
+    @env :: &mut ConstEnv :
+  {/params}
+  @ret :: Result<Const, ConstEvalError> :
+  @field_consts :: Vec<Const> : (fcall Vec::new)
+  {flow: stmt}
+    !kind : for
+    !pat : field
+    !iter : fields
+    {body}
+      !do : (call field_consts push (try (fcall const_eval_expr (ref (field field value)) env)))
+    {/body}
+  {/flow: stmt}
+  {flow: name}
+    !kind : if
+    !cond : (not (call (field path segments) is_empty))
+    {then}
+      ~result (call (field (index (field path segments) 0) ident) clone)
+    {/then}
+    {else}
+      ~result (fcall String::new)
+    {/else}
+  {/flow: name}
+  ~result (fcall Ok (fcall Const::Aggregate field_consts (fcall Ty::Path name (new crate::self_compiler::mir::mir::GenericArgs args (fcall Vec::new)))))
+{/fn: eval_struct}
+{fn: eval_if}
+  {params}
+    @cond :: &Expr :
+    @then_branch :: &Expr :
+    @else_branch :: Option<&Expr> :
+    @env :: &mut ConstEnv :
+  {/params}
+  @ret :: Result<Const, ConstEvalError> :
+  @cond_val (try (fcall const_eval_expr cond env))
+  {flow: is_true}
+    !kind : match
+    !scrut : (ref cond_val)
+    {arm}
+      !pat : Const::Scalar(v, _)
+      ~body : (ne (deref v) 0)
+    {/arm}
+    {arm}
+      !pat : _
+      {body}
+        !return : (fcall Err (fcall ConstEvalError::new (fcall String::from "const-if condition must be a scalar") None None))
+      {/body}
+    {/arm}
+  {/flow: is_true}
+  {flow: result}
+    !kind : if
+    !cond : is_true
+    {then}
+      ~result (fcall const_eval_expr then_branch env)
+    {/then}
+    {else}
+      {flow: result}
+        !kind : iflet
+        !pat : Some(else_expr)
+        !scrut : else_branch
+        {then}
+          ~result (fcall const_eval_expr else_expr env)
+        {/then}
+        {else}
+          ~result (fcall Ok (fcall Const::ZeroSized Ty::Unit))
+        {/else}
+      {/flow: result}
+    {/else}
+  {/flow: result}
+{/fn: eval_if}
+{fn: eval_block}
+  {params}
+    @stmts :: &Vec<Stmt> :
+    @tail :: Option<&Expr> :
+    @env :: &mut ConstEnv :
+  {/params}
+  @ret :: Result<Const, ConstEvalError> :
+  {flow: stmt}
+    !kind : for
+    !pat : stmt
+    !iter : stmts
+    {body}
+      {flow: result}
+        !kind : iflet
+        !pat : Stmt::Let(pat, _ty, init)
+        !scrut : stmt
+        {then}
+          {flow: result}
+            !kind : iflet
+            !pat : Some(init_expr)
+            !scrut : init
+            {then}
+              @val (try (fcall const_eval_expr init_expr env))
+              {flow: result}
+                !kind : iflet
+                !pat : Pattern::Ident(name, _, _, _)
+                !scrut : (call pat as_ref)
+                {then}
+                  !do : (call env define (call name clone) val)
+                {/then}
+              {/flow: result}
+            {/then}
+          {/flow: result}
+        {/then}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  {flow: result}
+    !kind : iflet
+    !pat : Some(tail_expr)
+    !scrut : tail
+    {then}
+      ~result (fcall const_eval_expr tail_expr env)
+    {/then}
+    {else}
+      ~result (fcall Ok (fcall Const::ZeroSized Ty::Unit))
+    {/else}
+  {/flow: result}
+{/fn: eval_block}
+{fn: eval_cast}
+  {params}
+    @inner_expr :: &Expr :
+    @_target_ty :: &crate::self_compiler::parser::ast::Type :
+    @env :: &mut ConstEnv :
+  {/params}
+  @ret :: Result<Const, ConstEvalError> :
+  @inner (try (fcall const_eval_expr inner_expr env))
+  {flow: result}
+    !kind : iflet
+    !pat : Const::Scalar(val, _)
+    !scrut : (ref inner)
+    {then}
+      ~result (fcall Ok (fcall Const::Scalar (deref val) (fcall Ty::Int IntTy::I32)))
+    {/then}
+    {else}
+      ~result (fcall Err (fcall ConstEvalError::new (fcall String::from "const cast requires a scalar value") None None))
+    {/else}
+  {/flow: result}
+{/fn: eval_cast}
+pub {fn: eval_const_item}
+  {params}
+    @name :: String :
+    @value_expr :: &Expr :
+    @env :: &mut ConstEnv :
+  {/params}
+  @ret :: Result<Const, ConstEvalError> :
+  @result (try (fcall const_eval_expr value_expr env))
+  !do : (call env define name (call result clone))
+  ~result (fcall Ok result)
+{/fn: eval_const_item}
+pub {fn: eval_array_length}
+  {params}
+    @size_expr :: &Expr :
+    @env :: &mut ConstEnv :
+  {/params}
+  @ret :: Result<usize, ConstEvalError> :
+  @result (try (fcall const_eval_expr size_expr env))
+  {flow: result}
+    !kind : iflet
+    !pat : Const::Scalar(val, _)
+    !scrut : (ref result)
+    {then}
+      @signed (cast (deref val) i128)
+      {flow: stmt}
+        !kind : if
+        !cond : (gt 0 signed)
+        {then}
+          !return : (fcall Err (fcall ConstEvalError::new (mac format "array length must be non-negative, got {}" signed) None None))
+        {/then}
+      {/flow: stmt}
+      ~result (fcall Ok (cast (deref val) usize))
+    {/then}
+    {else}
+      ~result (fcall Err (fcall ConstEvalError::new (fcall String::from "array length must be a constant integer") None None))
+    {/else}
+  {/flow: result}
+{/fn: eval_array_length}
+pub {fn: eval_enum_discriminant}
+  {params}
+    @disc_expr :: &Expr :
+    @env :: &mut ConstEnv :
+  {/params}
+  @ret :: Result<i128, ConstEvalError> :
+  @result (try (fcall const_eval_expr disc_expr env))
+  {flow: result}
+    !kind : iflet
+    !pat : Const::Scalar(val, _)
+    !scrut : (ref result)
+    {then}
+      ~result (fcall Ok (cast (deref val) i128))
+    {/then}
+    {else}
+      ~result (fcall Err (fcall ConstEvalError::new (fcall String::from "enum discriminant must be a constant integer") None None))
+    {/else}
+  {/flow: result}
+{/fn: eval_enum_discriminant}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      569

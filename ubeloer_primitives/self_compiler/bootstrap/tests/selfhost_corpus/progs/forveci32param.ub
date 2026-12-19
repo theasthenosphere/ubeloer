@@ -1,0 +1,18 @@
+// R-vecu8fix CONTROL: for-loop over a &Vec<i32> PARAMETER MUST keep word-stride 8
+// (non-byte elements are stored one-per-word in these vecs). Guards against
+// over-narrowing the fix to make every Vec stride-1. The element type i32 -> not byte
+// -> stride 8, so this passes at BOTH the ef70365 baseline and post-fix. ints 10,20,30
+// -> sum 60 (<=255). == KNOWN-CORRECT oracle; a regression here means the fix
+// over-narrowed byte detection.
+fn sumints(v: &Vec<i32>) -> i64 {
+    let mut s: i64 = 0;
+    for x in v { s = s + (*x as i64); }
+    s
+}
+fn main() -> i32 {
+    let mut a: Vec<i32> = Vec::new();
+    a.push(10);
+    a.push(20);
+    a.push(30);
+    (sumints(&a) & 0xff) as i32
+}

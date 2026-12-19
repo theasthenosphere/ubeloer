@@ -1,0 +1,15 @@
+// ORACLE NOTE: success value is 7, deliberately NOT 0. Every likely miscompile
+// degrades to 0 (a ~result 0 sink, an uninitialised temp, an unlowered path), so a
+// 0-expecting negative control passes under the exact failure it exists to catch.
+// i128/u128 {lo,hi} carrier — wide MUL, lo*lo CARRY into the high word. Both
+// operands are 2^40 (hi=0); (2^40)*(2^40) = 2^80 (lo=0, hi=2^16). The high word
+// is the mulhi of the two low words (32-bit-limb decomposition, no umulh), which
+// a single-word mul discards. Read back by COMPARE: 2^80 > 2^40. Baseline
+// single-word gives 0 (2^80 mod 2^64) so 0>2^40 is false -> exit 1; the carrier
+// keeps mulhi -> exit 0. Hand-oracle: 0.
+fn main() -> i32 {
+    let a: u128 = 1099511627776;
+    let b: u128 = 1099511627776;
+    let c: u128 = a * b;
+    if c > a { 7 } else { 1 }
+}

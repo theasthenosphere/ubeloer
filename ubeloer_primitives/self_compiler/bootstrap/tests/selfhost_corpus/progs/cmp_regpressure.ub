@@ -1,0 +1,54 @@
+// REGRESSION (byte-cmpfix, Rust dialect): guards the byte-load comparison miscompile the
+// HTTP work surfaced. A `*ptr` read through a `&u8`/`&mut u8` (load_byte) used to lower to a
+// 64-bit LoadR that pulled 7 ADJACENT bytes into the high bits, so a comparison of the loaded
+// byte (`!= 32` in this while-cond) was only correct while those neighbors were zero. Once
+// enough store_byte CALLS make the neighbors non-zero, the wide load != the byte value and the
+// comparison silently miscompiled -- the scan skipped the FIRST delimiter. Fixed: lower_deref's
+// terminal Deref emits LoadByteMem (movzbl) for a u8 pointee, the READ-side twin of the
+// store-Deref arm's StoreByteMem.
+//
+// Buffer "GET /path\0"..: bytes G E T SP / p a t h SP (10 bytes). SP=32 sits at index 3 AND 9.
+// Scan for the first SP: the CORRECT answer is index 3. The BUGGY canon skipped index 3 (its
+// neighbor '/'=0x2f made the 8-byte window != 32) and stopped at index 9 (followed by the
+// mmap page's zeros) -> exit 9. The FIXED canon reads a single zero-extended byte -> stops at
+// index 3 -> exit 3. Hand-oracle: exit == 3.
+//
+// TWIN: byte-identical AST to cmp_regpressure_sigil.ub -> identical ELF.
+
+fn store_byte(addr: usize, val: u8) -> usize {
+    let mut ptr: &mut u8 = addr as &mut u8;
+    *ptr = val;
+    addr + 1
+}
+
+fn load_byte(addr: usize) -> u8 {
+    let ptr: &u8 = addr as &u8;
+    *ptr
+}
+
+fn sys_mmap() -> usize {
+    __ubeloer_syscall6(9, 0, 4096, 3, 34, 0 - 1, 0) as usize
+}
+
+fn main() -> i32 {
+    let base: usize = sys_mmap();
+    let mut p: usize = base;
+    p = store_byte(p, 71);
+    p = store_byte(p, 69);
+    p = store_byte(p, 84);
+    p = store_byte(p, 32);
+    p = store_byte(p, 47);
+    p = store_byte(p, 112);
+    p = store_byte(p, 97);
+    p = store_byte(p, 116);
+    p = store_byte(p, 104);
+    p = store_byte(p, 32);
+    let mut i: usize = 0;
+    let mut cur: usize = 0;
+    cur = load_byte(base + i) as usize;
+    while cur != 32 {
+        i = i + 1;
+        cur = load_byte(base + i) as usize;
+    }
+    i as i32
+}

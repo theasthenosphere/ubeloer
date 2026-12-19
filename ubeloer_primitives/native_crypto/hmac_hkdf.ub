@@ -1,0 +1,63 @@
+// HMAC-SHA256 and HKDF-SHA256 (RFC 2104 / RFC 5869).
+// Reference implementation. The compiler does not guarantee constant time.
+pub fn hmac_sha256(key: &Vec<u8>, message: &Vec<u8>) -> [u32; 8] {
+    let mut normalized: Vec<u8> = Vec::new();
+    if key.len() > 64 {
+        let digest = native_ledger::sha256(key);
+        normalized = native_ledger::ledger_digest_bytes(&digest);
+    } else {
+        let mut k: usize = 0;
+        while k < key.len() { normalized.push(key[k]); k = k + 1; }
+    }
+    let mut inner: Vec<u8> = Vec::new();
+    let mut outer: Vec<u8> = Vec::new();
+    let mut i: usize = 0;
+    while i < 64 {
+        let mut b: u8 = 0;
+        if i < normalized.len() { b = normalized[i]; }
+        inner.push(b ^ 54); outer.push(b ^ 92);
+        i = i + 1;
+    }
+    let mut j: usize = 0;
+    while j < message.len() { inner.push(message[j]); j = j + 1; }
+    let inner_hash = native_ledger::sha256(&inner);
+    let inner_bytes = native_ledger::ledger_digest_bytes(&inner_hash);
+    let mut n: usize = 0;
+    while n < inner_bytes.len() { outer.push(inner_bytes[n]); n = n + 1; }
+    native_ledger::sha256(&outer)
+}
+
+pub fn hmac_sha256_verify(key: &Vec<u8>, message: &Vec<u8>, tag: &[u32; 8]) -> bool {
+    let actual = hmac_sha256(key, message);
+    let mut diff: u32 = 0;
+    let mut i: usize = 0;
+    while i < 8 { diff = diff | (actual[i] ^ tag[i]); i = i + 1; }
+    diff == 0
+}
+
+// Empty salt is equivalent to the RFC's all-zero HashLen salt for HMAC.
+pub fn hkdf_sha256(salt: &Vec<u8>, input: &Vec<u8>, info: &Vec<u8>,
+                   length: usize) -> Option<Vec<u8>> {
+    if length > 8160 { return None; }
+    let prk_words = hmac_sha256(salt, input);
+    let prk = native_ledger::ledger_digest_bytes(&prk_words);
+    let mut previous: Vec<u8> = Vec::new();
+    let mut out: Vec<u8> = Vec::new();
+    let mut counter: u32 = 1;
+    while out.len() < length {
+        let mut message: Vec<u8> = Vec::new();
+        let mut i: usize = 0;
+        while i < previous.len() { message.push(previous[i]); i = i + 1; }
+        let mut j: usize = 0;
+        while j < info.len() { message.push(info[j]); j = j + 1; }
+        message.push(counter as u8);
+        let block = hmac_sha256(&prk, &message);
+        previous = native_ledger::ledger_digest_bytes(&block);
+        let mut n: usize = 0;
+        while n < previous.len() && out.len() < length {
+            out.push(previous[n]); n = n + 1;
+        }
+        counter = counter + 1;
+    }
+    Some(out)
+}

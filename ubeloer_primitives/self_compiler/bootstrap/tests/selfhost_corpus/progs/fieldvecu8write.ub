@@ -1,0 +1,17 @@
+// item HH (R237) regression -- struct-FIELD Vec<u8> indexed WRITE. Pre-fix `b.cells[i]=v`
+// on a Vec<u8> field stored stride-8 -> a qword store CLOBBERS 8 byte-packed neighbors
+// at offset i*8. a[i]=i+1 (byte-packed). Write cells[1]=200 (fixed: only cells[1]; a
+// stride-8 store would clobber cells[8..15]). Read back cells[1]=200 plus the neighbors
+// cells[8]=9 and cells[9]=10 (untouched by the stride-1 store). 200+9+10 = 219.
+struct Board { cells: Vec<u8>, width: i64 }
+fn main() -> i32 {
+    let mut a: Vec<u8> = Vec::new();
+    let mut i: i64 = 0;
+    while i < 24 { a.push((i + 1) as u8); i = i + 1; }
+    let mut b = Board { cells: a, width: 24 };
+    b.cells[1] = 200;
+    let x = b.cells[1] as i64;
+    let y = b.cells[8] as i64;
+    let z = b.cells[9] as i64;
+    ((x + y + z) & 0xff) as i32
+}

@@ -1,0 +1,21 @@
+// HAZARD: `as` between widths/signs -- truncation, sign-extension, reinterpret.
+fn main() {
+    let n: i32 = -1;
+    println!("{}", n as u8);
+    println!("{}", n as u16);
+    println!("{}", n as u32);
+    println!("{}", n as u64);
+    let b: u8 = 255;
+    println!("{}", b as i8);
+    let c: u8 = 200;
+    println!("{}", c as i8);
+    let d: u16 = 65535;
+    println!("{}", d as i16);
+    let e: i64 = -9223372036854775808;
+    println!("{}", e as u64);
+    println!("{}", e as i32);
+    println!("{}", e as i8);
+    let f: i8 = -1;
+    println!("{}", f as i64);
+    println!("{}", f as u64);
+}

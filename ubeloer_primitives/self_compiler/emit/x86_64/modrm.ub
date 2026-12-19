@@ -1,0 +1,121 @@
+// modrm.ub — TODO: one-line purpose tag.
+//
+// TODO: multi-line description of what this file is for and why it exists.
+//
+// Owns: reg_index, reg_low3, reg_ext, encode_modrm, encode_sib, modrm_reg_direct, modrm_reg_opext, modrm_mem_disp0, modrm_mem_disp8, modrm_mem_disp32
+// Depends on: mom::microop
+
+{use: crate::mom::microop::{PhysReg, RegClass}}
+pub {fn: reg_index}
+  {params}
+    @reg :: &PhysReg :
+  {/params}
+  @ret :: usize :
+  {flow: result}
+    !kind : match
+    !scrut : (field reg cls)
+    {arm}
+      !pat : RegClass::GPR
+      ~body : (field reg idx)
+    {/arm}
+    {arm}
+      !pat : RegClass::XMM
+      ~body : (field reg idx)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (mac panic "Cannot encode non-register operand")
+    {/arm}
+  {/flow: result}
+{/fn: reg_index}
+pub {fn: reg_low3}
+  {params}
+    @reg :: &PhysReg :
+  {/params}
+  @ret :: usize :
+  ~result (bitand (fcall reg_index reg) 7)
+{/fn: reg_low3}
+pub {fn: reg_ext}
+  {params}
+    @reg :: &PhysReg :
+  {/params}
+  @ret :: bool :
+  ~result (ge (fcall reg_index reg) 8)
+{/fn: reg_ext}
+pub {fn: encode_modrm}
+  {params}
+    @mod_val :: usize :
+    @reg :: usize :
+    @rm :: usize :
+  {/params}
+  @ret :: u8 :
+  !do : (mac assert (le mod_val 3) "mod must be 2 bits")
+  !do : (mac assert (le reg 7) "reg must be 3 bits")
+  !do : (mac assert (le rm 7) "rm must be 3 bits")
+  ~result (cast (bitor (bitor (shl (bitand mod_val 3) 6) (shl (bitand reg 7) 3)) (bitand rm 7)) u8)
+{/fn: encode_modrm}
+pub {fn: encode_sib}
+  {params}
+    @scale :: usize :
+    @index :: usize :
+    @base :: usize :
+  {/params}
+  @ret :: u8 :
+  !do : (mac assert (le scale 3) "scale must be 2 bits")
+  !do : (mac assert (le index 7) "index must be 3 bits")
+  !do : (mac assert (le base 7) "base must be 3 bits")
+  ~result (cast (bitor (bitor (shl (bitand scale 3) 6) (shl (bitand index 7) 3)) (bitand base 7)) u8)
+{/fn: encode_sib}
+pub {fn: modrm_reg_direct}
+  {params}
+    @reg_operand :: &PhysReg :
+    @rm_operand :: &PhysReg :
+  {/params}
+  @ret :: u8 :
+  ~result (fcall encode_modrm 3 (fcall reg_low3 reg_operand) (fcall reg_low3 rm_operand))
+{/fn: modrm_reg_direct}
+pub {fn: modrm_reg_opext}
+  {params}
+    @opext :: usize :
+    @rm_operand :: &PhysReg :
+  {/params}
+  @ret :: u8 :
+  ~result (fcall encode_modrm 3 (bitand opext 7) (fcall reg_low3 rm_operand))
+{/fn: modrm_reg_opext}
+pub {fn: modrm_mem_disp0}
+  {params}
+    @reg_operand :: &PhysReg :
+    @base :: &PhysReg :
+  {/params}
+  @ret :: u8 :
+  ~result (fcall encode_modrm 0 (fcall reg_low3 reg_operand) (fcall reg_low3 base))
+{/fn: modrm_mem_disp0}
+pub {fn: modrm_mem_disp8}
+  {params}
+    @reg_operand :: &PhysReg :
+    @base :: &PhysReg :
+  {/params}
+  @ret :: u8 :
+  ~result (fcall encode_modrm 1 (fcall reg_low3 reg_operand) (fcall reg_low3 base))
+{/fn: modrm_mem_disp8}
+pub {fn: modrm_mem_disp32}
+  {params}
+    @reg_operand :: &PhysReg :
+    @base :: &PhysReg :
+  {/params}
+  @ret :: u8 :
+  ~result (fcall encode_modrm 2 (fcall reg_low3 reg_operand) (fcall reg_low3 base))
+{/fn: modrm_mem_disp32}
+
+// [UBELoER] — File Metadata
+// Author:     eta235
+// Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-07-25
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO — refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      102

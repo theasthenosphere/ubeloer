@@ -1,0 +1,4 @@
+// batch24: splitn(n, delim) CONTENT. Last piece of "a:b:c".splitn(2,":") is the
+// un-split remainder "b:c" (len 3). Proves the counter stops splitting after n-1.
+// Pins canon == stage2 == 3.
+fn main() -> i32 { let s = String::from("a:b:c"); let mut last = 0; for p in s.splitn(2, ":") { last = p.len() as i32; } last }

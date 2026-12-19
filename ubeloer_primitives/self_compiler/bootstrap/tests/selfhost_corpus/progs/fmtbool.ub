@@ -1,0 +1,19 @@
+// TWIN: format! renders a bool arg for both {} Display and {:?} Debug. Rust Debug of a bool
+// == its Display, so format!("{}", true) -> "true" and format!("{:?}", false) -> "false".
+// The desugar branches on the bool value (SwitchInt) to push_str the "true"/"false" literal.
+// "true"  = 4 bytes: 't'=116 'r'=114 'u'=117 'e'=101.
+// "false" = 5 bytes: 'f'=102 'a'=97  'l'=108 's'=115 'e'=101.
+// Baseline @c191b95: bool is neither int nor &str -> fmt_build_string bails -> safe empty
+// String -> len 0 != 4 -> exit 1. Fixed: renders both -> 63.
+fn main() -> i32 {
+    let a = format!("{}", true);
+    let ab = a.as_bytes();
+    let b = format!("{:?}", false);
+    let bb = b.as_bytes();
+    if a.len() == 4 && ab[0] == 116 && ab[1] == 114 && ab[2] == 117 && ab[3] == 101
+        && b.len() == 5 && bb[0] == 102 && bb[1] == 97 && bb[2] == 108 && bb[3] == 115 && bb[4] == 101 {
+        63
+    } else {
+        1
+    }
+}

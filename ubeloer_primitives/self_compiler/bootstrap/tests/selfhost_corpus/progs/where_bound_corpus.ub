@@ -1,0 +1,6 @@
+// Reference manual: trailing where-clause trait dispatch. Sigil has no equivalent form.
+trait Show { fn show(&self) -> i32; }
+struct A;
+impl Show for A { fn show(&self) -> i32 { 8 } }
+fn call<T>(x: T) -> i32 where T: Show { x.show() }
+fn main() -> i32 { call(A) }

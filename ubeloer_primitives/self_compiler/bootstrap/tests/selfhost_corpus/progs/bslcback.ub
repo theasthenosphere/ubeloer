@@ -1,0 +1,7 @@
+// Backward range `&v[3..1]` (start > end) must PANIC (Rust semantics), not silently
+// return a value from a wrapped-huge length. Oracle: __panic_oob -> exit 101.
+fn main() -> i32 {
+    let v = vec![10, 20, 30, 40, 50];
+    let s = &v[3..1];
+    s[0] as i32
+}

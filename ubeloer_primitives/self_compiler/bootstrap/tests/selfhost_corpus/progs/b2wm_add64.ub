@@ -1,0 +1,1 @@
+fn main() -> i32 { let a: u64 = 1000u64; if a.wrapping_add(23u64) == 1023u64 {1} else {0} }

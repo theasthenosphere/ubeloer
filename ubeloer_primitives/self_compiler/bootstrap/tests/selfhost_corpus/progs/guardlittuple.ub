@@ -1,0 +1,12 @@
+// R205 regression: guard on a REFUTABLE tuple arm `(0, x)` (literal element). The
+// literal element must be TESTED (element 0 == 0) and, on match, the guard applied.
+// c=0,t=3: (0,x) matches, guard x>=3 (3>=3) TRUE -> x*10 = 30.  (arm-skipped bug -> 3;
+// guard-dropped bug also -> 30, caught by guardlittuplefalse.)
+fn main() -> i32 {
+    let c = 0;
+    let t = 3;
+    match (c, t) {
+        (0, x) if x >= 3 => x * 10,
+        (x, _) => x * 7 + 3,
+    }
+}

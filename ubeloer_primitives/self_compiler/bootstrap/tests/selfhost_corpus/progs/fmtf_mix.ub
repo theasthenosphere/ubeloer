@@ -1,0 +1,12 @@
+// format! multi-spec in ONE string: hex/HEX/bin/oct AND plain Display, interleaved
+// with literal text. Exercises per-hole spec dispatch + decimal fallthrough.
+// STDOUT "hex=ff up=FF bin=1010 oct=10 dec=42\n", exit 0. Sidecar (fmtf_mix.out).
+fn main() -> i32 {
+    let a: i64 = 255;
+    let b: i64 = 10;
+    let c: i64 = 8;
+    let d: i64 = 42;
+    let s: String = format!("hex={:x} up={:X} bin={:b} oct={:o} dec={}", a, a, b, c, d);
+    println!("{}", s);
+    0
+}

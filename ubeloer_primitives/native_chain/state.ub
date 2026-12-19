@@ -1,0 +1,178 @@
+// Experimental single-transfer block state transition. Account indices are
+// stable and ordered. The caller authenticates the sender key, chain ID,
+// previous header, target and height. Persistence and fork choice are external.
+fn chain_u64(out: &mut Vec<u8>, value: u64) {
+    let mut i: usize = 0;
+    while i < 8 {
+        out.push(((value >> ((7 - i) * 8)) & 255) as u8);
+        i = i + 1;
+    }
+}
+
+pub fn chain_state_root(chain_id: u64, balances: &Vec<u64>, nonces: &Vec<u64>) -> Option<[u32; 8]> {
+    if balances.len() != nonces.len() || balances.len() > 65536 { return None; }
+    let mut data: Vec<u8> = Vec::new();
+    // ASCII UBEL-STATE-v1 followed by a zero byte.
+    data.push(85); data.push(66); data.push(69); data.push(76); data.push(45);
+    data.push(83); data.push(84); data.push(65); data.push(84); data.push(69);
+    data.push(45); data.push(118); data.push(49); data.push(0);
+    chain_u64(&mut data, chain_id);
+    chain_u64(&mut data, balances.len() as u64);
+    let mut i: usize = 0;
+    while i < balances.len() {
+        chain_u64(&mut data, balances[i]);
+        chain_u64(&mut data, nonces[i]);
+        i = i + 1;
+    }
+    Some(native_ledger::sha256(&data))
+}
+
+// Validate and apply one authenticated transfer. No state changes occur on
+// failure, including a bad root, invalid work, stale nonce or wrong parent.
+pub fn chain_apply_block(balances: &mut Vec<u64>, nonces: &mut Vec<u64>,
+    chain_id: u64, previous_height: u64, previous_timestamp: u64, previous_hash: &[u32; 8],
+    height: u64, timestamp: u64, root: &[u32; 8], nonce: u64, target: &[u32; 8],
+    sender: usize, recipient: usize, transfer_nonce: u64, amount: u64,
+    sender_key: &Vec<u8>, tag: &[u32; 8]) -> Option<[u32; 8]> {
+    if previous_height == 18446744073709551615u64 || height != previous_height + 1 ||
+       timestamp <= previous_timestamp || balances.len() != nonces.len() || balances.len() > 65536 {
+        return None;
+    }
+    if !native_blocks::block_validate(chain_id, height, previous_hash, root, timestamp, nonce,
+                                      height, previous_hash, target) { return None; }
+    let mut next_balances: Vec<u64> = Vec::new();
+    let mut next_nonces: Vec<u64> = Vec::new();
+    let mut i: usize = 0;
+    while i < balances.len() {
+        next_balances.push(balances[i]); next_nonces.push(nonces[i]); i = i + 1;
+    }
+    if !native_transactions::transfer_apply(&mut next_balances, &mut next_nonces, sender, recipient,
+                                              chain_id, transfer_nonce, amount, sender_key, tag) {
+        return None;
+    }
+    match chain_state_root(chain_id, &next_balances, &next_nonces) {
+        Some(expected) => {
+            if !native_ledger::ledger_equal(&expected, root) { return None; }
+        },
+        None => { return None; },
+    }
+    i = 0;
+    while i < balances.len() {
+        balances[i] = next_balances[i]; nonces[i] = next_nonces[i]; i = i + 1;
+    }
+    Some(native_blocks::block_header_hash(chain_id, height, previous_hash, root, timestamp, nonce))
+}
+
+// Public-key authorization variant. The caller must authenticate the
+// sender's RSA modulus in the account registry before calling.
+pub fn chain_apply_block_rsa(balances: &mut Vec<u64>, nonces: &mut Vec<u64>,
+    chain_id: u64, previous_height: u64, previous_timestamp: u64, previous_hash: &[u32; 8],
+    height: u64, timestamp: u64, root: &[u32; 8], nonce: u64, target: &[u32; 8],
+    sender: usize, recipient: usize, transfer_nonce: u64, amount: u64,
+    modulus: &Vec<u8>, signature: &Vec<u8>) -> Option<[u32; 8]> {
+    if previous_height == 18446744073709551615u64 || height != previous_height + 1 ||
+       timestamp <= previous_timestamp || balances.len() != nonces.len() || balances.len() > 65536 {
+        return None;
+    }
+    if !native_blocks::block_validate(chain_id, height, previous_hash, root, timestamp, nonce,
+                                      height, previous_hash, target) { return None; }
+    let mut next_balances: Vec<u64> = Vec::new();
+    let mut next_nonces: Vec<u64> = Vec::new();
+    let mut i: usize = 0;
+    while i < balances.len() {
+        next_balances.push(balances[i]); next_nonces.push(nonces[i]); i = i + 1;
+    }
+    if !native_transactions::transfer_apply_rsa(&mut next_balances, &mut next_nonces, sender, recipient,
+                                              chain_id, transfer_nonce, amount, modulus, signature) {
+        return None;
+    }
+    match chain_state_root(chain_id, &next_balances, &next_nonces) {
+        Some(expected) => {
+            if !native_ledger::ledger_equal(&expected, root) { return None; }
+        },
+        None => { return None; },
+    }
+    i = 0;
+    while i < balances.len() {
+        balances[i] = next_balances[i]; nonces[i] = next_nonces[i]; i = i + 1;
+    }
+    Some(native_blocks::block_header_hash(chain_id, height, previous_hash, root, timestamp, nonce))
+}
+
+// Fixed-difficulty chains use height as cumulative work. Both tips must have
+// been fully validated against the same genesis and target. Equal-height ties
+// prefer the lexicographically smaller hash. A matching tip is never preferred.
+pub fn chain_prefer_tip(candidate_height: u64, candidate_hash: &[u32; 8],
+                        current_height: u64, current_hash: &[u32; 8]) -> bool {
+    if candidate_height != current_height { return candidate_height > current_height; }
+    let mut i: usize = 0;
+    while i < 8 {
+        if candidate_hash[i] < current_hash[i] { return true; }
+        if candidate_hash[i] > current_hash[i] { return false; }
+        i = i + 1;
+    }
+    false
+}
+
+// Checkpoint wire format: "UBEL-CKPT-v1\0", chain ID, height, timestamp,
+// head hash, account count, then ordered (balance, nonce) pairs. Integers are
+// big endian. The checkpoint digest must be independently authenticated.
+pub fn chain_checkpoint_encode(chain_id: u64, height: u64, timestamp: u64,
+    head: &[u32; 8], balances: &Vec<u64>, nonces: &Vec<u64>) -> Option<Vec<u8>> {
+    if balances.len() != nonces.len() || balances.len() > 65536 { return None; }
+    let mut out: Vec<u8> = Vec::new();
+    out.push(85); out.push(66); out.push(69); out.push(76); out.push(45);
+    out.push(67); out.push(75); out.push(80); out.push(84); out.push(45);
+    out.push(118); out.push(49); out.push(0);
+    chain_u64(&mut out, chain_id); chain_u64(&mut out, height); chain_u64(&mut out, timestamp);
+    let digest = native_ledger::ledger_digest_bytes(head);
+    let mut i: usize = 0;
+    while i < 32 { out.push(digest[i]); i = i + 1; }
+    chain_u64(&mut out, balances.len() as u64);
+    let mut j: usize = 0;
+    while j < balances.len() {
+        chain_u64(&mut out, balances[j]); chain_u64(&mut out, nonces[j]); j = j + 1;
+    }
+    Some(out)
+}
+
+fn chain_read_u64(data: &Vec<u8>, offset: usize) -> u64 {
+    let mut value: u64 = 0;
+    let mut i: usize = 0;
+    while i < 8 { value = (value << 8) | (data[offset + i] as u64); i = i + 1; }
+    value
+}
+
+// Output vectors must be empty. On rejection all outputs remain unchanged.
+// Returns height and timestamp, and writes the authenticated head hash.
+pub fn chain_checkpoint_load(data: &Vec<u8>, chain_id: u64, trusted_digest: &[u32; 8],
+    head: &mut [u32; 8], balances: &mut Vec<u64>, nonces: &mut Vec<u64>) -> Option<[u64; 2]> {
+    if balances.len() != 0 || nonces.len() != 0 || data.len() < 77 { return None; }
+    if data[0] != 85 || data[1] != 66 || data[2] != 69 || data[3] != 76 ||
+       data[4] != 45 || data[5] != 67 || data[6] != 75 || data[7] != 80 ||
+       data[8] != 84 || data[9] != 45 || data[10] != 118 || data[11] != 49 || data[12] != 0 {
+        return None;
+    }
+    if chain_read_u64(data, 13) != chain_id { return None; }
+    let count: u64 = chain_read_u64(data, 69);
+    if count > 65536 || (data.len() - 77) % 16 != 0 ||
+       (data.len() - 77) / 16 != count as usize { return None; }
+    let actual = native_ledger::sha256(data);
+    if !native_ledger::ledger_equal(&actual, trusted_digest) { return None; }
+    let height: u64 = chain_read_u64(data, 21);
+    let timestamp: u64 = chain_read_u64(data, 29);
+    let mut i: usize = 0;
+    while i < 8 {
+        let mut word: u32 = 0;
+        let mut j: usize = 0;
+        while j < 4 { word = (word << 8) | (data[37 + i * 4 + j] as u32); j = j + 1; }
+        head[i] = word; i = i + 1;
+    }
+    let mut pos: usize = 77;
+    while pos < data.len() {
+        balances.push(chain_read_u64(data, pos));
+        nonces.push(chain_read_u64(data, pos + 8));
+        pos = pos + 16;
+    }
+    Some([height, timestamp])
+}

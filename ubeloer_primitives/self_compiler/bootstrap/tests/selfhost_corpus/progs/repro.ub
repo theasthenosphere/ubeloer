@@ -1,0 +1,26 @@
+struct Foo {
+    name: String,
+    a: i64,
+    b: i64,
+    c: i64,
+    body: i64,
+}
+struct Bar {
+    body: i64,
+}
+struct Wrap { x: i64 }
+impl Wrap {
+    fn method_read(&self, f: &Foo) -> i64 {
+        f.body
+    }
+}
+fn free_read(f: &Foo) -> i64 {
+    f.body
+}
+fn main() -> i32 {
+    let foo = Foo { name: String::from("z"), a: 1, b: 2, c: 3, body: 99 };
+    let w = Wrap { x: 0 };
+    let m = w.method_read(&foo);
+    let g = free_read(&foo);
+    (m + g) as i32
+}

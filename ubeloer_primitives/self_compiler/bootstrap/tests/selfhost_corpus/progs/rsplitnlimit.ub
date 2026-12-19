@@ -1,0 +1,24 @@
+// REGRESSION TWIN: s.rsplitn(n, delim) — like rsplit(delim) but yields at most n pieces,
+// splitting from the RIGHT; the final yielded piece is the entire remaining left chunk.
+// Mirrors splitn's relationship to split, applied to the rsplit machinery.
+// Fix: detect_str_rsplitn_source + lower_for_str_rsplit extended with has_limit/limit_local
+// (n-1 splits then emit the leftmost remainder); "rsplitn" added to the .collect() recognizer.
+// Self-host-safe: the compiler source never calls rsplitn (0 uses).
+// "a,b,c,d".rsplitn(2,',') -> ["d","a,b,c"] (first=rightmost, remainder joined, count 2).
+// "a,b,c,d".rsplitn(3,',') -> ["d","c","a,b"] (len 3). 1+2+4+8 = 15.
+fn main() -> i32 {
+    let mut count = 0;
+    let mut first_is_d = 0;
+    let mut second_is_abc = 0;
+    for w in "a,b,c,d".rsplitn(2, ',') {
+        if count == 0 && w == "d" { first_is_d = 1; }         // rightmost piece yielded first
+        if count == 1 && w == "a,b,c" { second_is_abc = 1; }  // remainder NOT split further
+        count = count + 1;
+    }
+    let a = if count == 2 { 1 } else { 0 };          // limited to 2 pieces
+    let b = if first_is_d == 1 { 2 } else { 0 };     // reverse order
+    let c = if second_is_abc == 1 { 4 } else { 0 };  // joined remainder
+    let v: Vec<&str> = "a,b,c,d".rsplitn(3, ',').collect();  // ["d","c","a,b"]
+    let d = if v.len() == 3 { 8 } else { 0 };
+    a + b + c + d                                    // 15
+}

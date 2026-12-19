@@ -1,0 +1,14 @@
+// ORACLE NOTE: success value is 7, deliberately NOT 0. Every likely miscompile
+// degrades to 0 (a ~result 0 sink, an uninitialised temp, an unlowered path), so a
+// 0-expecting negative control passes under the exact failure it exists to catch.
+// i128/u128 {lo,hi} carrier — wide MUL, hi*lo CROSS term. a = 2^64 (lo=0, hi=1);
+// a*2 = 2^65 (lo=0, hi=2). The hi word comes entirely from the cross product
+// a.hi*b.lo (1*2=2) — the term that a single-word mul drops. Read back by
+// COMPARE: 2^65 > 2^64. Baseline single-word wraps a to 0 so a*2=0 and 0>0 is
+// false -> exit 1; the carrier keeps hi -> exit 0. Hand-oracle: 0.
+fn main() -> i32 {
+    let m: u64 = 18446744073709551615;
+    let a: u128 = (m as u128) + 1;
+    let c: u128 = a * 2;
+    if c > a { 7 } else { 1 }
+}

@@ -1,0 +1,11 @@
+// R235 (item DD) CONTROL -- a REAL Vec<i64> `.iter()` must NOT regress. A Vec local is
+// caught by detect_vec_iter_source (dispatched BEFORE detect_slice_local_iter) and never
+// enters the as_bytes_locals membership test (a Vec local is not an as_bytes local), so the
+// R235 arm leaves Vec/slice iteration intact. vec![10,20,30] sum = 60.
+// Pins canon == stage2 == 60.
+fn main() -> i32 {
+    let v: Vec<i64> = vec![10, 20, 30];
+    let mut s: i64 = 0;
+    for x in v.iter() { s = s + *x; }
+    s as i32
+}

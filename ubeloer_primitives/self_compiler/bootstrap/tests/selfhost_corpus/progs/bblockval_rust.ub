@@ -1,0 +1,12 @@
+// Gap 4a: a multi-statement BLOCK used as a struct field-init VALUE operand.
+struct S { a: i64, b: i64 }
+fn f(n: i64) -> i64 {
+    let s = S {
+        a: { let mut t: i64 = n; t = t + 1; t },
+        b: n * 2,
+    };
+    s.a + s.b
+}
+fn main() -> i32 {
+    f(5) as i32
+}

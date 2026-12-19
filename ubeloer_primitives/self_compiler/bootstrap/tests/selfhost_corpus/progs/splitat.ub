@@ -1,0 +1,9 @@
+// str.split_at(n) -> (&str, &str). Splits "hello" at byte index 2 into ("he","llo")
+// via emit_str_slice_call (the same __ubeloer_str_slice helper str.get uses). The
+// (String,String) lowered-place type reaches the `let (a,b)` bindings through the
+// tuple-propagation fallback so .len() routes to String::len. a.len()=2, b.len()=3.
+// Hand-oracle: 2*10 + 3 = 23.
+fn main() -> i32 {
+    let (a, b) = "hello".split_at(2);
+    (a.len() * 10 + b.len()) as i32
+}

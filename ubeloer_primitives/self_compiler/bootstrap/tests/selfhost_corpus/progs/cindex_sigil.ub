@@ -1,0 +1,13 @@
+// GATE-3 slice-6' twin (sigil): geti's body uses the new (index ...) operand form,
+// BYTE-IDENTICAL to cindex.ub's `a[1]` -> identical ELF. The sigil fn RECEIVES the array
+// by value via {params} and exercises ONLY subscript indexing; main + the array literal
+// [10,20,30] stay Rust (array-literal sigil form deferred). `(index a 1)` == `a[1]`
+// (Expr::Index(Path(a), Lit::Int(1))). a[1]=20 -> 20.
+{fn: geti}
+  {params}
+    @a :: [i32; 3] :
+  {/params}
+  @ret :: i32 :
+  ~result :: i32 : (index a 1)
+{/fn: geti}
+fn main() -> i32 { let a: [i32; 3] = [10, 20, 30]; geti(a) }

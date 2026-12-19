@@ -1,0 +1,6 @@
+// INVALID: enum struct-variant pattern binds field `bad`, which Shape::Rect does not declare.
+enum Shape { Dot, Rect { w: i64, h: i64 } }
+fn main() -> i32 {
+    let s = Shape::Rect { w: 3, h: 4 };
+    match s { Shape::Dot => 0, Shape::Rect { w, h, bad } => (w + h + bad) as i32 }
+}
