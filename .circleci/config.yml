@@ -5,7 +5,7 @@ jobs:
       - image: cimg/python:3.11@sha256:e4f32f2fd61277f7f7856dfeb92c9a266cfba10acdc7e83931b812a3c4a8c454
     steps:
       - checkout
-      - run: python3 -m pip install --require-hashes --only-binary=:all: -r tools/ci-requirements.txt
+      - run: "python3 -m pip install --require-hashes --only-binary=:all: -r tools/ci-requirements.txt"
       - run: bash tools/ci_check.sh inventory
       - run: bash tools/ci_check.sh proof
 workflows:
