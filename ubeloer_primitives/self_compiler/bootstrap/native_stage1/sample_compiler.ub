@@ -1114,9 +1114,21 @@ Exit codes: 5 = no input file argument (argc < 2), 10 = argv[1] null, 11 = canno
   @nbuf :: usize : (fcall ub_net_inject tbuf clen2)
   @nbuf_str :: &str : (cast nbuf &str)
   @clen3 :: usize : (call nbuf_str len)
+  // iterator Phase: native source-level stored split iterator module.
+  @itbuf :: usize : (fcall ub_iter_inject nbuf clen3)
+  @itbuf_str :: &str : (cast itbuf &str)
+  @clen4 :: usize : (call itbuf_str len)
+  // json Phase: native source-level JSON runtime module.
+  @jsbuf :: usize : (fcall ub_json_inject itbuf clen4)
+  @jsbuf_str :: &str : (cast jsbuf &str)
+  @clen5 :: usize : (call jsbuf_str len)
+  // regex Phase: native source-level regex runtime module.
+  @rxbuf :: usize : (fcall ub_regex_inject jsbuf clen5)
+  @rxbuf_str :: &str : (cast rxbuf &str)
+  @clen6 :: usize : (call rxbuf_str len)
 
   // Full compile pipeline (Pass 2.24b/e/k).
-  @pipeline_result :: i32 : (fcall compile_source nbuf clen3)
+  @pipeline_result :: i32 : (fcall compile_source rxbuf clen6)
   {flow: stmt}
     !kind : if
     !cond : (ne pipeline_result 0)

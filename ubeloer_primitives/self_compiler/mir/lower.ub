@@ -1488,6 +1488,17 @@
     {/arm}
   {/flow: result}
 {/fn: vec_generic_arg}
+// Len of a struct-fields vector passed from a HashMap/struct_fields iteration.
+// Explicit typed parameter keeps `.len()` on Vec layout; calling `.len()` directly
+// on a field-accessed aggregate value can lower to the identity scalar stub
+// (i64::len/String::len) and read the Vec pointer as a length.
+{fn: sf_fields_len}
+  {params}
+    @v :: &Vec<(String, Ty)> :
+  {/params}
+  @ret :: usize :
+  ~result (call v len)
+{/fn: sf_fields_len}
 // const-fold helpers for the §A const-fold-overflow rows (arith_ovf, shift_ovf). lit_int_opt
 // returns the i128 value of an integer literal (paren-stripped), else None. mir_int_range_bad
 // is the ≤32-bit range predicate shared shape with overflow_lit_u8 (kept a SEPARATE copy so the
@@ -2824,6 +2835,9 @@ pub {struct: FnLowerer}
           !cond : (eq (call (field path segments) len) 1)
           {then}
             @name (ref (field (index (field path segments) 0) ident))
+            @cname :: String : (call name clone)
+            @const_resolved :: String : (fcall ti_resolve_const_name (ref (field self type_ctx)) (ref cname))
+            @fn_resolved :: String : (fcall ti_resolve_fn_name (ref (field self type_ctx)) (ref cname))
             {flow: stmt}
               !kind : if
               !cond : (fcall str_eq_ub name "None")
@@ -2864,7 +2878,7 @@ pub {struct: FnLowerer}
               {body}
                 {flow: stmt}
                   !kind : if
-                  !cond : (fcall str_eq_ub (call (index (field (field self type_ctx) const_names) ci) as_str) (call name as_str))
+                  !cond : (fcall str_eq_ub (call (index (field (field self type_ctx) const_names) ci) as_str) (call const_resolved as_str))
                   {then}
                     @v :: i64 : (index (field (field self type_ctx) const_vals) ci)
                     @result (call self new_temp (fcall Ty::Path (call "usize" to_string) (new GenericArgs args (fcall Vec::new))))
@@ -2883,7 +2897,7 @@ pub {struct: FnLowerer}
               {body}
                 {flow: stmt}
                   !kind : if
-                  !cond : (fcall str_eq_ub (call (index (field (field self type_ctx) const_aggr_names) ai) as_str) (call name as_str))
+                  !cond : (fcall str_eq_ub (call (index (field (field self type_ctx) const_aggr_names) ai) as_str) (call const_resolved as_str))
                   {then}
                     @init_expr (call (index (field (field self type_ctx) const_aggr_exprs) ai) clone)
                     {flow: result}
@@ -2931,10 +2945,10 @@ pub {struct: FnLowerer}
             {/flow: stmt}
             {flow: result}
               !kind : if
-              !cond : (call (field self type_ctx) is_known_fn (call name as_str))
+              !cond : (call (field self type_ctx) is_known_fn (call fn_resolved as_str))
               {then}
                 @result (call self new_temp (fcall Ty::Path (call "usize" to_string) (new GenericArgs args (fcall Vec::new))))
-                !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local result projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Constant (fcall Const::Unevaluated (call name clone))))))
+                !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local result projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Constant (fcall Const::Unevaluated fn_resolved)))))
                 !return : (new Place local result projection (fcall Vec::new))
               {/then}
             {/flow: result}
@@ -2979,8 +2993,8 @@ pub {struct: FnLowerer}
                     !return : (new Place local ac_tmp projection (fcall Vec::new))
                   {/then}
                 {/flow: stmt}
-                @es (call (field (index (field path segments) 0) ident) clone)
-                @vs (call (field (index (field path segments) 1) ident) clone)
+                @es :: String : (fcall ti_enum_from_path (ref (field self type_ctx)) path)
+                @vs :: String : (call (field (index (field path segments) (sub (call (field path segments) len) 1)) ident) clone)
                 @no_args :: Vec<ast::Expr> : (fcall Vec::new)
                 @agg (call self try_lower_enum_variant_aggregate (ref es) (ref vs) (ref qualified) (ref no_args))
                 {flow: result}
@@ -2993,6 +3007,8 @@ pub {struct: FnLowerer}
                 {/flow: result}
               {/then}
             {/flow: stmt}
+            @q_const :: String : (fcall ti_resolve_const_name (ref (field self type_ctx)) (ref qualified))
+            @q_fn :: String : (fcall ti_resolve_fn_name (ref (field self type_ctx)) (ref qualified))
             {body}
               @qcn :: usize : (call (field (field self type_ctx) const_names) len)
               @qci :: usize : 0
@@ -3002,7 +3018,7 @@ pub {struct: FnLowerer}
                 {body}
                   {flow: stmt}
                     !kind : if
-                    !cond : (fcall str_eq_ub (call (index (field (field self type_ctx) const_names) qci) as_str) (call qualified as_str))
+                    !cond : (fcall str_eq_ub (call (index (field (field self type_ctx) const_names) qci) as_str) (call q_const as_str))
                     {then}
                       @qv :: i64 : (index (field (field self type_ctx) const_vals) qci)
                       @qresult (call self new_temp (fcall Ty::Path (call "usize" to_string) (new GenericArgs args (fcall Vec::new))))
@@ -3014,7 +3030,7 @@ pub {struct: FnLowerer}
                 {/body}
               {/flow: result}
             {/body}
-            @func_op (fcall Operand::Constant (fcall Const::Unevaluated qualified))
+            @func_op (fcall Operand::Constant (fcall Const::Unevaluated q_fn))
             @ty (call (field self type_ctx) fresh_infer)
             @result_ty (call (field self type_ctx) resolve (ref ty))
             @result (call self new_temp result_ty)
@@ -3058,7 +3074,8 @@ pub {struct: FnLowerer}
       !kind : if
       !cond : (and (eq (call (field path segments) len) 1) (lt (call self lookup_local (call (field (index (field path segments) 0) ident) as_str)) 0))
       {then}
-        @usname :: String : (call (field (index (field path segments) 0) ident) clone)
+        @usraw :: String : (call (field (index (field path segments) 0) ident) clone)
+        @usname :: String : (fcall ti_resolve_type_name (ref (field self type_ctx)) (ref usraw) (ref usraw) 1)
         {flow: stmt}
           !kind : iflet
           !pat : Some(usf)
@@ -7182,6 +7199,7 @@ pub {struct: FnLowerer}
                 ~result fn_name
               {/else}
             {/flow: fn_name}
+            !set fn_name : (fcall ti_resolve_fn_name (ref (field self type_ctx)) (call fn_name as_str))
             {flow: stmt}
               !kind : if
               !cond : (and (eq (call (field path segments) len) 1) (lt (call self lookup_local (call fn_name as_str)) 0))
@@ -7222,10 +7240,10 @@ pub {struct: FnLowerer}
             {/flow: stmt}
             {flow: stmt}
               !kind : if
-              !cond : (eq (call (field path segments) len) 2)
+              !cond : (ge (call (field path segments) len) 2)
               {then}
-                @es (call (field (index (field path segments) 0) ident) clone)
-                @vs (call (field (index (field path segments) 1) ident) clone)
+                @es :: String : (fcall ti_enum_from_path (ref (field self type_ctx)) path)
+                @vs :: String : (call (field (index (field path segments) (sub (call (field path segments) len) 1)) ident) clone)
                 @agg (call self try_lower_enum_variant_aggregate (ref es) (ref vs) (ref fn_name) args)
                 {flow: result}
                   !kind : iflet
@@ -10121,7 +10139,8 @@ pub {struct: FnLowerer}
             !kind : if
             !cond : (eq (call (field path segments) len) 1)
             {then}
-              ~result (call (field (index (field path segments) 0) ident) clone)
+              @nm :: String : (call (field (index (field path segments) 0) ident) clone)
+              ~result (fcall ti_resolve_fn_name (ref (field self type_ctx)) (ref nm))
             {/then}
             {else}
               ~result (fcall String::new)
@@ -17166,6 +17185,36 @@ pub {struct: FnLowerer}
       @args :: &Vec<ast::Expr> :
     {/params}
     @ret :: Place :
+    // Native source-level stored split iterator: split(d) on `s` in value position
+    // constructs the owned iterator state from the injected std module instead
+    // of falling through to a noop `split` method symbol. For-loop and terminal
+    // desugars are handled earlier in the parser/lowerer and never reach here.
+    {flow: stmt}
+      !kind : if
+      !cond : (and (and (fcall str_eq_ub method "split") (eq (call args len) 1)) (call self expr_is_str receiver))
+      {then}
+        @sp_arg0 :: &ast::Expr : (ref (index args 0))
+        @sp_is_char :: bool : (call self pat_is_char_lit sp_arg0)
+        @sp_fn :: String : (if sp_is_char (fcall String::from "__ub_std_iter::split_char") (fcall String::from "__ub_std_iter::split_str"))
+        @sp_args :: Vec<ast::Expr> : (mac vec (call receiver clone) (call sp_arg0 clone))
+        @sp_call :: ast::Expr : (fcall ast::Expr::Call (fcall Box::new (fcall mk_path_expr (call sp_fn as_str))) sp_args)
+        {flow: sp_lowered}
+          !kind : match
+          !scrut : (call self lower_expr (ref sp_call))
+          {arm}
+            !pat : Some(pl)
+            ~body : (return pl)
+          {/arm}
+          {arm}
+            !pat : None
+            {body}
+            {/body}
+          {/arm}
+        {/flow: sp_lowered}
+        @sp_fallback_ty :: Ty : (fcall Ty::Path (fcall String::from "__ub_std_iter::__UbSplitIter") (new GenericArgs args (fcall Vec::new)))
+        ~result (new Place local (call self new_temp sp_fallback_ty) projection (fcall Vec::new))
+      {/then}
+    {/flow: stmt}
     // 2026-09-27 root-fix lane: HashMap.get with a key ref'd into a heap
     // struct field missed because the intrinsic's value-vs-pointer heuristic
     // (cmp key,heap_end; jb skip-deref) reads an arena pointer's ADDRESS as the
@@ -19916,6 +19965,7 @@ pub {struct: FnLowerer}
           !cond : (and have_match (not ambiguous))
           {then}
             !set field_idx : found_idx
+            !set resolved : true
           {/then}
         {/flow: result}
       {/then}
@@ -20803,7 +20853,7 @@ pub {struct: FnLowerer}
         @fi :: usize : 0
         {flow: result}
           !kind : while
-          !cond : (lt fi (call fields len))
+          !cond : (lt fi (fcall sf_fields_len fields))
           {body}
             {flow: stmt}
               !kind : if
@@ -21934,20 +21984,41 @@ pub {struct: FnLowerer}
       @base :: &Option<Box<ast::Expr>> :
     {/params}
     @ret :: Place :
-    {flow: name}
+    @nseg :: usize : (call (field path segments) len)
+    @full_path :: String : (fcall String::new)
+    @pfi :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt pfi nseg)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (gt pfi 0)
+          {then}
+            !do : (call full_path push_str "::")
+          {/then}
+        {/flow: stmt}
+        !do : (call full_path push_str (call (field (index (field path segments) pfi) ident) as_str))
+        !set pfi : (add pfi 1)
+      {/body}
+    {/flow: stmt}
+    @last_name :: String : (fcall String::new)
+    @variant_nm :: String : (fcall String::new)
+    {flow: stmt}
       !kind : if
-      !cond : (not (call (field path segments) is_empty))
+      !cond : (ge nseg 1)
       {then}
-        ~result (call (field (index (field path segments) 0) ident) clone)
+        !set last_name : (call (field (index (field path segments) (sub nseg 1)) ident) clone)
+        !set variant_nm : (call (field (index (field path segments) (sub nseg 1)) ident) clone)
       {/then}
-      {else}
-        ~result (fcall String::new)
-      {/else}
-    {/flow: name}
+    {/flow: stmt}
+    @name :: String : (if (ge nseg 1) (fcall ti_resolve_type_name (ref (field self type_ctx)) (ref full_path) (ref last_name) nseg) (fcall String::new))
+    @enum_nm :: String : (if (ge nseg 2) (fcall ti_enum_from_path (ref (field self type_ctx)) path) (fcall String::new))
+    @enum_tag :: Option<usize> : (if (ge nseg 2) (call (field self type_ctx) lookup_variant_tag (call enum_nm as_str) (call variant_nm as_str)) None)
+    @struct_known :: bool : (match (call (field self type_ctx) struct_fields_get (ref name)) (arm Some(_) true) (arm None false))
     @_slit_ty :: ast::Type : (fcall ast::Type::Path (call path clone))
     !do : (fcall check_undef_annot_ty (ref _slit_ty) (refmut (field self type_ctx)))
     @field_places :: Vec<Option<Place>> : (call (call (call fields iter) map (closure f : (call self lower_expr (ref (field f value))))) collect)
-    @nseg :: usize : (call (field path segments) len)
     // §A type (rows type_structlit_field_str / type_structlit_field_int): reject a struct
     // literal `S { f: <lit> }` where a field's declared type and its VALUE have different
     // concrete scalar classes (`S{a:"oops"}` a:i32; `S{w:5}` w:String). Single-segment struct
@@ -22001,12 +22072,10 @@ pub {struct: FnLowerer}
       !kind : if
       !cond : (ge nseg 2)
       {then}
-        @enum_nm :: &String : (ref (field (index (field path segments) (sub nseg 2)) ident))
-        @variant_nm :: &String : (ref (field (index (field path segments) (sub nseg 1)) ident))
         {flow: result}
           !kind : iflet
           !pat : Some(tag)
-          !scrut : (call (field self type_ctx) lookup_variant_tag (call enum_nm as_str) (call variant_nm as_str))
+          !scrut : enum_tag
           {then}
             @payload_ops :: Vec<Operand> : (fcall variant_decl_order_ops (ref (field self type_ctx)) (call enum_nm as_str) (call variant_nm as_str) fields (ref field_places))
             @ops :: Vec<Operand> : (fcall Vec::new)
@@ -22043,6 +22112,18 @@ pub {struct: FnLowerer}
             !return : (new Place local etmp projection (fcall Vec::new))
           {/then}
         {/flow: result}
+      {/then}
+    {/flow: stmt}
+    // Visibility / resolution guard for qualified struct literals: a private
+    // struct from another module was renamed to its module-private symbol and
+    // is absent from the struct registry, so reject loudly instead of building
+    // an unregistered aggregate.
+    {flow: stmt}
+      !kind : if
+      !cond : (and (and (ge nseg 2) (not (call enum_tag is_some))) (not struct_known))
+      {then}
+        !do : (mac eprintln "ubeloer: error: private or unresolved struct type")
+        !do : (fcall exit_group 95)
       {/then}
     {/flow: stmt}
     @result_ty (fcall Ty::Path (call name clone) (new GenericArgs args (fcall Vec::new)))
@@ -22875,7 +22956,7 @@ pub {struct: FnLowerer}
         @fi :: usize : 0
         {flow: result}
           !kind : while
-          !cond : (lt fi (call fields len))
+          !cond : (lt fi (fcall sf_fields_len fields))
           {body}
             {flow: stmt}
               !kind : if
@@ -24040,7 +24121,7 @@ pub {struct: FnLowerer}
         @fi :: usize : 0
         {flow: result}
           !kind : while
-          !cond : (lt fi (call fields len))
+          !cond : (lt fi (fcall sf_fields_len fields))
           {body}
             {flow: stmt}
               !kind : if
@@ -27725,7 +27806,7 @@ pub {struct: FnLowerer}
             !kind : if
             !cond : (ge nseg 2)
             {then}
-              @enum_nm :: &String : (ref (field (index (field path segments) (sub nseg 2)) ident))
+              @enum_nm :: String : (fcall ti_enum_from_path (ref (field self type_ctx)) path)
               @variant_nm :: &String : (ref (field (index (field path segments) (sub nseg 1)) ident))
               {flow: stmt}
                 !kind : iflet
@@ -28407,9 +28488,9 @@ pub {struct: FnLowerer}
                 {flow: stmt}
                   !kind : iflet
                   !pat : Some(_pvtag)
-                  !scrut : (call (field self type_ctx) lookup_variant_tag (call (field (index (field tsp segments) (sub (call (field tsp segments) len) 2)) ident) as_str) (call (field (index (field tsp segments) (sub (call (field tsp segments) len) 1)) ident) as_str))
+                  !scrut : (call (field self type_ctx) lookup_variant_tag (call (fcall ti_enum_from_path (ref (field self type_ctx)) tsp) as_str) (call (field (index (field tsp segments) (sub (call (field tsp segments) len) 1)) ident) as_str))
                   {then}
-                    @pv_arity :: usize : (call (call (field self type_ctx) lookup_variant_field_tys (call (field (index (field tsp segments) (sub (call (field tsp segments) len) 2)) ident) as_str) (call (field (index (field tsp segments) (sub (call (field tsp segments) len) 1)) ident) as_str)) len)
+                    @pv_arity :: usize : (call (call (field self type_ctx) lookup_variant_field_tys (call (fcall ti_enum_from_path (ref (field self type_ctx)) tsp) as_str) (call (field (index (field tsp segments) (sub (call (field tsp segments) len) 1)) ident) as_str)) len)
                     @has_rest :: bool : false
                     {flow: stmt}
                       !kind : for
@@ -30002,7 +30083,7 @@ pub {struct: FnLowerer}
             !cond : (ge (call (field path segments) len) 2)
             {then}
               @nseg (call (field path segments) len)
-              @enum_name (ref (field (index (field path segments) (sub nseg 2)) ident))
+              @enum_name :: String : (fcall ti_enum_from_path (ref (field self type_ctx)) path)
               @variant_name (ref (field (index (field path segments) (sub nseg 1)) ident))
               @evtn :: usize : (call (field (field self type_ctx) evt_variant) len)
               @evtag :: i64 : (neg 1)
@@ -30128,7 +30209,7 @@ pub {struct: FnLowerer}
             !cond : (ge (call (field path segments) len) 2)
             {then}
               @nseg (call (field path segments) len)
-              @enum_name (ref (field (index (field path segments) (sub nseg 2)) ident))
+              @enum_name :: String : (fcall ti_enum_from_path (ref (field self type_ctx)) path)
               @variant_name (ref (field (index (field path segments) (sub nseg 1)) ident))
               @evtn :: usize : (call (field (field self type_ctx) evt_variant) len)
               @evtag :: i64 : (neg 1)
@@ -30254,7 +30335,7 @@ pub {struct: FnLowerer}
             !cond : (ge (call (field path segments) len) 2)
             {then}
               @nseg (call (field path segments) len)
-              @enum_name (ref (field (index (field path segments) (sub nseg 2)) ident))
+              @enum_name :: String : (fcall ti_enum_from_path (ref (field self type_ctx)) path)
               @variant_name (ref (field (index (field path segments) (sub nseg 1)) ident))
               @evtn :: usize : (call (field (field self type_ctx) evt_variant) len)
               @evtag :: i64 : (neg 1)
@@ -34228,7 +34309,7 @@ pub {struct: FnLowerer}
         !return : None
       {/then}
     {/flow: stmt}
-    @enum_name (ref (field (index (field path segments) (sub nseg 2)) ident))
+    @enum_name :: String : (fcall ti_enum_from_path (ref (field self type_ctx)) path)
     @variant_name (ref (field (index (field path segments) (sub nseg 1)) ident))
     @field_tys (call (field self type_ctx) lookup_variant_field_tys (call enum_name as_str) (call variant_name as_str))
     {flow: stmt}
@@ -34956,7 +35037,7 @@ pub {struct: FnLowerer}
             !kind : if
             !cond : (ge nseg 2)
             {then}
-              @enum_nm :: &String : (ref (field (index (field path segments) (sub nseg 2)) ident))
+              @enum_nm :: String : (fcall ti_enum_from_path (ref (field self type_ctx)) path)
               @variant_nm :: &String : (ref (field (index (field path segments) (sub nseg 1)) ident))
               {flow: result}
                 !kind : if
@@ -36053,6 +36134,7 @@ pub {fn: lower_crate}
     !pat : item
     !iter : items
     {body}
+      !set (field type_ctx current_module) : (fcall ti_item_module_prefix item)
       !do : (fcall pre_register_item item (refmut type_ctx))
     {/body}
   {/flow: stmt}
@@ -36061,6 +36143,7 @@ pub {fn: lower_crate}
     !pat : item
     !iter : items
     {body}
+      !set (field type_ctx current_module) : (fcall ti_item_module_prefix item)
       !do : (fcall register_use_aliases item (refmut type_ctx))
     {/body}
   {/flow: stmt}
@@ -36070,6 +36153,7 @@ pub {fn: lower_crate}
     !pat : item
     !iter : items
     {body}
+      !set (field type_ctx current_module) : (fcall ti_item_module_prefix item)
       {flow: result}
         !kind : match
         !scrut : (fcall lower_item item (refmut type_ctx) (refmut pending))
@@ -36092,6 +36176,7 @@ pub {fn: lower_crate}
     !cond : (lt pdi (call pending len))
     {body}
       @it :: ast::ItemFn : (call (index pending pdi) clone)
+      !set (field type_ctx current_module) : (fcall ti_module_from_qualified (call (field it name) as_str))
       @cl_fn (fcall lower_fn_item (ref it) (refmut type_ctx) (ref empty_cl) (refmut pending))
       !do : (call mir_items push (fcall MirItem::Fn cl_fn))
       !set pdi : (add pdi 1)
@@ -36545,8 +36630,44 @@ pub {fn: lower_crate}
       !return
     {/then}
   {/flow: stmt}
+  // Crate-root `use crate::...` / `use self::...` in a crate with no `mod` items
+  // bypasses flatten_modules, so strip the root qualifier here before resolving.
+  {flow: stmt}
+    !kind : if
+    !cond : (and (gt (call segs len) 1) (or (fcall str_eq_ub (call (index segs 0) as_str) "crate") (fcall str_eq_ub (call (index segs 0) as_str) "self")))
+    {then}
+      @stripped :: Vec<String> : (fcall Vec::new)
+      @sti :: usize : 1
+      {flow: stmt}
+        !kind : while
+        !cond : (lt sti (call segs len))
+        {body}
+          !do : (call stripped push (call (index segs sti) clone))
+          !set sti : (add sti 1)
+        {/body}
+      {/flow: stmt}
+      !set segs : stripped
+    {/then}
+  {/flow: stmt}
   @imported :: String : (call (index segs (sub (call segs len) 1)) clone)
   @bound :: String : (match (ref (field use_node alias)) (arm Some(a) (call a clone)) (arm None (call imported clone)))
+  @import_full :: String : (fcall String::new)
+  @ifq :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt ifq (call segs len))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (gt ifq 0)
+        {then}
+          !do : (call import_full push_str "::")
+        {/then}
+      {/flow: stmt}
+      !do : (call import_full push_str (call (index segs ifq) as_str))
+      !set ifq : (add ifq 1)
+    {/body}
+  {/flow: stmt}
   // FUNCTION use-alias. A module fn is hoisted (zzz_usermod_flatten) to a
   // QUALIFIED top-level symbol `m::f`, so a `use m::f;` must alias the BARE name
   // `bound` -> the qualified symbol so an UNQUALIFIED call `f(...)` resolves to
@@ -36559,7 +36680,7 @@ pub {fn: lower_crate}
   // deferred), so no existing resolution is ever redirected.
   {flow: stmt}
     !kind : if
-    !cond : (gt (call segs len) 1)
+    !cond : (gt (call segs len) 0)
     {then}
       @qualified :: String : (fcall String::new)
       @qi :: usize : 0
@@ -36578,9 +36699,17 @@ pub {fn: lower_crate}
           !set qi : (add qi 1)
         {/body}
       {/flow: stmt}
+      @alias_target (call qualified clone)
       {flow: stmt}
         !kind : if
-        !cond : (call (field ctx fn_registry) contains_key (ref qualified))
+        !cond : (and (not (call (field ctx fn_registry) contains_key (ref alias_target))) (call (field ctx fn_registry) contains_key (ref imported)))
+        {then}
+          !set alias_target : (call imported clone)
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (call (field ctx fn_registry) contains_key (ref alias_target))
         {then}
           @bound_is_free :: bool : false
           @ffi :: usize : 0
@@ -36602,30 +36731,52 @@ pub {fn: lower_crate}
             !kind : if
             !cond : (not bound_is_free)
             {then}
-              !do : (call ctx record_use_fn_alias (call bound clone) (call qualified clone))
+              !do : (call ctx record_use_fn_alias (call bound clone) (call alias_target clone))
             {/then}
           {/flow: stmt}
         {/then}
       {/flow: stmt}
     {/then}
   {/flow: stmt}
+  // CONST use-alias: bring a module const/const-aggregate into the bare scope.
   {flow: stmt}
     !kind : if
-    !cond : (fcall str_eq_ub (ref bound) (ref imported))
+    !cond : (gt (call segs len) 0)
+    {then}
+      @const_target (call import_full clone)
+      {flow: stmt}
+        !kind : if
+        !cond : (and (not (call ctx const_name_exists (call const_target as_str))) (call ctx const_name_exists (call imported as_str)))
+        {then}
+          !set const_target : (call imported clone)
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (and (call ctx const_name_exists (call const_target as_str)) (not (call ctx const_name_exists (call bound as_str))))
+        {then}
+          !do : (call ctx record_use_fn_alias (call bound clone) (call const_target clone))
+        {/then}
+      {/flow: stmt}
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (and (fcall str_eq_ub (ref bound) (ref imported)) (eq (call segs len) 1))
     {then}
       !return
     {/then}
   {/flow: stmt}
   {flow: ev}
     !kind : match
-    !scrut : (call (field ctx enum_variants) get (ref imported))
+    !scrut : (call (field ctx enum_variants) get (ref import_full))
     {arm}
       !pat : Some(v)
       ~body : (fcall Some (call v clone))
     {/arm}
     {arm}
       !pat : None
-      ~body : None
+      ~body : (match (call (field ctx enum_variants) get (ref imported)) (arm Some(v2) (fcall Some (call v2 clone))) (arm None None))
     {/arm}
   {/flow: ev}
   {flow: stmt}
@@ -36663,14 +36814,14 @@ pub {fn: lower_crate}
   {/flow: stmt}
   {flow: sf}
     !kind : match
-    !scrut : (call (field ctx struct_fields) get (ref imported))
+    !scrut : (call (field ctx struct_fields) get (ref import_full))
     {arm}
       !pat : Some(f)
       ~body : (fcall Some (call f clone))
     {/arm}
     {arm}
       !pat : None
-      ~body : None
+      ~body : (match (call (field ctx struct_fields) get (ref imported)) (arm Some(f2) (fcall Some (call f2 clone))) (arm None None))
     {/arm}
   {/flow: sf}
   {flow: stmt}
@@ -36694,16 +36845,119 @@ pub {fn: lower_crate}
       {/body}
     {/arm}
   {/flow: stmt}
+  // Namespace alias: `use path::module as alias;` (or a bare module import
+  // differing from its last segment). Only recorded when no item binding with
+  // this name was installed, so item aliases keep their item semantics.
+  {flow: stmt}
+    !kind : if
+    !cond : (and (not (fcall str_eq_ub (ref bound) (ref imported))) (not (call (field ctx type_registry) contains_key (ref bound))))
+    {then}
+      @bound_fn_alias (call ctx lookup_use_fn_alias (call bound as_str))
+      @can_ns :: bool : true
+      {flow: stmt}
+        !kind : if
+        !cond : (call (field ctx struct_fields) contains_key (ref bound))
+        {then}
+          !set can_ns : false
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (call (field ctx enum_variants) contains_key (ref bound))
+        {then}
+          !set can_ns : false
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (call (field ctx fn_registry) contains_key (ref import_full))
+        {then}
+          !set can_ns : false
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (call (field ctx fn_registry) contains_key (ref imported))
+        {then}
+          !set can_ns : false
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (call (field ctx struct_fields) contains_key (ref import_full))
+        {then}
+          !set can_ns : false
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (call (field ctx struct_fields) contains_key (ref imported))
+        {then}
+          !set can_ns : false
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (call (field ctx enum_variants) contains_key (ref import_full))
+        {then}
+          !set can_ns : false
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (call (field ctx enum_variants) contains_key (ref imported))
+        {then}
+          !set can_ns : false
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (call (field ctx type_registry) contains_key (ref import_full))
+        {then}
+          !set can_ns : false
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (call (field ctx type_registry) contains_key (ref imported))
+        {then}
+          !set can_ns : false
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (call bound_fn_alias is_some)
+        {then}
+          !set can_ns : false
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (call (field ctx fn_registry) contains_key (ref bound))
+        {then}
+          !set can_ns : false
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : can_ns
+        {then}
+          !do : (call (field ctx mod_alias_from) push (call bound clone))
+          !do : (call (field ctx mod_alias_to) push (call import_full clone))
+        {/then}
+      {/flow: stmt}
+    {/then}
+  {/flow: stmt}
   {flow: tr}
     !kind : match
-    !scrut : (call (field ctx type_registry) get (ref imported))
+    !scrut : (call (field ctx type_registry) get (ref import_full))
     {arm}
       !pat : Some(t)
       ~body : (fcall Some (call t clone))
     {/arm}
     {arm}
       !pat : None
-      ~body : None
+      ~body : (match (call (field ctx type_registry) get (ref imported)) (arm Some(t2) (fcall Some (call t2 clone))) (arm None None))
     {/arm}
   {/flow: tr}
   {flow: result}

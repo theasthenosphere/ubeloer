@@ -193,6 +193,336 @@
   {/flow: stmt}
 {/fn: usermod_collision_guard}
 
+// usermod_decl_name: canonical flattened name for a declaration in external module
+// `prefix`. Public declarations expose `prefix::name`; private declarations are
+// module-private (`prefix::__ub_priv_name`) so external qualified references fail
+// to resolve while same-module references resolve via the module-context helpers.
+{fn: usermod_decl_name}
+  {params}
+    @prefix :: &String :
+    @name :: &String :
+    @is_pub :: bool :
+  {/params}
+  @ret :: String :
+  {flow: stmt}
+    !kind : if
+    !cond : is_pub
+    {then}
+      !return : (fcall usermod_join_qual prefix name)
+    {/then}
+  {/flow: stmt}
+  @tmp :: String : (fcall String::from "__ub_priv_")
+  !do : (call tmp push_str (call name as_str))
+  ~result (fcall usermod_join_qual prefix (ref tmp))
+{/fn: usermod_decl_name}
+
+{fn: usermod_parent_prefix}
+  {params}
+    @name :: &String :
+  {/params}
+  @ret :: String :
+  @out :: String : (fcall String::new)
+  @bs (call name as_bytes)
+  @n :: usize : (call name len)
+  @last :: i64 : 0 - 1
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt (add i 1) n)
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (and (eq (index bs i) 58) (eq (index bs (add i 1)) 58))
+        {then}
+          !set last : (cast i i64)
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (lt last 0)
+    {then}
+      !return : out
+    {/then}
+  {/flow: stmt}
+  @j :: usize : 0
+  @lim :: usize : (cast last usize)
+  {flow: stmt}
+    !kind : while
+    !cond : (lt j lim)
+    {body}
+      !do : (call out push (cast (index bs j) char))
+      !set j : (add j 1)
+    {/body}
+  {/flow: stmt}
+  ~result out
+{/fn: usermod_parent_prefix}
+
+// usermod_name_matches: match an item's current name against raw `nm` or either
+// canonical module-qualified form. Flatten runs in place (clone is identity for
+// many AST nodes), so a struct declared earlier in the same module may already
+// carry its flattened name when a later impl is qualified.
+{fn: usermod_name_matches}
+  {params}
+    @cur :: &String :
+    @nm :: &String :
+    @mname :: &String :
+  {/params}
+  @ret :: bool :
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall usermod_names_eq cur nm)
+    {then}
+      !return : true
+    {/then}
+  {/flow: stmt}
+  @pubn :: String : (fcall usermod_join_qual mname nm)
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall usermod_names_eq cur (ref pubn))
+    {then}
+      !return : true
+    {/then}
+  {/flow: stmt}
+  @privn :: String : (fcall usermod_decl_name mname nm false)
+  ~result (fcall usermod_names_eq cur (ref privn))
+{/fn: usermod_name_matches}
+
+// usermod_find_vis_state: locate a type declaration in a module's item list.
+// 1 = public, 0 = private, -1 = not declared here (global/imported type).
+{fn: usermod_find_vis_state}
+  {params}
+    @inner :: &Vec<ast::Item> :
+    @nm :: &String :
+    @mname :: &String :
+  {/params}
+  @ret :: i32 :
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call inner len))
+    {body}
+      {flow: stmt}
+        !kind : match
+        !scrut : (ref (index inner i))
+        {arm}
+          !pat : ast::Item::Struct(s)
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (fcall usermod_name_matches (ref (field s name)) nm mname)
+              {then}
+                {flow: result}
+                  !kind : if
+                  !cond : (field (field s vis) is_pub)
+                  {then}
+                    !return : 1
+                  {/then}
+                  {else}
+                    !return : 0
+                  {/else}
+                {/flow: result}
+              {/then}
+            {/flow: stmt}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : ast::Item::Enum(e)
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (fcall usermod_name_matches (ref (field e name)) nm mname)
+              {then}
+                {flow: result}
+                  !kind : if
+                  !cond : (field (field e vis) is_pub)
+                  {then}
+                    !return : 1
+                  {/then}
+                  {else}
+                    !return : 0
+                  {/else}
+                {/flow: result}
+              {/then}
+            {/flow: stmt}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : ast::Item::Type(t)
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (fcall usermod_name_matches (ref (field t name)) nm mname)
+              {then}
+                {flow: result}
+                  !kind : if
+                  !cond : (field (field t vis) is_pub)
+                  {then}
+                    !return : 1
+                  {/then}
+                  {else}
+                    !return : 0
+                  {/else}
+                {/flow: result}
+              {/then}
+            {/flow: stmt}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : _
+          {body}
+          {/body}
+        {/arm}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result (0 - 1)
+{/fn: usermod_find_vis_state}
+
+{fn: usermod_qualify_impl_type}
+  {params}
+    @ty :: &ast::Type :
+    @mname :: &String :
+    @inner :: &Vec<ast::Item> :
+  {/params}
+  @ret :: ast::Type :
+  {flow: stmt}
+    !kind : iflet
+    !pat : ast::Type::Path(p)
+    !scrut : ty
+    {then}
+      @np :: ast::Path : (call p clone)
+      {flow: stmt}
+        !kind : if
+        !cond : (eq (call (field np segments) len) 1)
+        {then}
+          @snm :: String : (call (field (index (field np segments) 0) ident) clone)
+          @st :: i32 : (fcall usermod_find_vis_state inner (ref snm) mname)
+          {flow: stmt}
+            !kind : if
+            !cond : (ge st 0)
+            {then}
+              @pubv :: bool : (eq st 1)
+              @canon :: String : (fcall usermod_decl_name mname (ref snm) pubv)
+              !set (field (index (field np segments) 0) ident) : canon
+            {/then}
+          {/flow: stmt}
+        {/then}
+      {/flow: stmt}
+      !return : (fcall ast::Type::Path np)
+    {/then}
+  {/flow: stmt}
+  ~result (call ty clone)
+{/fn: usermod_qualify_impl_type}
+
+{fn: usermod_rewrite_use}
+  {params}
+    @u :: &ast::ItemUse :
+    @mname :: &String :
+  {/params}
+  @ret :: ast::ItemUse :
+  @nu :: ast::ItemUse : (call u clone)
+  {flow: stmt}
+    !kind : iflet
+    !pat : Some(p)
+    !scrut : (ref (field u path))
+    {then}
+      {flow: stmt}
+        !kind : if
+        !cond : (gt (call (field p segments) len) 0)
+        {then}
+          @first :: String : (call (field (index (field p segments) 0) ident) clone)
+          @np :: ast::Path : (call p clone)
+          @drop_first :: bool : false
+          @repl :: String : (fcall String::new)
+          @use_repl :: bool : false
+          {flow: stmt}
+            !kind : if
+            !cond : (fcall str_eq_ub (call first as_str) "crate")
+            {then}
+              !set drop_first : true
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : (fcall str_eq_ub (call first as_str) "self")
+            {then}
+              {flow: stmt}
+                !kind : if
+                !cond : (call mname is_empty)
+                {then}
+                  !set drop_first : true
+                {/then}
+                {else}
+                  !set repl : (call mname clone)
+                  !set use_repl : true
+                {/else}
+              {/flow: stmt}
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : (fcall str_eq_ub (call first as_str) "super")
+            {then}
+              @par :: String : (fcall usermod_parent_prefix mname)
+              {flow: stmt}
+                !kind : if
+                !cond : (call mname is_empty)
+                {then}
+                  !do : (mac eprintln "ubeloer: error: super:: import at crate root")
+                  !do : (fcall exit_group 95)
+                {/then}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : if
+                !cond : (call par is_empty)
+                {then}
+                  !set drop_first : true
+                {/then}
+                {else}
+                  !set repl : par
+                  !set use_repl : true
+                {/else}
+              {/flow: stmt}
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : drop_first
+            {then}
+              @ns :: Vec<ast::PathSegment> : (fcall Vec::new)
+              @di :: usize : 1
+              {flow: stmt}
+                !kind : while
+                !cond : (lt di (call (field p segments) len))
+                {body}
+                  !do : (call ns push (call (index (field p segments) di) clone))
+                  !set di : (add di 1)
+                {/body}
+              {/flow: stmt}
+              !set (field np segments) : ns
+            {/then}
+            {else}
+              {flow: stmt}
+                !kind : if
+                !cond : use_repl
+                {then}
+                  !set (field (index (field np segments) 0) ident) : repl
+                {/then}
+              {/flow: stmt}
+            {/else}
+          {/flow: stmt}
+          !set (field nu path) : (fcall Some np)
+        {/then}
+      {/flow: stmt}
+    {/then}
+  {/flow: stmt}
+  ~result nu
+{/fn: usermod_rewrite_use}
+
 // flatten_modules: ONE flattening pass. Every non-mod item passes through
 // unchanged; each top-level `mod m { ... }` is replaced by its fns renamed under
 // `m::`, and any NESTED `mod b` inside it is re-emitted as a top-level `mod`
@@ -222,35 +552,117 @@
             !pat : Some(inner)
             !scrut : (ref (field m items))
             {then}
+              @mname :: &String : (ref (field m name))
               @j :: usize : 0
               {flow: stmt}
                 !kind : while
                 !cond : (lt j (call inner len))
                 {body}
                   {flow: stmt}
-                    !kind : iflet
-                    !pat : ast::Item::Fn(f)
+                    !kind : match
                     !scrut : (ref (index inner j))
-                    {then}
-                      @nf :: ast::ItemFn : (call f clone)
-                      !set (field nf name) : (fcall usermod_join_qual (ref (field m name)) (ref (field f name)))
-                      !do : (call out push (fcall ast::Item::Fn nf))
-                    {/then}
-                    {else}
-                      {flow: stmt}
-                        !kind : iflet
-                        !pat : ast::Item::Mod(im)
-                        !scrut : (ref (index inner j))
-                        {then}
-                          @nm :: ast::ItemMod : (call im clone)
-                          !set (field nm name) : (fcall usermod_join_qual (ref (field m name)) (ref (field im name)))
-                          !do : (call out push (fcall ast::Item::Mod nm))
-                        {/then}
-                        {else}
-                          !do : (call out push (call (index inner j) clone))
-                        {/else}
-                      {/flow: stmt}
-                    {/else}
+                    {arm}
+                      !pat : ast::Item::Fn(f)
+                      {body}
+                        @nf :: ast::ItemFn : (call f clone)
+                        !set (field nf name) : (fcall usermod_decl_name mname (ref (field f name)) (field (field f vis) is_pub))
+                        !do : (call out push (fcall ast::Item::Fn nf))
+                      {/body}
+                    {/arm}
+                    {arm}
+                      !pat : ast::Item::Struct(s)
+                      {body}
+                        @ns :: ast::ItemStruct : (call s clone)
+                        !set (field ns name) : (fcall usermod_decl_name mname (ref (field s name)) (field (field s vis) is_pub))
+                        !do : (call out push (fcall ast::Item::Struct ns))
+                      {/body}
+                    {/arm}
+                    {arm}
+                      !pat : ast::Item::Enum(e)
+                      {body}
+                        @ne :: ast::ItemEnum : (call e clone)
+                        !set (field ne name) : (fcall usermod_decl_name mname (ref (field e name)) (field (field e vis) is_pub))
+                        !do : (call out push (fcall ast::Item::Enum ne))
+                      {/body}
+                    {/arm}
+                    {arm}
+                      !pat : ast::Item::Const(c)
+                      {body}
+                        @nc :: ast::ItemConst : (call c clone)
+                        !set (field nc name) : (fcall usermod_decl_name mname (ref (field c name)) (field (field c vis) is_pub))
+                        !do : (call out push (fcall ast::Item::Const nc))
+                      {/body}
+                    {/arm}
+                    {arm}
+                      !pat : ast::Item::Static(st)
+                      {body}
+                        @nst :: ast::ItemStatic : (call st clone)
+                        !set (field nst name) : (fcall usermod_decl_name mname (ref (field st name)) (field (field st vis) is_pub))
+                        !do : (call out push (fcall ast::Item::Static nst))
+                      {/body}
+                    {/arm}
+                    {arm}
+                      !pat : ast::Item::Type(t)
+                      {body}
+                        @nt :: ast::ItemType : (call t clone)
+                        !set (field nt name) : (fcall usermod_decl_name mname (ref (field t name)) (field (field t vis) is_pub))
+                        !do : (call out push (fcall ast::Item::Type nt))
+                      {/body}
+                    {/arm}
+                    {arm}
+                      !pat : ast::Item::Trait(tr)
+                      {body}
+                        @ntr :: ast::ItemTrait : (call tr clone)
+                        !set (field ntr name) : (fcall usermod_decl_name mname (ref (field tr name)) (field (field tr vis) is_pub))
+                        !do : (call out push (fcall ast::Item::Trait ntr))
+                      {/body}
+                    {/arm}
+                    {arm}
+                      !pat : ast::Item::ExternFn(ef)
+                      {body}
+                        @nef :: ast::ItemExternFn : (call ef clone)
+                        !set (field nef name) : (fcall usermod_decl_name mname (ref (field ef name)) (field (field ef vis) is_pub))
+                        !do : (call out push (fcall ast::Item::ExternFn nef))
+                      {/body}
+                    {/arm}
+                    {arm}
+                      !pat : ast::Item::ExternStatic(es)
+                      {body}
+                        @nes :: ast::ItemExternStatic : (call es clone)
+                        !set (field nes name) : (fcall usermod_decl_name mname (ref (field es name)) (field (field es vis) is_pub))
+                        !do : (call out push (fcall ast::Item::ExternStatic nes))
+                      {/body}
+                    {/arm}
+                    {arm}
+                      !pat : ast::Item::Impl(im)
+                      {body}
+                        @ni :: ast::ItemImpl : (call im clone)
+                        @qst :: ast::Type : (fcall usermod_qualify_impl_type (ref (field im self_type)) mname inner)
+                        !set (field ni self_type) : (fcall Box::new qst)
+                        !do : (call out push (fcall ast::Item::Impl ni))
+                      {/body}
+                    {/arm}
+                    {arm}
+                      !pat : ast::Item::Mod(im)
+                      {body}
+                        @nm :: ast::ItemMod : (call im clone)
+                        !set (field nm name) : (fcall usermod_join_qual mname (ref (field im name)))
+                        !do : (call out push (fcall ast::Item::Mod nm))
+                      {/body}
+                    {/arm}
+                    {arm}
+                      !pat : ast::Item::Use(u)
+                      {body}
+                        @nu :: ast::ItemUse : (fcall usermod_rewrite_use u mname)
+                        !do : (call out push (fcall ast::Item::Use nu))
+                      {/body}
+                    {/arm}
+                    {arm}
+                      !pat : _
+                      {body}
+                        !do : (call out push (call (index inner j) clone))
+                      {/body}
+                    {/arm}
                   {/flow: stmt}
                   !set j : (add j 1)
                 {/body}
@@ -259,7 +671,24 @@
           {/flow: stmt}
         {/then}
         {else}
-          !do : (call out push (call (index items i) clone))
+          @empty_mod :: String : (fcall String::new)
+          {flow: stmt}
+            !kind : match
+            !scrut : (ref (index items i))
+            {arm}
+              !pat : ast::Item::Use(u)
+              {body}
+                @nu :: ast::ItemUse : (fcall usermod_rewrite_use u (ref empty_mod))
+                !do : (call out push (fcall ast::Item::Use nu))
+              {/body}
+            {/arm}
+            {arm}
+              !pat : _
+              {body}
+                !do : (call out push (call (index items i) clone))
+              {/body}
+            {/arm}
+          {/flow: stmt}
         {/else}
       {/flow: stmt}
       !set i : (add i 1)
@@ -501,6 +930,23 @@
   ~result false
 {/fn: usermod_vec_contains}
 
+{fn: usermod_file_exists}
+  {params}
+    @p :: usize :
+  {/params}
+  @ret :: bool :
+  @fd :: i32 : (fcall sys_open p 0 0)
+  {flow: stmt}
+    !kind : if
+    !cond : (lt fd 0)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  !do : (fcall sys_close fd)
+  ~result true
+{/fn: usermod_file_exists}
+
 {fn: usermod_resolve_external_pass}
   {params}
     @items :: &Vec<ast::Item> :
@@ -530,23 +976,42 @@
               @rel :: String : (fcall usermod_qual_to_relpath (ref (field m name)))
               @cand1 :: String : (fcall usermod_build_mod_path base_dir (ref rel) false)
               @cstr1 :: usize : (fcall usermod_string_to_cstr (ref cand1))
-              @ast_ptr :: usize : (fcall parse_mod_file_to_ast_ptr cstr1)
-              @chosen :: String : cand1
+              @cand2 :: String : (fcall usermod_build_mod_path base_dir (ref rel) true)
+              @cstr2 :: usize : (fcall usermod_string_to_cstr (ref cand2))
+              @e1 :: bool : (fcall usermod_file_exists cstr1)
+              @e2 :: bool : (fcall usermod_file_exists cstr2)
               {flow: stmt}
                 !kind : if
-                !cond : (eq ast_ptr 0)
+                !cond : (and e1 e2)
                 {then}
-                  @cand2 :: String : (fcall usermod_build_mod_path base_dir (ref rel) true)
-                  @cstr2 :: usize : (fcall usermod_string_to_cstr (ref cand2))
-                  !set ast_ptr : (fcall parse_mod_file_to_ast_ptr cstr2)
-                  !set chosen : cand2
+                  !do : (mac eprintln "ubeloer: error: ambiguous module source (both .ub and /mod.ub exist)")
+                  !do : (fcall exit_group 94)
                 {/then}
               {/flow: stmt}
               {flow: stmt}
                 !kind : if
-                !cond : (eq ast_ptr 0)
+                !cond : (and (not e1) (not e2))
                 {then}
                   !do : (mac eprintln "ubeloer: error: module file not found")
+                  !do : (fcall exit_group 91)
+                {/then}
+              {/flow: stmt}
+              @chosen :: String : cand1
+              @cstr_chosen :: usize : cstr1
+              {flow: stmt}
+                !kind : if
+                !cond : e2
+                {then}
+                  !set chosen : cand2
+                  !set cstr_chosen : cstr2
+                {/then}
+              {/flow: stmt}
+              @ast_ptr :: usize : (fcall parse_mod_file_to_ast_ptr cstr_chosen)
+              {flow: stmt}
+                !kind : if
+                !cond : (eq ast_ptr 0)
+                {then}
+                  !do : (mac eprintln "ubeloer: error: module file unreadable")
                   !do : (fcall exit_group 91)
                 {/then}
               {/flow: stmt}
@@ -574,7 +1039,24 @@
           {/flow: stmt}
         {/then}
         {else}
-          !do : (call out push (call (index items i) clone))
+          @empty_mod :: String : (fcall String::new)
+          {flow: stmt}
+            !kind : match
+            !scrut : (ref (index items i))
+            {arm}
+              !pat : ast::Item::Use(u)
+              {body}
+                @nu :: ast::ItemUse : (fcall usermod_rewrite_use u (ref empty_mod))
+                !do : (call out push (fcall ast::Item::Use nu))
+              {/body}
+            {/arm}
+            {arm}
+              !pat : _
+              {body}
+                !do : (call out push (call (index items i) clone))
+              {/body}
+            {/arm}
+          {/flow: stmt}
         {/else}
       {/flow: stmt}
       !set i : (add i 1)

@@ -1,0 +1,145 @@
+// Capability: pure (native source-level iterator state)
+// Stored split/chars iterators; source module for std::iter semantics.
+
+pub struct __UbSplitIter {
+    items: Vec<String>,
+    idx: usize,
+}
+
+impl __UbSplitIter {
+    pub fn next(&mut self) -> Option<String> {
+        if self.idx >= self.items.len() {
+            return None;
+        }
+        let item: String = self.items[self.idx].clone();
+        self.idx = self.idx + 1;
+        Some(item)
+    }
+    pub fn count(&self) -> usize {
+        self.items.len() - self.idx
+    }
+    pub fn collect(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let mut i: usize = self.idx;
+        while i < self.items.len() {
+            out.push(self.items[i].clone());
+            i = i + 1;
+        }
+        out
+    }
+}
+
+pub struct __UbCharsIter {
+    items: Vec<char>,
+    idx: usize,
+}
+
+impl __UbCharsIter {
+    pub fn next(&mut self) -> Option<char> {
+        if self.idx >= self.items.len() {
+            return None;
+        }
+        let c: char = self.items[self.idx];
+        self.idx = self.idx + 1;
+        Some(c)
+    }
+    pub fn count(&self) -> usize {
+        self.items.len() - self.idx
+    }
+}
+
+pub fn split_str(src: &str, delim: &str) -> __UbSplitIter {
+    let mut items: Vec<String> = Vec::new();
+    let n: usize = src.len();
+    let dn: usize = delim.len();
+    let sb = src.as_bytes();
+    let db = delim.as_bytes();
+    if dn == 0 {
+        let mut k: usize = 0;
+        while k < n {
+            let mut piece: String = String::new();
+            piece.push(sb[k] as char);
+            items.push(piece);
+            k = k + 1;
+        }
+        return __UbSplitIter { items: items, idx: 0 };
+    }
+    let mut i: usize = 0;
+    let mut lo: usize = 0;
+    while i + dn <= n {
+        let mut same: bool = true;
+        let mut j: usize = 0;
+        while j < dn {
+            if sb[i + j] != db[j] {
+                same = false;
+                break;
+            }
+            j = j + 1;
+        }
+        if same {
+            let mut piece: String = String::new();
+            let mut q: usize = lo;
+            while q < i {
+                piece.push(sb[q] as char);
+                q = q + 1;
+            }
+            items.push(piece);
+            i = i + dn;
+            lo = i;
+        } else {
+            i = i + 1;
+        }
+    }
+    let mut tail: String = String::new();
+    let mut q2: usize = lo;
+    while q2 < n {
+        tail.push(sb[q2] as char);
+        q2 = q2 + 1;
+    }
+    items.push(tail);
+    __UbSplitIter { items: items, idx: 0 }
+}
+
+pub fn split_char(src: &str, delim: char) -> __UbSplitIter {
+    let mut items: Vec<String> = Vec::new();
+    let n: usize = src.len();
+    let sb = src.as_bytes();
+    let db: u8 = delim as u8;
+    let mut i: usize = 0;
+    let mut lo: usize = 0;
+    while i < n {
+        if sb[i] == db {
+            let mut piece: String = String::new();
+            let mut q: usize = lo;
+            while q < i {
+                piece.push(sb[q] as char);
+                q = q + 1;
+            }
+            items.push(piece);
+            i = i + 1;
+            lo = i;
+        } else {
+            i = i + 1;
+        }
+    }
+    let mut tail: String = String::new();
+    let mut q2: usize = lo;
+    while q2 < n {
+        tail.push(sb[q2] as char);
+        q2 = q2 + 1;
+    }
+    items.push(tail);
+    __UbSplitIter { items: items, idx: 0 }
+}
+
+pub fn chars_iter(src: &str) -> __UbCharsIter {
+    let mut items: Vec<char> = Vec::new();
+    let bs = src.as_bytes();
+    let n: usize = src.len();
+    let mut i: usize = 0;
+    while i < n {
+        items.push(bs[i] as char);
+        i = i + 1;
+    }
+    __UbCharsIter { items: items, idx: 0 }
+}

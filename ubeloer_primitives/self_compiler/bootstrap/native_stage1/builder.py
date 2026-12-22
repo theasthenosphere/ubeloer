@@ -2738,19 +2738,19 @@ def _assemble_runtime_objects() -> Tuple[bytes, bytes]:
         '\n'
         '    .section .text\n'
         '\n'
-        '    # ---- __ubeloer_runtime_init: mmap 4 MiB arena ----\n'
+        '    # ---- __ubeloer_runtime_init: mmap 16 GiB arena ----\n'
         '    .global __ubeloer_runtime_init\n'
         '    .type __ubeloer_runtime_init, @function\n'
         '__ubeloer_runtime_init:\n'
-        '    # What: mmap(NULL, 8GiB, PROT_RW, MAP_PRIVATE|MAP_ANON, -1, 0)\n'
+        '    # What: mmap(NULL, 16GiB, PROT_RW, MAP_PRIVATE|MAP_ANON, -1, 0)\n'
         '    # Why:  Pass 2.24q86 -- bump allocator never frees; Vec<u8> push at stride 8\n'
         '    #       builds byte arrays at 8x overhead. Each Vec doubling allocates a new\n'
-        '    #       buffer without freeing the old one. Cumulative memory for a single Vec\n'
-        '    #       growing to 2G entries: sum(8,16,...,2G) ≈ 4G. Multiple interleaved Vecs\n'
-        '    #       in the ELF writer can reach ~8G. 8GiB virtual provides headroom.\n'
+        '    #       buffer without freeing the old one. A full self-host compile now\n'
+        '    #       crosses the old 8 GiB ceiling during MOM lowering; 16GiB virtual\n'
+        '    #       provides headroom (pages are only committed when touched).\n'
         '    mov     $9, %rax\n'           # sys_mmap
         '    xor     %rdi, %rdi\n'         # addr = NULL
-        '    movabs  $0x200000000, %rsi\n' # length = 8 GiB
+        '    movabs  $0x400000000, %rsi\n' # length = 16 GiB
         '    mov     $3, %rdx\n'           # prot = PROT_READ|PROT_WRITE
         '    mov     $34, %r10\n'          # flags = MAP_PRIVATE|MAP_ANONYMOUS
         '    mov     $-1, %r8\n'           # fd = -1
@@ -2771,8 +2771,8 @@ def _assemble_runtime_objects() -> Tuple[bytes, bytes]:
         '    lea     16(%rax), %rcx\n'     # bump = base + 16 (skip null guard)
         '    mov     %rcx, heap_bump(%rip)\n'
         '    mov     %rax, %rcx\n'
-        '    movabs  $0x200000000, %rdx\n' # 8 GiB
-        '    add     %rdx, %rcx\n'         # end = base + 8 GiB
+        '    movabs  $0x400000000, %rdx\n' # 16 GiB
+        '    add     %rdx, %rcx\n'         # end = base + 16 GiB
         '    mov     %rcx, heap_end(%rip)\n'
         '    xor     %eax, %eax\n'         # return 0 (success)
         '    ret\n'

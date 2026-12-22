@@ -786,7 +786,7 @@ cmethod_sigil	99	types-traits	tri-representational		sigil (call f gety) equals z
 
 cmodargs	42	io-modules	semantic	EMPTY	module fn taking args called via qualified path
 
-cmodcollide	127	io-modules	boundary		ambiguous module/free struct S bare name aborts compile loud
+cmodcollide	42	io-modules	boundary		module struct m::S and free struct S resolve independently
 
 cmodfn	9	io-modules	semantic		module fn called via m::f() qualified path
 

@@ -9335,7 +9335,7 @@ pub {struct: Parser}
           {flow: sk}
             !kind : if
             // R#-split-collect: split-family methods (any arg count) produce an iterator
-            // that works in a for-loop; recognize them so `X.split(d).collect()` desugars
+            // that works in a for-loop; recognize them so split(d) on `X` desugars
             // to the for-loop-push pattern instead of falling through to an empty vec.
             // `.bytes()` (no arg) yields u8, so `s.bytes().collect()` builds a Vec<u8> the
             // same way `.chars().collect()` builds Vec<char> (the push infers the elem type).

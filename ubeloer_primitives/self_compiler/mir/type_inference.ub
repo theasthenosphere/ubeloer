@@ -72,6 +72,9 @@ pub {struct: TypeContext}
   @enforce_names :: bool :
   @nonmut_binds :: Vec<Vec<String>> :
   @in_let :: bool :
+  @current_module :: String :
+  @mod_alias_from :: Vec<String> :
+  @mod_alias_to :: Vec<String> :
 {/struct: TypeContext}
 {impl: TypeContext}
   pub {fn: set_self_type_name}
@@ -90,7 +93,7 @@ pub {struct: TypeContext}
     !set __UB_NEXT_INFER : 0
     @next_infer :: Vec<usize> : (fcall Vec::new)
     !do : (call next_infer push 0)
-    ~result (new TypeContext subst_keys (fcall Vec::new) subst_vals (fcall Vec::new) next_infer next_infer obligations (fcall Vec::new) scopes scopes return_ty None type_registry (fcall HashMap::new) fn_registry (fcall HashMap::new) struct_fields (fcall HashMap::new) sf_struct (fcall Vec::new) sf_field (fcall Vec::new) sf_index (fcall Vec::new) sf_field_ty (fcall Vec::new) sf_field_float (fcall Vec::new) ev_enum (fcall Vec::new) ev_variant (fcall Vec::new) ev_field_ty (fcall Vec::new) ev_field_float (fcall Vec::new) ev_field_string (fcall Vec::new) ev_field_name (fcall Vec::new) evt_enum (fcall Vec::new) evt_variant (fcall Vec::new) evt_tag (fcall Vec::new) evt_disc (fcall Vec::new) enum_variants (fcall HashMap::new) errors (fcall Vec::new) const_names (fcall Vec::new) const_vals (fcall Vec::new) fn_name_shadow (fcall Vec::new) free_fn_names (fcall Vec::new) const_aggr_names (fcall Vec::new) const_aggr_exprs (fcall Vec::new) method_ret_names (fcall Vec::new) method_ret_tys (fcall Vec::new) mms_type (fcall Vec::new) mms_method (fcall Vec::new) qual_fn_names (fcall Vec::new) qual_fn_rets (fcall Vec::new) trait_impl_names (fcall Vec::new) trait_impl_types (fcall Vec::new) self_type_name (fcall String::new) fn_slice_fn (fcall Vec::new) fn_slice_idx (fcall Vec::new) fn_slice_stride (fcall Vec::new) use_fn_from (fcall Vec::new) use_fn_to (fcall Vec::new) extern_static_names (fcall Vec::new) extern_static_tys (fcall Vec::new) seen_binds (fcall Vec::new) enforce_names false nonmut_binds nonmut_binds in_let false)
+    ~result (new TypeContext subst_keys (fcall Vec::new) subst_vals (fcall Vec::new) next_infer next_infer obligations (fcall Vec::new) scopes scopes return_ty None type_registry (fcall HashMap::new) fn_registry (fcall HashMap::new) struct_fields (fcall HashMap::new) sf_struct (fcall Vec::new) sf_field (fcall Vec::new) sf_index (fcall Vec::new) sf_field_ty (fcall Vec::new) sf_field_float (fcall Vec::new) ev_enum (fcall Vec::new) ev_variant (fcall Vec::new) ev_field_ty (fcall Vec::new) ev_field_float (fcall Vec::new) ev_field_string (fcall Vec::new) ev_field_name (fcall Vec::new) evt_enum (fcall Vec::new) evt_variant (fcall Vec::new) evt_tag (fcall Vec::new) evt_disc (fcall Vec::new) enum_variants (fcall HashMap::new) errors (fcall Vec::new) const_names (fcall Vec::new) const_vals (fcall Vec::new) fn_name_shadow (fcall Vec::new) free_fn_names (fcall Vec::new) const_aggr_names (fcall Vec::new) const_aggr_exprs (fcall Vec::new) method_ret_names (fcall Vec::new) method_ret_tys (fcall Vec::new) mms_type (fcall Vec::new) mms_method (fcall Vec::new) qual_fn_names (fcall Vec::new) qual_fn_rets (fcall Vec::new) trait_impl_names (fcall Vec::new) trait_impl_types (fcall Vec::new) self_type_name (fcall String::new) fn_slice_fn (fcall Vec::new) fn_slice_idx (fcall Vec::new) fn_slice_stride (fcall Vec::new) use_fn_from (fcall Vec::new) use_fn_to (fcall Vec::new) extern_static_names (fcall Vec::new) extern_static_tys (fcall Vec::new) seen_binds (fcall Vec::new) enforce_names false nonmut_binds nonmut_binds in_let false current_module (fcall String::new) mod_alias_from (fcall Vec::new) mod_alias_to (fcall Vec::new))
   {/fn: new}
   pub {fn: record_trait_impl}
     {params}
@@ -1261,6 +1264,44 @@ pub {struct: TypeContext}
     @ret :: bool :
     ~result (call (field self struct_fields) contains_key name)
   {/fn: struct_fields_contains}
+  pub {fn: const_name_exists}
+    {params}
+      @self :: refself :
+      @name :: &str :
+    {/params}
+    @ret :: bool :
+    @i :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt i (call (field self const_names) len))
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (fcall ti_str_eq (call (index (field self const_names) i) as_str) name)
+          {then}
+            !return : true
+          {/then}
+        {/flow: stmt}
+        !set i : (add i 1)
+      {/body}
+    {/flow: stmt}
+    @j :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt j (call (field self const_aggr_names) len))
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (fcall ti_str_eq (call (index (field self const_aggr_names) j) as_str) name)
+          {then}
+            !return : true
+          {/then}
+        {/flow: stmt}
+        !set j : (add j 1)
+      {/body}
+    {/flow: stmt}
+    ~result false
+  {/fn: const_name_exists}
   pub {fn: add_obligation}
     {params}
       @self :: refmutself :
@@ -1542,6 +1583,772 @@ pub {fn: unify}
   {/flow: stmt}
   ~result 0
 {/fn: array_size_lit_count}
+pub {fn: ti_join_q}
+  {params}
+    @a :: &str :
+    @b :: &str :
+  {/params}
+  @ret :: String :
+  @out :: String : (fcall String::new)
+  @ab :: &[u8] : (call a as_bytes)
+  @an :: usize : (call a len)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i an)
+    {body}
+      !do : (call out push (cast (index ab i) char))
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  !do : (call out push (cast 58 char))
+  !do : (call out push (cast 58 char))
+  @bb :: &[u8] : (call b as_bytes)
+  @bn :: usize : (call b len)
+  @j :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt j bn)
+    {body}
+      !do : (call out push (cast (index bb j) char))
+      !set j : (add j 1)
+    {/body}
+  {/flow: stmt}
+  ~result out
+{/fn: ti_join_q}
+pub {fn: ti_join_priv}
+  {params}
+    @cur :: &str :
+    @name :: &str :
+  {/params}
+  @ret :: String :
+  @tmp :: String : (fcall String::from "__ub_priv_")
+  !do : (call tmp push_str name)
+  ~result (fcall ti_join_q cur (call tmp as_str))
+{/fn: ti_join_priv}
+pub {fn: ti_has_qq}
+  {params}
+    @s :: &str :
+  {/params}
+  @ret :: bool :
+  @bs :: &[u8] : (call s as_bytes)
+  @n :: usize : (call s len)
+  {flow: stmt}
+    !kind : if
+    !cond : (lt n 2)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  @last :: usize : (sub n 2)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : loop
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (gt i last)
+        {then}
+          !break
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (and (eq (index bs i) 58) (eq (index bs (add i 1)) 58))
+        {then}
+          !return : true
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result false
+{/fn: ti_has_qq}
+pub {fn: ti_parent_before_last}
+  {params}
+    @s :: &str :
+  {/params}
+  @ret :: String :
+  @out :: String : (fcall String::new)
+  @bs :: &[u8] : (call s as_bytes)
+  @n :: usize : (call s len)
+  @last :: i64 : 0 - 1
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt (add i 1) n)
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (and (eq (index bs i) 58) (eq (index bs (add i 1)) 58))
+        {then}
+          !set last : (cast i i64)
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (lt last 0)
+    {then}
+      !return : out
+    {/then}
+  {/flow: stmt}
+  @j :: usize : 0
+  @lim :: usize : (cast last usize)
+  {flow: stmt}
+    !kind : while
+    !cond : (lt j lim)
+    {body}
+      !do : (call out push (cast (index bs j) char))
+      !set j : (add j 1)
+    {/body}
+  {/flow: stmt}
+  ~result out
+{/fn: ti_parent_before_last}
+pub {fn: ti_last_seg}
+  {params}
+    @s :: &str :
+  {/params}
+  @ret :: String :
+  @out :: String : (fcall String::new)
+  @bs :: &[u8] : (call s as_bytes)
+  @n :: usize : (call s len)
+  @start :: usize : 0
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt (add i 1) n)
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (and (eq (index bs i) 58) (eq (index bs (add i 1)) 58))
+        {then}
+          !set start : (add i 2)
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  @j :: usize : start
+  {flow: stmt}
+    !kind : while
+    !cond : (lt j n)
+    {body}
+      !do : (call out push (cast (index bs j) char))
+      !set j : (add j 1)
+    {/body}
+  {/flow: stmt}
+  ~result out
+{/fn: ti_last_seg}
+pub {fn: ti_starts_with_str}
+  {params}
+    @s :: &str :
+    @pre :: &str :
+  {/params}
+  @ret :: bool :
+  @sb :: &[u8] : (call s as_bytes)
+  @pb :: &[u8] : (call pre as_bytes)
+  @sn :: usize : (call s len)
+  @pn :: usize : (call pre len)
+  {flow: stmt}
+    !kind : if
+    !cond : (gt pn sn)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i pn)
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (ne (index sb i) (index pb i))
+        {then}
+          !return : false
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result true
+{/fn: ti_starts_with_str}
+// ti_suffix_from: return s[start..] as a fresh String.
+{fn: ti_suffix_from}
+  {params}
+    @s :: &str :
+    @start :: usize :
+  {/params}
+  @ret :: String :
+  @out :: String : (fcall String::new)
+  @bs :: &[u8] : (call s as_bytes)
+  @n :: usize : (call s len)
+  @i :: usize : start
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i n)
+    {body}
+      !do : (call out push (cast (index bs i) char))
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result out
+{/fn: ti_suffix_from}
+// ti_normalize_mod_path: resolve explicit crate::/self::/super:: path prefixes
+// against TypeContext.current_module before module aliases/registration lookup.
+pub {fn: ti_normalize_mod_path}
+  {params}
+    @ctx :: &TypeContext :
+    @name :: &str :
+  {/params}
+  @ret :: String :
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall ti_starts_with_str name "crate::")
+    {then}
+      !return : (fcall ti_suffix_from name 7)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall ti_starts_with_str name "self::")
+    {then}
+      @suf :: String : (fcall ti_suffix_from name 6)
+      @cur :: &String : (ref (field ctx current_module))
+      {flow: stmt}
+        !kind : if
+        !cond : (call cur is_empty)
+        {then}
+          !return : suf
+        {/then}
+        {else}
+          !return : (fcall ti_join_q (call cur as_str) (call suf as_str))
+        {/else}
+      {/flow: stmt}
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall ti_starts_with_str name "super::")
+    {then}
+      @suf :: String : (fcall ti_suffix_from name 7)
+      @cur :: &String : (ref (field ctx current_module))
+      @par :: String : (fcall ti_parent_before_last (call cur as_str))
+      {flow: stmt}
+        !kind : if
+        !cond : (call par is_empty)
+        {then}
+          !return : suf
+        {/then}
+        {else}
+          !return : (fcall ti_join_q (call par as_str) (call suf as_str))
+        {/else}
+      {/flow: stmt}
+    {/then}
+  {/flow: stmt}
+  ~result (fcall String::from name)
+{/fn: ti_normalize_mod_path}
+pub {fn: ti_apply_mod_alias}
+  {params}
+    @ctx :: &TypeContext :
+    @name :: &str :
+  {/params}
+  @ret :: String :
+  @norm :: String : (fcall ti_normalize_mod_path ctx name)
+  @n :: usize : (call (field ctx mod_alias_from) len)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i n)
+    {body}
+      @from :: String : (call (index (field ctx mod_alias_from) i) clone)
+      @to :: String : (call (index (field ctx mod_alias_to) i) clone)
+      @pre :: String : (fcall ti_join_q (call from as_str) "")
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall ti_starts_with_str (call norm as_str) (call pre as_str))
+        {then}
+          @out :: String : (fcall ti_join_q (call to as_str) "")
+          @bb :: &[u8] : (call norm as_bytes)
+          @nn :: usize : (call norm len)
+          @pl :: usize : (call pre len)
+          @j :: usize : pl
+          {flow: stmt}
+            !kind : while
+            !cond : (lt j nn)
+            {body}
+              !do : (call out push (cast (index bb j) char))
+              !set j : (add j 1)
+            {/body}
+          {/flow: stmt}
+          !return : out
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result norm
+{/fn: ti_apply_mod_alias}
+pub {fn: ti_enum_from_path}
+  {params}
+    @ctx :: &TypeContext :
+    @path :: &ast::Path :
+  {/params}
+  @ret :: String :
+  @nseg :: usize : (call (field path segments) len)
+  {flow: stmt}
+    !kind : if
+    !cond : (lt nseg 2)
+    {then}
+      !return : (fcall String::new)
+    {/then}
+  {/flow: stmt}
+  @prefix :: String : (fcall String::new)
+  @i :: usize : 0
+  @pseg :: usize : (sub nseg 1)
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i pseg)
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (gt i 0)
+        {then}
+          !do : (call prefix push_str "::")
+        {/then}
+      {/flow: stmt}
+      !do : (call prefix push_str (call (field (index (field path segments) i) ident) as_str))
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  @elast :: String : (call (field (index (field path segments) (sub nseg 2)) ident) clone)
+  ~result (fcall ti_resolve_type_name ctx (ref prefix) (ref elast) pseg)
+{/fn: ti_enum_from_path}
+pub {fn: ti_is_prim_name}
+  {params}
+    @n :: &str :
+  {/params}
+  @ret :: bool :
+  ~result (or (or (or (or (or (fcall ti_str_eq n "u8") (fcall ti_str_eq n "u16")) (or (fcall ti_str_eq n "u32") (fcall ti_str_eq n "u64"))) (or (or (fcall ti_str_eq n "u128") (fcall ti_str_eq n "usize")) (or (fcall ti_str_eq n "i8") (fcall ti_str_eq n "i16")))) (or (or (or (fcall ti_str_eq n "i32") (fcall ti_str_eq n "i64")) (or (fcall ti_str_eq n "i128") (fcall ti_str_eq n "isize"))) (or (fcall ti_str_eq n "f32") (fcall ti_str_eq n "f64")))) (or (or (or (fcall ti_str_eq n "bool") (fcall ti_str_eq n "char")) (or (fcall ti_str_eq n "str") (fcall ti_str_eq n "String"))) (or (fcall ti_str_eq n "usize") (fcall ti_str_eq n "isize"))))
+{/fn: ti_is_prim_name}
+pub {fn: ti_is_builtin_name}
+  {params}
+    @n :: &str :
+  {/params}
+  @ret :: bool :
+  ~result (or (fcall ti_is_prim_name n) (fcall ti_is_std_or_self n))
+{/fn: ti_is_builtin_name}
+pub {fn: ti_module_from_qualified}
+  {params}
+    @name :: &str :
+  {/params}
+  @ret :: String :
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall ti_has_qq name)
+    {then}
+      !return : (fcall ti_parent_before_last name)
+    {/then}
+  {/flow: stmt}
+  ~result (fcall String::new)
+{/fn: ti_module_from_qualified}
+pub {fn: ti_type_path_to_string}
+  {params}
+    @ty :: &ast::Type :
+  {/params}
+  @ret :: String :
+  @out :: String : (fcall String::new)
+  {flow: stmt}
+    !kind : iflet
+    !pat : ast::Type::Path(p)
+    !scrut : ty
+    {then}
+      @i :: usize : 0
+      {flow: stmt}
+        !kind : while
+        !cond : (lt i (call (field p segments) len))
+        {body}
+          {flow: stmt}
+            !kind : if
+            !cond : (gt i 0)
+            {then}
+              !do : (call out push_str "::")
+            {/then}
+          {/flow: stmt}
+          !do : (call out push_str (call (field (index (field p segments) i) ident) as_str))
+          !set i : (add i 1)
+        {/body}
+      {/flow: stmt}
+    {/then}
+  {/flow: stmt}
+  ~result out
+{/fn: ti_type_path_to_string}
+pub {fn: ti_item_module_prefix}
+  {params}
+    @item :: &ast::Item :
+  {/params}
+  @ret :: String :
+  {flow: result}
+    !kind : match
+    !scrut : item
+    {arm}
+      !pat : ast::Item::Fn(f)
+      ~body : (fcall ti_module_from_qualified (call (field f name) as_str))
+    {/arm}
+    {arm}
+      !pat : ast::Item::Struct(s)
+      ~body : (fcall ti_module_from_qualified (call (field s name) as_str))
+    {/arm}
+    {arm}
+      !pat : ast::Item::Enum(e)
+      ~body : (fcall ti_module_from_qualified (call (field e name) as_str))
+    {/arm}
+    {arm}
+      !pat : ast::Item::Const(c)
+      ~body : (fcall ti_module_from_qualified (call (field c name) as_str))
+    {/arm}
+    {arm}
+      !pat : ast::Item::Static(st)
+      ~body : (fcall ti_module_from_qualified (call (field st name) as_str))
+    {/arm}
+    {arm}
+      !pat : ast::Item::Type(t)
+      ~body : (fcall ti_module_from_qualified (call (field t name) as_str))
+    {/arm}
+    {arm}
+      !pat : ast::Item::Trait(tr)
+      ~body : (fcall ti_module_from_qualified (call (field tr name) as_str))
+    {/arm}
+    {arm}
+      !pat : ast::Item::ExternFn(ef)
+      ~body : (fcall ti_module_from_qualified (call (field ef name) as_str))
+    {/arm}
+    {arm}
+      !pat : ast::Item::ExternStatic(es)
+      ~body : (fcall ti_module_from_qualified (call (field es name) as_str))
+    {/arm}
+    {arm}
+      !pat : ast::Item::Impl(im)
+      {body}
+        @ity :: String : (fcall ti_type_path_to_string (ref (field im self_type)))
+        ~result (fcall ti_module_from_qualified (call ity as_str))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (fcall String::new)
+    {/arm}
+  {/flow: result}
+{/fn: ti_item_module_prefix}
+pub {fn: ti_type_registered}
+  {params}
+    @ctx :: &TypeContext :
+    @name :: &String :
+  {/params}
+  @ret :: bool :
+  {flow: stmt}
+    !kind : if
+    !cond : (call (field ctx type_registry) contains_key name)
+    {then}
+      !return : true
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (call ctx struct_fields_contains name)
+    {then}
+      !return : true
+    {/then}
+  {/flow: stmt}
+  ~result (call ctx enum_variants_contains name)
+{/fn: ti_type_registered}
+pub {fn: ti_resolve_type_name}
+  {params}
+    @ctx :: &TypeContext :
+    @full_in :: &String :
+    @last :: &String :
+    @nseg :: usize :
+  {/params}
+  @ret :: String :
+  @full :: String : (fcall ti_apply_mod_alias ctx (call full_in as_str))
+  @cur :: &String : (ref (field ctx current_module))
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall ti_type_registered ctx (ref full))
+    {then}
+      !return : full
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (and (eq nseg 1) (fcall ti_is_builtin_name (call full as_str)))
+    {then}
+      !return : full
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (not (call cur is_empty))
+    {then}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall ti_has_qq (call full as_str))
+        {then}
+          @par :: String : (fcall ti_parent_before_last (call full as_str))
+          {flow: stmt}
+            !kind : if
+            !cond : (fcall ti_str_eq (call par as_str) (call cur as_str))
+            {then}
+              @lseg :: String : (fcall ti_last_seg (call full as_str))
+              @priv :: String : (fcall ti_join_priv (call cur as_str) (call lseg as_str))
+              {flow: stmt}
+                !kind : if
+                !cond : (fcall ti_type_registered ctx (ref priv))
+                {then}
+                  !return : priv
+                {/then}
+              {/flow: stmt}
+            {/then}
+          {/flow: stmt}
+        {/then}
+        {else}
+          @cand1 :: String : (fcall ti_join_q (call cur as_str) (call full as_str))
+          {flow: stmt}
+            !kind : if
+            !cond : (fcall ti_type_registered ctx (ref cand1))
+            {then}
+              !return : cand1
+            {/then}
+          {/flow: stmt}
+          @cand2 :: String : (fcall ti_join_priv (call cur as_str) (call full as_str))
+          {flow: stmt}
+            !kind : if
+            !cond : (fcall ti_type_registered ctx (ref cand2))
+            {then}
+              !return : cand2
+            {/then}
+          {/flow: stmt}
+          !return : cand1
+        {/else}
+      {/flow: stmt}
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (and (gt nseg 1) (fcall ti_type_registered ctx last))
+    {then}
+      !return : (call last clone)
+    {/then}
+  {/flow: stmt}
+  ~result full
+{/fn: ti_resolve_type_name}
+pub {fn: ti_resolve_fn_name}
+  {params}
+    @ctx :: &TypeContext :
+    @name_in :: &String :
+  {/params}
+  @ret :: String :
+  @name :: String : (fcall ti_apply_mod_alias ctx (call name_in as_str))
+  @cur :: &String : (ref (field ctx current_module))
+  {flow: stmt}
+    !kind : iflet
+    !pat : Some(aliased)
+    !scrut : (call ctx lookup_use_fn_alias (call name as_str))
+    {then}
+      !return : (fcall ti_apply_mod_alias ctx (call aliased as_str))
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (call (field ctx fn_registry) contains_key (ref name))
+    {then}
+      !return : name
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall ti_has_qq (call name as_str))
+    {then}
+      @tpar :: String : (fcall ti_parent_before_last (call name as_str))
+      @tlast :: String : (fcall ti_last_seg (call name as_str))
+      @qpar :: String : (fcall ti_resolve_type_name ctx (ref tpar) (ref tpar) 1)
+      @tyfn :: String : (fcall ti_join_q (call qpar as_str) (call tlast as_str))
+      {flow: stmt}
+        !kind : if
+        !cond : (call (field ctx fn_registry) contains_key (ref tyfn))
+        {then}
+          !return : tyfn
+        {/then}
+      {/flow: stmt}
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (not (call cur is_empty))
+    {then}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall ti_has_qq (call name as_str))
+        {then}
+          @par :: String : (fcall ti_parent_before_last (call name as_str))
+          {flow: stmt}
+            !kind : if
+            !cond : (fcall ti_str_eq (call par as_str) (call cur as_str))
+            {then}
+              @lseg :: String : (fcall ti_last_seg (call name as_str))
+              @priv :: String : (fcall ti_join_priv (call cur as_str) (call lseg as_str))
+              {flow: stmt}
+                !kind : if
+                !cond : (call (field ctx fn_registry) contains_key (ref priv))
+                {then}
+                  !return : priv
+                {/then}
+              {/flow: stmt}
+            {/then}
+          {/flow: stmt}
+        {/then}
+        {else}
+          @cand1 :: String : (fcall ti_join_q (call cur as_str) (call name as_str))
+          {flow: stmt}
+            !kind : if
+            !cond : (call (field ctx fn_registry) contains_key (ref cand1))
+            {then}
+              !return : cand1
+            {/then}
+          {/flow: stmt}
+          @cand2 :: String : (fcall ti_join_priv (call cur as_str) (call name as_str))
+          {flow: stmt}
+            !kind : if
+            !cond : (call (field ctx fn_registry) contains_key (ref cand2))
+            {then}
+              !return : cand2
+            {/then}
+          {/flow: stmt}
+        {/else}
+      {/flow: stmt}
+    {/then}
+  {/flow: stmt}
+  ~result name
+{/fn: ti_resolve_fn_name}
+pub {fn: ti_const_registered}
+  {params}
+    @ctx :: &TypeContext :
+    @name :: &String :
+  {/params}
+  @ret :: bool :
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call (field ctx const_names) len))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall ti_str_eq (call (index (field ctx const_names) i) as_str) (call name as_str))
+        {then}
+          !return : true
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  @j :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt j (call (field ctx const_aggr_names) len))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall ti_str_eq (call (index (field ctx const_aggr_names) j) as_str) (call name as_str))
+        {then}
+          !return : true
+        {/then}
+      {/flow: stmt}
+      !set j : (add j 1)
+    {/body}
+  {/flow: stmt}
+  ~result false
+{/fn: ti_const_registered}
+pub {fn: ti_resolve_const_name}
+  {params}
+    @ctx :: &TypeContext :
+    @name_in :: &String :
+  {/params}
+  @ret :: String :
+  @name :: String : (fcall ti_apply_mod_alias ctx (call name_in as_str))
+  @cur :: &String : (ref (field ctx current_module))
+  {flow: stmt}
+    !kind : iflet
+    !pat : Some(aliased)
+    !scrut : (call ctx lookup_use_fn_alias (call name as_str))
+    {then}
+      @av :: String : (fcall ti_apply_mod_alias ctx (call aliased as_str))
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall ti_const_registered ctx (ref av))
+        {then}
+          !return : av
+        {/then}
+      {/flow: stmt}
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall ti_const_registered ctx (ref name))
+    {then}
+      !return : name
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (not (call cur is_empty))
+    {then}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall ti_has_qq (call name as_str))
+        {then}
+          @par :: String : (fcall ti_parent_before_last (call name as_str))
+          {flow: stmt}
+            !kind : if
+            !cond : (fcall ti_str_eq (call par as_str) (call cur as_str))
+            {then}
+              @lseg :: String : (fcall ti_last_seg (call name as_str))
+              @priv :: String : (fcall ti_join_priv (call cur as_str) (call lseg as_str))
+              {flow: stmt}
+                !kind : if
+                !cond : (fcall ti_const_registered ctx (ref priv))
+                {then}
+                  !return : priv
+                {/then}
+              {/flow: stmt}
+            {/then}
+          {/flow: stmt}
+        {/then}
+        {else}
+          @cand1 :: String : (fcall ti_join_q (call cur as_str) (call name as_str))
+          {flow: stmt}
+            !kind : if
+            !cond : (fcall ti_const_registered ctx (ref cand1))
+            {then}
+              !return : cand1
+            {/then}
+          {/flow: stmt}
+          @cand2 :: String : (fcall ti_join_priv (call cur as_str) (call name as_str))
+          {flow: stmt}
+            !kind : if
+            !cond : (fcall ti_const_registered ctx (ref cand2))
+            {then}
+              !return : cand2
+            {/then}
+          {/flow: stmt}
+        {/else}
+      {/flow: stmt}
+    {/then}
+  {/flow: stmt}
+  ~result name
+{/fn: ti_resolve_const_name}
 pub {fn: ast_type_to_mir_ty}
   {params}
     @ast_ty :: &ast::Type :
@@ -1559,7 +2366,28 @@ pub {fn: ast_type_to_mir_ty}
           !kind : if
           !cond : (not (call (field path segments) is_empty))
           {then}
-            @name (call (field (index (field path segments) 0) ident) clone)
+            @nseg :: usize : (call (field path segments) len)
+            @full :: String : (fcall String::new)
+            @fi :: usize : 0
+            {flow: stmt}
+              !kind : while
+              !cond : (lt fi nseg)
+              {body}
+                {flow: stmt}
+                  !kind : if
+                  !cond : (gt fi 0)
+                  {then}
+                    !do : (call full push_str "::")
+                  {/then}
+                {/flow: stmt}
+                !do : (call full push_str (call (field (index (field path segments) fi) ident) as_str))
+                !set fi : (add fi 1)
+              {/body}
+            {/flow: stmt}
+            @first_seg :: &ast::PathSegment : (ref (index (field path segments) 0))
+            @last_seg :: &ast::PathSegment : (ref (index (field path segments) (sub nseg 1)))
+            @last_name :: String : (call (field last_seg ident) clone)
+            @name :: String : (fcall ti_resolve_type_name ctx (ref full) (ref last_name) nseg)
             {flow: stmt}
               !kind : if
               !cond : (fcall ti_str_eq (call name as_str) "VecDeque")
@@ -1567,36 +2395,21 @@ pub {fn: ast_type_to_mir_ty}
                 !set name : (fcall String::from "Vec")
               {/then}
             {/flow: stmt}
+            @gen_seg :: &ast::PathSegment : (if (gt nseg 1) last_seg first_seg)
             {flow: stmt}
               !kind : if
-              !cond : (gt (call (field path segments) len) 1)
+              !cond : (not (call (field gen_seg generic_args) is_empty))
               {then}
-                @last_seg (ref (index (field path segments) (sub (call (field path segments) len) 1)))
-                @last_name (call (field last_seg ident) clone)
-                @is_known (or (or (call prim_map contains_key (ref last_name)) (call (call (field ctx type_registry) get (ref last_name)) is_some)) (call (field ctx struct_fields) contains_key (ref last_name)))
-                {flow: result}
-                  !kind : if
-                  !cond : is_known
-                  {then}
-                    !set name : last_name
-                    {flow: result}
-                      !kind : if
-                      !cond : (not (call (field last_seg generic_args) is_empty))
-                      {then}
-                        @args :: Vec<Ty> : (fcall Vec::new)
-                        {flow: stmt}
-                          !kind : for
-                          !pat : a
-                          !iter : (call (field last_seg generic_args) iter)
-                          {body}
-                            !do : (call args push (fcall ast_type_to_mir_ty a ctx))
-                          {/body}
-                        {/flow: stmt}
-                        !return : (fcall Ty::Path (call name clone) (new GenericArgs args args))
-                      {/then}
-                    {/flow: result}
-                  {/then}
-                {/flow: result}
+                @args :: Vec<Ty> : (fcall Vec::new)
+                {flow: stmt}
+                  !kind : for
+                  !pat : a
+                  !iter : (call (field gen_seg generic_args) iter)
+                  {body}
+                    !do : (call args push (fcall ast_type_to_mir_ty a ctx))
+                  {/body}
+                {/flow: stmt}
+                !return : (fcall Ty::Path (call name clone) (new GenericArgs args args))
               {/then}
             {/flow: stmt}
             {flow: stmt}
@@ -1605,22 +2418,6 @@ pub {fn: ast_type_to_mir_ty}
               !scrut : (call prim_map get (ref name))
               {then}
                 !return : (call ty clone)
-              {/then}
-            {/flow: stmt}
-            {flow: stmt}
-              !kind : if
-              !cond : (not (call (field (index (field path segments) 0) generic_args) is_empty))
-              {then}
-                @args :: Vec<Ty> : (fcall Vec::new)
-                {flow: stmt}
-                  !kind : for
-                  !pat : a
-                  !iter : (call (field (index (field path segments) 0) generic_args) iter)
-                  {body}
-                    !do : (call args push (fcall ast_type_to_mir_ty a ctx))
-                  {/body}
-                {/flow: stmt}
-                !return : (fcall Ty::Path (call name clone) (new GenericArgs args args))
               {/then}
             {/flow: stmt}
             {flow: stmt}
@@ -1777,7 +2574,8 @@ pub {fn: check_undef_annot_ty}
           !kind : if
           !cond : (and (eq (call (field path segments) len) 1) (call (field (index (field path segments) 0) generic_args) is_empty))
           {then}
-            @name (call (field (index (field path segments) 0) ident) clone)
+            @raw_name :: String : (call (field (index (field path segments) 0) ident) clone)
+            @name :: String : (fcall ti_resolve_type_name ctx (ref raw_name) (ref raw_name) 1)
             @prim_map (fcall build_primitive_type_map)
             @known (or (or (or (call prim_map contains_key (ref name)) (call (call (field ctx type_registry) get (ref name)) is_some)) (call (field ctx struct_fields) contains_key (ref name))) (fcall ti_is_std_or_self (call name as_str)))
             {flow: stmt}
@@ -2343,6 +3141,7 @@ pub {fn: infer_expr}
     !kind : if
     !cond : (not (call (field path segments) is_empty))
     {then}
+      @raw_first :: String : (call (field (index (field path segments) 0) ident) clone)
       @name (ref (field (index (field path segments) 0) ident))
       {flow: stmt}
         !kind : iflet
@@ -2352,10 +3151,11 @@ pub {fn: infer_expr}
           !return : ty
         {/then}
       {/flow: stmt}
+      @fn_resolved :: String : (fcall ti_resolve_fn_name ctx (ref raw_first))
       {flow: stmt}
         !kind : iflet
         !pat : Some((params ret))
-        !scrut : (call (field ctx fn_registry) get name)
+        !scrut : (call (field ctx fn_registry) get (ref fn_resolved))
         {then}
           !return : (fcall Ty::Fn (new FnSig inputs (call params clone) output (fcall Some (fcall Box::new (call ret clone))) is_unsafe false))
         {/then}
@@ -2390,20 +3190,31 @@ pub {fn: infer_expr}
               {/flow: result}
             {/body}
           {/flow: stmt}
+          @q_resolved :: String : (fcall ti_resolve_fn_name ctx (ref qualified))
+          {flow: stmt}
+            !kind : iflet
+            !pat : Some(ty)
+            !scrut : (call (field ctx type_registry) get (ref q_resolved))
+            {then}
+              !return : (call ty clone)
+            {/then}
+          {/flow: stmt}
           {flow: result}
             !kind : iflet
             !pat : Some((params ret))
-            !scrut : (call (field ctx fn_registry) get (ref qualified))
+            !scrut : (call (field ctx fn_registry) get (ref q_resolved))
             {then}
               !return : (fcall Ty::Fn (new FnSig inputs (call params clone) output (fcall Some (fcall Box::new (call ret clone))) is_unsafe false))
             {/then}
           {/flow: result}
         {/then}
       {/flow: stmt}
+      @ty_resolved :: String : (fcall ti_resolve_type_name ctx (ref raw_first) (ref raw_first) 1)
+      @const_resolved :: String : (fcall ti_resolve_const_name ctx (ref raw_first))
       {flow: stmt}
         !kind : iflet
         !pat : Some(ty)
-        !scrut : (call (field ctx type_registry) get name)
+        !scrut : (call (field ctx type_registry) get (ref ty_resolved))
         {then}
           !return : (call ty clone)
         {/then}
@@ -2431,7 +3242,7 @@ pub {fn: infer_expr}
         {body}
           {flow: stmt}
             !kind : if
-            !cond : (fcall ti_str_eq (call (index (field ctx const_aggr_names) ai) as_str) (call name as_str))
+            !cond : (fcall ti_str_eq (call (index (field ctx const_aggr_names) ai) as_str) (call const_resolved as_str))
             {then}
               @init_expr (call (index (field ctx const_aggr_exprs) ai) clone)
               {flow: stmt}
@@ -2965,9 +3776,9 @@ pub {fn: ti_lookup_field_ty}
           {flow: stmt}
             !kind : iflet
             !pat : Some(_vctag)
-            !scrut : (call ctx lookup_variant_tag (call (field (index (field path segments) (sub (call (field path segments) len) 2)) ident) as_str) (call (field (index (field path segments) (sub (call (field path segments) len) 1)) ident) as_str))
+            !scrut : (call ctx lookup_variant_tag (call (fcall ti_enum_from_path ctx path) as_str) (call (field (index (field path segments) (sub (call (field path segments) len) 1)) ident) as_str))
             {then}
-              @vc_arity :: usize : (call (call ctx lookup_variant_field_tys (call (field (index (field path segments) (sub (call (field path segments) len) 2)) ident) as_str) (call (field (index (field path segments) (sub (call (field path segments) len) 1)) ident) as_str)) len)
+              @vc_arity :: usize : (call (call ctx lookup_variant_field_tys (call (fcall ti_enum_from_path ctx path) as_str) (call (field (index (field path segments) (sub (call (field path segments) len) 1)) ident) as_str)) len)
               {flow: stmt}
                 !kind : if
                 !cond : (ne (call args len) vc_arity)
@@ -3501,6 +4312,37 @@ pub {fn: builtin_container_ret_ty}
       ~body : (call resolved clone)
     {/arm}
   {/flow: methods_ty}
+  // Stored split iterator type: split(d) on `s` yields the native source-level
+  // iterator state (std::iter) whose `next()` returns Option<String>.
+  {flow: split_iter_ty}
+    !kind : if
+    !cond : (and (fcall ti_str_eq method "split") (eq (call args len) 1))
+    {then}
+      {flow: is_str_m}
+        !kind : match
+        !scrut : (ref methods_ty)
+        {arm}
+          !pat : Ty::Path(snm, _)
+          ~body : (or (fcall ti_str_eq (call snm as_str) "String") (fcall ti_str_eq (call snm as_str) "str"))
+        {/arm}
+        {arm}
+          !pat : Ty::Str
+          ~body : true
+        {/arm}
+        {arm}
+          !pat : _
+          ~body : false
+        {/arm}
+      {/flow: is_str_m}
+      {flow: stmt}
+        !kind : if
+        !cond : is_str_m
+        {then}
+          !return : (fcall Ty::Path (fcall String::from "__ub_std_iter::__UbSplitIter") (new GenericArgs args (fcall Vec::new)))
+        {/then}
+      {/flow: stmt}
+    {/then}
+  {/flow: split_iter_ty}
 
   // mut-borrow_nonmut_method_recv: calling a user `&mut self` method on a non-mut receiver
   // must be rejected (E0596). methods_ty is the receiver's underlying type (Ref unwrapped);
@@ -4809,7 +5651,60 @@ pub {fn: builtin_container_ret_ty}
     !kind : if
     !cond : (not (call (field path segments) is_empty))
     {then}
-      @name (ref (field (index (field path segments) 0) ident))
+      @nseg :: usize : (call (field path segments) len)
+      @full :: String : (fcall String::new)
+      @fi :: usize : 0
+      {flow: stmt}
+        !kind : while
+        !cond : (lt fi nseg)
+        {body}
+          {flow: stmt}
+            !kind : if
+            !cond : (gt fi 0)
+            {then}
+              !do : (call full push_str "::")
+            {/then}
+          {/flow: stmt}
+          !do : (call full push_str (call (field (index (field path segments) fi) ident) as_str))
+          !set fi : (add fi 1)
+        {/body}
+      {/flow: stmt}
+      @last_name :: String : (call (field (index (field path segments) (sub nseg 1)) ident) clone)
+      @name :: String : (fcall ti_resolve_type_name ctx (ref full) (ref last_name) nseg)
+      @enum_resolved :: String : (fcall String::new)
+      {flow: stmt}
+        !kind : if
+        !cond : (ge nseg 2)
+        {then}
+          @eprefix :: String : (fcall String::new)
+          @ei :: usize : 0
+          {flow: stmt}
+            !kind : while
+            !cond : (lt ei (sub nseg 1))
+            {body}
+              {flow: stmt}
+                !kind : if
+                !cond : (gt ei 0)
+                {then}
+                  !do : (call eprefix push_str "::")
+                {/then}
+              {/flow: stmt}
+              !do : (call eprefix push_str (call (field (index (field path segments) ei) ident) as_str))
+              !set ei : (add ei 1)
+            {/body}
+          {/flow: stmt}
+          @elast :: String : (call (field (index (field path segments) (sub nseg 2)) ident) clone)
+          !set enum_resolved : (fcall ti_resolve_type_name ctx (ref eprefix) (ref elast) (sub nseg 1))
+          @vt :: Option<usize> : (call ctx lookup_variant_tag (call enum_resolved as_str) (call last_name as_str))
+          {flow: stmt}
+            !kind : if
+            !cond : (call vt is_some)
+            {then}
+              !set name : enum_resolved
+            {/then}
+          {/flow: stmt}
+        {/then}
+      {/flow: stmt}
       // SOUNDNESS (§A dup-struct-lit-field, Rust E0062): a struct LITERAL naming
       // the same field twice is a definite error (the 2nd silently wins/overwrites).
       // Scan the literal's `fields` for a duplicate NAME -> exit_group 68 (dup class,
@@ -4952,13 +5847,12 @@ pub {fn: builtin_container_ret_ty}
         !kind : if
         !cond : (and (ge (call (field path segments) len) 2) (call base is_none))
         {then}
-          @sv_enum (call (field (index (field path segments) (sub (call (field path segments) len) 2)) ident) clone)
-          @sv_variant (call (field (index (field path segments) (sub (call (field path segments) len) 1)) ident) clone)
+          @sv_variant :: String : (call (field (index (field path segments) (sub (call (field path segments) len) 1)) ident) clone)
           {flow: stmt}
             !kind : if
-            !cond : (call (call ctx lookup_variant_tag (call sv_enum as_str) (call sv_variant as_str)) is_some)
+            !cond : (call (call ctx lookup_variant_tag (call enum_resolved as_str) (call sv_variant as_str)) is_some)
             {then}
-              @sv_decl (call ctx lookup_variant_field_names (call sv_enum as_str) (call sv_variant as_str))
+              @sv_decl (call ctx lookup_variant_field_names (call enum_resolved as_str) (call sv_variant as_str))
               {flow: stmt}
                 !kind : for
                 !pat : sv_dn
@@ -5508,7 +6402,7 @@ pub {fn: infer_pattern}
           !kind : if
           !cond : (ge nseg 2)
           {then}
-            !set enum_nm : (call (field (index (field path segments) (sub nseg 2)) ident) clone)
+            !set enum_nm : (fcall ti_enum_from_path ctx path)
             !set variant_nm : (call (field (index (field path segments) (sub nseg 1)) ident) clone)
             {flow: result}
               !kind : if
@@ -5646,7 +6540,7 @@ pub {fn: infer_pattern}
           !kind : if
           !cond : (ge nseg 2)
           {then}
-            @enum_nm (call (field (index (field path segments) (sub nseg 2)) ident) clone)
+            @enum_nm :: String : (fcall ti_enum_from_path ctx path)
             @variant_nm (call (field (index (field path segments) (sub nseg 1)) ident) clone)
             !set field_tys : (call ctx lookup_variant_field_tys (call enum_nm as_str) (call variant_nm as_str))
           {/then}

@@ -1,0 +1,141 @@
+// Capability: pure (native byte-regex matcher)
+pub struct Regex {
+    pat: String,
+}
+
+impl Regex {
+    pub fn new(pattern: &str) -> Regex {
+        Regex { pat: String::from(pattern) }
+    }
+    fn atom_end(&self, pi: usize) -> usize {
+        let pb = self.pat.as_bytes();
+        let n: usize = self.pat.len();
+        if pi >= n { return n; }
+        let b: u8 = pb[pi];
+        if b == 92 {
+            if pi + 1 < n { return pi + 2; }
+            return pi + 1;
+        }
+        if b == 91 {
+            let mut j: usize = pi + 1;
+            if j < n && pb[j] == 94 { j = j + 1; }
+            if j < n && pb[j] == 93 { j = j + 1; }
+            while j < n {
+                if pb[j] == 93 { return j + 1; }
+                if pb[j] == 92 && j + 1 < n { j = j + 2; }
+                else { j = j + 1; }
+            }
+            return n;
+        }
+        pi + 1
+    }
+    fn class_match(&self, pi: usize, ae: usize, c: u8) -> bool {
+        let pb = self.pat.as_bytes();
+        let mut j: usize = pi + 1;
+        if j >= ae { return false; }
+        let mut neg: bool = false;
+        if pb[j] == 94 { neg = true; j = j + 1; }
+        let mut hit: bool = false;
+        let mut end: usize = ae - 1;
+        if end > pi && pb[end - 1] == 93 { end = end - 1; }
+        while j < end {
+            let a: u8 = pb[j];
+            if j + 2 < end && pb[j + 1] == 45 {
+                let z: u8 = pb[j + 2];
+                if c >= a && c <= z { hit = true; }
+                j = j + 3;
+            } else {
+                if a == 92 && j + 1 < end {
+                    let e: u8 = pb[j + 1];
+                    if e == 100 {
+                        if c >= 48 && c <= 57 { hit = true; }
+                    } else if e == 119 {
+                        if (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95 { hit = true; }
+                    } else if e == 115 {
+                        if c == 32 || c == 9 || c == 10 || c == 13 { hit = true; }
+                    } else {
+                        if c == e { hit = true; }
+                    }
+                    j = j + 2;
+                } else {
+                    if c == a { hit = true; }
+                    j = j + 1;
+                }
+            }
+        }
+        if neg { return !hit; }
+        hit
+    }
+    fn atom_matches(&self, pi: usize, ae: usize, c: u8) -> bool {
+        let pb = self.pat.as_bytes();
+        let b: u8 = pb[pi];
+        if b == 46 { return true; }
+        if b == 91 { return self.class_match(pi, ae, c); }
+        if b == 92 {
+            if pi + 1 >= ae { return c == 92; }
+            let e: u8 = pb[pi + 1];
+            if e == 100 { return c >= 48 && c <= 57; }
+            if e == 119 { return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95; }
+            if e == 115 { return c == 32 || c == 9 || c == 10 || c == 13; }
+            return c == e;
+        }
+        c == b
+    }
+    fn match_here(&self, pb: &[u8], pn: usize, tb: &[u8], tn: usize, pi: usize, ti: usize) -> bool {
+        if pi >= pn { return ti >= tn; }
+        let b: u8 = pb[pi];
+        if b == 36 && pi + 1 == pn { return ti >= tn; }
+        if b == 94 && pi == 0 { return self.match_here(pb, pn, tb, tn, pi + 1, ti); }
+        let ae: usize = self.atom_end(pi);
+        let mut qnext: usize = ae;
+        let mut quant: u8 = 0;
+        if ae < pn {
+            let qb: u8 = pb[ae];
+            if qb == 42 || qb == 43 || qb == 63 {
+                quant = qb;
+                qnext = ae + 1;
+            }
+        }
+        if quant == 0 {
+            if ti < tn && self.atom_matches(pi, ae, tb[ti]) {
+                return self.match_here(pb, pn, tb, tn, ae, ti + 1);
+            }
+            return false;
+        }
+        if quant == 63 {
+            if self.match_here(pb, pn, tb, tn, qnext, ti) { return true; }
+            if ti < tn && self.atom_matches(pi, ae, tb[ti]) {
+                return self.match_here(pb, pn, tb, tn, qnext, ti + 1);
+            }
+            return false;
+        }
+        if quant == 42 {
+            if self.match_here(pb, pn, tb, tn, qnext, ti) { return true; }
+            if ti < tn && self.atom_matches(pi, ae, tb[ti]) {
+                return self.match_here(pb, pn, tb, tn, pi, ti + 1);
+            }
+            return false;
+        }
+        if ti < tn && self.atom_matches(pi, ae, tb[ti]) {
+            if self.match_here(pb, pn, tb, tn, qnext, ti + 1) { return true; }
+            return self.match_here(pb, pn, tb, tn, pi, ti + 1);
+        }
+        false
+    }
+    pub fn is_match(&self, text: &str) -> bool {
+        let pb = self.pat.as_bytes();
+        let pn: usize = self.pat.len();
+        let tb = text.as_bytes();
+        let tn: usize = text.len();
+        if pn == 0 { return true; }
+        if pb[0] == 94 {
+            return self.match_here(pb, pn, tb, tn, 1, 0);
+        }
+        let mut start: usize = 0;
+        while start <= tn {
+            if self.match_here(pb, pn, tb, tn, 0, start) { return true; }
+            start = start + 1;
+        }
+        false
+    }
+}

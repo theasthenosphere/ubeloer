@@ -1,0 +1,364 @@
+// Capability: pure (native JSON parsing/value helpers)
+pub struct JsonValue {
+    pub kind: i64,
+    pub i: i64,
+    pub f: f64,
+    pub b: bool,
+    pub s: String,
+    pub keys: Vec<String>,
+    pub vals: Vec<JsonValue>,
+    pub ok: bool,
+}
+
+impl JsonValue {
+    pub fn bad() -> JsonValue {
+        JsonValue { kind: 0 - 1, i: 0, f: 0.0, b: false, s: String::new(), keys: Vec::new(), vals: Vec::new(), ok: false }
+    }
+    pub fn null() -> JsonValue {
+        JsonValue { kind: 0, i: 0, f: 0.0, b: false, s: String::new(), keys: Vec::new(), vals: Vec::new(), ok: true }
+    }
+    pub fn get(&self, key: &str) -> JsonValue {
+        let mut i: usize = 0;
+        while i < self.keys.len() {
+            if self.keys[i] == key {
+                return self.vals[i].clone();
+            }
+            i = i + 1;
+        }
+        JsonValue::bad()
+    }
+    pub fn at(&self, idx: usize) -> JsonValue {
+        if idx < self.vals.len() {
+            return self.vals[idx].clone();
+        }
+        JsonValue::bad()
+    }
+    pub fn len(&self) -> usize { self.vals.len() }
+    pub fn is_ok(&self) -> bool { self.ok }
+    pub fn is_null(&self) -> bool { self.ok && self.kind == 0 }
+    pub fn as_i32(&self) -> i32 { self.i as i32 }
+    pub fn as_i64(&self) -> i64 { self.i }
+    pub fn as_f64(&self) -> f64 {
+        if self.kind == 3 { self.f } else { self.i as f64 }
+    }
+    pub fn as_bool(&self) -> bool { self.b }
+    pub fn as_str(&self) -> String { self.s.clone() }
+}
+
+struct JsonParser {
+    src: String,
+    pos: usize,
+    bad: bool,
+}
+
+impl JsonParser {
+    fn hex(b: u8) -> usize {
+        if b >= 48 && b <= 57 { return (b - 48) as usize; }
+        if b >= 65 && b <= 70 { return (b - 55) as usize; }
+        if b >= 97 && b <= 102 { return (b - 87) as usize; }
+        16
+    }
+    fn skip_ws(&mut self) {
+        let bs = self.src.as_bytes();
+        let n: usize = self.src.len();
+        let mut go: bool = true;
+        while go {
+            if self.pos >= n { break; }
+            let b: u8 = bs[self.pos];
+            if b == 32 || b == 9 || b == 10 || b == 13 {
+                self.pos = self.pos + 1;
+            } else {
+                go = false;
+            }
+        }
+    }
+    fn expect_word(&mut self, w: &str) -> bool {
+        let wb = w.as_bytes();
+        let n: usize = w.len();
+        if self.pos + n > self.src.len() {
+            self.bad = true;
+            return false;
+        }
+        let bs = self.src.as_bytes();
+        let mut i: usize = 0;
+        while i < n {
+            if bs[self.pos + i] != wb[i] {
+                self.bad = true;
+                return false;
+            }
+            i = i + 1;
+        }
+        self.pos = self.pos + n;
+        true
+    }
+    fn parse_string(&mut self) -> String {
+        let mut out: String = String::new();
+        if self.pos >= self.src.len() { self.bad = true; return out; }
+        let bs = self.src.as_bytes();
+        if bs[self.pos] != 34 { self.bad = true; return out; }
+        self.pos = self.pos + 1;
+        while self.pos < self.src.len() {
+            let b: u8 = self.src.as_bytes()[self.pos];
+            if b == 34 {
+                self.pos = self.pos + 1;
+                return out;
+            }
+            if b == 92 {
+                self.pos = self.pos + 1;
+                if self.pos >= self.src.len() { self.bad = true; return out; }
+                let e: u8 = self.src.as_bytes()[self.pos];
+                self.pos = self.pos + 1;
+                if e == 34 { out.push(34 as char); }
+                else if e == 92 { out.push(92 as char); }
+                else if e == 47 { out.push(47 as char); }
+                else if e == 98 { out.push(8 as char); }
+                else if e == 102 { out.push(12 as char); }
+                else if e == 110 { out.push(10 as char); }
+                else if e == 114 { out.push(13 as char); }
+                else if e == 116 { out.push(9 as char); }
+                else if e == 117 {
+                    if self.pos + 4 > self.src.len() { self.bad = true; return out; }
+                    let mut code: usize = 0;
+                    let mut k: usize = 0;
+                    while k < 4 {
+                        let hb: u8 = self.src.as_bytes()[self.pos + k];
+                        let hv: usize = JsonParser::hex(hb);
+                        if hv >= 16 { self.bad = true; return out; }
+                        code = code * 16 + hv;
+                        k = k + 1;
+                    }
+                    self.pos = self.pos + 4;
+                    if code < 128 { out.push(code as char); } else { out.push(63 as char); }
+                } else {
+                    self.bad = true;
+                    return out;
+                }
+            } else {
+                out.push(b as char);
+                self.pos = self.pos + 1;
+            }
+        }
+        self.bad = true;
+        out
+    }
+    fn parse_number(&mut self) -> JsonValue {
+        let start: usize = self.pos;
+        let bs = self.src.as_bytes();
+        let n: usize = self.src.len();
+        if self.pos < n && bs[self.pos] == 45 { self.pos = self.pos + 1; }
+        let mut digits: usize = 0;
+        while self.pos < n {
+            let b: u8 = bs[self.pos];
+            if b >= 48 && b <= 57 {
+                self.pos = self.pos + 1;
+                digits = digits + 1;
+            } else {
+                break;
+            }
+        }
+        if digits == 0 { self.bad = true; return JsonValue::bad(); }
+        let mut is_float: bool = false;
+        if self.pos < n && bs[self.pos] == 46 {
+            is_float = true;
+            self.pos = self.pos + 1;
+            let mut fracdigits: usize = 0;
+            while self.pos < n {
+                let b2: u8 = bs[self.pos];
+                if b2 >= 48 && b2 <= 57 {
+                    self.pos = self.pos + 1;
+                    fracdigits = fracdigits + 1;
+                } else {
+                    break;
+                }
+            }
+            if fracdigits == 0 { self.bad = true; return JsonValue::bad(); }
+        }
+        if self.pos < n {
+            let eb: u8 = bs[self.pos];
+            if eb == 101 || eb == 69 {
+                is_float = true;
+                self.pos = self.pos + 1;
+                if self.pos < n {
+                    let sb0: u8 = bs[self.pos];
+                    if sb0 == 43 || sb0 == 45 { self.pos = self.pos + 1; }
+                }
+                let mut expdigits: usize = 0;
+                while self.pos < n {
+                    let b3: u8 = bs[self.pos];
+                    if b3 >= 48 && b3 <= 57 {
+                        self.pos = self.pos + 1;
+                        expdigits = expdigits + 1;
+                    } else {
+                        break;
+                    }
+                }
+                if expdigits == 0 { self.bad = true; return JsonValue::bad(); }
+            }
+        }
+        let mut ival: i64 = 0;
+        let mut i: usize = start;
+        let mut neg: bool = false;
+        if bs[i] == 45 { neg = true; i = i + 1; }
+        if !is_float {
+            while i < self.pos {
+                let d: i64 = (bs[i] - 48) as i64;
+                ival = ival * 10 + d;
+                i = i + 1;
+            }
+            if neg { ival = 0 - ival; }
+            return JsonValue { kind: 2, i: ival, f: ival as f64, b: false, s: String::new(), keys: Vec::new(), vals: Vec::new(), ok: true };
+        }
+        let mut mant: f64 = 0.0;
+        let mut frac_scale: f64 = 1.0;
+        let mut past_dot: bool = false;
+        while i < self.pos {
+            let c: u8 = bs[i];
+            if c == 46 { past_dot = true; }
+            else if c == 101 || c == 69 { break; }
+            else {
+                let d: f64 = (c - 48) as f64;
+                mant = mant * 10.0 + d;
+                if past_dot { frac_scale = frac_scale * 10.0; }
+            }
+            i = i + 1;
+        }
+        let mut fval: f64 = mant / frac_scale;
+        if i < self.pos {
+            i = i + 1;
+            let mut eneg: bool = false;
+            if i < self.pos {
+                let sc: u8 = bs[i];
+                if sc == 45 { eneg = true; i = i + 1; }
+                else if sc == 43 { i = i + 1; }
+            }
+            let mut expv: i64 = 0;
+            while i < self.pos {
+                expv = expv * 10 + ((bs[i] - 48) as i64);
+                i = i + 1;
+            }
+            let mut k: i64 = 0;
+            if eneg {
+                while k < expv { fval = fval / 10.0; k = k + 1; }
+            } else {
+                while k < expv { fval = fval * 10.0; k = k + 1; }
+            }
+        }
+        if neg { fval = 0.0 - fval; }
+        JsonValue { kind: 3, i: fval as i64, f: fval, b: false, s: String::new(), keys: Vec::new(), vals: Vec::new(), ok: true }
+    }
+    fn parse_array(&mut self) -> JsonValue {
+        let mut vals: Vec<JsonValue> = Vec::new();
+        if self.pos < self.src.len() && self.src.as_bytes()[self.pos] == 91 {
+            self.pos = self.pos + 1;
+        }
+        self.skip_ws();
+        if self.pos < self.src.len() && self.src.as_bytes()[self.pos] == 93 {
+            self.pos = self.pos + 1;
+            return JsonValue { kind: 5, i: 0, f: 0.0, b: false, s: String::new(), keys: Vec::new(), vals: vals, ok: true };
+        }
+        let mut go: bool = true;
+        while go {
+            let v = self.parse_value();
+            vals.push(v);
+            if self.bad { return JsonValue::bad(); }
+            self.skip_ws();
+            if self.pos >= self.src.len() { self.bad = true; return JsonValue::bad(); }
+            let b: u8 = self.src.as_bytes()[self.pos];
+            if b == 44 {
+                self.pos = self.pos + 1;
+            } else if b == 93 {
+                self.pos = self.pos + 1;
+                go = false;
+            } else {
+                self.bad = true;
+                return JsonValue::bad();
+            }
+        }
+        JsonValue { kind: 5, i: 0, f: 0.0, b: false, s: String::new(), keys: Vec::new(), vals: vals, ok: true }
+    }
+    fn parse_object(&mut self) -> JsonValue {
+        let mut keys: Vec<String> = Vec::new();
+        let mut vals: Vec<JsonValue> = Vec::new();
+        if self.pos < self.src.len() && self.src.as_bytes()[self.pos] == 123 {
+            self.pos = self.pos + 1;
+        }
+        self.skip_ws();
+        if self.pos < self.src.len() && self.src.as_bytes()[self.pos] == 125 {
+            self.pos = self.pos + 1;
+            return JsonValue { kind: 6, i: 0, f: 0.0, b: false, s: String::new(), keys: keys, vals: vals, ok: true };
+        }
+        let mut go: bool = true;
+        while go {
+            self.skip_ws();
+            let k: String = self.parse_string();
+            if self.bad { return JsonValue::bad(); }
+            self.skip_ws();
+            if self.pos >= self.src.len() || self.src.as_bytes()[self.pos] != 58 {
+                self.bad = true;
+                return JsonValue::bad();
+            }
+            self.pos = self.pos + 1;
+            let v = self.parse_value();
+            if self.bad { return JsonValue::bad(); }
+            keys.push(k);
+            vals.push(v);
+            self.skip_ws();
+            if self.pos >= self.src.len() { self.bad = true; return JsonValue::bad(); }
+            let b: u8 = self.src.as_bytes()[self.pos];
+            if b == 44 {
+                self.pos = self.pos + 1;
+            } else if b == 125 {
+                self.pos = self.pos + 1;
+                go = false;
+            } else {
+                self.bad = true;
+                return JsonValue::bad();
+            }
+        }
+        JsonValue { kind: 6, i: 0, f: 0.0, b: false, s: String::new(), keys: keys, vals: vals, ok: true }
+    }
+    fn parse_value(&mut self) -> JsonValue {
+        self.skip_ws();
+        if self.pos >= self.src.len() { self.bad = true; return JsonValue::bad(); }
+        let b: u8 = self.src.as_bytes()[self.pos];
+        if b == 123 { return self.parse_object(); }
+        if b == 91 { return self.parse_array(); }
+        if b == 34 {
+            let s: String = self.parse_string();
+            if self.bad { return JsonValue::bad(); }
+            return JsonValue { kind: 4, i: 0, f: 0.0, b: false, s: s, keys: Vec::new(), vals: Vec::new(), ok: true };
+        }
+        if b == 116 {
+            if self.expect_word("true") {
+                return JsonValue { kind: 1, i: 0, f: 0.0, b: true, s: String::new(), keys: Vec::new(), vals: Vec::new(), ok: true };
+            }
+            return JsonValue::bad();
+        }
+        if b == 102 {
+            if self.expect_word("false") {
+                return JsonValue { kind: 1, i: 0, f: 0.0, b: false, s: String::new(), keys: Vec::new(), vals: Vec::new(), ok: true };
+            }
+            return JsonValue::bad();
+        }
+        if b == 110 {
+            if self.expect_word("null") {
+                return JsonValue::null();
+            }
+            return JsonValue::bad();
+        }
+        if b == 45 || (b >= 48 && b <= 57) {
+            return self.parse_number();
+        }
+        self.bad = true;
+        JsonValue::bad()
+    }
+}
+
+pub fn parse(src: &str) -> JsonValue {
+    let mut p = JsonParser { src: String::from(src), pos: 0, bad: false };
+    let v = p.parse_value();
+    if p.bad { return JsonValue::bad(); }
+    p.skip_ws();
+    if p.pos != p.src.len() { return JsonValue::bad(); }
+    v
+}

@@ -16510,7 +16510,10 @@ pub {fn: crate_to_elf_executable}
           !do : (call text_data push 0)
           !do : (call text_data push 0)
           !do : (call text_data push 0)
-          !do : (call text_data push 2)
+          // mmap length = 16 GiB (movabs rsi, 0x400000000). The bump
+          // allocator never frees, and a full self-host compile now needs
+          // more than the old 8 GiB window during MOM lowering.
+          !do : (call text_data push 4)
           !do : (call text_data push 0)
           !do : (call text_data push 0)
           !do : (call text_data push 0)
