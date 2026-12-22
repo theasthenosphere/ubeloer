@@ -1679,6 +1679,14 @@ pub {struct: FnLowerer}
           !pat : Some(rp)
           !scrut : result_place
           {then}
+            {flow: stmt}
+              !kind : if
+              !cond : (ge (call self cap_find_closure (field rp local)) 0)
+              {then}
+                !do : (mac eprintln "ubeloer: error[E0308]: capturing closure cannot be returned or converted to fn pointer")
+                !do : (fcall exit_group 73)
+              {/then}
+            {/flow: stmt}
             !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local 0 projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy rp))))
           {/then}
         {/flow: result}
@@ -30630,6 +30638,14 @@ pub {struct: FnLowerer}
           !pat : Some(rp)
           !scrut : ret_place
           {then}
+            {flow: stmt}
+              !kind : if
+              !cond : (ge (call self cap_find_closure (field rp local)) 0)
+              {then}
+                !do : (mac eprintln "ubeloer: error[E0308]: capturing closure cannot be returned or converted to fn pointer")
+                !do : (fcall exit_group 73)
+              {/then}
+            {/flow: stmt}
             !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local 0 projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy rp))))
           {/then}
         {/flow: result}
@@ -32382,7 +32398,15 @@ pub {struct: FnLowerer}
       @inner :: &ast::Expr :
     {/params}
     @ret :: Place :
-    !do : (call self lower_expr inner)
+    @inner_place (call self lower_expr inner)
+    {flow: stmt}
+      !kind : iflet
+      !pat : Some(ip)
+      !scrut : inner_place
+      {then}
+        !return : ip
+      {/then}
+    {/flow: stmt}
     @result_ty (call (field self type_ctx) fresh_infer)
     @resolved (call (field self type_ctx) resolve (ref result_ty))
     @tmp (call self new_temp resolved)
@@ -32394,7 +32418,15 @@ pub {struct: FnLowerer}
       @body :: &ast::Expr :
     {/params}
     @ret :: Place :
-    !do : (call self lower_expr body)
+    @body_place (call self lower_expr body)
+    {flow: stmt}
+      !kind : iflet
+      !pat : Some(bp)
+      !scrut : body_place
+      {then}
+        !return : bp
+      {/then}
+    {/flow: stmt}
     @result_ty (fcall Ty::Path (fcall String::from "Future") (new GenericArgs args (fcall Vec::new)))
     @tmp (call self new_temp result_ty)
     ~result (new Place local tmp projection (fcall Vec::new))

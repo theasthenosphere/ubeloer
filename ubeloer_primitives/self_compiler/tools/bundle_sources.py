@@ -18,7 +18,6 @@ Why:  The native `sb` already compiles ONE `.ub` crate -> ELF through the full
 Usage:
     python3 tools/bundle_sources.py [out.ub] [--strip-use]
       out.ub       default /tmp/bundle.ub
-      --compact    blank generated metadata comments (automatic above native source limit)
       --strip-use  neutralize `use crate::`/`use std::`/`use self::` lines
                    (single- AND multi-line `{ ... }` blocks). Default: keep them
                    (sb tolerates/ignores `use` lines; A0 confirmed).
@@ -160,25 +159,13 @@ def _strip_use_lines(text: str) -> str:
     return "\n".join(out)
 
 
-def _compact_comment_lines(text: str) -> str:
-    """Blank generated file-metadata comments, preserving line numbers.
-
-    Broad comment removal changed the seed compiler result in a probe.
-    Only compact the known metadata blocks emitted in these compiler sources.
-    """
-    import re
-    pattern = r"(?m)^// \[UBELoER\] — File Metadata\n(?://[^\n]*\n)*"
-    return re.sub(pattern, lambda match: "\n" * match.group().count("\n"), text)
-
-
 def main() -> int:
     out_path = Path(sys.argv[1]).resolve() if (len(sys.argv) > 1 and not sys.argv[1].startswith("--")) else Path("/tmp/bundle.ub")
     strip_use = "--strip-use" in sys.argv
 
-    # Protect source trees while allowing the shared workspace scratch surface.
-    scratch_roots = (Path("/tmp").resolve(), (Path.home() / "Workspace/scratch").resolve())
-    if not any(out_path.is_relative_to(root) for root in scratch_roots):
-        print(f"ERROR: bundle output must be in a scratch directory: {out_path}", file=sys.stderr)
+    # Clobber guard: never write a .ub SOURCE path; only /tmp is acceptable here.
+    if out_path.suffix == ".ub" and not str(out_path).startswith("/tmp/"):
+        print(f"ERROR: refusing to write bundle outside /tmp: {out_path}", file=sys.stderr)
         return 3
 
     sources = collect_bundle()
@@ -198,7 +185,13 @@ def main() -> int:
         #   line => lex error / exit 40). Concatenation injects 42 such lines
         #   mid-stream. Neutralize every `#`-prefixed line (pure header/sigil
         #   comment, no code) by blanking it. Line count preserved.
-        text = "\n".join(("" if ln.startswith("#") else ln) for ln in text.split("\n"))
+        _meta_prefixes = (
+            "// [UBELoER]", "// Author:", "// Project:", "// Version:",
+            "// Updated:", "// Status:", "// Role:", "// Stability:",
+            "// ErrorModel:", "// Depends:", "// Exposes:", "// Lines:",
+            "// =====", "// -----",
+        )
+        text = "\n".join(("" if (ln.startswith("#") or ln.lstrip().startswith(_meta_prefixes)) else ln) for ln in text.split("\n"))
         # A2 finding: mid-stream [description] doc blocks lex as code and choke.
         text = _strip_description_blocks(text)
         # The banner below defeats the lexer's offset-0 manifest skip; blank the
@@ -213,14 +206,6 @@ def main() -> int:
             parts.append("")  # ensure newline separation between files
 
     bundle = "\n".join(parts) + "\n"
-    # The native driver reads at most 4 MiB minus its length prefix. Full-line
-    # metadata comments are blanked while preserving line numbers.
-    max_source_bytes = 4194300
-    if len(bundle.encode()) > max_source_bytes or "--compact" in sys.argv:
-        bundle = _compact_comment_lines(bundle)
-    if len(bundle.encode()) > max_source_bytes:
-        print("ERROR: bundle exceeds native compiler source limit", file=sys.stderr)
-        return 4
     out_path.write_text(bundle)
 
     print(f"bundled {len(sources)} sources -> {out_path}")

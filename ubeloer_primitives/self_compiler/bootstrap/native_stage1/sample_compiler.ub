@@ -90,14 +90,14 @@ Exit codes: 5 = no input file argument (argc < 2), 10 = argv[1] null, 11 = canno
 {/const: ERR_OUTPUT}
 
 {const: MAX_SRC_BUF}
-  @ :: usize : 4194304
+  @ :: usize : 16777216
 {/const: MAX_SRC_BUF}
 // What: read cap = MAX_SRC_BUF minus the 4-byte length prefix.
 // Why:  read_file reads into buf+4 (reserving bytes 0-3 for the u32 length
 //       prefix pipeline_lex writes). Capping the read at MAX_SRC_BUF (not
-//       MAX_SRC_BUF-4) let a >=4 MiB source overrun the mmap by 4 bytes.
+//       MAX_SRC_BUF-4) let a >=16 MiB source overrun the mmap by 4 bytes.
 {const: MAX_SRC_READ}
-  @ :: usize : 4194300
+  @ :: usize : 16777212
 {/const: MAX_SRC_READ}
 
 // =============================================================================

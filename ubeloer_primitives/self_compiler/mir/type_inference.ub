@@ -1940,6 +1940,30 @@ pub {fn: infer_expr}
   {/flow: stmt}
   ~result false
 {/fn: ti_nm_has}
+{fn: ti_nm_remove}
+  {params}
+    @ctx :: &mut TypeContext :
+    @rid :: &str :
+  {/params}
+  @kept :: Vec<String> : (fcall Vec::new)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call (field ctx nonmut_binds) len))
+    {body}
+      @cur :: &str : (call (index (field ctx nonmut_binds) i) as_str)
+      {flow: stmt}
+        !kind : if
+        !cond : (not (fcall ti_str_eq cur rid))
+        {then}
+          !do : (call kept push (call (index (field ctx nonmut_binds) i) clone))
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  !set (field ctx nonmut_binds) : kept
+{/fn: ti_nm_remove}
 {fn: ti_is_ref_binding}
   {params}
     @ctx :: &TypeContext :
@@ -5338,9 +5362,18 @@ pub {fn: infer_pattern}
         !do : (call ctx bind (call name clone) (call expected_ty clone))
         {flow: stmt}
           !kind : if
-          !cond : (and (field ctx in_let) (not (deref pmut)))
+          !cond : (field ctx in_let)
           {then}
-            !do : (call (field ctx nonmut_binds) push (call name clone))
+            {flow: stmt}
+              !kind : if
+              !cond : (not (deref pmut))
+              {then}
+                !do : (call (field ctx nonmut_binds) push (call name clone))
+              {/then}
+              {else}
+                !do : (fcall ti_nm_remove ctx (call name as_str))
+              {/else}
+            {/flow: stmt}
           {/then}
         {/flow: stmt}
       {/body}
@@ -5768,6 +5801,9 @@ pub {fn: infer_fn}
         {then}
           !do : (call (field ctx nonmut_binds) push (call bind_name clone))
         {/then}
+        {else}
+          !do : (fcall ti_nm_remove ctx (call bind_name as_str))
+        {/else}
       {/flow: stmt}
       !do : (call param_pairs push (tuple name ty))
     {/body}
