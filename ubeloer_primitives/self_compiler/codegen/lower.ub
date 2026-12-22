@@ -612,6 +612,8 @@ pub {struct: BytecodeLowerer}
   @string_locals :: Vec<LocalId> :
   @uint_width_masks :: Vec<i64> :
   @emit_stderr :: bool :
+  @local_names :: Vec<String> :
+  @local_ids :: Vec<i64> :
 {/struct: BytecodeLowerer}
 {impl: BytecodeLowerer}
   {fn: is_addr_taken}
@@ -986,7 +988,32 @@ pub {struct: BytecodeLowerer}
       @extern_fn_names :: Vec<String> :
     {/params}
     @ret :: BytecodeLowerer :
-    ~result (new BytecodeLowerer bc_fn (new BytecodeFn name (call (field mir_fn name) clone) locals_count 0 regs_count 0 param_count 0 param_count_known false instructions (fcall Vec::new) is_generic false) module_consts module_consts reg_alloc reg_alloc bb_to_offset (fcall HashMap::new) pending_jumps (fcall Vec::new) fn_name_to_id fn_name_to_id fn_lookup_names fn_lookup_names fn_lookup_ids fn_lookup_ids extern_fn_names extern_fn_names extern_fn_ids (fcall Vec::new) str_const_base str_const_base new_str_consts (fcall Vec::new) addr_taken (fcall collect_addr_taken mir_fn) byte_pointee_locals (fcall collect_byte_pointee_locals mir_fn) byte_ref_pointee_locals (fcall collect_byte_ref_pointee_locals mir_fn) unsigned_int_locals (fcall collect_unsigned_int_locals mir_fn) int_locals (fcall collect_int_locals mir_fn) float_locals (fcall collect_float_locals mir_fn) string_locals (fcall collect_string_locals mir_fn) uint_width_masks (fcall collect_uint_width_masks mir_fn) emit_stderr false)
+    @lnames :: Vec<String> : (fcall Vec::new)
+    @lids :: Vec<i64> : (fcall Vec::new)
+    {flow: stmt}
+      !kind : iflet
+      !pat : Some(b)
+      !scrut : (ref (field mir_fn body))
+      {then}
+        {flow: stmt}
+          !kind : for
+          !pat : loc
+          !iter : (ref (field b locals))
+          {body}
+            {flow: stmt}
+              !kind : iflet
+              !pat : Some(nm)
+              !scrut : (ref (field loc name))
+              {then}
+                !do : (call lnames push (call nm clone))
+                !do : (call lids push (cast (field loc id) i64))
+              {/then}
+            {/flow: stmt}
+          {/body}
+        {/flow: stmt}
+      {/then}
+    {/flow: stmt}
+    ~result (new BytecodeLowerer bc_fn (new BytecodeFn name (call (field mir_fn name) clone) locals_count 0 regs_count 0 param_count 0 param_count_known false instructions (fcall Vec::new) is_generic false) module_consts module_consts reg_alloc reg_alloc bb_to_offset (fcall HashMap::new) pending_jumps (fcall Vec::new) fn_name_to_id fn_name_to_id fn_lookup_names fn_lookup_names fn_lookup_ids fn_lookup_ids extern_fn_names extern_fn_names extern_fn_ids (fcall Vec::new) str_const_base str_const_base new_str_consts (fcall Vec::new) addr_taken (fcall collect_addr_taken mir_fn) byte_pointee_locals (fcall collect_byte_pointee_locals mir_fn) byte_ref_pointee_locals (fcall collect_byte_ref_pointee_locals mir_fn) unsigned_int_locals (fcall collect_unsigned_int_locals mir_fn) int_locals (fcall collect_int_locals mir_fn) float_locals (fcall collect_float_locals mir_fn) string_locals (fcall collect_string_locals mir_fn) uint_width_masks (fcall collect_uint_width_masks mir_fn) emit_stderr false local_names lnames local_ids lids)
   {/fn: new}
   pub {fn: lower}
     {params}
@@ -3422,7 +3449,34 @@ pub {struct: BytecodeLowerer}
                         ~result (tuple lid false)
                       {/then}
                       {else}
-                        ~result (tuple 0 false)
+                        @lki :: usize : 0
+                        @lk_found :: bool : false
+                        @lk_id :: i64 : 0
+                        {flow: stmt}
+                          !kind : while
+                          !cond : (lt lki (call (field self local_names) len))
+                          {body}
+                            {flow: stmt}
+                              !kind : if
+                              !cond : (fcall str_content_eq (ref (index (field self local_names) lki)) name)
+                              {then}
+                                !set lk_id : (index (field self local_ids) lki)
+                                !set lk_found : true
+                              {/then}
+                            {/flow: stmt}
+                            !set lki : (add lki 1)
+                          {/body}
+                        {/flow: stmt}
+                        {flow: result}
+                          !kind : if
+                          !cond : lk_found
+                          {then}
+                            ~result (tuple (cast (call self reg_for_local (cast lk_id usize)) i64) true)
+                          {/then}
+                          {else}
+                            ~result (tuple 0 false)
+                          {/else}
+                        {/flow: result}
                       {/else}
                     {/flow: result}
                   {/else}

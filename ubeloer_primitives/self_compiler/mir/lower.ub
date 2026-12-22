@@ -3845,7 +3845,7 @@ pub {struct: FnLowerer}
       {/arm}
       {arm}
         !pat : ast::Expr::MethodCall(mrecv, mname, _margs)
-        ~body : (or (or (fcall str_eq_ub (call mname as_str) "sqrt") (or (fcall str_eq_ub (call mname as_str) "floor") (or (fcall str_eq_ub (call mname as_str) "ceil") (or (fcall str_eq_ub (call mname as_str) "round") (fcall str_eq_ub (call mname as_str) "trunc"))))) (and (fcall str_eq_ub (call mname as_str) "abs") (call self expr_resolves_float (ref (deref (deref mrecv))))))
+        ~body : (or (or (fcall str_eq_ub (call mname as_str) "sqrt") (or (fcall str_eq_ub (call mname as_str) "floor") (or (fcall str_eq_ub (call mname as_str) "ceil") (or (fcall str_eq_ub (call mname as_str) "round") (or (fcall str_eq_ub (call mname as_str) "trunc") (or (fcall str_eq_ub (call mname as_str) "exp") (or (fcall str_eq_ub (call mname as_str) "ln") (or (fcall str_eq_ub (call mname as_str) "sin") (or (fcall str_eq_ub (call mname as_str) "cos") (or (fcall str_eq_ub (call mname as_str) "tanh") (or (fcall str_eq_ub (call mname as_str) "tan") (or (fcall str_eq_ub (call mname as_str) "log10") (or (fcall str_eq_ub (call mname as_str) "atan") (or (fcall str_eq_ub (call mname as_str) "atan2") (fcall str_eq_ub (call mname as_str) "powf"))))))))))))))) (and (fcall str_eq_ub (call mname as_str) "abs") (call self expr_resolves_float (ref (deref (deref mrecv))))))
       {/arm}
       {arm}
         !pat : _
@@ -7778,6 +7778,13 @@ pub {struct: FnLowerer}
       {arm}
         !pat : ast::Expr::MethodCall(_recv, method, _margs)
         {body}
+          {flow: stmt}
+            !kind : if
+            !cond : (or (fcall str_eq_ub (call method as_str) "sqrt") (or (fcall str_eq_ub (call method as_str) "exp") (or (fcall str_eq_ub (call method as_str) "ln") (or (fcall str_eq_ub (call method as_str) "sin") (or (fcall str_eq_ub (call method as_str) "cos") (or (fcall str_eq_ub (call method as_str) "tanh") (or (fcall str_eq_ub (call method as_str) "tan") (or (fcall str_eq_ub (call method as_str) "log10") (or (fcall str_eq_ub (call method as_str) "atan") (or (fcall str_eq_ub (call method as_str) "atan2") (or (fcall str_eq_ub (call method as_str) "powf") (or (fcall str_eq_ub (call method as_str) "sinh") (or (fcall str_eq_ub (call method as_str) "cosh") (or (fcall str_eq_ub (call method as_str) "asin") (fcall str_eq_ub (call method as_str) "acos")))))))))))))))
+            {then}
+              !return : (fcall Ty::Float FloatTy::F64)
+            {/then}
+          {/flow: stmt}
           {flow: stmt}
             !kind : iflet
             !pat : Some(ret)
@@ -17749,7 +17756,7 @@ pub {struct: FnLowerer}
     {/flow: stmt}
     {flow: stmt}
       !kind : if
-      !cond : (and (or (fcall str_eq_ub method "sqrt") (or (fcall str_eq_ub method "exp") (or (fcall str_eq_ub method "ln") (or (fcall str_eq_ub method "sin") (or (fcall str_eq_ub method "cos") (fcall str_eq_ub method "tanh")))))) (call args is_empty))
+      !cond : (and (or (fcall str_eq_ub method "sqrt") (or (fcall str_eq_ub method "exp") (or (fcall str_eq_ub method "ln") (or (fcall str_eq_ub method "sin") (or (fcall str_eq_ub method "cos") (or (fcall str_eq_ub method "tanh") (or (fcall str_eq_ub method "tan") (or (fcall str_eq_ub method "log10") (fcall str_eq_ub method "atan"))))))))) (call args is_empty))
       {then}
         @recv_place (call self lower_expr receiver)
         {flow: recv_op}
@@ -17767,7 +17774,49 @@ pub {struct: FnLowerer}
         @tmp (call self new_temp (fcall Ty::Float FloatTy::F64))
         @fargs :: Vec<Operand> : (fcall Vec::new)
         !do : (call fargs push recv_op)
-        @fsym_root :: String : (if (fcall str_eq_ub method "sqrt") "__ubeloer_fsqrt" (if (fcall str_eq_ub method "exp") "__ubeloer_exp" (if (fcall str_eq_ub method "ln") "__ubeloer_ln" (if (fcall str_eq_ub method "sin") "__ubeloer_sin" (if (fcall str_eq_ub method "cos") "__ubeloer_cos" "__ubeloer_tanh")))))
+        @fsym_root :: String : (if (fcall str_eq_ub method "sqrt") "__ubeloer_fsqrt" (if (fcall str_eq_ub method "exp") "__ubeloer_exp" (if (fcall str_eq_ub method "ln") "__ubeloer_ln" (if (fcall str_eq_ub method "sin") "__ubeloer_sin" (if (fcall str_eq_ub method "cos") "__ubeloer_cos" (if (fcall str_eq_ub method "tanh") "__ubeloer_tanh" (if (fcall str_eq_ub method "tan") "__ubeloer_tan" (if (fcall str_eq_ub method "log10") "__ubeloer_log10" "__ubeloer_atan"))))))))
+        @func_op (fcall Operand::Constant (fcall Const::Unevaluated fsym_root))
+        @cont_block (call self new_block)
+        !do : (call self set_terminator (field self current_block) (fcall Terminator::Call func_op fargs (fcall Some (new Place local tmp projection (fcall Vec::new))) (fcall Some cont_block)))
+        !set (field self current_block) : cont_block
+        !return : (new Place local tmp projection (fcall Vec::new))
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (and (or (fcall str_eq_ub method "atan2") (fcall str_eq_ub method "powf")) (eq (call args len) 1))
+      {then}
+        @recv_place (call self lower_expr receiver)
+        {flow: recv_op}
+          !kind : match
+          !scrut : recv_place
+          {arm}
+            !pat : Some(p)
+            ~body : (fcall Operand::Copy p)
+          {/arm}
+          {arm}
+            !pat : None
+            ~body : (fcall Operand::Constant (fcall Const::Scalar 0 (fcall Ty::Float FloatTy::F64)))
+          {/arm}
+        {/flow: recv_op}
+        @arg_place (call self lower_expr (ref (index args 0)))
+        {flow: arg_op}
+          !kind : match
+          !scrut : arg_place
+          {arm}
+            !pat : Some(p)
+            ~body : (fcall Operand::Copy p)
+          {/arm}
+          {arm}
+            !pat : None
+            ~body : (fcall Operand::Constant (fcall Const::Scalar 0 (fcall Ty::Float FloatTy::F64)))
+          {/arm}
+        {/flow: arg_op}
+        @tmp (call self new_temp (fcall Ty::Float FloatTy::F64))
+        @fargs :: Vec<Operand> : (fcall Vec::new)
+        !do : (call fargs push recv_op)
+        !do : (call fargs push arg_op)
+        @fsym_root :: String : (if (fcall str_eq_ub method "atan2") "__ubeloer_atan2" "__ubeloer_powf")
         @func_op (fcall Operand::Constant (fcall Const::Unevaluated fsym_root))
         @cont_block (call self new_block)
         !do : (call self set_terminator (field self current_block) (fcall Terminator::Call func_op fargs (fcall Some (new Place local tmp projection (fcall Vec::new))) (fcall Some cont_block)))
@@ -23220,6 +23269,13 @@ pub {struct: FnLowerer}
         !pat : ast::Expr::MethodCall(_recv, method, _margs)
         {body}
           {flow: stmt}
+            !kind : if
+            !cond : (or (fcall str_eq_ub (call method as_str) "sqrt") (or (fcall str_eq_ub (call method as_str) "exp") (or (fcall str_eq_ub (call method as_str) "ln") (or (fcall str_eq_ub (call method as_str) "sin") (or (fcall str_eq_ub (call method as_str) "cos") (or (fcall str_eq_ub (call method as_str) "tanh") (or (fcall str_eq_ub (call method as_str) "tan") (or (fcall str_eq_ub (call method as_str) "log10") (or (fcall str_eq_ub (call method as_str) "atan") (or (fcall str_eq_ub (call method as_str) "atan2") (or (fcall str_eq_ub (call method as_str) "powf") (or (fcall str_eq_ub (call method as_str) "sinh") (or (fcall str_eq_ub (call method as_str) "cosh") (or (fcall str_eq_ub (call method as_str) "asin") (fcall str_eq_ub (call method as_str) "acos")))))))))))))))
+            {then}
+              !return : (fcall Ty::Float FloatTy::F64)
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
             !kind : iflet
             !pat : Some(ret)
             !scrut : (call (field self type_ctx) lookup_method_ret (call method as_str))
@@ -23519,6 +23575,37 @@ pub {struct: FnLowerer}
                         {/then}
                       {/flow: result}
                     {/then}
+                    {else}
+                      @llid :: i64 : (call self lookup_local (call (field (index (field p segments) 0) ident) as_str))
+                      {flow: stmt}
+                        !kind : if
+                        !cond : (ge llid 0)
+                        {then}
+                          @local_id :: usize : (cast llid usize)
+                          {flow: stmt}
+                            !kind : if
+                            !cond : (lt local_id (call (field (field self body) locals) len))
+                            {then}
+                              @lty (call self local_ty_at local_id)
+                              {flow: stmt}
+                                !kind : iflet
+                                !pat : Ty::Fn(sig)
+                                !scrut : lty
+                                {then}
+                                  {flow: stmt}
+                                    !kind : if
+                                    !cond : (fcall mir_ty_is_float (ref (deref (field sig output))))
+                                    {then}
+                                      !return : (deref (field sig output))
+                                    {/then}
+                                  {/flow: stmt}
+                                {/then}
+                              {/flow: stmt}
+                            {/then}
+                          {/flow: stmt}
+                        {/then}
+                      {/flow: stmt}
+                    {/else}
                   {/flow: result}
                 {/then}
               {/flow: result}
@@ -23530,6 +23617,13 @@ pub {struct: FnLowerer}
       {arm}
         !pat : ast::Expr::MethodCall(_recv, method, _margs)
         {body}
+          {flow: stmt}
+            !kind : if
+            !cond : (or (fcall str_eq_ub (call method as_str) "sqrt") (or (fcall str_eq_ub (call method as_str) "exp") (or (fcall str_eq_ub (call method as_str) "ln") (or (fcall str_eq_ub (call method as_str) "sin") (or (fcall str_eq_ub (call method as_str) "cos") (or (fcall str_eq_ub (call method as_str) "tanh") (or (fcall str_eq_ub (call method as_str) "tan") (or (fcall str_eq_ub (call method as_str) "log10") (or (fcall str_eq_ub (call method as_str) "atan") (or (fcall str_eq_ub (call method as_str) "atan2") (or (fcall str_eq_ub (call method as_str) "powf") (or (fcall str_eq_ub (call method as_str) "sinh") (or (fcall str_eq_ub (call method as_str) "cosh") (or (fcall str_eq_ub (call method as_str) "asin") (fcall str_eq_ub (call method as_str) "acos")))))))))))))))
+            {then}
+              !return : (fcall Ty::Float FloatTy::F64)
+            {/then}
+          {/flow: stmt}
           {flow: stmt}
             !kind : iflet
             !pat : Some(ret)
@@ -23674,6 +23768,13 @@ pub {struct: FnLowerer}
       {arm}
         !pat : ast::Expr::MethodCall(_recv, method, _margs)
         {body}
+          {flow: stmt}
+            !kind : if
+            !cond : (or (fcall str_eq_ub (call method as_str) "sqrt") (or (fcall str_eq_ub (call method as_str) "exp") (or (fcall str_eq_ub (call method as_str) "ln") (or (fcall str_eq_ub (call method as_str) "sin") (or (fcall str_eq_ub (call method as_str) "cos") (or (fcall str_eq_ub (call method as_str) "tanh") (or (fcall str_eq_ub (call method as_str) "tan") (or (fcall str_eq_ub (call method as_str) "log10") (or (fcall str_eq_ub (call method as_str) "atan") (or (fcall str_eq_ub (call method as_str) "atan2") (or (fcall str_eq_ub (call method as_str) "powf") (or (fcall str_eq_ub (call method as_str) "sinh") (or (fcall str_eq_ub (call method as_str) "cosh") (or (fcall str_eq_ub (call method as_str) "asin") (fcall str_eq_ub (call method as_str) "acos")))))))))))))))
+            {then}
+              !return : (fcall Ty::Float FloatTy::F64)
+            {/then}
+          {/flow: stmt}
           {flow: stmt}
             !kind : iflet
             !pat : Some(ret)
@@ -31226,7 +31327,7 @@ pub {struct: FnLowerer}
                   !pat : ast::Expr::MethodCall(mrecv, mname, _margs)
                   !scrut : eff_inner
                   {then}
-                    ~result (or (or (fcall str_eq_ub (call mname as_str) "sqrt") (or (fcall str_eq_ub (call mname as_str) "floor") (or (fcall str_eq_ub (call mname as_str) "ceil") (or (fcall str_eq_ub (call mname as_str) "round") (fcall str_eq_ub (call mname as_str) "trunc"))))) (and (fcall str_eq_ub (call mname as_str) "abs") (call self expr_resolves_float (ref (deref (deref mrecv))))))
+                    ~result (or (or (fcall str_eq_ub (call mname as_str) "sqrt") (or (fcall str_eq_ub (call mname as_str) "floor") (or (fcall str_eq_ub (call mname as_str) "ceil") (or (fcall str_eq_ub (call mname as_str) "round") (or (fcall str_eq_ub (call mname as_str) "trunc") (or (fcall str_eq_ub (call mname as_str) "exp") (or (fcall str_eq_ub (call mname as_str) "ln") (or (fcall str_eq_ub (call mname as_str) "sin") (or (fcall str_eq_ub (call mname as_str) "cos") (or (fcall str_eq_ub (call mname as_str) "tanh") (or (fcall str_eq_ub (call mname as_str) "tan") (or (fcall str_eq_ub (call mname as_str) "log10") (or (fcall str_eq_ub (call mname as_str) "atan") (or (fcall str_eq_ub (call mname as_str) "atan2") (fcall str_eq_ub (call mname as_str) "powf"))))))))))))))) (and (fcall str_eq_ub (call mname as_str) "abs") (call self expr_resolves_float (ref (deref (deref mrecv))))))
                   {/then}
                   {else}
                     {flow: result}
