@@ -1,0 +1,9 @@
+// Capability: effectful (explicit I/O boundary)
+
+pub fn capability_tag() -> i64 {
+    1
+}
+
+pub fn exit_code_ok() -> i32 {
+    0
+}

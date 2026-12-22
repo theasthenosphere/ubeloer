@@ -1,0 +1,28 @@
+// Capability: pure (AnTT-verifiable integer primitives)
+
+pub fn abs_i64(x: i64) -> i64 {
+    if x < 0 { 0 - x } else { x }
+}
+
+pub fn min_i64(a: i64, b: i64) -> i64 {
+    if a < b { a } else { b }
+}
+
+pub fn max_i64(a: i64, b: i64) -> i64 {
+    if a > b { a } else { b }
+}
+
+pub fn clamp_i64(x: i64, lo: i64, hi: i64) -> i64 {
+    if x < lo { lo } else if x > hi { hi } else { x }
+}
+
+pub fn gcd_i64(a: i64, b: i64) -> i64 {
+    let mut x: i64 = core::abs_i64(a);
+    let mut y: i64 = core::abs_i64(b);
+    while y != 0 {
+        let t: i64 = x % y;
+        x = y;
+        y = t;
+    }
+    x
+}

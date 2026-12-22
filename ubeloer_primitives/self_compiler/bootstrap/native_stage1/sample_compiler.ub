@@ -138,6 +138,10 @@ Exit codes: 5 = no input file argument (argc < 2), 10 = argv[1] null, 11 = canno
   @ :: usize : 0
 {/static: __pipeline_mom_crate}
 
+{static mut: __compile_src_path}
+  @ :: usize : 0
+{/static: __compile_src_path}
+
 // =============================================================================
 // SECTION 2 -- Syscall Wrappers
 // =============================================================================
@@ -496,6 +500,46 @@ Exit codes: 5 = no input file argument (argc < 2), 10 = argv[1] null, 11 = canno
   {/flow: stmt}
   ~result (fcall ptr::read (add result 8))
 {/fn: pipeline_mom}
+
+{fn: get_compile_src_path}
+  @ret :: usize :
+  ~result __compile_src_path
+{/fn: get_compile_src_path}
+
+// What: Read, lex, and parse an external module file into an ast::Crate pointer.
+// Returns: 0 = file not found/unreadable, 1 = lex/parse error, >1 = ast::Crate ptr.
+{fn: parse_mod_file_to_ast_ptr}
+  {params}
+    @path_cstr :: usize :
+  {/params}
+  @ret :: usize :
+  @buf :: usize : (fcall read_file path_cstr)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq buf 0)
+    {then}
+      !return : 0
+    {/then}
+  {/flow: stmt}
+  @src_len :: usize : __last_read_len
+  @tokens :: usize : (fcall pipeline_lex buf src_len)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq tokens 0)
+    {then}
+      !return : 1
+    {/then}
+  {/flow: stmt}
+  @ast :: usize : (fcall pipeline_parse tokens)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq ast 0)
+    {then}
+      !return : 1
+    {/then}
+  {/flow: stmt}
+  ~result ast
+{/fn: parse_mod_file_to_ast_ptr}
 
 // What: Full compile pipeline orchestrator. Returns 0 (storing the MicroopCrate
 //       into __pipeline_mom_crate) or a stage-specific error code.
@@ -1039,6 +1083,7 @@ Exit codes: 5 = no input file argument (argc < 2), 10 = argv[1] null, 11 = canno
     @argc :: i32 :
   {/params}
   @ret :: i32 :
+  !set __compile_src_path : src_path
   @buf :: usize : (fcall read_file src_path)
   {flow: stmt}
     !kind : if

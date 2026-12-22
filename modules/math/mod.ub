@@ -1,0 +1,34 @@
+// Capability: pure (AnTT-verifiable deterministic math)
+
+pub fn abs_f64(x: f64) -> f64 {
+    if x < 0.0 { 0.0 - x } else { x }
+}
+
+pub fn clamp_f64(x: f64, lo: f64, hi: f64) -> f64 {
+    if x < lo { lo } else if x > hi { hi } else { x }
+}
+
+pub fn lerp_f64(a: f64, b: f64, t: f64) -> f64 {
+    a + (b - a) * t
+}
+
+pub fn approx_eq_f64(a: f64, b: f64, eps: f64) -> bool {
+    math::abs_f64(a - b) <= eps
+}
+
+pub fn pow_i64(base: i64, exp: i64) -> i64 {
+    if exp <= 0 {
+        return 1;
+    }
+    let mut acc: i64 = 1;
+    let mut b: i64 = base;
+    let mut e: i64 = exp;
+    while e > 0 {
+        if (e % 2) != 0 {
+            acc = acc * b;
+        }
+        b = b * b;
+        e = e / 2;
+    }
+    acc
+}

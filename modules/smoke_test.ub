@@ -1,0 +1,15 @@
+mod core;
+mod math;
+mod data;
+mod io;
+
+fn main() -> i32 {
+    let g: i64 = core::gcd_i64(84, 30);
+    let c: i64 = core::clamp_i64(150, 0, 100);
+    let p: i64 = math::pow_i64(3, 4);
+    let eq: bool = math::approx_eq_f64(math::lerp_f64(0.0, 10.0, 0.25), 2.5, 0.0001);
+    let parsed: i64 = data::parse_i64_ascii("-42");
+    let cap: i64 = io::capability_tag();
+    println!("gcd={} clamp={} pow={} eq={} parsed={} cap={}", g, c, p, eq, parsed, cap);
+    io::exit_code_ok()
+}

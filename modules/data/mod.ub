@@ -1,0 +1,33 @@
+// Capability: pure (structured text & byte parsing)
+
+pub fn is_digit_u8(b: u8) -> bool {
+    b >= 48u8 && b <= 57u8
+}
+
+pub fn is_ws_u8(b: u8) -> bool {
+    b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8
+}
+
+pub fn parse_i64_ascii(s: &str) -> i64 {
+    let bs: &[u8] = s.as_bytes();
+    let n: usize = s.len();
+    if n == 0 {
+        return 0;
+    }
+    let mut i: usize = 0;
+    let mut sign: i64 = 1;
+    if bs[0] == 45u8 {
+        sign = 0 - 1;
+        i = 1;
+    }
+    let mut acc: i64 = 0;
+    while i < n {
+        let b: u8 = bs[i];
+        if !data::is_digit_u8(b) {
+            break;
+        }
+        acc = acc * 10 + ((b - 48u8) as i64);
+        i = i + 1;
+    }
+    acc * sign
+}

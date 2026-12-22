@@ -268,22 +268,346 @@
   ~result out
 {/fn: flatten_modules}
 
-// flatten_modules_fixpoint: run flatten_modules repeatedly until no `mod` remains.
-// Each pass strips one level of nesting (a nested `mod b` under `mod a` becomes a
-// top-level `mod a::b`, hoisted to `a::b::f` on the next pass), so the loop
-// terminates in (max module-nesting depth) passes. Iterative -- avoids recursion,
+// flatten_modules_fixpoint: resolve external `mod name;` files and flatten
+// iteratively until no `mod` remains. Each pass resolves any top-level
+// external `mod` (`items == None`), then `flatten_modules` strips one level of
+// nesting (hoisting `fn`s to `m::f` and nested `mod b` to `m::b` so the next
+// pass resolves `m/b.ub` or `m/b/mod.ub`). Iterative -- avoids recursion,
 // which does not survive self-compilation in this position.
+{fn: usermod_crate_items_clone}
+  {params}
+    @c :: &ast::Crate :
+  {/params}
+  @ret :: Vec<ast::Item> :
+  @src :: &Vec<ast::Item> : (ref (field c items))
+  @out :: Vec<ast::Item> : (fcall Vec::new)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call src len))
+    {body}
+      !do : (call out push (call (index src i) clone))
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result out
+{/fn: usermod_crate_items_clone}
+
+{fn: usermod_cstr_dirname}
+  {params}
+    @p :: usize :
+  {/params}
+  @ret :: String :
+  @out :: String : (fcall String::new)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq p 0)
+    {then}
+      !return : out
+    {/then}
+  {/flow: stmt}
+  @n :: usize : (fcall cstr_scan_len p 0)
+  @last_slash :: usize : 0
+  @has_slash :: bool : false
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i n)
+    {body}
+      @b :: usize : (bitand (fcall __ubeloer_volatile_read8 (add p i)) 255)
+      {flow: stmt}
+        !kind : if
+        !cond : (eq b 47)
+        {then}
+          !set last_slash : i
+          !set has_slash : true
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (not has_slash)
+    {then}
+      !return : out
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq last_slash 0)
+    {then}
+      !do : (call out push (cast 47 char))
+      !return : out
+    {/then}
+  {/flow: stmt}
+  @j :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt j last_slash)
+    {body}
+      @c :: u8 : (cast (bitand (fcall __ubeloer_volatile_read8 (add p j)) 255) u8)
+      !do : (call out push (cast c char))
+      !set j : (add j 1)
+    {/body}
+  {/flow: stmt}
+  ~result out
+{/fn: usermod_cstr_dirname}
+
+{fn: usermod_qual_to_relpath}
+  {params}
+    @q :: &String :
+  {/params}
+  @ret :: String :
+  @out :: String : (fcall String::new)
+  @bs (call q as_bytes)
+  @n :: usize : (call q len)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i n)
+    {body}
+      @b :: u8 : (index bs i)
+      {flow: stmt}
+        !kind : if
+        !cond : (and (eq b 58) (lt (add i 1) n))
+        {then}
+          @b2 :: u8 : (index bs (add i 1))
+          {flow: stmt}
+            !kind : if
+            !cond : (eq b2 58)
+            {then}
+              !do : (call out push (cast 47 char))
+              !set i : (add i 2)
+            {/then}
+            {else}
+              !do : (call out push (cast b char))
+              !set i : (add i 1)
+            {/else}
+          {/flow: stmt}
+        {/then}
+        {else}
+          !do : (call out push (cast b char))
+          !set i : (add i 1)
+        {/else}
+      {/flow: stmt}
+    {/body}
+  {/flow: stmt}
+  ~result out
+{/fn: usermod_qual_to_relpath}
+
+{fn: usermod_build_mod_path}
+  {params}
+    @base_dir :: &String :
+    @rel :: &String :
+    @is_dir_mod :: bool :
+  {/params}
+  @ret :: String :
+  @out :: String : (fcall String::new)
+  @blen :: usize : (call base_dir len)
+  {flow: stmt}
+    !kind : if
+    !cond : (gt blen 0)
+    {then}
+      @bbs (call base_dir as_bytes)
+      @i :: usize : 0
+      {flow: stmt}
+        !kind : while
+        !cond : (lt i blen)
+        {body}
+          !do : (call out push (cast (index bbs i) char))
+          !set i : (add i 1)
+        {/body}
+      {/flow: stmt}
+      @last :: u8 : (index bbs (sub blen 1))
+      {flow: stmt}
+        !kind : if
+        !cond : (ne last 47)
+        {then}
+          !do : (call out push (cast 47 char))
+        {/then}
+      {/flow: stmt}
+    {/then}
+  {/flow: stmt}
+  @rbs (call rel as_bytes)
+  @rlen :: usize : (call rel len)
+  @j :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt j rlen)
+    {body}
+      !do : (call out push (cast (index rbs j) char))
+      !set j : (add j 1)
+    {/body}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : is_dir_mod
+    {then}
+      !do : (call out push (cast 47 char))
+      !do : (call out push (cast 109 char))
+      !do : (call out push (cast 111 char))
+      !do : (call out push (cast 100 char))
+    {/then}
+  {/flow: stmt}
+  !do : (call out push (cast 46 char))
+  !do : (call out push (cast 117 char))
+  !do : (call out push (cast 98 char))
+  ~result out
+{/fn: usermod_build_mod_path}
+
+{fn: usermod_string_to_cstr}
+  {params}
+    @s :: &String :
+  {/params}
+  @ret :: usize :
+  @n :: usize : (call s len)
+  @buf :: usize : (fcall sys_mmap_anon (add n 1))
+  @bs (call s as_bytes)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i n)
+    {body}
+      !do : (fcall __ubeloer_volatile_write8 (add buf i) (index bs i))
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  !do : (fcall __ubeloer_volatile_write8 (add buf n) (cast 0 u8))
+  ~result buf
+{/fn: usermod_string_to_cstr}
+
+{fn: usermod_vec_contains}
+  {params}
+    @v :: &mut Vec<String> :
+    @s :: &String :
+  {/params}
+  @ret :: bool :
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call v len))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall usermod_names_eq (ref (index v i)) s)
+        {then}
+          !return : true
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result false
+{/fn: usermod_vec_contains}
+
+{fn: usermod_resolve_external_pass}
+  {params}
+    @items :: &Vec<ast::Item> :
+    @base_dir :: &String :
+    @loaded_paths :: &mut Vec<String> :
+  {/params}
+  @ret :: Vec<ast::Item> :
+  @out :: Vec<ast::Item> : (fcall Vec::new)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call items len))
+    {body}
+      {flow: stmt}
+        !kind : iflet
+        !pat : ast::Item::Mod(m)
+        !scrut : (ref (index items i))
+        {then}
+          {flow: stmt}
+            !kind : iflet
+            !pat : Some(_)
+            !scrut : (ref (field m items))
+            {then}
+              !do : (call out push (call (index items i) clone))
+            {/then}
+            {else}
+              @rel :: String : (fcall usermod_qual_to_relpath (ref (field m name)))
+              @cand1 :: String : (fcall usermod_build_mod_path base_dir (ref rel) false)
+              @cstr1 :: usize : (fcall usermod_string_to_cstr (ref cand1))
+              @ast_ptr :: usize : (fcall parse_mod_file_to_ast_ptr cstr1)
+              @chosen :: String : cand1
+              {flow: stmt}
+                !kind : if
+                !cond : (eq ast_ptr 0)
+                {then}
+                  @cand2 :: String : (fcall usermod_build_mod_path base_dir (ref rel) true)
+                  @cstr2 :: usize : (fcall usermod_string_to_cstr (ref cand2))
+                  !set ast_ptr : (fcall parse_mod_file_to_ast_ptr cstr2)
+                  !set chosen : cand2
+                {/then}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : if
+                !cond : (eq ast_ptr 0)
+                {then}
+                  !do : (mac eprintln "ubeloer: error: module file not found")
+                  !do : (fcall exit_group 91)
+                {/then}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : if
+                !cond : (eq ast_ptr 1)
+                {then}
+                  !do : (fcall exit_group 50)
+                {/then}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : if
+                !cond : (fcall usermod_vec_contains loaded_paths (ref chosen))
+                {then}
+                  !do : (mac eprintln "ubeloer: error: cyclic or duplicate module")
+                  !do : (fcall exit_group 93)
+                {/then}
+              {/flow: stmt}
+              !do : (call loaded_paths push chosen)
+              @sub_items :: Vec<ast::Item> : (fcall usermod_crate_items_clone ast_ptr)
+              @nm :: ast::ItemMod : (call m clone)
+              !set (field nm items) : (fcall Some sub_items)
+              !do : (call out push (fcall ast::Item::Mod nm))
+            {/else}
+          {/flow: stmt}
+        {/then}
+        {else}
+          !do : (call out push (call (index items i) clone))
+        {/else}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result out
+{/fn: usermod_resolve_external_pass}
+
 {fn: flatten_modules_fixpoint}
   {params}
     @items :: &Vec<ast::Item> :
   {/params}
   @ret :: Vec<ast::Item> :
-  @cur :: Vec<ast::Item> : (fcall flatten_modules items)
+  @base_dir :: String : (fcall usermod_cstr_dirname (fcall get_compile_src_path))
+  @loaded_paths :: Vec<String> : (fcall Vec::new)
+  @iters :: usize : 0
+  @res0 :: Vec<ast::Item> : (fcall usermod_resolve_external_pass items (ref base_dir) (refmut loaded_paths))
+  @cur :: Vec<ast::Item> : (fcall flatten_modules (ref res0))
   {flow: stmt}
     !kind : while
     !cond : (fcall crate_has_mod (ref cur))
     {body}
-      @next :: Vec<ast::Item> : (fcall flatten_modules (ref cur))
+      !set iters : (add iters 1)
+      {flow: stmt}
+        !kind : if
+        !cond : (ge iters 64)
+        {then}
+          !do : (mac eprintln "ubeloer: error: module nesting or cycle limit exceeded")
+          !do : (fcall exit_group 93)
+        {/then}
+      {/flow: stmt}
+      @res :: Vec<ast::Item> : (fcall usermod_resolve_external_pass (ref cur) (ref base_dir) (refmut loaded_paths))
+      @next :: Vec<ast::Item> : (fcall flatten_modules (ref res))
       !set cur : next
     {/body}
   {/flow: stmt}

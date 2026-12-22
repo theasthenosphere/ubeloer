@@ -190,6 +190,8 @@ def main() -> int:
             "// Updated:", "// Status:", "// Role:", "// Stability:",
             "// ErrorModel:", "// Depends:", "// Exposes:", "// Lines:",
             "// =====", "// -----",
+            "// What:", "// Why:", "// Note:", "// NOTE:",
+            "// Owns:", "// Depends on:",
         )
         text = "\n".join(("" if (ln.startswith("#") or ln.lstrip().startswith(_meta_prefixes)) else ln) for ln in text.split("\n"))
         # A2 finding: mid-stream [description] doc blocks lex as code and choke.
