@@ -70,7 +70,7 @@ pub {struct: TypeContext}
   @extern_static_tys :: Vec<Ty> :
   @seen_binds :: Vec<String> :
   @enforce_names :: bool :
-  @nonmut_binds :: Vec<String> :
+  @nonmut_binds :: Vec<Vec<String>> :
   @in_let :: bool :
 {/struct: TypeContext}
 {impl: TypeContext}
@@ -85,10 +85,12 @@ pub {struct: TypeContext}
     @ret :: TypeContext :
     @scopes (fcall Vec::new)
     !do : (call scopes push (fcall HashMap::new))
+    @nonmut_binds :: Vec<Vec<String>> : (fcall Vec::new)
+    !do : (call nonmut_binds push (fcall Vec::new))
     !set __UB_NEXT_INFER : 0
     @next_infer :: Vec<usize> : (fcall Vec::new)
     !do : (call next_infer push 0)
-    ~result (new TypeContext subst_keys (fcall Vec::new) subst_vals (fcall Vec::new) next_infer next_infer obligations (fcall Vec::new) scopes scopes return_ty None type_registry (fcall HashMap::new) fn_registry (fcall HashMap::new) struct_fields (fcall HashMap::new) sf_struct (fcall Vec::new) sf_field (fcall Vec::new) sf_index (fcall Vec::new) sf_field_ty (fcall Vec::new) sf_field_float (fcall Vec::new) ev_enum (fcall Vec::new) ev_variant (fcall Vec::new) ev_field_ty (fcall Vec::new) ev_field_float (fcall Vec::new) ev_field_string (fcall Vec::new) ev_field_name (fcall Vec::new) evt_enum (fcall Vec::new) evt_variant (fcall Vec::new) evt_tag (fcall Vec::new) evt_disc (fcall Vec::new) enum_variants (fcall HashMap::new) errors (fcall Vec::new) const_names (fcall Vec::new) const_vals (fcall Vec::new) fn_name_shadow (fcall Vec::new) free_fn_names (fcall Vec::new) const_aggr_names (fcall Vec::new) const_aggr_exprs (fcall Vec::new) method_ret_names (fcall Vec::new) method_ret_tys (fcall Vec::new) mms_type (fcall Vec::new) mms_method (fcall Vec::new) qual_fn_names (fcall Vec::new) qual_fn_rets (fcall Vec::new) trait_impl_names (fcall Vec::new) trait_impl_types (fcall Vec::new) self_type_name (fcall String::new) fn_slice_fn (fcall Vec::new) fn_slice_idx (fcall Vec::new) fn_slice_stride (fcall Vec::new) use_fn_from (fcall Vec::new) use_fn_to (fcall Vec::new) extern_static_names (fcall Vec::new) extern_static_tys (fcall Vec::new) seen_binds (fcall Vec::new) enforce_names false nonmut_binds (fcall Vec::new) in_let false)
+    ~result (new TypeContext subst_keys (fcall Vec::new) subst_vals (fcall Vec::new) next_infer next_infer obligations (fcall Vec::new) scopes scopes return_ty None type_registry (fcall HashMap::new) fn_registry (fcall HashMap::new) struct_fields (fcall HashMap::new) sf_struct (fcall Vec::new) sf_field (fcall Vec::new) sf_index (fcall Vec::new) sf_field_ty (fcall Vec::new) sf_field_float (fcall Vec::new) ev_enum (fcall Vec::new) ev_variant (fcall Vec::new) ev_field_ty (fcall Vec::new) ev_field_float (fcall Vec::new) ev_field_string (fcall Vec::new) ev_field_name (fcall Vec::new) evt_enum (fcall Vec::new) evt_variant (fcall Vec::new) evt_tag (fcall Vec::new) evt_disc (fcall Vec::new) enum_variants (fcall HashMap::new) errors (fcall Vec::new) const_names (fcall Vec::new) const_vals (fcall Vec::new) fn_name_shadow (fcall Vec::new) free_fn_names (fcall Vec::new) const_aggr_names (fcall Vec::new) const_aggr_exprs (fcall Vec::new) method_ret_names (fcall Vec::new) method_ret_tys (fcall Vec::new) mms_type (fcall Vec::new) mms_method (fcall Vec::new) qual_fn_names (fcall Vec::new) qual_fn_rets (fcall Vec::new) trait_impl_names (fcall Vec::new) trait_impl_types (fcall Vec::new) self_type_name (fcall String::new) fn_slice_fn (fcall Vec::new) fn_slice_idx (fcall Vec::new) fn_slice_stride (fcall Vec::new) use_fn_from (fcall Vec::new) use_fn_to (fcall Vec::new) extern_static_names (fcall Vec::new) extern_static_tys (fcall Vec::new) seen_binds (fcall Vec::new) enforce_names false nonmut_binds nonmut_binds in_let false)
   {/fn: new}
   pub {fn: record_trait_impl}
     {params}
@@ -512,6 +514,7 @@ pub {struct: TypeContext}
       @self :: refmutself :
     {/params}
     !do : (call (field self scopes) push (fcall HashMap::new))
+    !do : (call (field self nonmut_binds) push (fcall Vec::new))
   {/fn: push_scope}
   pub {fn: pop_scope}
     {params}
@@ -522,6 +525,13 @@ pub {struct: TypeContext}
       !cond : (gt (call (field self scopes) len) 1)
       {then}
         !do : (call (field self scopes) pop)
+        {flow: nm_res}
+          !kind : if
+          !cond : (gt (call (field self nonmut_binds) len) 1)
+          {then}
+            !do : (call (field self nonmut_binds) pop)
+          {/then}
+        {/flow: nm_res}
       {/then}
     {/flow: result}
   {/fn: pop_scope}
@@ -532,8 +542,10 @@ pub {struct: TypeContext}
     @fresh :: Vec<HashMap<String, Ty>> : (fcall Vec::new)
     !do : (call fresh push (fcall HashMap::new))
     !set (field self scopes) : fresh
+    @fresh_nm :: Vec<Vec<String>> : (fcall Vec::new)
+    !do : (call fresh_nm push (fcall Vec::new))
     !set (field self seen_binds) : (fcall Vec::new)
-    !set (field self nonmut_binds) : (fcall Vec::new)
+    !set (field self nonmut_binds) : fresh_nm
   {/fn: reset_scopes}
   pub {fn: bind}
     {params}
@@ -1923,19 +1935,42 @@ pub {fn: infer_expr}
     @rid :: &str :
   {/params}
   @ret :: bool :
-  @i :: usize : 0
+  @si :: usize : (call (field ctx scopes) len)
+  @nb_len :: usize : (call (field ctx nonmut_binds) len)
   {flow: stmt}
     !kind : while
-    !cond : (lt i (call (field ctx nonmut_binds) len))
+    !cond : (gt si 0)
     {body}
-      {flow: stmt}
+      !set si : (sub si 1)
+      {flow: result}
         !kind : if
-        !cond : (fcall ti_str_eq (call (index (field ctx nonmut_binds) i) as_str) rid)
+        !cond : (call (index (field ctx scopes) si) contains_key rid)
         {then}
-          !return : true
+          {flow: nm_check}
+            !kind : if
+            !cond : (lt si nb_len)
+            {then}
+              @j :: usize : 0
+              @nn :: usize : (call (index (field ctx nonmut_binds) si) len)
+              {flow: stmt}
+                !kind : while
+                !cond : (lt j nn)
+                {body}
+                  {flow: stmt}
+                    !kind : if
+                    !cond : (fcall ti_str_eq (call (index (index (field ctx nonmut_binds) si) j) as_str) rid)
+                    {then}
+                      !return : true
+                    {/then}
+                  {/flow: stmt}
+                  !set j : (add j 1)
+                {/body}
+              {/flow: stmt}
+            {/then}
+          {/flow: nm_check}
+          !return : false
         {/then}
-      {/flow: stmt}
-      !set i : (add i 1)
+      {/flow: result}
     {/body}
   {/flow: stmt}
   ~result false
@@ -1945,25 +1980,36 @@ pub {fn: infer_expr}
     @ctx :: &mut TypeContext :
     @rid :: &str :
   {/params}
+  @last :: usize : (sub (call (field ctx nonmut_binds) len) 1)
+  @src :: Vec<String> : (call (index (field ctx nonmut_binds) last) clone)
   @kept :: Vec<String> : (fcall Vec::new)
   @i :: usize : 0
   {flow: stmt}
     !kind : while
-    !cond : (lt i (call (field ctx nonmut_binds) len))
+    !cond : (lt i (call src len))
     {body}
-      @cur :: &str : (call (index (field ctx nonmut_binds) i) as_str)
+      @cur :: &str : (call (index src i) as_str)
       {flow: stmt}
         !kind : if
         !cond : (not (fcall ti_str_eq cur rid))
         {then}
-          !do : (call kept push (call (index (field ctx nonmut_binds) i) clone))
+          !do : (call kept push (call (index src i) clone))
         {/then}
       {/flow: stmt}
       !set i : (add i 1)
     {/body}
   {/flow: stmt}
-  !set (field ctx nonmut_binds) : kept
+  !set (index (field ctx nonmut_binds) last) : kept
 {/fn: ti_nm_remove}
+{fn: ti_nm_add}
+  {params}
+    @ctx :: &mut TypeContext :
+    @name :: &String :
+  {/params}
+  !do : (fcall ti_nm_remove ctx (call name as_str))
+  @last :: usize : (sub (call (field ctx nonmut_binds) len) 1)
+  !do : (call (index (field ctx nonmut_binds) last) push (call name clone))
+{/fn: ti_nm_add}
 {fn: ti_is_ref_binding}
   {params}
     @ctx :: &TypeContext :
@@ -2106,22 +2152,7 @@ pub {fn: infer_expr}
         !cond : (and (field ctx enforce_names) (eq (call (field apath segments) len) 1))
         {then}
           @amn (call (field (index (field apath segments) 0) ident) as_str)
-          @ahit :: bool : false
-          @axi :: usize : 0
-          {flow: stmt}
-            !kind : while
-            !cond : (lt axi (call (field ctx nonmut_binds) len))
-            {body}
-              {flow: stmt}
-                !kind : if
-                !cond : (fcall ti_str_eq (call (index (field ctx nonmut_binds) axi) as_str) amn)
-                {then}
-                  !set ahit : true
-                {/then}
-              {/flow: stmt}
-              !set axi : (add axi 1)
-            {/body}
-          {/flow: stmt}
+          @ahit :: bool : (fcall ti_nm_has ctx amn)
           {flow: stmt}
             !kind : if
             !cond : ahit
@@ -5368,7 +5399,7 @@ pub {fn: infer_pattern}
               !kind : if
               !cond : (not (deref pmut))
               {then}
-                !do : (call (field ctx nonmut_binds) push (call name clone))
+                !do : (fcall ti_nm_add ctx name)
               {/then}
               {else}
                 !do : (fcall ti_nm_remove ctx (call name as_str))
@@ -5799,7 +5830,7 @@ pub {fn: infer_fn}
         !kind : if
         !cond : (not pmut)
         {then}
-          !do : (call (field ctx nonmut_binds) push (call bind_name clone))
+          !do : (fcall ti_nm_add ctx (ref bind_name))
         {/then}
         {else}
           !do : (fcall ti_nm_remove ctx (call bind_name as_str))

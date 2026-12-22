@@ -22068,6 +22068,7 @@ pub {struct: FnLowerer}
     {/params}
     @ret :: Option<Place> :
     @__scope_mark :: usize : (call (field self local_names) len)
+    !do : (call (field self type_ctx) push_scope)
     @__si :: usize : 0
     {flow: stmt}
       !kind : while
@@ -22083,12 +22084,14 @@ pub {struct: FnLowerer}
       !scrut : tail
       {then}
         @__tail_place (call self lower_expr tail_expr)
+        !do : (call (field self type_ctx) pop_scope)
         !do : (call self scope_drop_to __scope_mark)
         !return : __tail_place
       {/then}
     {/flow: stmt}
     @tmp (call self new_temp Ty::Unit)
     !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local tmp projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Constant (fcall Const::ZeroSized Ty::Unit)))))
+    !do : (call (field self type_ctx) pop_scope)
     !do : (call self scope_drop_to __scope_mark)
     ~result (fcall Some (new Place local tmp projection (fcall Vec::new)))
   {/fn: lower_block}
