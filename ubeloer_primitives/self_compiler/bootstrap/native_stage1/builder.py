@@ -2756,10 +2756,21 @@ def _assemble_runtime_objects() -> Tuple[bytes, bytes]:
         '    mov     $-1, %r8\n'           # fd = -1
         '    xor     %r9, %r9\n'           # offset = 0
         '    syscall\n'
-        '    # P6 fail-closed: mmap failure returns rax in [-4095,-1] (SF=1).\n'
-        '    # Do NOT store a wild heap base and fall through to main (fail-OPEN);\n'
-        '    # exit(1) loudly instead. Matches the emitted-binary stub in\n'
-        '    # emit/elf/crate_to_elf.ub and init_heap in emit/runtime/alloc.ub.\n'
+        '    # P6 fail-closed: require BOTH the preferred 16 GiB mapping and the\n'
+        '    # historical 8 GiB fallback to fail before exiting 1. Constrained hosts\n'
+        '    # (RLIMIT_AS / strict overcommit) can reject 16 GiB while still running\n'
+        '    # small programs in the 8 GiB arena. Matches the emitted-binary stub in\n'
+        '    # emit/elf/crate_to_elf.ub.\n'
+        '    test    %rax, %rax\n'
+        '    jns     1f\n'
+        '    mov     $9, %rax\n'          # sys_mmap retry: 8 GiB
+        '    xor     %rdi, %rdi\n'
+        '    movabs  $0x200000000, %rsi\n' # length = 8 GiB
+        '    mov     $3, %rdx\n'
+        '    mov     $34, %r10\n'
+        '    mov     $-1, %r8\n'
+        '    xor     %r9, %r9\n'
+        '    syscall\n'
         '    test    %rax, %rax\n'
         '    jns     1f\n'
         '    mov     $1, %rdi\n'
@@ -2771,8 +2782,7 @@ def _assemble_runtime_objects() -> Tuple[bytes, bytes]:
         '    lea     16(%rax), %rcx\n'     # bump = base + 16 (skip null guard)
         '    mov     %rcx, heap_bump(%rip)\n'
         '    mov     %rax, %rcx\n'
-        '    movabs  $0x400000000, %rdx\n' # 16 GiB
-        '    add     %rdx, %rcx\n'         # end = base + 16 GiB
+        '    add     %rsi, %rcx\n'         # end = base + chosen arena size
         '    mov     %rcx, heap_end(%rip)\n'
         '    xor     %eax, %eax\n'         # return 0 (success)
         '    ret\n'
