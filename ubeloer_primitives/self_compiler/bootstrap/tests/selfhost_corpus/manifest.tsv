@@ -3153,6 +3153,7 @@ ns_rsa_limb	0
 ns_model_shape	0
 simdpd_corpus	42
 simdint_corpus	42
+sizeofcells	42
 volatile_corpus	42
 atomic_contention_corpus	42
 where_bound_corpus	8

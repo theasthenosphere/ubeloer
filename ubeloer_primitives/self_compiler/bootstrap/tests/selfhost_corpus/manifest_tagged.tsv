@@ -3155,6 +3155,7 @@ blake2b	42	security	real-program		BLAKE2b independent hash vectors
 udploop	42	io-modules	real-program		UDP loopback and address parsing
 simdpd_corpus	42	floats	feature	EMPTY	Packed f64 arithmetic and dot product
 simdint_corpus	42	integers	feature	EMPTY	Packed integer arithmetic and lane shifts
+sizeofcells	42	types-traits	semantic		size_of/align_of fold to ABI layout (struct 24, u32 8, [i32;3] 24, u8 1, align 8)
 volatile_corpus	42	memory	feature	EMPTY	Volatile byte, word and 64-bit reads and writes
 atomic_contention_corpus	42	threads	feature	EMPTY	Atomic fetch-add under four concurrent workers
 where_bound_corpus	8	generics	feature	EMPTY	Trailing where-clause trait dispatch in Rust-like syntax

@@ -6234,6 +6234,37 @@ pub {struct: FnLowerer}
       @args :: &Vec<ast::Expr> :
     {/params}
     @ret :: Place :
+    // size_of::<T>() / align_of::<T>(): compile-time layout constants of the
+    // concrete type argument. There is no runtime symbol for these, so fold the
+    // ABI size/alignment into an integer temp here.
+    {flow: sz_builtin}
+      !kind : iflet
+      !pat : ast::Expr::Path(sz_path)
+      !scrut : func
+      {then}
+        {flow: sz_seg}
+          !kind : if
+          !cond : (gt (call (field sz_path segments) len) 0)
+          {then}
+            @sz_last :: &ast::PathSegment : (ref (index (field sz_path segments) (sub (call (field sz_path segments) len) 1)))
+            @sz_is_size :: bool : (fcall str_eq_ub (call (field sz_last ident) as_str) "size_of")
+            @sz_is_align :: bool : (fcall str_eq_ub (call (field sz_last ident) as_str) "align_of")
+            {flow: stmt}
+              !kind : if
+              !cond : (and (or sz_is_size sz_is_align) (not (call (field sz_last generic_args) is_empty)))
+              {then}
+                @sz_ty :: Ty : (fcall ast_type_to_mir_ty (index (field sz_last generic_args) 0) (refmut (field self type_ctx)))
+                @sz_val :: usize : (if sz_is_size (call self layout_size_of_ty (ref sz_ty)) (call self layout_align_of_ty (ref sz_ty)))
+                @sz_res_ty :: Ty : (fcall Ty::UInt UIntTy::U64)
+                @sz_tmp :: LocalId : (call self new_temp (call sz_res_ty clone))
+                !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local sz_tmp projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Constant (fcall Const::Scalar (cast sz_val u128) (call sz_res_ty clone))))))
+                !return : (new Place local sz_tmp projection (fcall Vec::new))
+              {/then}
+            {/flow: stmt}
+          {/then}
+        {/flow: sz_seg}
+      {/then}
+    {/flow: sz_builtin}
     {flow: is_vec_macro}
       !kind : match
       !scrut : func
@@ -17207,25 +17238,28 @@ pub {struct: FnLowerer}
               !set ti : (add ti 1)
             {/body}
           {/flow: stmt}
-          ~result tsz
+          !return : tsz
         {/body}
       {/arm}
       {arm}
-        !pat : Ty::Path(pn, _)
+        !pat : Ty::Path(_, _)
         {body}
+          // extract_type_name (not a match-bound &String): the same proven
+          // accessor the struct-clone size path uses.
+          @pn_own :: String : (fcall extract_type_name ty)
           {flow: stmt}
             !kind : if
-            !cond : (call (field self type_ctx) struct_fields_contains pn)
+            !cond : (call (field self type_ctx) struct_fields_contains (ref pn_own))
             {then}
-              @sfs (call (call (field self type_ctx) struct_fields_get pn) unwrap)
-              ~result (mul (call sfs len) 8)
+              @sfs (call (call (field self type_ctx) struct_fields_get (ref pn_own)) unwrap)
+              !return : (mul (call sfs len) 8)
             {/then}
           {/flow: stmt}
           {flow: stmt}
             !kind : if
-            !cond : (call (field self type_ctx) enum_variants_contains pn)
+            !cond : (call (field self type_ctx) enum_variants_contains (ref pn_own))
             {then}
-              @evs (call (call (field self type_ctx) enum_variants_get pn) unwrap)
+              @evs (call (call (field self type_ctx) enum_variants_get (ref pn_own)) unwrap)
               @mx :: usize : 0
               @vi :: usize : 0
               {flow: stmt}
@@ -17243,10 +17277,10 @@ pub {struct: FnLowerer}
                   !set vi : (add vi 1)
                 {/body}
               {/flow: stmt}
-              ~result (mul (add 1 mx) 8)
+              !return : (mul (add 1 mx) 8)
             {/then}
           {/flow: stmt}
-          ~result 8
+          !return : 8
         {/body}
       {/arm}
       {arm}
@@ -17255,6 +17289,51 @@ pub {struct: FnLowerer}
       {/arm}
     {/flow: result}
   {/fn: layout_size_of_ty}
+  // layout_align_of_ty: alignment of a concrete type. Cells are 8-aligned;
+  // the only narrower element is the byte element (u8/i8), and arrays inherit
+  // their element's alignment.
+  {fn: layout_align_of_ty}
+    {params}
+      @self :: refself :
+      @ty :: &Ty :
+    {/params}
+    @ret :: usize :
+    {flow: result}
+      !kind : match
+      !scrut : ty
+      {arm}
+        !pat : Ty::Array(inner, _)
+        ~body : (call self layout_align_of_ty inner)
+      {/arm}
+      {arm}
+        !pat : Ty::Tuple(ts)
+        {body}
+          @amsz :: usize : 1
+          @ati :: usize : 0
+          {flow: stmt}
+            !kind : while
+            !cond : (lt ati (call ts len))
+            {body}
+              @av :: usize : (call self layout_align_of_ty (index ts ati))
+              {flow: stmt}
+                !kind : if
+                !cond : (gt av amsz)
+                {then}
+                  !set amsz : av
+                {/then}
+              {/flow: stmt}
+              !set ati : (add ati 1)
+            {/body}
+          {/flow: stmt}
+          !return : amsz
+        {/body}
+      {/arm}
+      {arm}
+        !pat : _
+        ~body : (if (eq (call self layout_size_of_ty ty) 1) 1 8)
+      {/arm}
+    {/flow: result}
+  {/fn: layout_align_of_ty}
   {fn: lower_method_call}
     {params}
       @self :: refmutself :

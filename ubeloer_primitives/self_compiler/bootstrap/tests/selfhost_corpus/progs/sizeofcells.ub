@@ -1,0 +1,8 @@
+// size_of/align_of fold to the ABI layout: 8-byte cells for aggregates
+// (struct S = 3 fields = 24, [i32; 3] = 24), byte elements for u8 (1),
+// and 8-byte cell alignment. -> 42 when every value matches.
+struct S { a: u8, b: u32, c: u8 }
+fn main() -> i32 {
+    let ok = size_of::<S>() == 24 && size_of::<u32>() == 8 && size_of::<[i32; 3]>() == 24 && size_of::<u8>() == 1 && align_of::<u64>() == 8;
+    if ok { 42 } else { 1 }
+}
