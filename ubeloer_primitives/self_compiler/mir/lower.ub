@@ -31518,6 +31518,18 @@ pub {struct: FnLowerer}
     @deref_cast_float (call self cast_inner_deref_is_float inner)
     @target_ty (fcall ast_type_to_mir_ty target_ty_ast (refmut (field self type_ctx)))
     @resolved_target (call (field self type_ctx) resolve (ref target_ty))
+    // A literal null can never become a valid reference: reject it at compile
+    // time instead of handing out a non-dereferenceable null (CR09). Non-zero
+    // integer -> reference casts stay allowed -- the runtime itself builds
+    // references from mapped addresses.
+    {flow: stmt}
+      !kind : if
+      !cond : (and (fcall mir_ty_is_ref (ref resolved_target)) (fcall ast_is_zero_literal inner))
+      {then}
+        !do : (mac eprintln "ubeloer: error[E0308]: a null integer cannot be cast to a reference type")
+        !do : (fcall exit_group 71)
+      {/then}
+    {/flow: stmt}
     {flow: stmt}
       !kind : iflet
       !pat : Some(p)
@@ -35550,6 +35562,46 @@ pub {struct: FnLowerer}
     {/flow: result}
   {/fn: lower_pattern_binding}
 {/impl: FnLowerer}
+{fn: mir_ty_is_ref}
+  {params}
+    @ty :: &Ty :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : ty
+    {arm}
+      !pat : Ty::Ref(_, _, _)
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: mir_ty_is_ref}
+{fn: ast_is_zero_literal}
+  {params}
+    @e :: &ast::Expr :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : e
+    {arm}
+      !pat : ast::Expr::Lit(ast::LitKind::Int(v, _))
+      ~body : (eq v 0)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Paren(inner)
+      ~body : (fcall ast_is_zero_literal (ref (deref (deref inner))))
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: ast_is_zero_literal}
 {fn: recv_has_top_try}
   {params}
     @e :: &ast::Expr :

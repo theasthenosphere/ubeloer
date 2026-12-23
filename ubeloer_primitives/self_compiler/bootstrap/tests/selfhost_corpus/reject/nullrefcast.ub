@@ -1,0 +1,7 @@
+// A literal null cast to a reference is rejected at compile time (E0308,
+// exit 71): a reference must point at a valid object. The sound null form is
+// a raw pointer (*const T / *mut T), which this cast is not.
+fn main() -> i32 {
+    let p: &u8 = 0 as &u8;
+    42
+}

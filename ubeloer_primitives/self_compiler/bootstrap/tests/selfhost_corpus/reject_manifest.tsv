@@ -113,3 +113,4 @@ associated_item_mismatch	xfail-permissive	type	Associated Item declared i32 whil
 privmodoutside	reject	name-res	pub fn inside a private nested module must not be reachable from the crate root
 privconstoutside	reject	name-res	pub const inside a private nested module must not be reachable from the crate root
 unionmulti	reject	semantic	union literal with two declared fields must be rejected
+nullrefcast	reject	type	literal null cast to a reference is rejected (E0308, exit 71)
