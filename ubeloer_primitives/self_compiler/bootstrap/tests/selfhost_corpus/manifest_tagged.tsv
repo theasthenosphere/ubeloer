@@ -2384,6 +2384,8 @@ refpatbind_rust	11	patterns-match	tri-representational		REFERENCE-PATTERN BINDIN
 
 refpatderef_rust	11	patterns-match	tri-representational		POSITIVE CONTROL for refpatbind_rust.ub -- byte-identical except the arm is `q => *q` (bind the reference, deref in the body) instead of `&q => q` (de
 
+regexanchor	42	misc	semantic		std::regex anchoring: ^/$ assert at any pattern position, substring match, escaped \^ \$ literals
+
 refuseenum	46	strings	regression-twin		REFUSE control: enum Wrap{Plain(i32),Boxed(Vec<i32>)} has a NON-scalar-payload variant -> fmt_ty_is_scalar_enum false -> all_ok rejects -> None. UPDATED: the refuse now renders the <UBELOER:UNPRINTABLE-FMT-ARG> sentinel instead of an empty String; the REFUSE assertion is unchanged -> 46
 
 refusenest	47	strings	control-pair		TWIN (REFUSE control, RECURSIVE, RETARGETED): a nested struct whose INNER struct has a STILL-DEFERRED non-scalar field must NOT render. As of the Vec<

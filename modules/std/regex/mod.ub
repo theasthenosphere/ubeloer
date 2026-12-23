@@ -82,10 +82,14 @@ impl Regex {
         c == b
     }
     fn match_here(&self, pb: &[u8], pn: usize, tb: &[u8], tn: usize, pi: usize, ti: usize) -> bool {
-        if pi >= pn { return ti >= tn; }
+        if pi >= pn { return true; }
         let b: u8 = pb[pi];
-        if b == 36 && pi + 1 == pn { return ti >= tn; }
-        if b == 94 && pi == 0 { return self.match_here(pb, pn, tb, tn, pi + 1, ti); }
+        // Anchors are zero-width assertions wherever they appear (not only at
+        // the pattern's edges): ^ asserts position 0, $ asserts end-of-text.
+        // Escaped \^ and \$ never reach here (the atom starts at the backslash),
+        // and [$] / [^] inside a class are handled by class_match.
+        if b == 36 { if ti < tn { return false; } return self.match_here(pb, pn, tb, tn, pi + 1, ti); }
+        if b == 94 { if ti != 0 { return false; } return self.match_here(pb, pn, tb, tn, pi + 1, ti); }
         let ae: usize = self.atom_end(pi);
         let mut qnext: usize = ae;
         let mut quant: u8 = 0;

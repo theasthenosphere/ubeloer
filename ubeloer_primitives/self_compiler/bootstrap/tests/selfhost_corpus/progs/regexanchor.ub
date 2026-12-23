@@ -1,0 +1,22 @@
+// Regex anchoring semantics. Standard (Rust/PCRE-style, non-multiline) rules:
+// ^ asserts position 0 wherever it appears, $ asserts end-of-text wherever it
+// appears, a pattern need not consume the whole text, and escaped \^ \$ are
+// literals. Exit code names the first failure; 42 when all hold.
+fn main() -> i32 {
+    if std::regex::Regex::new("^a").is_match("ba") { return 1; }
+    if !std::regex::Regex::new("^a").is_match("ab") { return 2; }
+    if std::regex::Regex::new("a$").is_match("ab") { return 3; }
+    if !std::regex::Regex::new("a$").is_match("ba") { return 4; }
+    // A mid-pattern ^ can never match: it asserts position 0 after consuming 'a'.
+    if std::regex::Regex::new("a^b").is_match("a^b") { return 5; }
+    // A mid-pattern $ asserts end-of-text, so nothing can follow it.
+    if std::regex::Regex::new("a$b").is_match("a$b") { return 6; }
+    if !std::regex::Regex::new("^$").is_match("") { return 7; }
+    if std::regex::Regex::new("^$").is_match("x") { return 8; }
+    // Escaped anchors are ordinary characters.
+    if !std::regex::Regex::new("\\^a").is_match("^a") { return 9; }
+    if !std::regex::Regex::new("a\\$").is_match("a$") { return 10; }
+    if !std::regex::Regex::new("ab*$").is_match("abbb") { return 11; }
+    if std::regex::Regex::new("ab*$").is_match("abbbc") { return 12; }
+    42
+}

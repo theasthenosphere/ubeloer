@@ -2416,6 +2416,8 @@ refpatbind_rust	11
 
 refpatderef_rust	11
 
+regexanchor	42
+
 refuseenum	46
 
 refusenest	47
