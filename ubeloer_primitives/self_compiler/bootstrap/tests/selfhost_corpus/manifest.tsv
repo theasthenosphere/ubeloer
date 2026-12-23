@@ -2270,6 +2270,8 @@ println_hello	0
 
 println_int	0
 
+ptroffset	42
+
 pubmodnest	42
 
 pushfield	5

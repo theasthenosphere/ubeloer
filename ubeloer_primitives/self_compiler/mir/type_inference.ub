@@ -4863,6 +4863,23 @@ pub {fn: builtin_container_ret_ty}
       ~body : (call resolved clone)
     {/arm}
   {/flow: methods_ty}
+  // Raw-pointer/reference `.offset(n)` returns the same pointer type as its
+  // receiver; without this it fell through to a fresh inference variable and an
+  // unannotated `let q = p.offset(2)` lost the pointer type.
+  {flow: stmt}
+    !kind : if
+    !cond : (and (fcall ti_str_eq method "offset") (eq (call args len) 1))
+    {then}
+      @offm_ptr :: bool : (match (ref resolved) (arm Ty::RawPtr(_om, _omm) true) (arm Ty::Ref(_omr, _om, _omm) true) (arm _ false))
+      {flow: stmt}
+        !kind : if
+        !cond : offm_ptr
+        {then}
+          !return : (call resolved clone)
+        {/then}
+      {/flow: stmt}
+    {/then}
+  {/flow: stmt}
   // Stored split iterator type: split(d) on `s` yields the native source-level
   // iterator state (std::iter) whose `next()` returns Option<String>.
   {flow: split_iter_ty}

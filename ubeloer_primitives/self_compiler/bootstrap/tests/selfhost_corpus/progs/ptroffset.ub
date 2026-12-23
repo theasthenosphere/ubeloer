@@ -1,0 +1,9 @@
+// raw pointer .offset(n) must scale by the pointee element size (8-byte cells),
+// not by one byte: element 2 of [i32; 3] lives at +16. Regression for the
+// self-host no-op stub that silently made `.offset()` do nothing. -> 42.
+fn main() -> i32 {
+    let a: [i32; 3] = [10,20,42];
+    let p = &a as *const i32;
+    let q = p.offset(2);
+    *q
+}

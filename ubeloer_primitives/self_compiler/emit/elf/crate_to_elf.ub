@@ -1023,13 +1023,6 @@ pub {fn: crate_to_elf_relocatable}
   {/flow: stmt}
   {flow: stmt}
     !kind : if
-    !cond : (fcall cte_name_eq sym (ref (fcall String::from "offset")))
-    {then}
-      !return : true
-    {/then}
-  {/flow: stmt}
-  {flow: stmt}
-    !kind : if
     !cond : (fcall cte_name_eq sym (ref (fcall String::from "ok_or_else")))
     {then}
       !return : true

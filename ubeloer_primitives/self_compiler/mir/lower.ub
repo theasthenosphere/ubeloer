@@ -17177,6 +17177,84 @@ pub {struct: FnLowerer}
     {/flow: stmt}
     ~result (new Place local x projection (fcall Vec::new))
   {/fn: lower_int_bit_method}
+  // layout_size_of_ty: size in bytes of a concrete type under the ABI this
+  // compiler emits. Aggregates are sequences of 8-byte cells (a struct is
+  // fields*8, an enum is (1+max payload)*8); scalars follow the same
+  // byte-element convention as indexing (u8/i8 = 1, everything else = 8).
+  {fn: layout_size_of_ty}
+    {params}
+      @self :: refself :
+      @ty :: &Ty :
+    {/params}
+    @ret :: usize :
+    {flow: result}
+      !kind : match
+      !scrut : ty
+      {arm}
+        !pat : Ty::Array(inner, n)
+        ~body : (mul (call self layout_size_of_ty inner) n)
+      {/arm}
+      {arm}
+        !pat : Ty::Tuple(ts)
+        {body}
+          @tsz :: usize : 0
+          @ti :: usize : 0
+          {flow: stmt}
+            !kind : while
+            !cond : (lt ti (call ts len))
+            {body}
+              !set tsz : (add tsz (call self layout_size_of_ty (index ts ti)))
+              !set ti : (add ti 1)
+            {/body}
+          {/flow: stmt}
+          ~result tsz
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Ty::Path(pn, _)
+        {body}
+          {flow: stmt}
+            !kind : if
+            !cond : (call (field self type_ctx) struct_fields_contains pn)
+            {then}
+              @sfs (call (call (field self type_ctx) struct_fields_get pn) unwrap)
+              ~result (mul (call sfs len) 8)
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : (call (field self type_ctx) enum_variants_contains pn)
+            {then}
+              @evs (call (call (field self type_ctx) enum_variants_get pn) unwrap)
+              @mx :: usize : 0
+              @vi :: usize : 0
+              {flow: stmt}
+                !kind : while
+                !cond : (lt vi (call evs len))
+                {body}
+                  @vl :: usize : (call (field (index evs vi) 2) len)
+                  {flow: stmt}
+                    !kind : if
+                    !cond : (gt vl mx)
+                    {then}
+                      !set mx : vl
+                    {/then}
+                  {/flow: stmt}
+                  !set vi : (add vi 1)
+                {/body}
+              {/flow: stmt}
+              ~result (mul (add 1 mx) 8)
+            {/then}
+          {/flow: stmt}
+          ~result 8
+        {/body}
+      {/arm}
+      {arm}
+        !pat : _
+        ~body : (call self slice_index_elem_size ty)
+      {/arm}
+    {/flow: result}
+  {/fn: layout_size_of_ty}
   {fn: lower_method_call}
     {params}
       @self :: refmutself :
@@ -18645,6 +18723,64 @@ pub {struct: FnLowerer}
     @(recv_ty_raw _) (fcall infer_expr receiver (refmut (field self type_ctx)) None)
     @resolved_recv_ty (call (field self type_ctx) resolve (ref recv_ty_raw))
     @type_name (fcall extract_type_name (ref resolved_recv_ty))
+    // Raw-pointer/reference `.offset(n)`: element-scaled pointer arithmetic.
+    // Previously `offset` fell through to the linker's self-host no-op stub, so
+    // `p.offset(2)` returned the stub's zero and mem.ub's byte loops did nothing.
+    // The receiver type comes from the MIR local's declared type (the same
+    // source lower_deref trusts): the inference context can still hold an
+    // unresolved variable for a parameter when this runs.
+    @pof_recv_ty :: Ty : (call resolved_recv_ty clone)
+    {flow: pof_ty}
+      !kind : iflet
+      !pat : Some(pof_rp0)
+      !scrut : (ref recv_place)
+      {then}
+        {flow: stmt}
+          !kind : if
+          !cond : (lt (field pof_rp0 local) (call (field (field self body) locals) len))
+          {then}
+            @pof_lty :: Ty : (call self local_ty_at (field pof_rp0 local))
+            !set pof_recv_ty : (call (field self type_ctx) resolve (ref pof_lty))
+          {/then}
+        {/flow: stmt}
+      {/then}
+    {/flow: pof_ty}
+    @pof_is_ptr :: bool : (match (ref pof_recv_ty) (arm Ty::RawPtr(_pi, _pm) true) (arm Ty::Ref(_pr, _pi, _pm) true) (arm _ false))
+    {flow: stmt}
+      !kind : if
+      !cond : (and (and pof_is_ptr (fcall str_eq_ub method "offset")) (eq (call args len) 1))
+      {then}
+        @pof_elem_ty :: Ty : (match (ref pof_recv_ty) (arm Ty::RawPtr(inner, _im) (call (deref inner) clone)) (arm Ty::Ref(_ir, inner, _im) (call (deref inner) clone)) (arm _ Ty::Unit))
+        @pof_elem_sz :: usize : (call self layout_size_of_ty (ref pof_elem_ty))
+        {flow: off_recv}
+          !kind : iflet
+          !pat : Some(off_rp)
+          !scrut : (ref recv_place)
+          {then}
+            {flow: off_arg}
+              !kind : iflet
+              !pat : Some(off_ap)
+              !scrut : (ref (index arg_places 0))
+              {then}
+                @pof_ptr_ty :: Ty : (call pof_recv_ty clone)
+                @pof_us :: Ty : (fcall Ty::UInt UIntTy::U64)
+                @pof_base :: LocalId : (call self new_temp (call pof_us clone))
+                !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local pof_base projection (fcall Vec::new)) (fcall Rvalue::Cast CastKind::PtrToInt (fcall Operand::Copy (call off_rp clone)) (call pof_us clone))))
+                @pof_n :: LocalId : (call self new_temp (call pof_us clone))
+                !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local pof_n projection (fcall Vec::new)) (fcall Rvalue::Cast CastKind::IntToInt (fcall Operand::Copy (call off_ap clone)) (call pof_us clone))))
+                @pof_d :: LocalId : (call self new_temp (call pof_us clone))
+                !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local pof_d projection (fcall Vec::new)) (fcall Rvalue::BinaryOp BinOp::Mul (fcall Operand::Copy (new Place local pof_n projection (fcall Vec::new))) (fcall Operand::Constant (fcall Const::Scalar (cast pof_elem_sz u128) (call pof_us clone))))))
+                @pof_a :: LocalId : (call self new_temp (call pof_us clone))
+                !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local pof_a projection (fcall Vec::new)) (fcall Rvalue::BinaryOp BinOp::Add (fcall Operand::Copy (new Place local pof_base projection (fcall Vec::new))) (fcall Operand::Copy (new Place local pof_d projection (fcall Vec::new))))))
+                @pof_o :: LocalId : (call self new_temp (call pof_ptr_ty clone))
+                !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local pof_o projection (fcall Vec::new)) (fcall Rvalue::Cast CastKind::IntToPtr (fcall Operand::Copy (new Place local pof_a projection (fcall Vec::new))) (call pof_ptr_ty clone))))
+                !return : (new Place local pof_o projection (fcall Vec::new))
+              {/then}
+            {/flow: off_arg}
+          {/then}
+        {/flow: off_recv}
+      {/then}
+    {/flow: stmt}
     // Peel Paren/Ref/Block wrappers so the AST-shape type_name cascade below fires
     // on the underlying receiver. For a non-wrapped receiver this is the identity,
     // so bare-receiver dispatch (and all self-host output) is byte-identical.

@@ -2238,6 +2238,8 @@ println_hello	0	io-modules	semantic	Y	println! with string literal, returns 0
 
 println_int	0	io-modules	semantic	Y	println! formatting an integer expression
 
+ptroffset	42	memory	semantic		raw pointer .offset(n) scales by pointee element size, not one byte
+
 pubmodnest	42	io-modules	semantic		pub nested module reachable from root via a::b::f
 
 pushfield	5	strings	regression-twin		push_str on struct-field String receiver then field .len()
