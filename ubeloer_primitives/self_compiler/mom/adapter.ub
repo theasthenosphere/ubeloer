@@ -1679,10 +1679,19 @@ pub {struct: LoweringResult}
 {/fn: o1b_negate_cc}
 {fn: o1b_operand_is_nonvreg}
   {params}
-    @op :: &Opcode :
+    @instr :: &Instruction :
     @k :: usize :
   {/params}
   @ret :: bool :
+  @op (ref (field instr opcode))
+  @olen (call (field instr operands) len)
+  // Positions that carry an offset/flag/immediate instead of a virtual register.
+  // Must stay a SOUND SUBSET of regalloc_lower's per-opcode skip list: a missing
+  // entry only suppresses a fusion (conservative), while a wrong one could fuse a
+  // comparison whose result is still live. Store/LoadMem offsets are byte
+  // displacements -- treating them as vreg reads made fusion depend on the
+  // numeric offset value, which is exactly the kind of hidden coupling this
+  // analysis must not have.
   {flow: result}
     !kind : match
     !scrut : op
@@ -1727,6 +1736,18 @@ pub {struct: LoweringResult}
       ~body : (eq k 1)
     {/arm}
     {arm}
+      !pat : Opcode::Store
+      ~body : (and (eq olen 3) (eq k 1))
+    {/arm}
+    {arm}
+      !pat : Opcode::LoadMem
+      ~body : (and (eq olen 3) (eq k 2))
+    {/arm}
+    {arm}
+      !pat : Opcode::LeaField
+      ~body : (eq k 2)
+    {/arm}
+    {arm}
       !pat : _
       ~body : false
     {/arm}
@@ -1750,7 +1771,7 @@ pub {struct: LoweringResult}
         {then}
           {flow: result}
             !kind : if
-            !cond : (not (fcall o1b_operand_is_nonvreg (ref (field instr opcode)) k))
+            !cond : (not (fcall o1b_operand_is_nonvreg instr k))
             {then}
               !return : true
             {/then}

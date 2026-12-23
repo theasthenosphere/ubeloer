@@ -2736,7 +2736,7 @@ pub {struct: BytecodeLowerer}
             !iter : (range 0 (call operands len))
             {body}
               @field_reg (call self lower_operand (ref (index operands i)))
-              !do : (call self emit (new Instruction opcode Opcode::Store operands (mac vec (cast dest_reg i64) (cast i i64) (cast field_reg i64))))
+              !do : (call self emit (new Instruction opcode Opcode::Store operands (mac vec (cast dest_reg i64) (cast (mul i 8) i64) (cast field_reg i64))))
             {/body}
           {/flow: stmt}
           ~result dest_reg
@@ -2766,7 +2766,7 @@ pub {struct: BytecodeLowerer}
                 !pat : i
                 !iter : (range 0 (deref count))
                 {body}
-                  !do : (call self emit (new Instruction opcode Opcode::Store operands (mac vec (cast dest_reg i64) (cast i i64) (cast src_reg i64))))
+                  !do : (call self emit (new Instruction opcode Opcode::Store operands (mac vec (cast dest_reg i64) (cast (mul i 8) i64) (cast src_reg i64))))
                 {/body}
               {/flow: result}
             {/then}
@@ -2796,7 +2796,7 @@ pub {struct: BytecodeLowerer}
         {body}
           @base_reg (call self reg_for_place place)
           @dest_reg (call self alloc_temp_reg)
-          !do : (call self emit (new Instruction opcode Opcode::LoadMem operands (mac vec (cast dest_reg i64) (cast base_reg i64) (neg 1))))
+          !do : (call self emit (new Instruction opcode Opcode::LoadMem operands (mac vec (cast dest_reg i64) (cast base_reg i64) (neg 8))))
           ~result dest_reg
         {/body}
       {/arm}
@@ -2907,7 +2907,7 @@ pub {struct: BytecodeLowerer}
             !iter : (range 0 (call fields len))
             {body}
               @field_reg (call self lower_const (ref (index fields i)))
-              !do : (call self emit (new Instruction opcode Opcode::Store operands (mac vec (cast reg i64) (cast i i64) (cast field_reg i64))))
+              !do : (call self emit (new Instruction opcode Opcode::Store operands (mac vec (cast reg i64) (cast (mul i 8) i64) (cast field_reg i64))))
             {/body}
           {/flow: result}
         {/body}
@@ -2988,7 +2988,7 @@ pub {struct: BytecodeLowerer}
                   !set after_downcast : false
                 {/then}
               {/flow: stmt}
-              !do : (call self emit (new Instruction opcode Opcode::LoadMem operands (mac vec (cast dest i64) (cast current_reg i64) (cast field_idx i64))))
+              !do : (call self emit (new Instruction opcode Opcode::LoadMem operands (mac vec (cast dest i64) (cast current_reg i64) (cast (mul field_idx 8) i64))))
             {/body}
           {/arm}
           {arm}
@@ -3129,15 +3129,15 @@ pub {struct: BytecodeLowerer}
                     !kind : if
                     !cond : field_is_scalar
                     {then}
-                      !do : (call self emit (new Instruction opcode Opcode::LeaField operands (mac vec (cast dest i64) (cast current_reg i64) (cast field_idx i64))))
+                      !do : (call self emit (new Instruction opcode Opcode::LeaField operands (mac vec (cast dest i64) (cast current_reg i64) (cast (mul field_idx 8) i64))))
                     {/then}
                     {else}
-                      !do : (call self emit (new Instruction opcode Opcode::LoadMem operands (mac vec (cast dest i64) (cast current_reg i64) (cast field_idx i64))))
+                      !do : (call self emit (new Instruction opcode Opcode::LoadMem operands (mac vec (cast dest i64) (cast current_reg i64) (cast (mul field_idx 8) i64))))
                     {/else}
                   {/flow: result}
                 {/then}
                 {else}
-                  !do : (call self emit (new Instruction opcode Opcode::LoadMem operands (mac vec (cast dest i64) (cast current_reg i64) (cast field_idx i64))))
+                  !do : (call self emit (new Instruction opcode Opcode::LoadMem operands (mac vec (cast dest i64) (cast current_reg i64) (cast (mul field_idx 8) i64))))
                 {/else}
               {/flow: result}
             {/body}
@@ -3227,7 +3227,7 @@ pub {struct: BytecodeLowerer}
           {arm}
             !pat : PlaceElem::Field(idx, _ty)
             {body}
-              !do : (call self emit (new Instruction opcode Opcode::Store operands (mac vec (cast base_reg i64) (cast (deref idx) i64) (cast src_reg i64))))
+              !do : (call self emit (new Instruction opcode Opcode::Store operands (mac vec (cast base_reg i64) (cast (mul (deref idx) 8) i64) (cast src_reg i64))))
               !return
             {/body}
           {/arm}
@@ -3268,7 +3268,7 @@ pub {struct: BytecodeLowerer}
           !pat : PlaceElem::Field(idx, _ty)
           !scrut : (ref (index (field place projection) i))
           {then}
-            !do : (call self emit (new Instruction opcode Opcode::LoadMem operands (mac vec (cast dest i64) (cast current_reg i64) (cast (deref idx) i64))))
+            !do : (call self emit (new Instruction opcode Opcode::LoadMem operands (mac vec (cast dest i64) (cast current_reg i64) (cast (mul (deref idx) 8) i64))))
           {/then}
           {else}
             !do : (call self emit (new Instruction opcode Opcode::Mov operands (mac vec (cast dest i64) (cast current_reg i64))))
@@ -3283,7 +3283,7 @@ pub {struct: BytecodeLowerer}
       {arm}
         !pat : PlaceElem::Field(idx, _ty)
         {body}
-          !do : (call self emit (new Instruction opcode Opcode::Store operands (mac vec (cast current_reg i64) (cast (deref idx) i64) (cast src_reg i64))))
+          !do : (call self emit (new Instruction opcode Opcode::Store operands (mac vec (cast current_reg i64) (cast (mul (deref idx) 8) i64) (cast src_reg i64))))
         {/body}
       {/arm}
       {arm}

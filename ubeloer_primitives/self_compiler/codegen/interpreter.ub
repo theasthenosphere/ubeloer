@@ -376,7 +376,9 @@ pub {struct: Interpreter}
             {then}
               @dest (cast (index ops 0) usize)
               @base_reg (cast (index ops 1) usize)
-              @field_idx (cast (index ops 2) usize)
+              // Operands are BYTE offsets (codegen emits cell_index * 8); the
+              // Value::Aggregate model here is cell-based, so map back.
+              @field_idx (div (cast (index ops 2) usize) 8)
               @base_val (call (call frame read_reg base_reg) clone)
               {flow: result}
                 !kind : iflet
@@ -418,7 +420,8 @@ pub {struct: Interpreter}
             !cond : (eq (call ops len) 3)
             {then}
               @base_reg (cast (index ops 0) usize)
-              @field_idx (cast (index ops 1) usize)
+              // Byte offset -> cell index (see the LoadMem note above).
+              @field_idx (div (cast (index ops 1) usize) 8)
               @src_reg (cast (index ops 2) usize)
               @src_val (call (call frame read_reg src_reg) clone)
               @base_val (call (call frame read_reg base_reg) clone)

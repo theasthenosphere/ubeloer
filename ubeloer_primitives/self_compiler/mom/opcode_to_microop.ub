@@ -192,10 +192,10 @@ pub {struct: OpcodeMapContext}
         !kind : if
         !cond : (eq base src)
         {then}
-          ~result (mac vec (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg R11) (fcall MopOperand::Reg src)) (fcall String::from "store-collision-guard: save src -> R11")) (fcall Microop::with_comment MicroopKind::StoreR (mac vec (fcall MopOperand::Mem base (mul field_idx 8)) (fcall MopOperand::Reg R11)) (fcall String::from "store field (collision-guarded)")))
+          ~result (mac vec (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg R11) (fcall MopOperand::Reg src)) (fcall String::from "store-collision-guard: save src -> R11")) (fcall Microop::with_comment MicroopKind::StoreR (mac vec (fcall MopOperand::Mem base field_idx) (fcall MopOperand::Reg R11)) (fcall String::from "store field (collision-guarded)")))
         {/then}
         {else}
-          ~result (mac vec (fcall Microop::with_comment MicroopKind::StoreR (mac vec (fcall MopOperand::Mem base (mul field_idx 8)) (fcall MopOperand::Reg src)) (fcall String::from "store field")))
+          ~result (mac vec (fcall Microop::with_comment MicroopKind::StoreR (mac vec (fcall MopOperand::Mem base field_idx) (fcall MopOperand::Reg src)) (fcall String::from "store field")))
         {/else}
       {/flow: result}
     {/then}
@@ -255,7 +255,7 @@ pub {struct: OpcodeMapContext}
       @field_idx (index (field instr operands) 2)
       @dst (call ctx phys dest_reg)
       @base (call ctx phys base_reg)
-      ~result (mac vec (fcall Microop::with_comment MicroopKind::LoadR (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Mem base (mul field_idx 8))) (fcall String::from "load field")))
+      ~result (mac vec (fcall Microop::with_comment MicroopKind::LoadR (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Mem base field_idx)) (fcall String::from "load field")))
     {/then}
     {else}
       @dest_reg (cast (index (field instr operands) 0) usize)
@@ -276,7 +276,7 @@ pub {struct: OpcodeMapContext}
   @field_idx (index (field instr operands) 2)
   @dst (call ctx phys dest_reg)
   @base (call ctx phys base_reg)
-  ~result (mac vec (fcall Microop::with_comment MicroopKind::Lea (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Mem base (mul field_idx 8))) (fcall String::from "lea field addr")))
+  ~result (mac vec (fcall Microop::with_comment MicroopKind::Lea (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Mem base field_idx)) (fcall String::from "lea field addr")))
 {/fn: map_lea_field}
 {fn: map_lea_local}
   {params}

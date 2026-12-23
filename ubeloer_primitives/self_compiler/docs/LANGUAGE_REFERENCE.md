@@ -5784,6 +5784,26 @@ The toolchain ships a ready-made reference file, `docs/examples/std_io.ub`, cont
 
 A companion `docs/examples/e4_tcp_client.ub` uses these to open a real TCP socket, `connect` to `127.0.0.1`, send a request, and read the reply — pure UBELoER over raw syscalls, no external linker or C runtime.
 
+### Heap allocation: `std::alloc`
+
+The runtime heap is a bump pointer with a first-fit free list. Every block
+carries a 16-byte header (usable size plus a live magic word), so a freed block
+can be validated and reused. `std::alloc` is the inspectable surface over it,
+attached on demand when a program mentions it:
+
+| Function | Contract |
+|---|---|
+| `alloc(size) -> *mut u8` | 16-byte-aligned live block, or `0` on exhaustion |
+| `alloc_aligned(size, align) -> *mut u8` | alignment honored for powers of two up to 4096 |
+| `free(ptr)` | returns the block to the free list; `free(0)` is a no-op |
+| `calloc(count, size) -> *mut u8` | zeroed `count * size` bytes |
+| `realloc(ptr, new_size) -> *mut u8` | copies the old prefix, then frees `ptr` |
+| `usable_size(ptr) -> usize` | real capacity behind the pointer |
+
+A double free, or a free of a pointer outside the heap, aborts with exit code
+`134` instead of corrupting the free list. There is no automatic drop glue yet:
+an aggregate is reclaimed only when the program frees it explicitly.
+
 ### What is *not* in the standard library
 
 For quick reference, the constructs a Rust programmer might reach for that are **absent or unreliable** here — each verified:
