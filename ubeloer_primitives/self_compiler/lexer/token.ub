@@ -43,6 +43,7 @@ pub {enum: TokenKind}
   @Continue :
   @Return :
   @Struct :
+  @Union :
   @Enum :
   @Trait :
   @Impl :

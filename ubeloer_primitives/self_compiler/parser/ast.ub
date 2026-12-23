@@ -247,6 +247,7 @@ pub {enum: StructKind}
   @Unit :
   @Tuple :
   @Named :
+  @Union :
 {/enum: StructKind}
 pub {struct: ItemEnum}
   @name :: String :

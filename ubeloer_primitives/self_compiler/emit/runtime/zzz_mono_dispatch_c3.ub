@@ -957,6 +957,10 @@
       !pat : ast::StructKind::Named
       ~body : ast::StructKind::Named
     {/arm}
+    {arm}
+      !pat : ast::StructKind::Union
+      ~body : ast::StructKind::Union
+    {/arm}
   {/flow: result}
 {/fn: sm_clone_kind}
 

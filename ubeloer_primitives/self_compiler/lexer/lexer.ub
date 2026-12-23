@@ -561,6 +561,13 @@
   {/flow: stmt}
   {flow: stmt}
     !kind : if
+    !cond : (fcall kw_eq5 text 117 110 105 111 110)
+    {then}
+      !return : (fcall Some TokenKind::Union)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
     !cond : (fcall kw_eq6 text 115 116 97 116 105 99)
     {then}
       !return : (fcall Some TokenKind::Static)
@@ -604,6 +611,7 @@
   !do : (call kw insert "continue" TokenKind::Continue)
   !do : (call kw insert "return" TokenKind::Return)
   !do : (call kw insert "struct" TokenKind::Struct)
+  !do : (call kw insert "union" TokenKind::Union)
   !do : (call kw insert "enum" TokenKind::Enum)
   !do : (call kw insert "trait" TokenKind::Trait)
   !do : (call kw insert "impl" TokenKind::Impl)

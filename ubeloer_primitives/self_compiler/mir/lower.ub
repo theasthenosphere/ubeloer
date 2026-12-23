@@ -1759,7 +1759,7 @@ pub {struct: FnLowerer}
                         !set i : (add i 1)
                       {/body}
                     {/flow: stmt}
-                    !do : (call (field self type_ctx) register_struct (call (field item_struct name) clone) named_fields)
+                    !do : (call (field self type_ctx) register_struct (call (field item_struct name) clone) named_fields (match (ref (field item_struct kind)) (arm ast::StructKind::Union true) (arm _ false)))
                   {/then}
                 {/flow: result}
               {/then}
@@ -6234,9 +6234,9 @@ pub {struct: FnLowerer}
       @args :: &Vec<ast::Expr> :
     {/params}
     @ret :: Place :
-    // size_of::<T>() / align_of::<T>(): compile-time layout constants of the
-    // concrete type argument. There is no runtime symbol for these, so fold the
-    // ABI size/alignment into an integer temp here.
+    // size_of::<T>() / align_of::<T>() / offset_of::<T>("field"): compile-time
+    // layout constants of the concrete type argument. There is no runtime
+    // symbol for these, so fold the ABI layout into an integer temp here.
     {flow: sz_builtin}
       !kind : iflet
       !pat : ast::Expr::Path(sz_path)
@@ -6249,12 +6249,34 @@ pub {struct: FnLowerer}
             @sz_last :: &ast::PathSegment : (ref (index (field sz_path segments) (sub (call (field sz_path segments) len) 1)))
             @sz_is_size :: bool : (fcall str_eq_ub (call (field sz_last ident) as_str) "size_of")
             @sz_is_align :: bool : (fcall str_eq_ub (call (field sz_last ident) as_str) "align_of")
+            @sz_is_offset :: bool : (fcall str_eq_ub (call (field sz_last ident) as_str) "offset_of")
             {flow: stmt}
               !kind : if
-              !cond : (and (or sz_is_size sz_is_align) (not (call (field sz_last generic_args) is_empty)))
+              !cond : (and (or (or sz_is_size sz_is_align) sz_is_offset) (not (call (field sz_last generic_args) is_empty)))
               {then}
                 @sz_ty :: Ty : (fcall ast_type_to_mir_ty (index (field sz_last generic_args) 0) (refmut (field self type_ctx)))
-                @sz_val :: usize : (if sz_is_size (call self layout_size_of_ty (ref sz_ty)) (call self layout_align_of_ty (ref sz_ty)))
+                @sz_val :: usize : 0
+                {flow: stmt}
+                  !kind : if
+                  !cond : sz_is_offset
+                  {then}
+                    @of_name :: String : (call self extract_first_string_lit args)
+                    @of_tyname :: String : (fcall extract_type_name (ref sz_ty))
+                    @of_idx :: i64 : (call self layout_field_index (ref of_tyname) (ref of_name))
+                    {flow: stmt}
+                      !kind : if
+                      !cond : (lt of_idx 0)
+                      {then}
+                        !do : (mac eprintln "ubeloer: error: offset_of: unknown field or type `{}`" of_name)
+                        !do : (fcall exit_group 71)
+                      {/then}
+                    {/flow: stmt}
+                    !set sz_val : (cast (mul of_idx 8) usize)
+                  {/then}
+                  {else}
+                    !set sz_val : (if sz_is_size (call self layout_size_of_ty (ref sz_ty)) (call self layout_align_of_ty (ref sz_ty)))
+                  {/else}
+                {/flow: stmt}
                 @sz_res_ty :: Ty : (fcall Ty::UInt UIntTy::U64)
                 @sz_tmp :: LocalId : (call self new_temp (call sz_res_ty clone))
                 !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local sz_tmp projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Constant (fcall Const::Scalar (cast sz_val u128) (call sz_res_ty clone))))))
@@ -17208,6 +17230,72 @@ pub {struct: FnLowerer}
     {/flow: stmt}
     ~result (new Place local x projection (fcall Vec::new))
   {/fn: lower_int_bit_method}
+  // extract_first_string_lit: first argument of a layout builtin call when it
+  // is a string literal (offset_of::<T>("field")); empty string otherwise.
+  {fn: extract_first_string_lit}
+    {params}
+      @self :: refself :
+      @args :: &Vec<ast::Expr> :
+    {/params}
+    @ret :: String :
+    {flow: stmt}
+      !kind : if
+      !cond : (gt (call args len) 0)
+      {then}
+        @first (ref (index args 0))
+        @sv :: String : (match first (arm ast::Expr::Lit(ast::LitKind::String(s)) (call s clone)) (arm _ (fcall String::new)))
+        !return : sv
+      {/then}
+    {/flow: stmt}
+    ~result (fcall String::new)
+  {/fn: extract_first_string_lit}
+  // layout_field_index: declaration index of a named struct field (union
+  // fields all live at cell 0), or -1 when the type/field is unknown.
+  {fn: layout_field_index}
+    {params}
+      @self :: refself :
+      @type_name :: &String :
+      @field_name :: &String :
+    {/params}
+    @ret :: i64 :
+    @fields_opt (call (field self type_ctx) struct_fields_get type_name)
+    {flow: result}
+      !kind : match
+      !scrut : (ref fields_opt)
+      {arm}
+        !pat : Some(fields)
+        {body}
+          @fi :: usize : 0
+          {flow: stmt}
+            !kind : while
+            !cond : (lt fi (call fields len))
+            {body}
+              {flow: stmt}
+                !kind : if
+                !cond : (fcall str_eq_ub (call (field (index fields fi) 0) as_str) (call field_name as_str))
+                {then}
+                  {flow: stmt}
+                    !kind : if
+                    !cond : (call (field self type_ctx) is_union_name type_name)
+                    {then}
+                      !return : 0
+                    {/then}
+                  {/flow: stmt}
+                  !return : (cast fi i64)
+                {/then}
+              {/flow: stmt}
+              !set fi : (add fi 1)
+            {/body}
+          {/flow: stmt}
+          !return : (neg 1)
+        {/body}
+      {/arm}
+      {arm}
+        !pat : None
+        ~body : (neg 1)
+      {/arm}
+    {/flow: result}
+  {/fn: layout_field_index}
   // layout_size_of_ty: size in bytes of a concrete type under the ABI this
   // compiler emits. Aggregates are sequences of 8-byte cells (a struct is
   // fields*8, an enum is (1+max payload)*8); scalars follow the same
@@ -17247,6 +17335,13 @@ pub {struct: FnLowerer}
           // extract_type_name (not a match-bound &String): the same proven
           // accessor the struct-clone size path uses.
           @pn_own :: String : (fcall extract_type_name ty)
+          {flow: stmt}
+            !kind : if
+            !cond : (call (field self type_ctx) is_union_name (ref pn_own))
+            {then}
+              !return : 8
+            {/then}
+          {/flow: stmt}
           {flow: stmt}
             !kind : if
             !cond : (call (field self type_ctx) struct_fields_contains (ref pn_own))
@@ -19656,7 +19751,7 @@ pub {struct: FnLowerer}
               !cond : (call (field self type_ctx) struct_fields_contains (ref size_type_name))
               {then}
                 @fields (call (call (field self type_ctx) struct_fields_get (ref size_type_name)) unwrap)
-                !set clone_size_bytes : (cast (mul (call fields len) 8) u64)
+                !set clone_size_bytes : (cast (if (call (field self type_ctx) is_union_name (ref size_type_name)) 8 (mul (call fields len) 8)) u64)
               {/then}
               {else}
                 {flow: result}
@@ -22352,10 +22447,49 @@ pub {struct: FnLowerer}
         !set base_place_opt : (call self lower_expr bexpr)
       {/then}
     {/flow: stmt}
-    @ops :: Vec<Operand> : (fcall struct_decl_order_ops (ref (field self type_ctx)) (call name as_str) fields (ref field_places) (ref base_place_opt))
+    @ops :: Vec<Operand> : (call self struct_literal_ops (ref name) fields (ref field_places) (ref base_place_opt))
     !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local tmp projection (fcall Vec::new)) (fcall Rvalue::Aggregate AggregateKind::Struct (fcall Some name) ops)))
     ~result (new Place local tmp projection (fcall Vec::new))
   {/fn: lower_struct_expr}
+  {fn: struct_literal_ops}
+    {params}
+      @self :: refself :
+      @name :: &String :
+      @fields :: &Vec<ast::FieldExpr> :
+      @field_places :: &Vec<Option<Place>> :
+      @base_place_opt :: &Option<Place> :
+    {/params}
+    @ret :: Vec<Operand> :
+    // Union literal: all fields share offset 0 and the union is one cell.
+    // Emit only the supplied field's operand (the Aggregate lowering stores
+    // operand i at cell i; a declaration-order op list would write every
+    // missing field over the initialized one).
+    {flow: stmt}
+      !kind : if
+      !cond : (call (field self type_ctx) is_union_name name)
+      {then}
+        @uops :: Vec<Operand> : (fcall Vec::new)
+        @uf :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt uf (call field_places len))
+          {body}
+            {flow: stmt}
+              !kind : iflet
+              !pat : Some(up)
+              !scrut : (ref (index field_places uf))
+              {then}
+                !do : (call uops push (fcall Operand::Copy (call up clone)))
+              {/then}
+            {/flow: stmt}
+            !set uf : (add uf 1)
+          {/body}
+        {/flow: stmt}
+        !return : uops
+      {/then}
+    {/flow: stmt}
+    ~result (fcall struct_decl_order_ops (ref (field self type_ctx)) (call name as_str) fields field_places base_place_opt)
+  {/fn: struct_literal_ops}
   {fn: lower_block}
     {params}
       @self :: refmutself :
@@ -32635,7 +32769,7 @@ pub {struct: FnLowerer}
         @rf :: Vec<(String, Ty)> : (fcall Vec::new)
         !do : (call rf push (tuple (fcall String::from "start") (fcall Ty::Int IntTy::I64)))
         !do : (call rf push (tuple (fcall String::from "end") (fcall Ty::Int IntTy::I64)))
-        !do : (call (field self type_ctx) register_struct (fcall String::from "Range") rf)
+        !do : (call (field self type_ctx) register_struct (fcall String::from "Range") rf false)
       {/then}
     {/flow: stmt}
   {/fn: ensure_range_struct}
@@ -35972,7 +36106,7 @@ pub {struct: FnLowerer}
       !do : (call named_fields push (tuple field_name (call ty clone)))
     {/body}
   {/flow: stmt}
-  !do : (call type_ctx register_struct (call (field item_struct name) clone) named_fields)
+  !do : (call type_ctx register_struct (call (field item_struct name) clone) named_fields (match (ref (field item_struct kind)) (arm ast::StructKind::Union true) (arm _ false)))
   ~result (new MirStruct name (call (field item_struct name) clone) fields fields kind (fcall String::from "named") generics None span (call (field item_struct span) clone))
 {/fn: lower_struct_item}
 {fn: enum_disc_const_eval}
@@ -37420,7 +37554,7 @@ pub {fn: lower_crate}
             !set dfi : (add dfi 1)
           {/body}
         {/flow: stmt}
-        !do : (call ctx register_struct (call (field item_struct name) clone) fields)
+        !do : (call ctx register_struct (call (field item_struct name) clone) fields (match (ref (field item_struct kind)) (arm ast::StructKind::Union true) (arm _ false)))
       {/body}
     {/arm}
     {arm}

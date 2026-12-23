@@ -1,0 +1,7 @@
+// A union literal initializes exactly one overlapping field; supplying two
+// declared fields must be rejected, not silently narrowed to the last one.
+union U { a: u32, b: u32 }
+fn main() -> i32 {
+    let u = U { a: 1, b: 2 };
+    u.a as i32
+}

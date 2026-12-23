@@ -112,3 +112,4 @@ field_no_such_on_builtin	reject	field-resolve	E0609 on a BUILTIN type — the re
 associated_item_mismatch	xfail-permissive	type	Associated Item declared i32 while get returns i64. RC2 accepts the inconsistent implementation.
 privmodoutside	reject	name-res	pub fn inside a private nested module must not be reachable from the crate root
 privconstoutside	reject	name-res	pub const inside a private nested module must not be reachable from the crate root
+unionmulti	reject	semantic	union literal with two declared fields must be rejected

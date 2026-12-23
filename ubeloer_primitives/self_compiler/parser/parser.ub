@@ -2132,7 +2132,7 @@ pub {struct: Parser}
             {/body}
           {/arm}
           {arm}
-            !pat : TokenKind::Fn | TokenKind::Struct | TokenKind::Enum | TokenKind::Trait | TokenKind::Impl | TokenKind::Mod | TokenKind::Use | TokenKind::Const | TokenKind::Static | TokenKind::Type | TokenKind::Pub | TokenKind::Async
+            !pat : TokenKind::Fn | TokenKind::Struct | TokenKind::Union | TokenKind::Enum | TokenKind::Trait | TokenKind::Impl | TokenKind::Mod | TokenKind::Use | TokenKind::Const | TokenKind::Static | TokenKind::Type | TokenKind::Pub | TokenKind::Async
             ~body : (return)
           {/arm}
           {arm}
@@ -2221,7 +2221,11 @@ pub {struct: Parser}
       {/arm}
       {arm}
         !pat : TokenKind::Struct
-        ~body : (call self parse_struct vis start_span)
+        ~body : (call self parse_struct vis start_span false)
+      {/arm}
+      {arm}
+        !pat : TokenKind::Union
+        ~body : (call self parse_struct vis start_span true)
       {/arm}
       {arm}
         !pat : TokenKind::Enum
@@ -6174,9 +6178,19 @@ pub {struct: Parser}
       @self :: refmutself :
       @vis :: Visibility :
       @start_span :: Span :
+      @is_union :: bool :
     {/params}
     @ret :: Result<Item, ParseError> :
-    !do : (try (call self expect (ref TokenKind::Struct) "struct"))
+    {flow: stmt}
+      !kind : if
+      !cond : is_union
+      {then}
+        !do : (try (call self expect (ref TokenKind::Union) "union"))
+      {/then}
+      {else}
+        !do : (try (call self expect (ref TokenKind::Struct) "struct"))
+      {/else}
+    {/flow: stmt}
     @name (try (call self expect_ident "struct name"))
     @generics (try (call self parse_generics))
     @where_preds (try (call self parse_where_clause))
@@ -6188,7 +6202,7 @@ pub {struct: Parser}
         @fields (try (call self parse_struct_fields))
         !do : (try (call self expect (ref TokenKind::RBrace) "struct body"))
         @end_span (call self current_span)
-        ~result (fcall Ok (fcall Item::Struct (new ItemStruct name name generics generics fields fields kind StructKind::Named vis vis span (fcall Some (call self merge_spans (ref start_span) (ref end_span))))))
+        ~result (fcall Ok (fcall Item::Struct (new ItemStruct name name generics generics fields fields kind (if is_union StructKind::Union StructKind::Named) vis vis span (fcall Some (call self merge_spans (ref start_span) (ref end_span))))))
       {/then}
       {else}
         {flow: result}

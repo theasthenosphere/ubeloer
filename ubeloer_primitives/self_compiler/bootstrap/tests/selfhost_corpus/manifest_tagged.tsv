@@ -3169,3 +3169,5 @@ lexcomments	42	control-flow	tri-representational	Y	Line comments and comment del
 lexcomments_sigil	42	control-flow	tri-representational	Y	Line comments and comment delimiters inside string literals
 
 associated_projection	42	types-traits	semantic		Generic associated return types with i32 and i64 values
+
+unionoverlap	42	types-traits	semantic		Union overlaps at cell 0, one-field init, u32/f32 view, size/align/offset reflection

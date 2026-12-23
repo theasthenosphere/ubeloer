@@ -98,6 +98,7 @@ pub {struct: TypeContext}
   @mod_alias_from :: Vec<String> :
   @mod_alias_to :: Vec<String> :
   @mod_index :: ModuleIndex :
+  @union_names :: Vec<String> :
 {/struct: TypeContext}
 {impl: TypeContext}
   pub {fn: set_self_type_name}
@@ -116,7 +117,7 @@ pub {struct: TypeContext}
     !set __UB_NEXT_INFER : 0
     @next_infer :: Vec<usize> : (fcall Vec::new)
     !do : (call next_infer push 0)
-    ~result (new TypeContext subst_keys (fcall Vec::new) subst_vals (fcall Vec::new) next_infer next_infer obligations (fcall Vec::new) scopes scopes return_ty None type_registry (fcall HashMap::new) fn_registry (fcall HashMap::new) struct_fields (fcall HashMap::new) sf_struct (fcall Vec::new) sf_field (fcall Vec::new) sf_index (fcall Vec::new) sf_field_ty (fcall Vec::new) sf_field_float (fcall Vec::new) ev_enum (fcall Vec::new) ev_variant (fcall Vec::new) ev_field_ty (fcall Vec::new) ev_field_float (fcall Vec::new) ev_field_string (fcall Vec::new) ev_field_name (fcall Vec::new) evt_enum (fcall Vec::new) evt_variant (fcall Vec::new) evt_tag (fcall Vec::new) evt_disc (fcall Vec::new) enum_variants (fcall HashMap::new) errors (fcall Vec::new) const_names (fcall Vec::new) const_vals (fcall Vec::new) fn_name_shadow (fcall Vec::new) free_fn_names (fcall Vec::new) const_aggr_names (fcall Vec::new) const_aggr_exprs (fcall Vec::new) method_ret_names (fcall Vec::new) method_ret_tys (fcall Vec::new) mms_type (fcall Vec::new) mms_method (fcall Vec::new) qual_fn_names (fcall Vec::new) qual_fn_rets (fcall Vec::new) trait_impl_names (fcall Vec::new) trait_impl_types (fcall Vec::new) self_type_name (fcall String::new) fn_slice_fn (fcall Vec::new) fn_slice_idx (fcall Vec::new) fn_slice_stride (fcall Vec::new) use_fn_from (fcall Vec::new) use_fn_to (fcall Vec::new) extern_static_names (fcall Vec::new) extern_static_tys (fcall Vec::new) seen_binds (fcall Vec::new) enforce_names false nonmut_binds nonmut_binds in_let false current_module (fcall String::new) mod_alias_from (fcall Vec::new) mod_alias_to (fcall Vec::new) mod_index (fcall modidx_empty))
+    ~result (new TypeContext subst_keys (fcall Vec::new) subst_vals (fcall Vec::new) next_infer next_infer obligations (fcall Vec::new) scopes scopes return_ty None type_registry (fcall HashMap::new) fn_registry (fcall HashMap::new) struct_fields (fcall HashMap::new) sf_struct (fcall Vec::new) sf_field (fcall Vec::new) sf_index (fcall Vec::new) sf_field_ty (fcall Vec::new) sf_field_float (fcall Vec::new) ev_enum (fcall Vec::new) ev_variant (fcall Vec::new) ev_field_ty (fcall Vec::new) ev_field_float (fcall Vec::new) ev_field_string (fcall Vec::new) ev_field_name (fcall Vec::new) evt_enum (fcall Vec::new) evt_variant (fcall Vec::new) evt_tag (fcall Vec::new) evt_disc (fcall Vec::new) enum_variants (fcall HashMap::new) errors (fcall Vec::new) const_names (fcall Vec::new) const_vals (fcall Vec::new) fn_name_shadow (fcall Vec::new) free_fn_names (fcall Vec::new) const_aggr_names (fcall Vec::new) const_aggr_exprs (fcall Vec::new) method_ret_names (fcall Vec::new) method_ret_tys (fcall Vec::new) mms_type (fcall Vec::new) mms_method (fcall Vec::new) qual_fn_names (fcall Vec::new) qual_fn_rets (fcall Vec::new) trait_impl_names (fcall Vec::new) trait_impl_types (fcall Vec::new) self_type_name (fcall String::new) fn_slice_fn (fcall Vec::new) fn_slice_idx (fcall Vec::new) fn_slice_stride (fcall Vec::new) use_fn_from (fcall Vec::new) use_fn_to (fcall Vec::new) extern_static_names (fcall Vec::new) extern_static_tys (fcall Vec::new) seen_binds (fcall Vec::new) enforce_names false nonmut_binds nonmut_binds in_let false current_module (fcall String::new) mod_alias_from (fcall Vec::new) mod_alias_to (fcall Vec::new) mod_index (fcall modidx_empty) union_names (fcall Vec::new))
   {/fn: new}
   pub {fn: record_trait_impl}
     {params}
@@ -727,6 +728,7 @@ pub {struct: TypeContext}
       @self :: refmutself :
       @name :: String :
       @fields :: Vec<(String, Ty)> :
+      @is_union :: bool :
     {/params}
     // 2026-09-27 ring0 root-fix: the .ub mirror appends per-field ROWS to the
     // parallel sf_* vectors on every call, while the py reference only
@@ -773,7 +775,7 @@ pub {struct: TypeContext}
           {body}
             !do : (call (field self sf_struct) push (call name clone))
             !do : (call (field self sf_field) push (call (field (index fields fi) 0) clone))
-            !do : (call (field self sf_index) push fi)
+            !do : (call (field self sf_index) push (if is_union 0 fi))
             !do : (call (field self sf_field_ty) push (call (field (index fields fi) 1) clone))
             @isf :: usize : 0
             {flow: stmt}
@@ -792,6 +794,13 @@ pub {struct: TypeContext}
     {/flow: stmt}
     !do : (call (field self struct_fields) insert (call name clone) fields)
     !do : (call (field self type_registry) insert (call name clone) (fcall Ty::Path name (new GenericArgs args (fcall Vec::new))))
+    {flow: stmt}
+      !kind : if
+      !cond : is_union
+      {then}
+        !do : (call (field self union_names) push (call name clone))
+      {/then}
+    {/flow: stmt}
   {/fn: register_struct}
   pub {fn: register_enum}
     {params}
@@ -1287,6 +1296,28 @@ pub {struct: TypeContext}
     @ret :: bool :
     ~result (call (field self struct_fields) contains_key name)
   {/fn: struct_fields_contains}
+  pub {fn: is_union_name}
+    {params}
+      @self :: refself :
+      @name :: &String :
+    {/params}
+    @ret :: bool :
+    {flow: stmt}
+      !kind : for
+      !pat : un
+      !iter : (ref (field self union_names))
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (fcall ti_str_eq (call un as_str) (call name as_str))
+          {then}
+            !return : true
+          {/then}
+        {/flow: result}
+      {/body}
+    {/flow: stmt}
+    ~result false
+  {/fn: is_union_name}
   pub {fn: const_name_exists}
     {params}
       @self :: refself :
@@ -6358,12 +6389,29 @@ pub {fn: builtin_container_ret_ty}
           {/flow: stmt}
         {/then}
       {/flow: stmt}
+      // Union literals initialize exactly ONE field: all fields overlap at
+      // offset 0, so the missing-field check below must not require the other
+      // declared fields, and a multi-field literal is rejected.
+      {flow: stmt}
+        !kind : if
+        !cond : (call ctx is_union_name (ref name))
+        {then}
+          {flow: stmt}
+            !kind : if
+            !cond : (ne (call fields len) 1)
+            {then}
+              !do : (mac eprintln "ubeloer: error[E0063]: union literal must initialize exactly one field")
+              !do : (fcall exit_group 71)
+            {/then}
+          {/flow: stmt}
+        {/then}
+      {/flow: stmt}
       // SOUNDNESS (§A missing-field, Rust E0063): a struct literal WITHOUT a `..base` omitting a
       // declared field leaves it uninitialised -> reject exit_group 71. Guarded by ef_reg + base.is_none().
       // Unblocked by §D7 (serialize.ub read_crate now sets enum_variants explicitly), so self-host survives.
       {flow: stmt}
         !kind : if
-        !cond : (and ef_reg (call base is_none))
+        !cond : (and (and ef_reg (call base is_none)) (not (call ctx is_union_name (ref name))))
         {then}
           @mfk :: usize : 0
           {flow: stmt}
