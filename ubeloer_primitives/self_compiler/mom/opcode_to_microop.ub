@@ -1068,11 +1068,13 @@ pub {struct: OpcodeMapContext}
 {/fn: map_alloc}
 {fn: map_free}
   {params}
-    @_instr :: &Instruction :
-    @_ctx :: &OpcodeMapContext :
+    @instr :: &Instruction :
+    @ctx :: &OpcodeMapContext :
   {/params}
   @ret :: Vec<Microop> :
-  ~result (mac vec (fcall Microop::new MicroopKind::Nop (fcall Vec::new)))
+  @ptr_reg (cast (index (field instr operands) 0) usize)
+  @p (call ctx phys ptr_reg)
+  ~result (mac vec (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg RDI) (fcall MopOperand::Reg p)) (fcall String::from "free ptr -> RDI")) (fcall Microop::with_comment MicroopKind::CallDirect (mac vec (fcall MopOperand::SymRef (fcall String::from "__ubeloer_free"))) (fcall String::from "call __ubeloer_free(ptr)")))
 {/fn: map_free}
 {fn: map_panic}
   {params}

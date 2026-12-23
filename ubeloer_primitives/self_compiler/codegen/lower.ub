@@ -3810,6 +3810,10 @@ pub {struct: BytecodeLowerer}
       ~body : (fcall is_u8_ty pointee)
     {/arm}
     {arm}
+      !pat : Ty::RawPtr(pointee, _mut)
+      ~body : (fcall is_u8_ty pointee)
+    {/arm}
+    {arm}
       !pat : _
       ~body : false
     {/arm}

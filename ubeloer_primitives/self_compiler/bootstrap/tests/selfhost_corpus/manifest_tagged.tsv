@@ -2,9 +2,13 @@ name	oracle	family	kind	stdout	subject
 
 alloccopyrealloc	5	memory	regression-twin	EMPTY	realloc copy-path preserves v1 data when not most-recent allocation
 
+allocdoublefree	134	memory	security-repro		second free of a freed block aborts 134 via the header magic check
+
 allocmixedheavy	24	memory	regression-twin		interleaved HashMap/String/Vec reallocs preserve results after 16-byte header fix
 
 allocreallocgrow	6	memory	regression-twin	EMPTY	Vec grow across ~8 reallocs preserves bytes via size-header
+
+allocreuse	42	memory	semantic		std::alloc alloc/free reuse, calloc zeroing, realloc prefix, usable_size, alignment
 
 altrange	8	patterns-match	semantic	EMPTY	match or-pattern 2|4 first-match before range arm
 

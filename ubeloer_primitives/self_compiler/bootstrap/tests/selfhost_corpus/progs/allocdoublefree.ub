@@ -1,0 +1,8 @@
+// Double free must abort through the allocator's header validation (exit 134),
+// never corrupt the free list silently: the magic is cleared on the first free.
+fn main() -> i32 {
+    let p: *mut u8 = std::alloc::alloc(32);
+    std::alloc::free(p);
+    std::alloc::free(p);
+    42
+}

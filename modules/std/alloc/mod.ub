@@ -1,0 +1,56 @@
+// std::alloc -- heap allocation API over the runtime allocator.
+//
+// The runtime (emit/elf/zzz_runtime_alloc_bytes.ub) owns the bump pointer and
+// the first-fit free list; this module is the inspectable surface programs call.
+// Every block carries an 8-byte header [size|live_bit] so free can validate and
+// reclaim, and realloc can read the old capacity without the caller passing it.
+// Attached on demand when a program mentions `std::alloc`.
+
+pub fn alloc(size: usize) -> *mut u8 {
+    __ubeloer_alloc(size, 8)
+}
+
+pub fn alloc_aligned(size: usize, align: usize) -> *mut u8 {
+    __ubeloer_alloc(size, align)
+}
+
+pub fn free(ptr: *mut u8) {
+    __ubeloer_free(ptr)
+}
+
+pub fn usable_size(ptr: *mut u8) -> usize {
+    let h: *const usize = ((ptr as usize) - 8) as *const usize;
+    let raw: usize = *h;
+    let mask: usize = 0 - 8;
+    (raw & mask) - 8
+}
+
+pub fn calloc(count: usize, size: usize) -> *mut u8 {
+    let total: usize = count * size;
+    let p: *mut u8 = __ubeloer_alloc(total, 8);
+    let mut i: usize = 0;
+    while i < total {
+        let q: *mut u8 = (((p as usize) + i) as *mut u8);
+        *q = 0;
+        i = i + 1;
+    }
+    p
+}
+
+pub fn realloc(ptr: *mut u8, new_size: usize) -> *mut u8 {
+    let old: usize = usable_size(ptr);
+    let np: *mut u8 = __ubeloer_alloc(new_size, 8);
+    let mut n: usize = old;
+    if new_size < n {
+        n = new_size;
+    }
+    let mut i: usize = 0;
+    while i < n {
+        let src: *const u8 = (((ptr as usize) + i) as *const u8);
+        let dst: *mut u8 = (((np as usize) + i) as *mut u8);
+        *dst = *src;
+        i = i + 1;
+    }
+    __ubeloer_free(ptr);
+    np
+}

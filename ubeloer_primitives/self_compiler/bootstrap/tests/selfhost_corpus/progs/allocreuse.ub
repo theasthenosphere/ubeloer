@@ -1,0 +1,50 @@
+// std::alloc lifecycle API: alloc/free reuse (first fit), calloc zeroing,
+// realloc prefix preservation and old-block release, usable_size capacity, and
+// alignment honored by alloc_aligned. -> 42 when every property holds.
+fn main() -> i32 {
+    let a: *mut u8 = std::alloc::alloc(64);
+    let b: *mut u8 = std::alloc::alloc(64);
+    let mut i: usize = 0;
+    while i < 64 {
+        let p: *mut u8 = ((b as usize) + i) as *mut u8;
+        *p = (i as u8);
+        i = i + 1;
+    }
+    std::alloc::free(a);
+    let c: *mut u8 = std::alloc::alloc(32);
+    if (c as usize) != (a as usize) { return 1; }
+    let mut j: usize = 0;
+    while j < 64 {
+        let q: *const u8 = ((b as usize) + j) as *const u8;
+        if *q != (j as u8) { return 2; }
+        j = j + 1;
+    }
+    let z: *mut u8 = std::alloc::calloc(8, 8);
+    let mut k: usize = 0;
+    while k < 64 {
+        let r: *const u8 = ((z as usize) + k) as *const u8;
+        if *r != 0 { return 3; }
+        k = k + 1;
+    }
+    let mut m: usize = 0;
+    while m < 32 {
+        let s: *mut u8 = ((c as usize) + m) as *mut u8;
+        *s = 7;
+        m = m + 1;
+    }
+    let d: *mut u8 = std::alloc::realloc(c, 128);
+    let mut n: usize = 0;
+    while n < 32 {
+        let t: *const u8 = ((d as usize) + n) as *const u8;
+        if *t != 7 { return 4; }
+        n = n + 1;
+    }
+    if std::alloc::usable_size(d) < 128 { return 5; }
+    let al: *mut u8 = std::alloc::alloc_aligned(24, 32);
+    if ((al as usize) & 31) != 0 { return 6; }
+    std::alloc::free(al);
+    std::alloc::free(b);
+    std::alloc::free(d);
+    std::alloc::free(z);
+    42
+}

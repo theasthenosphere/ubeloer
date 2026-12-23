@@ -1,8 +1,12 @@
 alloccopyrealloc	5
 
+allocdoublefree	134
+
 allocmixedheavy	24
 
 allocreallocgrow	6
+
+allocreuse	42
 
 altrange	8
 

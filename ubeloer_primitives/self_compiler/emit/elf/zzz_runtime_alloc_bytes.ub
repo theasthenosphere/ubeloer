@@ -1,0 +1,103 @@
+// zzz_runtime_alloc_bytes.ub -- machine code for the runtime heap allocator.
+//
+// The allocator is a bump pointer plus a first-fit free list over the process
+// heap mapped by runtime_init:
+//   block = [usable_size (8 bytes)][magic|free-list next (8 bytes)][payload]
+//   user pointer = block + 16; free blocks reuse the header as a list node.
+// __ubeloer_alloc(size, align) and __ubeloer_free(ptr) are emitted as raw
+// bytes here (the same architecture as every other runtime stub) because they
+// must exist in every produced binary, not in this compiler's own address
+// space. The bytes are assembled from /tmp asm and validated standalone
+// against a C harness (bump, reuse, split, alignment, double-free abort)
+// before being embedded; the hex literal below is the single source of truth.
+//
+// Owns: ALLOC_HEX, emit_hex_bytes, emit_allocator_runtime
+// Depends on: stdlib
+
+{use: crate::stdlib::{String, Vec, HashMap}}
+
+{fn: hex_digit}
+  {params}
+    @c :: u8 :
+  {/params}
+  @ret :: usize :
+  {flow: result}
+    !kind : if
+    !cond : (le c 57)
+    {then}
+      ~result (sub c 48)
+    {/then}
+    {else}
+      ~result (sub c 87)
+    {/else}
+  {/flow: result}
+{/fn: hex_digit}
+
+{fn: emit_hex_bytes}
+  {params}
+    @out :: &mut Vec<u8> :
+    @hex :: &str :
+  {/params}
+  @ret :: () :
+  @bs (call hex as_bytes)
+  @n (call hex len)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt (add i 1) n)
+    {body}
+      @hi (fcall hex_digit (index bs i))
+      @lo (fcall hex_digit (index bs (add i 1)))
+      !do : (call out push (cast (add (mul hi 16) lo) u8))
+      !set i : (add i 2)
+    {/body}
+  {/flow: stmt}
+{/fn: emit_hex_bytes}
+
+{fn: ALLOC_HEX}
+  @ret :: &str :
+  ~result "5356415041514152415341544881fe00100000770f4883fe1072094c8d4eff4985f17405be10000000488d5f0f4883e3f04883fb107305bb100000004c8d2500000000498b042431c94885c07473488b104839da72624c8d40104c8d4eff4d85c87555488b50084885c9740648895108eb0449891424488b104989d24929da4983fa2072264c8d5c18104983ea10488b50084d8913498953084885c974064c895908eb044d891c24488918c74008eeffc000488d4010eb534889c1488b4008eb88488b05000000004883c00f4883e0f04c8d40104c8d4eff4f8d140849f7d14d21ca4d8d1c1a4c3b1d00000000760431c0eb18498d52f048891ac74208eeffc0004c891d000000004c89d0415c415b415a415941585e5bc34885ff7438483b3d000000007230483b3d000000007327488d47f0488b104885d2741b817808eeffc0007512488d0d000000004c8b014c894008488901c3bf86000000b8e70000000f05"
+{/fn: ALLOC_HEX}
+
+pub {fn: emit_allocator_runtime}
+  {params}
+    @text_data :: &mut Vec<u8> :
+    @patch_positions :: &mut Vec<usize> :
+    @patch_callee_names :: &mut Vec<String> :
+    @fn_offsets :: &mut HashMap<String, (usize, usize)> :
+  {/params}
+  @ret :: () :
+  @alloc_off :: usize : (call text_data len)
+  !do : (fcall emit_hex_bytes (refmut text_data) (fcall ALLOC_HEX))
+  @free_off :: usize : (add alloc_off 280)
+  !do : (call fn_offsets insert (fcall String::from "__ubeloer_alloc") (tuple alloc_off 280))
+  !do : (call fn_offsets insert (fcall String::from "__ubeloer_free") (tuple free_off 74))
+  // RIP-relative slots inside the bytes above, in text order.
+  !do : (call patch_positions push (add alloc_off 63))
+  !do : (call patch_callee_names push (fcall String::from "__ubeloer_free_head"))
+  !do : (call patch_positions push (add alloc_off 196))
+  !do : (call patch_callee_names push (fcall String::from "__stub_heap_bump"))
+  !do : (call patch_positions push (add alloc_off 233))
+  !do : (call patch_callee_names push (fcall String::from "__stub_heap_end"))
+  !do : (call patch_positions push (add alloc_off 260))
+  !do : (call patch_callee_names push (fcall String::from "__stub_heap_bump"))
+  !do : (call patch_positions push (add alloc_off 288))
+  !do : (call patch_callee_names push (fcall String::from "__stub_heap_base"))
+  !do : (call patch_positions push (add alloc_off 297))
+  !do : (call patch_callee_names push (fcall String::from "__stub_heap_end"))
+  !do : (call patch_positions push (add alloc_off 327))
+  !do : (call patch_callee_names push (fcall String::from "__ubeloer_free_head"))
+{/fn: emit_allocator_runtime}
+
+// [UBELoER] -- File Metadata
+// Author:     eta235
+// Project:    UBELoER -- self-hosting native x86-64/ELF compiler for Sigil
+// Version:    1.0.0
+// Updated:    2026-12-23
+// Status:     active
+// Role:       Sigil compiler source (self-hosted path)
+// Stability:  stable
+// ErrorModel: TODO -- refuse-loudly vs propagate; state it explicitly
+// Depends:    see 'Depends on' in the top docstring
+// Exposes:    see 'Owns' in the top docstring
+// Lines:      116
