@@ -557,12 +557,20 @@ Exit codes: 5 = no input file argument (argc < 2), 10 = argv[1] null, 11 = canno
       !return : 40
     {/then}
   {/flow: stmt}
+  @std_flags :: usize : (fcall stdmod_scan_tokens tokens)
   @ast :: usize : (fcall pipeline_parse tokens)
   {flow: stmt}
     !kind : if
     !cond : (eq ast 0)
     {then}
       !return : 50
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne std_flags 0)
+    {then}
+      !do : (fcall stdmod_attach_modules ast std_flags)
     {/then}
   {/flow: stmt}
   @mir :: usize : (fcall pipeline_mir ast)
@@ -1094,41 +1102,24 @@ Exit codes: 5 = no input file argument (argc < 2), 10 = argv[1] null, 11 = canno
   {/flow: stmt}
   @src_len :: usize : __last_read_len
 
-  // FILE I/O Phase 1 -- if the source references fs, prepend the fs runtime
-  // (marker-gated in-place rewrite + inject; passthrough otherwise).
-  // ub_fs_inject ALWAYS writes the [u32 len] prefix at buf+0, so the effective
-  // length is read back uniformly via the native str::len intrinsic
-  // (a hand LE-u32 read is Stage-0-miscompiled).
-  @cbuf :: usize : (fcall ub_fs_inject buf src_len)
-  @cbuf_fs_str :: &str : (cast cbuf &str)
-  @clen_fs :: usize : (call cbuf_fs_str len)
-  // env Phase: second transform; no-marker => same cbuf untouched.
-  @ebuf :: usize : (fcall ub_env_inject cbuf clen_fs)
+  // Set the data-segment [u32 len][bytes] prefix for the legacy env/thread/net
+  // transforms. std source modules (fs/json/regex/iter) are attached explicitly
+  // after lex/parse from the embedded ModuleIndex source table.
+  !do : (fcall ub_fs_store_u32 buf src_len)
+  @ebuf :: usize : (fcall ub_env_inject buf src_len)
   @ebuf_str :: &str : (cast ebuf &str)
   @clen :: usize : (call ebuf_str len)
-  // thread Phase: third transform (2026-09-25); no-marker => same ebuf untouched.
+  // thread Phase: second transform; no-marker => same ebuf untouched.
   @tbuf :: usize : (fcall ub_thread_inject ebuf clen)
   @tbuf_str :: &str : (cast tbuf &str)
   @clen2 :: usize : (call tbuf_str len)
-  // net Phase: fourth transform (2026-09-26); no-marker => same tbuf untouched.
+  // net Phase: third transform; no-marker => same tbuf untouched.
   @nbuf :: usize : (fcall ub_net_inject tbuf clen2)
   @nbuf_str :: &str : (cast nbuf &str)
   @clen3 :: usize : (call nbuf_str len)
-  // iterator Phase: native source-level stored split iterator module.
-  @itbuf :: usize : (fcall ub_iter_inject nbuf clen3)
-  @itbuf_str :: &str : (cast itbuf &str)
-  @clen4 :: usize : (call itbuf_str len)
-  // json Phase: native source-level JSON runtime module.
-  @jsbuf :: usize : (fcall ub_json_inject itbuf clen4)
-  @jsbuf_str :: &str : (cast jsbuf &str)
-  @clen5 :: usize : (call jsbuf_str len)
-  // regex Phase: native source-level regex runtime module.
-  @rxbuf :: usize : (fcall ub_regex_inject jsbuf clen5)
-  @rxbuf_str :: &str : (cast rxbuf &str)
-  @clen6 :: usize : (call rxbuf_str len)
 
   // Full compile pipeline (Pass 2.24b/e/k).
-  @pipeline_result :: i32 : (fcall compile_source rxbuf clen6)
+  @pipeline_result :: i32 : (fcall compile_source nbuf clen3)
   {flow: stmt}
     !kind : if
     !cond : (ne pipeline_result 0)

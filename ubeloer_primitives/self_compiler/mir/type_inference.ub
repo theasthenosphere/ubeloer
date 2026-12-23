@@ -19,6 +19,28 @@ pub {struct: TraitObligation}
   @trait_name :: String :
   @span :: Option<Span> :
 {/struct: TraitObligation}
+// ModuleIndex: explicit module identity table built once from the flattened
+// crate (declarations + resolved `use` imports). Downstream passes query this
+// table for module ownership, symbol lookup and visibility instead of
+// reconstructing module paths or private-name mangling from strings.
+pub {struct: ModuleIndex}
+  @mods :: Vec<String> :
+  @sym_names :: Vec<String> :
+  @sym_modules :: Vec<String> :
+  @sym_bare :: Vec<String> :
+  @sym_pubs :: Vec<bool> :
+  @sym_kinds :: Vec<i32> :
+  @alias_names :: Vec<String> :
+  @alias_targets :: Vec<String> :
+  @alias_kinds :: Vec<i32> :
+  @alias_modules :: Vec<String> :
+  @mod_priv_paths :: Vec<String> :
+  @mod_priv_roots :: Vec<String> :
+{/struct: ModuleIndex}
+pub {fn: modidx_empty}
+  @ret :: ModuleIndex :
+  ~result (new ModuleIndex mods (fcall Vec::new) sym_names (fcall Vec::new) sym_modules (fcall Vec::new) sym_bare (fcall Vec::new) sym_pubs (fcall Vec::new) sym_kinds (fcall Vec::new) alias_names (fcall Vec::new) alias_targets (fcall Vec::new) alias_kinds (fcall Vec::new) alias_modules (fcall Vec::new) mod_priv_paths (fcall Vec::new) mod_priv_roots (fcall Vec::new))
+{/fn: modidx_empty}
 pub {struct: TypeContext}
   @subst_keys :: Vec<usize> :
   @subst_vals :: Vec<Ty> :
@@ -75,6 +97,7 @@ pub {struct: TypeContext}
   @current_module :: String :
   @mod_alias_from :: Vec<String> :
   @mod_alias_to :: Vec<String> :
+  @mod_index :: ModuleIndex :
 {/struct: TypeContext}
 {impl: TypeContext}
   pub {fn: set_self_type_name}
@@ -93,7 +116,7 @@ pub {struct: TypeContext}
     !set __UB_NEXT_INFER : 0
     @next_infer :: Vec<usize> : (fcall Vec::new)
     !do : (call next_infer push 0)
-    ~result (new TypeContext subst_keys (fcall Vec::new) subst_vals (fcall Vec::new) next_infer next_infer obligations (fcall Vec::new) scopes scopes return_ty None type_registry (fcall HashMap::new) fn_registry (fcall HashMap::new) struct_fields (fcall HashMap::new) sf_struct (fcall Vec::new) sf_field (fcall Vec::new) sf_index (fcall Vec::new) sf_field_ty (fcall Vec::new) sf_field_float (fcall Vec::new) ev_enum (fcall Vec::new) ev_variant (fcall Vec::new) ev_field_ty (fcall Vec::new) ev_field_float (fcall Vec::new) ev_field_string (fcall Vec::new) ev_field_name (fcall Vec::new) evt_enum (fcall Vec::new) evt_variant (fcall Vec::new) evt_tag (fcall Vec::new) evt_disc (fcall Vec::new) enum_variants (fcall HashMap::new) errors (fcall Vec::new) const_names (fcall Vec::new) const_vals (fcall Vec::new) fn_name_shadow (fcall Vec::new) free_fn_names (fcall Vec::new) const_aggr_names (fcall Vec::new) const_aggr_exprs (fcall Vec::new) method_ret_names (fcall Vec::new) method_ret_tys (fcall Vec::new) mms_type (fcall Vec::new) mms_method (fcall Vec::new) qual_fn_names (fcall Vec::new) qual_fn_rets (fcall Vec::new) trait_impl_names (fcall Vec::new) trait_impl_types (fcall Vec::new) self_type_name (fcall String::new) fn_slice_fn (fcall Vec::new) fn_slice_idx (fcall Vec::new) fn_slice_stride (fcall Vec::new) use_fn_from (fcall Vec::new) use_fn_to (fcall Vec::new) extern_static_names (fcall Vec::new) extern_static_tys (fcall Vec::new) seen_binds (fcall Vec::new) enforce_names false nonmut_binds nonmut_binds in_let false current_module (fcall String::new) mod_alias_from (fcall Vec::new) mod_alias_to (fcall Vec::new))
+    ~result (new TypeContext subst_keys (fcall Vec::new) subst_vals (fcall Vec::new) next_infer next_infer obligations (fcall Vec::new) scopes scopes return_ty None type_registry (fcall HashMap::new) fn_registry (fcall HashMap::new) struct_fields (fcall HashMap::new) sf_struct (fcall Vec::new) sf_field (fcall Vec::new) sf_index (fcall Vec::new) sf_field_ty (fcall Vec::new) sf_field_float (fcall Vec::new) ev_enum (fcall Vec::new) ev_variant (fcall Vec::new) ev_field_ty (fcall Vec::new) ev_field_float (fcall Vec::new) ev_field_string (fcall Vec::new) ev_field_name (fcall Vec::new) evt_enum (fcall Vec::new) evt_variant (fcall Vec::new) evt_tag (fcall Vec::new) evt_disc (fcall Vec::new) enum_variants (fcall HashMap::new) errors (fcall Vec::new) const_names (fcall Vec::new) const_vals (fcall Vec::new) fn_name_shadow (fcall Vec::new) free_fn_names (fcall Vec::new) const_aggr_names (fcall Vec::new) const_aggr_exprs (fcall Vec::new) method_ret_names (fcall Vec::new) method_ret_tys (fcall Vec::new) mms_type (fcall Vec::new) mms_method (fcall Vec::new) qual_fn_names (fcall Vec::new) qual_fn_rets (fcall Vec::new) trait_impl_names (fcall Vec::new) trait_impl_types (fcall Vec::new) self_type_name (fcall String::new) fn_slice_fn (fcall Vec::new) fn_slice_idx (fcall Vec::new) fn_slice_stride (fcall Vec::new) use_fn_from (fcall Vec::new) use_fn_to (fcall Vec::new) extern_static_names (fcall Vec::new) extern_static_tys (fcall Vec::new) seen_binds (fcall Vec::new) enforce_names false nonmut_binds nonmut_binds in_let false current_module (fcall String::new) mod_alias_from (fcall Vec::new) mod_alias_to (fcall Vec::new) mod_index (fcall modidx_empty))
   {/fn: new}
   pub {fn: record_trait_impl}
     {params}
@@ -1851,6 +1874,360 @@ pub {fn: ti_normalize_mod_path}
   {/flow: stmt}
   ~result (fcall String::from name)
 {/fn: ti_normalize_mod_path}
+pub {fn: ti_modidx_active}
+  {params}
+    @ctx :: &TypeContext :
+  {/params}
+  @ret :: bool :
+  ~result (gt (call (field (field ctx mod_index) mods) len) 0)
+{/fn: ti_modidx_active}
+{fn: ti_modidx_kind_in_mask}
+  {params}
+    @kind :: i32 :
+    @mask :: i32 :
+  {/params}
+  @ret :: bool :
+  @bit :: i32 : (shl 1 (sub kind 1))
+  ~result (ne (bitand mask bit) 0)
+{/fn: ti_modidx_kind_in_mask}
+{fn: ti_modidx_find_sym}
+  {params}
+    @idx :: &ModuleIndex :
+    @module :: &str :
+    @bare :: &str :
+    @mask :: i32 :
+  {/params}
+  @ret :: i64 :
+  @n :: usize : (call (field idx sym_names) len)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i n)
+    {body}
+      @ok :: bool : (and (fcall ti_str_eq (call (index (field idx sym_modules) i) as_str) module) (and (fcall ti_str_eq (call (index (field idx sym_bare) i) as_str) bare) (fcall ti_modidx_kind_in_mask (index (field idx sym_kinds) i) mask)))
+      {flow: stmt}
+        !kind : if
+        !cond : ok
+        {then}
+          !return : (cast i i64)
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result (0 - 1)
+{/fn: ti_modidx_find_sym}
+{fn: ti_modidx_find_by_name}
+  {params}
+    @idx :: &ModuleIndex :
+    @name :: &str :
+  {/params}
+  @ret :: i64 :
+  @n :: usize : (call (field idx sym_names) len)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i n)
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall ti_str_eq (call (index (field idx sym_names) i) as_str) name)
+        {then}
+          !return : (cast i i64)
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result (0 - 1)
+{/fn: ti_modidx_find_by_name}
+{fn: ti_modidx_chain_visible}
+  {params}
+    @idx :: &ModuleIndex :
+    @m :: &str :
+    @cur :: &str :
+  {/params}
+  @ret :: bool :
+  @n :: usize : (call (field idx mod_priv_paths) len)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i n)
+    {body}
+      @p :: &str : (call (index (field idx mod_priv_paths) i) as_str)
+      @pre :: String : (fcall ti_join_q p "")
+      @anc :: bool : (or (fcall ti_str_eq p m) (fcall ti_starts_with_str m (call pre as_str)))
+      {flow: stmt}
+        !kind : if
+        !cond : anc
+        {then}
+          @q :: &str : (call (index (field idx mod_priv_roots) i) as_str)
+          @ok :: bool : true
+          {flow: stmt}
+            !kind : if
+            !cond : (not (call q is_empty))
+            {then}
+              @qpre :: String : (fcall ti_join_q q "")
+              !set ok : (or (fcall ti_str_eq q cur) (fcall ti_starts_with_str cur (call qpre as_str)))
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : (not ok)
+            {then}
+              !return : false
+            {/then}
+          {/flow: stmt}
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result true
+{/fn: ti_modidx_chain_visible}
+{fn: ti_modidx_visible}
+  {params}
+    @idx :: &ModuleIndex :
+    @si :: usize :
+    @cur :: &str :
+  {/params}
+  @ret :: bool :
+  {flow: stmt}
+    !kind : if
+    !cond : (index (field idx sym_pubs) si)
+    {then}
+      @pm :: &str : (call (index (field idx sym_modules) si) as_str)
+      !return : (fcall ti_modidx_chain_visible idx pm cur)
+    {/then}
+  {/flow: stmt}
+  @m :: &str : (call (index (field idx sym_modules) si) as_str)
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall ti_str_eq m cur)
+    {then}
+      !return : true
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (eq (call m len) 0)
+    {then}
+      !return : true
+    {/then}
+  {/flow: stmt}
+  @pre :: String : (fcall ti_join_q m "")
+  ~result (fcall ti_starts_with_str cur (call pre as_str))
+{/fn: ti_modidx_visible}
+{fn: ti_modidx_find_alias_in_scope}
+  {params}
+    @idx :: &ModuleIndex :
+    @scope :: &String :
+    @name :: &str :
+    @kind :: i32 :
+  {/params}
+  @ret :: i64 :
+  @n :: usize : (call (field idx alias_names) len)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i n)
+    {body}
+      @ok_k :: bool : (eq (index (field idx alias_kinds) i) kind)
+      @ok_m :: bool : (fcall ti_str_eq (call (index (field idx alias_modules) i) as_str) (call scope as_str))
+      @ok_n :: bool : (fcall ti_str_eq (call (index (field idx alias_names) i) as_str) name)
+      {flow: stmt}
+        !kind : if
+        !cond : (and ok_k (and ok_m ok_n))
+        {then}
+          !return : (cast i i64)
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result (0 - 1)
+{/fn: ti_modidx_find_alias_in_scope}
+{fn: ti_modidx_rewrite_alias_in_scope}
+  {params}
+    @idx :: &ModuleIndex :
+    @norm :: &String :
+    @scope :: &String :
+  {/params}
+  @ret :: String :
+  @n :: usize : (call (field idx alias_names) len)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i n)
+    {body}
+      @is_mod :: bool : (eq (index (field idx alias_kinds) i) 1)
+      @in_scope :: bool : (fcall ti_str_eq (call (index (field idx alias_modules) i) as_str) (call scope as_str))
+      {flow: stmt}
+        !kind : if
+        !cond : (and is_mod in_scope)
+        {then}
+          @from :: &String : (ref (index (field idx alias_names) i))
+          @to :: &String : (ref (index (field idx alias_targets) i))
+          @pre :: String : (fcall ti_join_q (call from as_str) "")
+          {flow: stmt}
+            !kind : if
+            !cond : (fcall ti_starts_with_str (call norm as_str) (call pre as_str))
+            {then}
+              @out :: String : (fcall ti_join_q (call to as_str) "")
+              @bb :: &[u8] : (call norm as_bytes)
+              @nn :: usize : (call norm len)
+              @pl :: usize : (call pre len)
+              @j :: usize : pl
+              {flow: stmt}
+                !kind : while
+                !cond : (lt j nn)
+                {body}
+                  !do : (call out push (cast (index bb j) char))
+                  !set j : (add j 1)
+                {/body}
+              {/flow: stmt}
+              !return : out
+            {/then}
+          {/flow: stmt}
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result (fcall String::new)
+{/fn: ti_modidx_rewrite_alias_in_scope}
+{fn: ti_is_denied}
+  {params}
+    @name :: &str :
+  {/params}
+  @ret :: bool :
+  ~result (fcall ti_starts_with_str name "__ub_denied__")
+{/fn: ti_is_denied}
+{fn: ti_denied_name}
+  {params}
+    @name :: &str :
+  {/params}
+  @ret :: String :
+  @out :: String : (fcall String::from "__ub_denied__")
+  !do : (call out push_str name)
+  ~result out
+{/fn: ti_denied_name}
+pub {fn: ti_modidx_resolve_name}
+  {params}
+    @ctx :: &TypeContext :
+    @name :: &str :
+    @mask :: i32 :
+  {/params}
+  @ret :: String :
+  @idx :: &ModuleIndex : (ref (field ctx mod_index))
+  @cur :: &String : (ref (field ctx current_module))
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall ti_has_qq name)
+    {then}
+      @par :: String : (fcall ti_parent_before_last name)
+      @bare :: String : (fcall ti_last_seg name)
+      @den :: bool : false
+      @si :: i64 : (fcall ti_modidx_find_sym idx (call par as_str) (call bare as_str) mask)
+      {flow: stmt}
+        !kind : if
+        !cond : (ge si 0)
+        {then}
+          {flow: stmt}
+            !kind : if
+            !cond : (fcall ti_modidx_visible idx (cast si usize) (call cur as_str))
+            {then}
+              !return : (call (index (field idx sym_names) (cast si usize)) clone)
+            {/then}
+            {else}
+              !set den : true
+            {/else}
+          {/flow: stmt}
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (not (call cur is_empty))
+        {then}
+          @relpar :: String : (fcall ti_join_q (call cur as_str) (call par as_str))
+          @ri :: i64 : (fcall ti_modidx_find_sym idx (call relpar as_str) (call bare as_str) mask)
+          {flow: stmt}
+            !kind : if
+            !cond : (ge ri 0)
+            {then}
+              {flow: stmt}
+                !kind : if
+                !cond : (fcall ti_modidx_visible idx (cast ri usize) (call cur as_str))
+                {then}
+                  !return : (call (index (field idx sym_names) (cast ri usize)) clone)
+                {/then}
+                {else}
+                  !set den : true
+                {/else}
+              {/flow: stmt}
+            {/then}
+          {/flow: stmt}
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : den
+        {then}
+          !return : (fcall ti_denied_name name)
+        {/then}
+      {/flow: stmt}
+      !return : (fcall String::new)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (not (call cur is_empty))
+    {then}
+      @ci :: i64 : (fcall ti_modidx_find_sym idx (call cur as_str) name mask)
+      {flow: stmt}
+        !kind : if
+        !cond : (and (ge ci 0) (fcall ti_modidx_visible idx (cast ci usize) (call cur as_str)))
+        {then}
+          !return : (call (index (field idx sym_names) (cast ci usize)) clone)
+        {/then}
+      {/flow: stmt}
+    {/then}
+  {/flow: stmt}
+  @ri :: i64 : (fcall ti_modidx_find_sym idx "" name mask)
+  {flow: stmt}
+    !kind : if
+    !cond : (and (ge ri 0) (fcall ti_modidx_visible idx (cast ri usize) (call cur as_str)))
+    {then}
+      !return : (call (index (field idx sym_names) (cast ri usize)) clone)
+    {/then}
+  {/flow: stmt}
+  @sc :: String : (call cur clone)
+  @ai :: i64 : (fcall ti_modidx_find_alias_in_scope idx (ref sc) name 2)
+  {flow: stmt}
+    !kind : while
+    !cond : (and (lt ai 0) (not (call sc is_empty)))
+    {body}
+      !set sc : (fcall ti_parent_before_last (call sc as_str))
+      !set ai : (fcall ti_modidx_find_alias_in_scope idx (ref sc) name 2)
+    {/body}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ge ai 0)
+    {then}
+      @tgt :: String : (call (index (field idx alias_targets) (cast ai usize)) clone)
+      @ti :: i64 : (fcall ti_modidx_find_by_name idx (call tgt as_str))
+      {flow: stmt}
+        !kind : if
+        !cond : (and (ge ti 0) (and (fcall ti_modidx_kind_in_mask (index (field idx sym_kinds) (cast ti usize)) mask) (fcall ti_modidx_visible idx (cast ti usize) (call cur as_str))))
+        {then}
+          !return : tgt
+        {/then}
+      {/flow: stmt}
+    {/then}
+  {/flow: stmt}
+  ~result (fcall String::new)
+{/fn: ti_modidx_resolve_name}
 pub {fn: ti_apply_mod_alias}
   {params}
     @ctx :: &TypeContext :
@@ -1858,6 +2235,31 @@ pub {fn: ti_apply_mod_alias}
   {/params}
   @ret :: String :
   @norm :: String : (fcall ti_normalize_mod_path ctx name)
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall ti_modidx_active ctx)
+    {then}
+      @ix :: &ModuleIndex : (ref (field ctx mod_index))
+      @sc :: String : (call (field ctx current_module) clone)
+      @out :: String : (fcall ti_modidx_rewrite_alias_in_scope ix (ref norm) (ref sc))
+      {flow: stmt}
+        !kind : while
+        !cond : (and (call out is_empty) (not (call sc is_empty)))
+        {body}
+          !set sc : (fcall ti_parent_before_last (call sc as_str))
+          !set out : (fcall ti_modidx_rewrite_alias_in_scope ix (ref norm) (ref sc))
+        {/body}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (not (call out is_empty))
+        {then}
+          !return : out
+        {/then}
+      {/flow: stmt}
+      !return : norm
+    {/then}
+  {/flow: stmt}
   @n :: usize : (call (field ctx mod_alias_from) len)
   @i :: usize : 0
   {flow: stmt}
@@ -1955,6 +2357,29 @@ pub {fn: ti_module_from_qualified}
   {/flow: stmt}
   ~result (fcall String::new)
 {/fn: ti_module_from_qualified}
+pub {fn: ti_module_of_name_ctx}
+  {params}
+    @ctx :: &TypeContext :
+    @name :: &str :
+  {/params}
+  @ret :: String :
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall ti_modidx_active ctx)
+    {then}
+      @idx :: &ModuleIndex : (ref (field ctx mod_index))
+      @si :: i64 : (fcall ti_modidx_find_by_name idx name)
+      {flow: stmt}
+        !kind : if
+        !cond : (ge si 0)
+        {then}
+          !return : (call (index (field idx sym_modules) (cast si usize)) clone)
+        {/then}
+      {/flow: stmt}
+    {/then}
+  {/flow: stmt}
+  ~result (fcall ti_module_from_qualified name)
+{/fn: ti_module_of_name_ctx}
 pub {fn: ti_type_path_to_string}
   {params}
     @ty :: &ast::Type :
@@ -2077,6 +2502,28 @@ pub {fn: ti_resolve_type_name}
   @cur :: &String : (ref (field ctx current_module))
   {flow: stmt}
     !kind : if
+    !cond : (fcall ti_modidx_active ctx)
+    {then}
+      @mi_r :: String : (fcall ti_modidx_resolve_name ctx (call full as_str) 102)
+      {flow: stmt}
+        !kind : if
+        !cond : (not (call mi_r is_empty))
+        {then}
+          !return : mi_r
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (and (eq nseg 1) (fcall ti_is_builtin_name (call full as_str)))
+        {then}
+          !return : full
+        {/then}
+      {/flow: stmt}
+      !return : full
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
     !cond : (fcall ti_type_registered ctx (ref full))
     {then}
       !return : full
@@ -2145,6 +2592,29 @@ pub {fn: ti_resolve_type_name}
   {/flow: stmt}
   ~result full
 {/fn: ti_resolve_type_name}
+{fn: ti_modidx_path_visible}
+  {params}
+    @ctx :: &TypeContext :
+    @name :: &str :
+  {/params}
+  @ret :: bool :
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall ti_modidx_active ctx)
+    {then}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall ti_has_qq name)
+        {then}
+          @pre :: String : (fcall ti_parent_before_last name)
+          @cur :: &String : (ref (field ctx current_module))
+          !return : (fcall ti_modidx_chain_visible (ref (field ctx mod_index)) (call pre as_str) (call cur as_str))
+        {/then}
+      {/flow: stmt}
+    {/then}
+  {/flow: stmt}
+  ~result true
+{/fn: ti_modidx_path_visible}
 pub {fn: ti_resolve_fn_name}
   {params}
     @ctx :: &TypeContext :
@@ -2165,6 +2635,44 @@ pub {fn: ti_resolve_fn_name}
     !kind : if
     !cond : (call (field ctx fn_registry) contains_key (ref name))
     {then}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall ti_modidx_path_visible ctx (call name as_str))
+        {then}
+          !return : name
+        {/then}
+      {/flow: stmt}
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall ti_modidx_active ctx)
+    {then}
+      @mi_r :: String : (fcall ti_modidx_resolve_name ctx (call name as_str) 129)
+      {flow: stmt}
+        !kind : if
+        !cond : (not (call mi_r is_empty))
+        {then}
+          !return : mi_r
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall ti_has_qq (call name as_str))
+        {then}
+          @tpar :: String : (fcall ti_parent_before_last (call name as_str))
+          @tlast :: String : (fcall ti_last_seg (call name as_str))
+          @qpar :: String : (fcall ti_resolve_type_name ctx (ref tpar) (ref tpar) 1)
+          @tyfn :: String : (fcall ti_join_q (call qpar as_str) (call tlast as_str))
+          {flow: stmt}
+            !kind : if
+            !cond : (call (field ctx fn_registry) contains_key (ref tyfn))
+            {then}
+              !return : tyfn
+            {/then}
+          {/flow: stmt}
+        {/then}
+      {/flow: stmt}
       !return : name
     {/then}
   {/flow: stmt}
@@ -2298,6 +2806,41 @@ pub {fn: ti_resolve_const_name}
     !kind : if
     !cond : (fcall ti_const_registered ctx (ref name))
     {then}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall ti_modidx_path_visible ctx (call name as_str))
+        {then}
+          !return : name
+        {/then}
+      {/flow: stmt}
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall ti_modidx_active ctx)
+    {then}
+      @mi_r :: String : (fcall ti_modidx_resolve_name ctx (call name as_str) 280)
+      {flow: stmt}
+        !kind : if
+        !cond : (not (call mi_r is_empty))
+        {then}
+          {flow: stmt}
+            !kind : if
+            !cond : (fcall ti_is_denied (call mi_r as_str))
+            {then}
+              !do : (mac eprintln "ubeloer: error: unresolved symbol `{}`" (call name as_str))
+              !do : (fcall exit_group 91)
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : (fcall ti_const_registered ctx (ref mi_r))
+            {then}
+              !return : mi_r
+            {/then}
+          {/flow: stmt}
+        {/then}
+      {/flow: stmt}
       !return : name
     {/then}
   {/flow: stmt}
@@ -2388,6 +2931,14 @@ pub {fn: ast_type_to_mir_ty}
             @last_seg :: &ast::PathSegment : (ref (index (field path segments) (sub nseg 1)))
             @last_name :: String : (call (field last_seg ident) clone)
             @name :: String : (fcall ti_resolve_type_name ctx (ref full) (ref last_name) nseg)
+            {flow: stmt}
+              !kind : if
+              !cond : (fcall ti_is_denied (call name as_str))
+              {then}
+                !do : (mac eprintln "ubeloer: error: private or unresolved type")
+                !do : (fcall exit_group 95)
+              {/then}
+            {/flow: stmt}
             {flow: stmt}
               !kind : if
               !cond : (fcall ti_str_eq (call name as_str) "VecDeque")
@@ -4338,7 +4889,7 @@ pub {fn: builtin_container_ret_ty}
         !kind : if
         !cond : is_str_m
         {then}
-          !return : (fcall Ty::Path (fcall String::from "__ub_std_iter::__UbSplitIter") (new GenericArgs args (fcall Vec::new)))
+          !return : (fcall Ty::Path (fcall String::from "std::iter::__UbSplitIter") (new GenericArgs args (fcall Vec::new)))
         {/then}
       {/flow: stmt}
     {/then}

@@ -57,6 +57,10 @@ while IFS=$'\t' read -r name expect; do
   #       canon emitted 0 bytes of stderr while stage2 emitted a 102-byte
   #       unresolved-path warning — a real canon!=stage2 behavioural divergence —
   #       and CANON-vs-STAGE2 stayed 0 because nothing ever looked.
+  # Remove any stale ELF from an earlier run first: a refused compile leaves the
+  # old binary in place, and `timeout "$out"` would then report the PREVIOUS
+  # run's exit code as if this compiler had produced it (masked regressions).
+  rm -f "$out"
   "$COMPILER" "$src" "$out" >/dev/null 2>"$cerr"
   chmod +x "$out" 2>/dev/null
   # What: Capture stdout to a file (byte-exact; command substitution would strip

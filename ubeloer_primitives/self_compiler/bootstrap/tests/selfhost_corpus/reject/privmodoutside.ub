@@ -1,0 +1,3 @@
+// b is private to a: its pub fn is NOT reachable from the crate root.
+mod a { mod b { pub fn f() -> i32 { 42 } } }
+fn main() -> i32 { a::b::f() }

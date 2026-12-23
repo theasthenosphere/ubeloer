@@ -1996,6 +1996,10 @@ mutthenrefloop	5	memory	regression-twin		loop &mut String appends then immutable
 
 mutvecparam	2	memory	control-pair		&mut Vec<i64> param push in-place control
 
+modprivscope	42	io-modules	semantic		private nested module: parent imports child pub fn, child reaches parent private via super
+
+modprivtop	42	io-modules	semantic		private top-level module is crate-wide visible (root privacy)
+
 namedstructpat	85	patterns-match	regression-twin		named-struct pattern S{p,q} destructuring in match
 
 nancmp	1	floats	boundary		NaN != NaN self-inequality via 0.0/0.0
@@ -2233,6 +2237,8 @@ printfloat	0	strings	regression-twin	Y	println!/print! renders f64 {} Display by
 println_hello	0	io-modules	semantic	Y	println! with string literal, returns 0
 
 println_int	0	io-modules	semantic	Y	println! formatting an integer expression
+
+pubmodnest	42	io-modules	semantic		pub nested module reachable from root via a::b::f
 
 pushfield	5	strings	regression-twin		push_str on struct-field String receiver then field .len()
 

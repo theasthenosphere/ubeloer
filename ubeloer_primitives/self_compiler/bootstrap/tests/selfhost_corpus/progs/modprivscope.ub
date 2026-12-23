@@ -1,0 +1,12 @@
+// private nested module: the parent imports the child's pub fn and the child
+// reaches the parent's private fn via super -> both legal inside the subtree.
+mod a {
+  fn secret() -> i32 { 20 }
+  mod b {
+    use super::secret as base;
+    pub fn f() -> i32 { base() + 22 }
+  }
+  use self::b::f as entry;
+  pub fn run() -> i32 { entry() }
+}
+fn main() -> i32 { a::run() }

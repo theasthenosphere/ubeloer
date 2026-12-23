@@ -15,6 +15,8 @@
 
 {use: crate::stdlib::{String, Vec, Option, Box}}
 {use: crate::self_compiler::parser::ast}
+{use: crate::self_compiler::mir::type_inference::{ModuleIndex}}
+{use: crate::self_compiler::lexer::token::{Token, TokenKind}}
 // =============================================================================
 // User `mod { ... }` flattening pass (AST -> AST preprocessing).
 // =============================================================================
@@ -426,6 +428,13 @@
   @ret :: ast::ItemUse :
   @nu :: ast::ItemUse : (call u clone)
   {flow: stmt}
+    !kind : if
+    !cond : (call (field nu module) is_empty)
+    {then}
+      !set (field nu module) : (call mname clone)
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
     !kind : iflet
     !pat : Some(p)
     !scrut : (ref (field u path))
@@ -534,6 +543,8 @@
 {fn: flatten_modules}
   {params}
     @items :: &Vec<ast::Item> :
+    @priv_paths :: &mut Vec<String> :
+    @priv_roots :: &mut Vec<String> :
   {/params}
   @ret :: Vec<ast::Item> :
   @out :: Vec<ast::Item> : (fcall Vec::new)
@@ -646,7 +657,16 @@
                       !pat : ast::Item::Mod(im)
                       {body}
                         @nm :: ast::ItemMod : (call im clone)
-                        !set (field nm name) : (fcall usermod_join_qual mname (ref (field im name)))
+                        @mq :: String : (fcall usermod_join_qual mname (ref (field im name)))
+                        !set (field nm name) : (call mq clone)
+                        {flow: stmt}
+                          !kind : if
+                          !cond : (not (field (field im vis) is_pub))
+                          {then}
+                            !do : (call priv_paths push (call mq clone))
+                            !do : (call priv_roots push (call mname clone))
+                          {/then}
+                        {/flow: stmt}
                         !do : (call out push (fcall ast::Item::Mod nm))
                       {/body}
                     {/arm}
@@ -1065,16 +1085,915 @@
   ~result out
 {/fn: usermod_resolve_external_pass}
 
+// =============================================================================
+// ModuleIndex builder + explicit std source module resolution
+// =============================================================================
+// First-class module identity: the flattened stream carries canonical flat
+// symbol names (the MIR/codegen ABI), but module ownership, visibility, imports
+// and lookups live in ModuleIndex built here and threaded through TypeContext.
+
+{fn: modidx_last_segment}
+  {params}
+    @s :: &String :
+  {/params}
+  @ret :: String :
+  @out :: String : (fcall String::new)
+  @bs :: &[u8] : (call s as_bytes)
+  @n :: usize : (call s len)
+  @last :: i64 : 0 - 1
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt (add i 1) n)
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (and (eq (index bs i) 58) (eq (index bs (add i 1)) 58))
+        {then}
+          !set last : (cast i i64)
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (lt last 0)
+    {then}
+      !return : (call s clone)
+    {/then}
+  {/flow: stmt}
+  @j :: usize : (cast (add last 2) usize)
+  {flow: stmt}
+    !kind : while
+    !cond : (lt j n)
+    {body}
+      !do : (call out push (cast (index bs j) char))
+      !set j : (add j 1)
+    {/body}
+  {/flow: stmt}
+  ~result out
+{/fn: modidx_last_segment}
+
+{fn: modidx_suffix}
+  {params}
+    @s :: &String :
+    @start :: usize :
+  {/params}
+  @ret :: String :
+  @out :: String : (fcall String::new)
+  @bs :: &[u8] : (call s as_bytes)
+  @n :: usize : (call s len)
+  @i :: usize : start
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i n)
+    {body}
+      !do : (call out push (cast (index bs i) char))
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result out
+{/fn: modidx_suffix}
+
+{fn: modidx_str_in_vec}
+  {params}
+    @v :: &Vec<String> :
+    @s :: &String :
+  {/params}
+  @ret :: bool :
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call v len))
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall usermod_names_eq (ref (index v i)) s)
+        {then}
+          !return : true
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result false
+{/fn: modidx_str_in_vec}
+
+{fn: modidx_add_module}
+  {params}
+    @ix :: &mut ModuleIndex :
+    @m :: &String :
+  {/params}
+  {flow: stmt}
+    !kind : if
+    !cond : (call m is_empty)
+    {then}
+      !return
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall modidx_str_in_vec (ref (field ix mods)) m)
+    {then}
+      !return
+    {/then}
+  {/flow: stmt}
+  !do : (call (field ix mods) push (call m clone))
+{/fn: modidx_add_module}
+
+{fn: modidx_add_module_prefixes}
+  {params}
+    @ix :: &mut ModuleIndex :
+    @parent :: &String :
+  {/params}
+  @bs :: &[u8] : (call parent as_bytes)
+  @n :: usize : (call parent len)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq n 0)
+    {then}
+      !return
+    {/then}
+  {/flow: stmt}
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i n)
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (and (lt (add i 1) n) (and (eq (index bs i) 58) (eq (index bs (add i 1)) 58)))
+        {then}
+          @tmp :: String : (fcall String::new)
+          @j :: usize : 0
+          {flow: stmt}
+            !kind : while
+            !cond : (lt j i)
+            {body}
+              !do : (call tmp push (cast (index bs j) char))
+              !set j : (add j 1)
+            {/body}
+          {/flow: stmt}
+          !do : (fcall modidx_add_module ix (ref tmp))
+          !set i : (add i 2)
+        {/then}
+        {else}
+          !set i : (add i 1)
+        {/else}
+      {/flow: stmt}
+    {/body}
+  {/flow: stmt}
+  !do : (fcall modidx_add_module ix parent)
+{/fn: modidx_add_module_prefixes}
+
+{fn: modidx_add_symbol}
+  {params}
+    @ix :: &mut ModuleIndex :
+    @name :: &String :
+    @kind :: i32 :
+  {/params}
+  @parent :: String : (fcall usermod_parent_prefix name)
+  @last :: String : (fcall modidx_last_segment name)
+  @pubv :: bool : true
+  @bare :: String : (call last clone)
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall ti_starts_with_str (call last as_str) "__ub_priv_")
+    {then}
+      !set pubv : false
+      !set bare : (fcall modidx_suffix (ref last) 10)
+    {/then}
+  {/flow: stmt}
+  !do : (fcall modidx_add_module_prefixes ix (ref parent))
+  !do : (call (field ix sym_names) push (call name clone))
+  !do : (call (field ix sym_modules) push (call parent clone))
+  !do : (call (field ix sym_bare) push bare)
+  !do : (call (field ix sym_pubs) push pubv)
+  !do : (call (field ix sym_kinds) push kind)
+{/fn: modidx_add_symbol}
+
+{fn: modidx_is_module}
+  {params}
+    @ix :: &ModuleIndex :
+    @full :: &String :
+  {/params}
+  @ret :: bool :
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall modidx_str_in_vec (ref (field ix mods)) full)
+    {then}
+      !return : true
+    {/then}
+  {/flow: stmt}
+  ~result false
+{/fn: modidx_is_module}
+
+{fn: modidx_find_name_idx}
+  {params}
+    @ix :: &ModuleIndex :
+    @name :: &str :
+  {/params}
+  @ret :: i64 :
+  @n :: usize : (call (field ix sym_names) len)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i n)
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall str_eq_ub (call (index (field ix sym_names) i) as_str) name)
+        {then}
+          !return : (cast i i64)
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result (0 - 1)
+{/fn: modidx_find_name_idx}
+
+{fn: modidx_alias_exists}
+  {params}
+    @ix :: &ModuleIndex :
+    @owner :: &String :
+    @bound :: &String :
+  {/params}
+  @ret :: bool :
+  @n :: usize : (call (field ix alias_names) len)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i n)
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (and (fcall usermod_names_eq (ref (index (field ix alias_modules) i)) owner) (fcall usermod_names_eq (ref (index (field ix alias_names) i)) bound))
+        {then}
+          !return : true
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result false
+{/fn: modidx_alias_exists}
+
+{fn: modidx_add_alias}
+  {params}
+    @ix :: &mut ModuleIndex :
+    @owner :: &String :
+    @bound :: &String :
+    @target :: &String :
+    @kind :: i32 :
+  {/params}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall modidx_alias_exists ix owner bound)
+    {then}
+      !return
+    {/then}
+  {/flow: stmt}
+  !do : (call (field ix alias_names) push (call bound clone))
+  !do : (call (field ix alias_targets) push (call target clone))
+  !do : (call (field ix alias_kinds) push kind)
+  !do : (call (field ix alias_modules) push (call owner clone))
+{/fn: modidx_add_alias}
+
+{fn: modidx_find_import_target}
+  {params}
+    @ix :: &ModuleIndex :
+    @owner :: &String :
+    @full :: &String :
+  {/params}
+  @ret :: String :
+  @par :: String : (fcall usermod_parent_prefix full)
+  @bare :: String : (fcall modidx_last_segment full)
+  @n :: usize : (call (field ix sym_names) len)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i n)
+    {body}
+      @modm :: &String : (ref (index (field ix sym_modules) i))
+      @mod_ok :: bool : (fcall usermod_names_eq modm (ref par))
+      @bare_ok :: bool : (fcall usermod_names_eq (ref (index (field ix sym_bare) i)) (ref bare))
+      {flow: stmt}
+        !kind : if
+        !cond : (and mod_ok bare_ok)
+        {then}
+          @vis :: bool : (index (field ix sym_pubs) i)
+          {flow: stmt}
+            !kind : if
+            !cond : (not vis)
+            {then}
+              {flow: stmt}
+                !kind : if
+                !cond : (call modm is_empty)
+                {then}
+                  !set vis : true
+                {/then}
+                {else}
+                  @pre :: String : (fcall ti_join_q (call modm as_str) "")
+                  !set vis : (or (fcall usermod_names_eq modm owner) (fcall ti_starts_with_str (call owner as_str) (call pre as_str)))
+                {/else}
+              {/flow: stmt}
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : vis
+            {then}
+              !return : (call (index (field ix sym_names) i) clone)
+            {/then}
+          {/flow: stmt}
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result (fcall String::new)
+{/fn: modidx_find_import_target}
+
+{fn: modidx_scan_use_tree}
+  {params}
+    @ix :: &mut ModuleIndex :
+    @root :: &ast::ItemUse :
+  {/params}
+  @work :: Vec<ast::ItemUse> : (fcall Vec::new)
+  @prefs :: Vec<Vec<String>> : (fcall Vec::new)
+  !do : (call work push (call root clone))
+  @empty :: Vec<String> : (fcall Vec::new)
+  !do : (call prefs push empty)
+  @wi :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt wi (call work len))
+    {body}
+      @node :: ast::ItemUse : (call (index work wi) clone)
+      @pref :: &Vec<String> : (ref (index prefs wi))
+      @segs :: Vec<String> : (fcall Vec::new)
+      @pk :: usize : 0
+      {flow: stmt}
+        !kind : while
+        !cond : (lt pk (call pref len))
+        {body}
+          !do : (call segs push (call (index pref pk) clone))
+          !set pk : (add pk 1)
+        {/body}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : iflet
+        !pat : Some(p)
+        !scrut : (ref (field node path))
+        {then}
+          @pi :: usize : 0
+          {flow: stmt}
+            !kind : while
+            !cond : (lt pi (call (field p segments) len))
+            {body}
+              !do : (call segs push (call (field (index (field p segments) pi) ident) clone))
+              !set pi : (add pi 1)
+            {/body}
+          {/flow: stmt}
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : iflet
+        !pat : Some(children)
+        !scrut : (ref (field node group))
+        {then}
+          @ci :: usize : 0
+          {flow: stmt}
+            !kind : while
+            !cond : (lt ci (call children len))
+            {body}
+              @child :: ast::ItemUse : (call (index children ci) clone)
+              !set (field child module) : (call (field node module) clone)
+              !do : (call work push child)
+              @pcopy :: Vec<String> : (fcall Vec::new)
+              @pk2 :: usize : 0
+              {flow: stmt}
+                !kind : while
+                !cond : (lt pk2 (call segs len))
+                {body}
+                  !do : (call pcopy push (call (index segs pk2) clone))
+                  !set pk2 : (add pk2 1)
+                {/body}
+              {/flow: stmt}
+              !do : (call prefs push pcopy)
+              !set ci : (add ci 1)
+            {/body}
+          {/flow: stmt}
+          !set wi : (add wi 1)
+          !continue
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (or (field node is_glob) (call segs is_empty))
+        {then}
+          !set wi : (add wi 1)
+          !continue
+        {/then}
+      {/flow: stmt}
+      @full :: String : (fcall String::new)
+      @fi :: usize : 0
+      {flow: stmt}
+        !kind : while
+        !cond : (lt fi (call segs len))
+        {body}
+          {flow: stmt}
+            !kind : if
+            !cond : (gt fi 0)
+            {then}
+              !do : (call full push_str "::")
+            {/then}
+          {/flow: stmt}
+          !do : (call full push_str (call (index segs fi) as_str))
+          !set fi : (add fi 1)
+        {/body}
+      {/flow: stmt}
+      @imported :: String : (call (index segs (sub (call segs len) 1)) clone)
+      @bound :: String : (match (ref (field node alias)) (arm Some(a) (call a clone)) (arm None (call imported clone)))
+      @owner :: &String : (ref (field node module))
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall modidx_is_module ix (ref full))
+        {then}
+          !do : (fcall modidx_add_alias ix owner (ref bound) (ref full) 1)
+        {/then}
+        {else}
+          @si :: i64 : (fcall modidx_find_name_idx ix (call full as_str))
+          {flow: stmt}
+            !kind : if
+            !cond : (ge si 0)
+            {then}
+              !do : (fcall modidx_add_alias ix owner (ref bound) (ref full) 2)
+            {/then}
+            {else}
+              @rtgt :: String : (fcall modidx_find_import_target ix owner (ref full))
+              {flow: stmt}
+                !kind : if
+                !cond : (not (call rtgt is_empty))
+                {then}
+                  !do : (fcall modidx_add_alias ix owner (ref bound) (ref rtgt) 2)
+                {/then}
+              {/flow: stmt}
+            {/else}
+          {/flow: stmt}
+        {/else}
+      {/flow: stmt}
+      !set wi : (add wi 1)
+    {/body}
+  {/flow: stmt}
+{/fn: modidx_scan_use_tree}
+
+pub {fn: modidx_build}
+  {params}
+    @items :: &Vec<ast::Item> :
+    @priv_paths :: &Vec<String> :
+    @priv_roots :: &Vec<String> :
+  {/params}
+  @ret :: ModuleIndex :
+  @ix :: ModuleIndex : (fcall modidx_empty)
+  @i :: usize : 0
+  !set (field ix mod_priv_paths) : (call priv_paths clone)
+  !set (field ix mod_priv_roots) : (call priv_roots clone)
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i (call items len))
+    {body}
+      {flow: stmt}
+        !kind : match
+        !scrut : (ref (index items i))
+        {arm}
+          !pat : ast::Item::Fn(f)
+          {body}
+            !do : (fcall modidx_add_symbol (refmut ix) (ref (field f name)) 1)
+          {/body}
+        {/arm}
+        {arm}
+          !pat : ast::Item::Struct(s)
+          {body}
+            !do : (fcall modidx_add_symbol (refmut ix) (ref (field s name)) 2)
+          {/body}
+        {/arm}
+        {arm}
+          !pat : ast::Item::Enum(e)
+          {body}
+            !do : (fcall modidx_add_symbol (refmut ix) (ref (field e name)) 3)
+          {/body}
+        {/arm}
+        {arm}
+          !pat : ast::Item::Const(c)
+          {body}
+            !do : (fcall modidx_add_symbol (refmut ix) (ref (field c name)) 4)
+          {/body}
+        {/arm}
+        {arm}
+          !pat : ast::Item::Static(st)
+          {body}
+            !do : (fcall modidx_add_symbol (refmut ix) (ref (field st name)) 5)
+          {/body}
+        {/arm}
+        {arm}
+          !pat : ast::Item::Type(t)
+          {body}
+            !do : (fcall modidx_add_symbol (refmut ix) (ref (field t name)) 6)
+          {/body}
+        {/arm}
+        {arm}
+          !pat : ast::Item::Trait(tr)
+          {body}
+            !do : (fcall modidx_add_symbol (refmut ix) (ref (field tr name)) 7)
+          {/body}
+        {/arm}
+        {arm}
+          !pat : ast::Item::ExternFn(ef)
+          {body}
+            !do : (fcall modidx_add_symbol (refmut ix) (ref (field ef name)) 8)
+          {/body}
+        {/arm}
+        {arm}
+          !pat : ast::Item::ExternStatic(es)
+          {body}
+            !do : (fcall modidx_add_symbol (refmut ix) (ref (field es name)) 9)
+          {/body}
+        {/arm}
+        {arm}
+          !pat : ast::Item::Impl(im)
+          {body}
+            @ity :: String : (fcall ti_type_path_to_string (ref (field im self_type)))
+            @ipar :: String : (fcall usermod_parent_prefix (ref ity))
+            !do : (fcall modidx_add_module_prefixes (refmut ix) (ref ipar))
+          {/body}
+        {/arm}
+        {arm}
+          !pat : _
+          {body}
+          {/body}
+        {/arm}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  @j :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt j (call items len))
+    {body}
+      @it :: &ast::Item : (ref (index items j))
+      {flow: stmt}
+        !kind : iflet
+        !pat : ast::Item::Use(u)
+        !scrut : it
+        {then}
+          !do : (fcall modidx_scan_use_tree (refmut ix) u)
+        {/then}
+      {/flow: stmt}
+      !set j : (add j 1)
+    {/body}
+  {/flow: stmt}
+  ~result ix
+{/fn: modidx_build}
+
+{fn: modidx_module_for_name}
+  {params}
+    @idx :: &ModuleIndex :
+    @name :: &String :
+  {/params}
+  @ret :: String :
+  @si :: i64 : (fcall modidx_find_name_idx idx (call name as_str))
+  {flow: stmt}
+    !kind : if
+    !cond : (ge si 0)
+    {then}
+      !return : (call (index (field idx sym_modules) (cast si usize)) clone)
+    {/then}
+  {/flow: stmt}
+  ~result (fcall usermod_parent_prefix name)
+{/fn: modidx_module_for_name}
+
+pub {fn: modidx_item_module}
+  {params}
+    @idx :: &ModuleIndex :
+    @item :: &ast::Item :
+  {/params}
+  @ret :: String :
+  {flow: result}
+    !kind : match
+    !scrut : item
+    {arm}
+      !pat : ast::Item::Fn(f)
+      ~body : (fcall modidx_module_for_name idx (ref (field f name)))
+    {/arm}
+    {arm}
+      !pat : ast::Item::Struct(s)
+      ~body : (fcall modidx_module_for_name idx (ref (field s name)))
+    {/arm}
+    {arm}
+      !pat : ast::Item::Enum(e)
+      ~body : (fcall modidx_module_for_name idx (ref (field e name)))
+    {/arm}
+    {arm}
+      !pat : ast::Item::Const(c)
+      ~body : (fcall modidx_module_for_name idx (ref (field c name)))
+    {/arm}
+    {arm}
+      !pat : ast::Item::Static(st)
+      ~body : (fcall modidx_module_for_name idx (ref (field st name)))
+    {/arm}
+    {arm}
+      !pat : ast::Item::Type(t)
+      ~body : (fcall modidx_module_for_name idx (ref (field t name)))
+    {/arm}
+    {arm}
+      !pat : ast::Item::Trait(tr)
+      ~body : (fcall modidx_module_for_name idx (ref (field tr name)))
+    {/arm}
+    {arm}
+      !pat : ast::Item::ExternFn(ef)
+      ~body : (fcall modidx_module_for_name idx (ref (field ef name)))
+    {/arm}
+    {arm}
+      !pat : ast::Item::ExternStatic(es)
+      ~body : (fcall modidx_module_for_name idx (ref (field es name)))
+    {/arm}
+    {arm}
+      !pat : ast::Item::Impl(im)
+      {body}
+        @ity :: String : (fcall ti_type_path_to_string (ref (field im self_type)))
+        ~result (fcall modidx_module_for_name idx (ref ity))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (fcall String::new)
+    {/arm}
+  {/flow: result}
+{/fn: modidx_item_module}
+
+// Token-level std module dependency scan. Explicit token patterns only --
+// comments and string literals never match. Loading is by embedded source table
+// lookup, not marker rewriting.
+{fn: modidx_tok_is_ident}
+  {params}
+    @tok :: &Token :
+    @want :: &str :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : (ref (field tok kind))
+    {arm}
+      !pat : TokenKind::Ident(v)
+      ~body : (fcall str_eq_ub (call v as_str) want)
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: modidx_tok_is_ident}
+
+{fn: modidx_tok_is_doublecolon}
+  {params}
+    @tok :: &Token :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : (ref (field tok kind))
+    {arm}
+      !pat : TokenKind::DoubleColon
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: modidx_tok_is_doublecolon}
+
+{fn: modidx_tok_is_dot}
+  {params}
+    @tok :: &Token :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : (ref (field tok kind))
+    {arm}
+      !pat : TokenKind::Dot
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: modidx_tok_is_dot}
+
+{fn: modidx_tok_is_lparen}
+  {params}
+    @tok :: &Token :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : (ref (field tok kind))
+    {arm}
+      !pat : TokenKind::LParen
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: modidx_tok_is_lparen}
+
+pub {fn: stdmod_scan_tokens}
+  {params}
+    @tokens :: &Vec<Token> :
+  {/params}
+  @ret :: usize :
+  @n :: usize : (call tokens len)
+  @flags :: usize : 0
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i n)
+    {body}
+      {flow: stmt}
+        !kind : if
+        !cond : (fcall modidx_tok_is_ident (ref (index tokens i)) "std")
+        {then}
+          {flow: stmt}
+            !kind : if
+            !cond : (and (lt (add i 2) n) (fcall modidx_tok_is_doublecolon (ref (index tokens (add i 1)))))
+            {then}
+              @i2 :: usize : (add i 2)
+              {flow: stmt}
+                !kind : if
+                !cond : (fcall modidx_tok_is_ident (ref (index tokens i2)) "fs")
+                {then}
+                  !set flags : (bitor flags 1)
+                {/then}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : if
+                !cond : (fcall modidx_tok_is_ident (ref (index tokens i2)) "iter")
+                {then}
+                  !set flags : (bitor flags 2)
+                {/then}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : if
+                !cond : (fcall modidx_tok_is_ident (ref (index tokens i2)) "json")
+                {then}
+                  !set flags : (bitor flags 4)
+                {/then}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : if
+                !cond : (fcall modidx_tok_is_ident (ref (index tokens i2)) "regex")
+                {then}
+                  !set flags : (bitor flags 8)
+                {/then}
+              {/flow: stmt}
+            {/then}
+          {/flow: stmt}
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : (and (lt (add i 2) n) (fcall modidx_tok_is_dot (ref (index tokens i))))
+        {then}
+          {flow: stmt}
+            !kind : if
+            !cond : (and (fcall modidx_tok_is_ident (ref (index tokens (add i 1))) "split") (fcall modidx_tok_is_lparen (ref (index tokens (add i 2)))))
+            {then}
+              !set flags : (bitor flags 2)
+            {/then}
+          {/flow: stmt}
+        {/then}
+      {/flow: stmt}
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  ~result flags
+{/fn: stdmod_scan_tokens}
+
+pub {fn: ub_stdmod_parse_source}
+  {params}
+    @src :: &str :
+  {/params}
+  @ret :: usize :
+  @n :: usize : (call src len)
+  @dst :: usize : (fcall ub_fs_mmap (add n 4096))
+  {flow: stmt}
+    !kind : if
+    !cond : (lt (cast dst isize) 0)
+    {then}
+      !return : 0
+    {/then}
+  {/flow: stmt}
+  @bytes :: &[u8] : (call src as_bytes)
+  @i :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt i n)
+    {body}
+      !do : (fcall ub_fs_store_byte (add (add dst 4) i) (index bytes i))
+      !set i : (add i 1)
+    {/body}
+  {/flow: stmt}
+  !do : (fcall ub_fs_store_u32 dst n)
+  @tokens :: usize : (fcall pipeline_lex dst n)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq tokens 0)
+    {then}
+      !return : 0
+    {/then}
+  {/flow: stmt}
+  ~result (fcall pipeline_parse tokens)
+{/fn: ub_stdmod_parse_source}
+
+{fn: stdmod_attach_one}
+  {params}
+    @cr :: &mut ast::Crate :
+    @mod_name :: &str :
+    @src :: &str :
+  {/params}
+  @ap :: usize : (fcall ub_stdmod_parse_source src)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq ap 0)
+    {then}
+      !do : (mac eprintln "ubeloer: error: failed to parse embedded std module")
+      !do : (fcall exit_group 50)
+    {/then}
+  {/flow: stmt}
+  @sub_items :: Vec<ast::Item> : (fcall usermod_crate_items_clone ap)
+  @nm :: String : (fcall String::from mod_name)
+  @its :: Option<Vec<ast::Item>> : (fcall Some sub_items)
+  @vis :: ast::Visibility : (new ast::Visibility is_pub false span None)
+  @im :: ast::ItemMod : (new ast::ItemMod name nm items its vis vis span None)
+  !do : (call (field cr items) push (fcall ast::Item::Mod im))
+{/fn: stdmod_attach_one}
+
+pub {fn: stdmod_attach_modules}
+  {params}
+    @ast_ptr :: usize :
+    @flags :: usize :
+  {/params}
+  @cr :: &mut ast::Crate : (cast ast_ptr &mut ast::Crate)
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (bitand flags 1) 0)
+    {then}
+      !do : (fcall stdmod_attach_one cr "std::fs" (fcall ub_stdmod_fs_src))
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (bitand flags 2) 0)
+    {then}
+      !do : (fcall stdmod_attach_one cr "std::iter" (fcall ub_stdmod_iter_src))
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (bitand flags 4) 0)
+    {then}
+      !do : (fcall stdmod_attach_one cr "std::json" (fcall ub_stdmod_json_src))
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (ne (bitand flags 8) 0)
+    {then}
+      !do : (fcall stdmod_attach_one cr "std::regex" (fcall ub_stdmod_regex_src))
+    {/then}
+  {/flow: stmt}
+{/fn: stdmod_attach_modules}
+
 {fn: flatten_modules_fixpoint}
   {params}
     @items :: &Vec<ast::Item> :
+    @priv_paths :: &mut Vec<String> :
+    @priv_roots :: &mut Vec<String> :
   {/params}
   @ret :: Vec<ast::Item> :
   @base_dir :: String : (fcall usermod_cstr_dirname (fcall get_compile_src_path))
   @loaded_paths :: Vec<String> : (fcall Vec::new)
   @iters :: usize : 0
   @res0 :: Vec<ast::Item> : (fcall usermod_resolve_external_pass items (ref base_dir) (refmut loaded_paths))
-  @cur :: Vec<ast::Item> : (fcall flatten_modules (ref res0))
+  @cur :: Vec<ast::Item> : (fcall flatten_modules (ref res0) priv_paths priv_roots)
   {flow: stmt}
     !kind : while
     !cond : (fcall crate_has_mod (ref cur))
@@ -1089,7 +2008,7 @@
         {/then}
       {/flow: stmt}
       @res :: Vec<ast::Item> : (fcall usermod_resolve_external_pass (ref cur) (ref base_dir) (refmut loaded_paths))
-      @next :: Vec<ast::Item> : (fcall flatten_modules (ref res))
+      @next :: Vec<ast::Item> : (fcall flatten_modules (ref res) priv_paths priv_roots)
       !set cur : next
     {/body}
   {/flow: stmt}

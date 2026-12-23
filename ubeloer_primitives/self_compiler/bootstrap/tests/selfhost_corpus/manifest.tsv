@@ -2022,6 +2022,10 @@ mutthenrefloop	5
 
 mutvecparam	2
 
+modprivscope	42
+
+modprivtop	42
+
 namedstructpat	85
 
 nancmp	1
@@ -2265,6 +2269,8 @@ printfloat	0
 println_hello	0
 
 println_int	0
+
+pubmodnest	42
 
 pushfield	5
 

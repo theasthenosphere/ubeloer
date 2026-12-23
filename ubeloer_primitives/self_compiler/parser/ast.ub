@@ -283,6 +283,7 @@ pub {struct: ItemUse}
   @group :: Option<Vec<ItemUse>> :
   @vis :: Visibility :
   @span :: Option<Span> :
+  @module :: String :
 {/struct: ItemUse}
 pub {struct: ItemConst}
   @name :: String :

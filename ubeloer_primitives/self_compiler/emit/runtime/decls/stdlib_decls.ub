@@ -290,35 +290,6 @@
   {params} @size :: usize : {/params}
   @ret :: usize :
 {/extern: ub_fs_mmap}
-{extern: fn ub_fs_marker_at}
-  {params} @s :: &str : @p :: usize : {/params}
-  @ret :: bool :
-{/extern: ub_fs_marker_at}
-{extern: fn ub_fs_refs}
-  {params} @s :: &str : {/params}
-  @ret :: bool :
-{/extern: ub_fs_refs}
-{extern: fn ub_fs_match}
-  {params} @bytes :: &[u8] : @p :: usize : @pat :: &str : @limit :: usize : {/params}
-  @ret :: bool :
-{/extern: ub_fs_match}
-{extern: fn ub_fs_repl}
-  {params} @base :: usize : @at :: usize : @name :: &str : @span :: usize : {/params}
-  @ret :: () :
-{/extern: ub_fs_repl}
-{extern: fn ub_fs_rewrite}
-  {params} @buf :: usize : @clen :: usize : {/params}
-  @ret :: () :
-{/extern: ub_fs_rewrite}
-{extern: fn ub_fs_prelude_src}
-  {params} {/params}
-  @ret :: &str :
-{/extern: ub_fs_prelude_src}
-{extern: fn ub_fs_inject}
-  {params} @buf :: usize : @src_len :: usize : {/params}
-  @ret :: usize :
-{/extern: ub_fs_inject}
-
 // ---- net.ub ----
 {extern: fn ub_net_marker_at}
   {params} @s :: &str : @p :: usize : {/params}

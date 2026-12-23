@@ -34,9 +34,19 @@ verification is a separate concern from effect classification.
 - `std/iter/mod.ub` — native stored split/chars iterator source module (`next()`, `collect()`, `count()`)
 - `std/json/mod.ub` — native JSON parser source module (`json::parse`, `get`, `at`, `as_i32`, `as_i64`, `as_f64`, `as_bool`, `as_str`, `is_ok`)
 - `std/regex/mod.ub` — native regex matcher source module (`regex::Regex::new`, `is_match`; literals, `.`, `^`/`$`, escapes, classes, `*`/`+`/`?`)
+- `std/fs/mod.ub` — native filesystem source module (`std::fs::{write, read_to_string, read, read_dir, File}`)
 - `smoke_test.ub` — native multi-module import smoke test
 
-The standard source modules (`std::iter`, `std::json`, `std::regex`, and the
-`std::fs` file runtime) are embedded in the compiler and injected as ordinary
-source text ahead of the user crate when referenced; they are parsed, lowered,
-and emitted through the same native pipeline as user code.
+The standard source modules (`std::iter`, `std::json`, `std::regex`, `std::fs`) are
+embedded as an inspectable source table by
+`ubeloer_primitives/self_compiler/tools/gen_stdmods.py`. When a crate's token
+stream explicitly references a standard module (`std::json`, `std::fs`, or a
+split iterator `.split(` call), the compiler attaches that module as an ordinary
+`mod std::<name>` AST item. Its items are parsed, type-checked, lowered, and
+emitted through the same native pipeline as user code; imports and module
+ownership resolve through the compiler's ModuleIndex rather than textual marker
+rewriting. Regenerate after editing a module:
+
+```sh
+python3 ubeloer_primitives/self_compiler/tools/gen_stdmods.py
+```

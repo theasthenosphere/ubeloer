@@ -6454,7 +6454,7 @@ pub {struct: Parser}
     !do : (try (call self expect (ref TokenKind::Semicolon) "use declaration"))
     @end_span (call self current_span)
     @span (call self merge_spans (ref start_span) (ref end_span))
-    @item_use (new ItemUse path (field parsed path) alias (field parsed alias) is_glob (field parsed is_glob) group (field parsed group) vis vis span (fcall Some (call span clone)))
+    @item_use (new ItemUse path (field parsed path) alias (field parsed alias) is_glob (field parsed is_glob) group (field parsed group) vis vis span (fcall Some (call span clone)) module (fcall String::new))
     ~result (fcall Ok (fcall Item::Use item_use))
   {/fn: parse_use}
   {fn: parse_use_block}
@@ -6471,7 +6471,7 @@ pub {struct: Parser}
     !do : (try (call self expect (ref TokenKind::RBrace) "use block close"))
     @end_span (call self current_span)
     @span (call self merge_spans (ref start_span) (ref end_span))
-    @item_use (new ItemUse path (field parsed path) alias (field parsed alias) is_glob (field parsed is_glob) group (field parsed group) vis vis span (fcall Some (call span clone)))
+    @item_use (new ItemUse path (field parsed path) alias (field parsed alias) is_glob (field parsed is_glob) group (field parsed group) vis vis span (fcall Some (call span clone)) module (fcall String::new))
     ~result (fcall Ok (fcall Item::Use item_use))
   {/fn: parse_use_block}
   {fn: parse_use_tree}
@@ -6485,7 +6485,7 @@ pub {struct: Parser}
       !cond : (call self check (ref TokenKind::Star))
       {then}
         !do : (call self advance)
-        !return : (fcall Ok (new ItemUse path (fcall Some path) alias None is_glob true group None vis (new Visibility is_pub false span None) span None))
+        !return : (fcall Ok (new ItemUse path (fcall Some path) alias None is_glob true group None vis (new Visibility is_pub false span None) span None module (fcall String::new)))
       {/then}
     {/flow: stmt}
     {flow: stmt}
@@ -6510,7 +6510,7 @@ pub {struct: Parser}
           {/body}
         {/flow: stmt}
         !do : (try (call self expect (ref TokenKind::RBrace) "use group"))
-        !return : (fcall Ok (new ItemUse path (fcall Some path) alias None is_glob false group (fcall Some group) vis (new Visibility is_pub false span None) span None))
+        !return : (fcall Ok (new ItemUse path (fcall Some path) alias None is_glob false group (fcall Some group) vis (new Visibility is_pub false span None) span None module (fcall String::new)))
       {/then}
     {/flow: stmt}
     {flow: alias}
@@ -6523,7 +6523,7 @@ pub {struct: Parser}
         ~result None
       {/else}
     {/flow: alias}
-    ~result (fcall Ok (new ItemUse path (fcall Some path) alias alias is_glob false group None vis (new Visibility is_pub false span None) span None))
+    ~result (fcall Ok (new ItemUse path (fcall Some path) alias alias is_glob false group None vis (new Visibility is_pub false span None) span None module (fcall String::new)))
   {/fn: parse_use_tree}
   {fn: parse_use_path}
     {params}

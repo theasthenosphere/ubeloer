@@ -1,0 +1,5 @@
+// a private top-level module is visible across the whole crate: privacy at the
+// crate root restricts nothing, so a sibling module may reach a::f via super.
+mod a { pub fn f() -> i32 { 40 } }
+mod c { pub fn g() -> i32 { super::a::f() + 2 } }
+fn main() -> i32 { c::g() }

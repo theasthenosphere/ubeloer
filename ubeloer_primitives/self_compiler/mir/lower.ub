@@ -17195,7 +17195,7 @@ pub {struct: FnLowerer}
       {then}
         @sp_arg0 :: &ast::Expr : (ref (index args 0))
         @sp_is_char :: bool : (call self pat_is_char_lit sp_arg0)
-        @sp_fn :: String : (if sp_is_char (fcall String::from "__ub_std_iter::split_char") (fcall String::from "__ub_std_iter::split_str"))
+        @sp_fn :: String : (if sp_is_char (fcall String::from "std::iter::split_char") (fcall String::from "std::iter::split_str"))
         @sp_args :: Vec<ast::Expr> : (mac vec (call receiver clone) (call sp_arg0 clone))
         @sp_call :: ast::Expr : (fcall ast::Expr::Call (fcall Box::new (fcall mk_path_expr (call sp_fn as_str))) sp_args)
         {flow: sp_lowered}
@@ -17211,7 +17211,7 @@ pub {struct: FnLowerer}
             {/body}
           {/arm}
         {/flow: sp_lowered}
-        @sp_fallback_ty :: Ty : (fcall Ty::Path (fcall String::from "__ub_std_iter::__UbSplitIter") (new GenericArgs args (fcall Vec::new)))
+        @sp_fallback_ty :: Ty : (fcall Ty::Path (fcall String::from "std::iter::__UbSplitIter") (new GenericArgs args (fcall Vec::new)))
         ~result (new Place local (call self new_temp sp_fallback_ty) projection (fcall Vec::new))
       {/then}
     {/flow: stmt}
@@ -36046,9 +36046,12 @@ pub {fn: lower_crate}
     !kind : if
     !cond : (fcall crate_has_mod (ref (field ast_crate items)))
     {then}
-      @flat_items :: Vec<ast::Item> : (fcall flatten_modules_fixpoint (ref (field ast_crate items)))
+      @priv_paths :: Vec<String> : (fcall Vec::new)
+      @priv_roots :: Vec<String> : (fcall Vec::new)
+      @flat_items :: Vec<ast::Item> : (fcall flatten_modules_fixpoint (ref (field ast_crate items)) (refmut priv_paths) (refmut priv_roots))
+      @mi :: ModuleIndex : (fcall modidx_build (ref flat_items) (ref priv_paths) (ref priv_roots))
       !do : (fcall usermod_abort_on_collision (ref flat_items))
-      !return : (fcall lower_crate_items (ref flat_items))
+      !return : (fcall lower_crate_items_impl (ref flat_items) (ref mi))
     {/then}
   {/flow: stmt}
   {flow: stmt}
@@ -36121,12 +36124,38 @@ pub {fn: lower_crate}
   {/flow: stmt}
   ~result (fcall lower_crate_items items)
 {/fn: lower_after_inline}
+{fn: lower_set_item_module}
+  {params}
+    @type_ctx :: &mut TypeContext :
+    @item :: &ast::Item :
+  {/params}
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall ti_modidx_active type_ctx)
+    {then}
+      !set (field type_ctx current_module) : (fcall modidx_item_module (ref (field type_ctx mod_index)) item)
+    {/then}
+    {else}
+      !set (field type_ctx current_module) : (fcall ti_item_module_prefix item)
+    {/else}
+  {/flow: stmt}
+{/fn: lower_set_item_module}
 {fn: lower_crate_items}
   {params}
     @items :: &Vec<ast::Item> :
   {/params}
   @ret :: (MirCrate, Vec<LowerError>) :
+  @empty_mi :: ModuleIndex : (fcall modidx_empty)
+  ~result (fcall lower_crate_items_impl items (ref empty_mi))
+{/fn: lower_crate_items}
+{fn: lower_crate_items_impl}
+  {params}
+    @items :: &Vec<ast::Item> :
+    @modidx :: &ModuleIndex :
+  {/params}
+  @ret :: (MirCrate, Vec<LowerError>) :
   @type_ctx (fcall TypeContext::new)
+  !set (field type_ctx mod_index) : (call modidx clone)
   @errors :: Vec<LowerError> : (fcall Vec::new)
   @mir_items :: Vec<MirItem> : (fcall Vec::new)
   {flow: stmt}
@@ -36134,18 +36163,24 @@ pub {fn: lower_crate}
     !pat : item
     !iter : items
     {body}
-      !set (field type_ctx current_module) : (fcall ti_item_module_prefix item)
+      !do : (fcall lower_set_item_module (refmut type_ctx) item)
       !do : (fcall pre_register_item item (refmut type_ctx))
     {/body}
   {/flow: stmt}
   {flow: stmt}
-    !kind : for
-    !pat : item
-    !iter : items
-    {body}
-      !set (field type_ctx current_module) : (fcall ti_item_module_prefix item)
-      !do : (fcall register_use_aliases item (refmut type_ctx))
-    {/body}
+    !kind : if
+    !cond : (not (fcall ti_modidx_active (ref type_ctx)))
+    {then}
+      {flow: stmt}
+        !kind : for
+        !pat : item
+        !iter : items
+        {body}
+          !do : (fcall lower_set_item_module (refmut type_ctx) item)
+          !do : (fcall register_use_aliases item (refmut type_ctx))
+        {/body}
+      {/flow: stmt}
+    {/then}
   {/flow: stmt}
   @pending :: Vec<ast::ItemFn> : (fcall Vec::new)
   {flow: stmt}
@@ -36153,7 +36188,7 @@ pub {fn: lower_crate}
     !pat : item
     !iter : items
     {body}
-      !set (field type_ctx current_module) : (fcall ti_item_module_prefix item)
+      !do : (fcall lower_set_item_module (refmut type_ctx) item)
       {flow: result}
         !kind : match
         !scrut : (fcall lower_item item (refmut type_ctx) (refmut pending))
@@ -36176,7 +36211,7 @@ pub {fn: lower_crate}
     !cond : (lt pdi (call pending len))
     {body}
       @it :: ast::ItemFn : (call (index pending pdi) clone)
-      !set (field type_ctx current_module) : (fcall ti_module_from_qualified (call (field it name) as_str))
+      !set (field type_ctx current_module) : (fcall ti_module_of_name_ctx (ref type_ctx) (call (field it name) as_str))
       @cl_fn (fcall lower_fn_item (ref it) (refmut type_ctx) (ref empty_cl) (refmut pending))
       !do : (call mir_items push (fcall MirItem::Fn cl_fn))
       !set pdi : (add pdi 1)
@@ -36191,7 +36226,7 @@ pub {fn: lower_crate}
     {/body}
   {/flow: stmt}
   ~result (tuple (new MirCrate items mir_items name (fcall String::new)) errors)
-{/fn: lower_crate_items}
+{/fn: lower_crate_items_impl}
 {fn: eval_const_expr_scalar}
   {params}
     @expr :: &ast::Expr :
