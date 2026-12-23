@@ -2100,6 +2100,11 @@ pub {struct: LoweringResult}
     @bc_fn :: &BytecodeFn :
     @bc_module :: &BytecodeModule :
     @const_offsets :: &HashMap<usize, usize> :
+    @module_fn_names :: &HashMap<i64, String> :
+    @int_const_offsets :: &Vec<usize> :
+    @int_const_values :: &Vec<i64> :
+    @fnaddr_const_offsets :: &Vec<usize> :
+    @fnaddr_const_names :: &Vec<String> :
     @target :: Target :
   {/params}
   @ret :: LoweringResult :
@@ -2145,129 +2150,7 @@ pub {struct: LoweringResult}
   @arg_recv_mops (fcall build_arg_recv_microops (ref alloc_result) (ref sysv_arg_regs) check_count)
   @stack_arg_mops (fcall build_stack_arg_microops (ref alloc_result) param_count (cast (field bc_fn regs_count) usize))
   !set estimated_idx : (add (call arg_recv_mops len) (call stack_arg_mops len))
-  @est_fn_names :: HashMap<i64, String> : (fcall HashMap::new)
-  {flow: stmt}
-    !kind : for
-    !pat : idx
-    !iter : (range 0 (call (field bc_module functions) len))
-    {body}
-      !do : (call est_fn_names insert (cast idx i64) (call (field (index (field bc_module functions) idx) name) clone))
-    {/body}
-  {/flow: stmt}
-  !do : (call est_fn_names insert (cast ALLOC_HEAP_FN_ID i64) (fcall String::from "__ubeloer_alloc"))
-  {flow: stmt}
-    !kind : for
-    !pat : ci
-    !iter : (range 0 (call (field bc_module consts) len))
-    {body}
-      @entry (ref (index (field bc_module consts) ci))
-      {flow: result}
-        !kind : iflet
-        !pat : ConstKind::String
-        !scrut : (field entry kind)
-        {then}
-          @fr_ok :: bool : false
-          {flow: stmt}
-            !kind : if
-            !cond : (ge (call (field entry type_tag) len) 8)
-            {then}
-              !set fr_ok : true
-              {flow: stmt}
-                !kind : if
-                !cond : (ne (index (call (field entry type_tag) as_bytes) 0) 102)
-                {then}
-                  !set fr_ok : false
-                {/then}
-              {/flow: stmt}
-              {flow: stmt}
-                !kind : if
-                !cond : (ne (index (call (field entry type_tag) as_bytes) 1) 110)
-                {then}
-                  !set fr_ok : false
-                {/then}
-              {/flow: stmt}
-              {flow: stmt}
-                !kind : if
-                !cond : (ne (index (call (field entry type_tag) as_bytes) 2) 95)
-                {then}
-                  !set fr_ok : false
-                {/then}
-              {/flow: stmt}
-              {flow: stmt}
-                !kind : if
-                !cond : (ne (index (call (field entry type_tag) as_bytes) 3) 114)
-                {then}
-                  !set fr_ok : false
-                {/then}
-              {/flow: stmt}
-              {flow: stmt}
-                !kind : if
-                !cond : (ne (index (call (field entry type_tag) as_bytes) 4) 101)
-                {then}
-                  !set fr_ok : false
-                {/then}
-              {/flow: stmt}
-              {flow: stmt}
-                !kind : if
-                !cond : (ne (index (call (field entry type_tag) as_bytes) 5) 102)
-                {then}
-                  !set fr_ok : false
-                {/then}
-              {/flow: stmt}
-              {flow: stmt}
-                !kind : if
-                !cond : (ne (index (call (field entry type_tag) as_bytes) 6) 58)
-                {then}
-                  !set fr_ok : false
-                {/then}
-              {/flow: stmt}
-              {flow: result}
-                !kind : if
-                !cond : (ne (index (call (field entry type_tag) as_bytes) 7) 58)
-                {then}
-                  !set fr_ok : false
-                {/then}
-              {/flow: result}
-            {/then}
-          {/flow: stmt}
-          {flow: result}
-            !kind : if
-            !cond : fr_ok
-            {then}
-              @name (fcall String::new)
-              @k :: usize : 8
-              {flow: stmt}
-                !kind : while
-                !cond : (lt k (call (field entry type_tag) len))
-                {body}
-                  !do : (call name push (cast (index (call (field entry type_tag) as_bytes) k) char))
-                  !set k : (add k 1)
-                {/body}
-              {/flow: stmt}
-              @neg_id :: i64 : (neg (add (cast ci i64) 1))
-              !do : (call est_fn_names insert neg_id name)
-            {/then}
-          {/flow: result}
-        {/then}
-      {/flow: result}
-    {/body}
-  {/flow: stmt}
-  {flow: stmt}
-    !kind : for
-    !pat : ci
-    !iter : (range 0 (call (field bc_module consts) len))
-    {body}
-      {flow: stmt}
-        !kind : iflet
-        !pat : Some(esname)
-        !scrut : (fcall extern_const_name (ref (field (index (field bc_module consts) ci) type_tag)))
-        {then}
-          !do : (call est_fn_names insert (neg (add (cast ci i64) 1)) esname)
-        {/then}
-      {/flow: stmt}
-    {/body}
-  {/flow: stmt}
-  @dummy_ctx (new OpcodeMapContext vreg_map_keys (call (field alloc_result vtp_keys) clone) vreg_map_vals (call (field alloc_result vtp_vals) clone) const_offsets (call const_offsets clone) label_map (fcall HashMap::new) fn_names est_fn_names current_microop_idx 0 fuse_cmp (call o1b_fuse_cmp clone) fuse_br_cc (call o1b_fuse_br clone) current_instr_idx 0)
+  @dummy_ctx (new OpcodeMapContext vreg_map_keys (call (field alloc_result vtp_keys) clone) vreg_map_vals (call (field alloc_result vtp_vals) clone) const_offsets const_offsets label_map (fcall HashMap::new) fn_names module_fn_names current_microop_idx 0 fuse_cmp (call o1b_fuse_cmp clone) fuse_br_cc (call o1b_fuse_br clone) current_instr_idx 0)
   {flow: stmt}
     !kind : for
     !pat : instr_idx
@@ -2300,129 +2183,7 @@ pub {struct: LoweringResult}
       !set current_mop_idx : (add current_mop_idx 1)
     {/body}
   {/flow: stmt}
-  @fn_names :: HashMap<i64, String> : (fcall HashMap::new)
-  {flow: stmt}
-    !kind : for
-    !pat : idx
-    !iter : (range 0 (call (field bc_module functions) len))
-    {body}
-      !do : (call fn_names insert (cast idx i64) (call (field (index (field bc_module functions) idx) name) clone))
-    {/body}
-  {/flow: stmt}
-  !do : (call fn_names insert (cast ALLOC_HEAP_FN_ID i64) (fcall String::from "__ubeloer_alloc"))
-  {flow: stmt}
-    !kind : for
-    !pat : ci
-    !iter : (range 0 (call (field bc_module consts) len))
-    {body}
-      @entry (ref (index (field bc_module consts) ci))
-      {flow: result}
-        !kind : iflet
-        !pat : ConstKind::String
-        !scrut : (field entry kind)
-        {then}
-          @fr_ok :: bool : false
-          {flow: stmt}
-            !kind : if
-            !cond : (ge (call (field entry type_tag) len) 8)
-            {then}
-              !set fr_ok : true
-              {flow: stmt}
-                !kind : if
-                !cond : (ne (index (call (field entry type_tag) as_bytes) 0) 102)
-                {then}
-                  !set fr_ok : false
-                {/then}
-              {/flow: stmt}
-              {flow: stmt}
-                !kind : if
-                !cond : (ne (index (call (field entry type_tag) as_bytes) 1) 110)
-                {then}
-                  !set fr_ok : false
-                {/then}
-              {/flow: stmt}
-              {flow: stmt}
-                !kind : if
-                !cond : (ne (index (call (field entry type_tag) as_bytes) 2) 95)
-                {then}
-                  !set fr_ok : false
-                {/then}
-              {/flow: stmt}
-              {flow: stmt}
-                !kind : if
-                !cond : (ne (index (call (field entry type_tag) as_bytes) 3) 114)
-                {then}
-                  !set fr_ok : false
-                {/then}
-              {/flow: stmt}
-              {flow: stmt}
-                !kind : if
-                !cond : (ne (index (call (field entry type_tag) as_bytes) 4) 101)
-                {then}
-                  !set fr_ok : false
-                {/then}
-              {/flow: stmt}
-              {flow: stmt}
-                !kind : if
-                !cond : (ne (index (call (field entry type_tag) as_bytes) 5) 102)
-                {then}
-                  !set fr_ok : false
-                {/then}
-              {/flow: stmt}
-              {flow: stmt}
-                !kind : if
-                !cond : (ne (index (call (field entry type_tag) as_bytes) 6) 58)
-                {then}
-                  !set fr_ok : false
-                {/then}
-              {/flow: stmt}
-              {flow: result}
-                !kind : if
-                !cond : (ne (index (call (field entry type_tag) as_bytes) 7) 58)
-                {then}
-                  !set fr_ok : false
-                {/then}
-              {/flow: result}
-            {/then}
-          {/flow: stmt}
-          {flow: result}
-            !kind : if
-            !cond : fr_ok
-            {then}
-              @name (fcall String::new)
-              @k :: usize : 8
-              {flow: stmt}
-                !kind : while
-                !cond : (lt k (call (field entry type_tag) len))
-                {body}
-                  !do : (call name push (cast (index (call (field entry type_tag) as_bytes) k) char))
-                  !set k : (add k 1)
-                {/body}
-              {/flow: stmt}
-              @neg_id :: i64 : (neg (add (cast ci i64) 1))
-              !do : (call fn_names insert neg_id name)
-            {/then}
-          {/flow: result}
-        {/then}
-      {/flow: result}
-    {/body}
-  {/flow: stmt}
-  {flow: stmt}
-    !kind : for
-    !pat : ci
-    !iter : (range 0 (call (field bc_module consts) len))
-    {body}
-      {flow: stmt}
-        !kind : iflet
-        !pat : Some(esname)
-        !scrut : (fcall extern_const_name (ref (field (index (field bc_module consts) ci) type_tag)))
-        {then}
-          !do : (call fn_names insert (neg (add (cast ci i64) 1)) esname)
-        {/then}
-      {/flow: stmt}
-    {/body}
-  {/flow: stmt}
-  @ctx (new OpcodeMapContext vreg_map_keys (call (field alloc_result vtp_keys) clone) vreg_map_vals (call (field alloc_result vtp_vals) clone) const_offsets (call const_offsets clone) label_map (call label_map clone) fn_names (call fn_names clone) current_microop_idx current_mop_idx fuse_cmp (call o1b_fuse_cmp clone) fuse_br_cc (call o1b_fuse_br clone) current_instr_idx 0)
+  @ctx (new OpcodeMapContext vreg_map_keys (call (field alloc_result vtp_keys) clone) vreg_map_vals (call (field alloc_result vtp_vals) clone) const_offsets const_offsets label_map (call label_map clone) fn_names module_fn_names current_microop_idx current_mop_idx fuse_cmp (call o1b_fuse_cmp clone) fuse_br_cc (call o1b_fuse_br clone) current_instr_idx 0)
   !do : (fcall dbg_dump_bytecode (ref (field bc_fn name)) bc_fn (ref alloc_result))
   {flow: stmt}
     !kind : for
@@ -2442,156 +2203,6 @@ pub {struct: LoweringResult}
           !do : (call body_microops push (call mop clone))
           !set current_mop_idx : (add current_mop_idx 1)
         {/body}
-      {/flow: result}
-    {/body}
-  {/flow: stmt}
-  @int_const_offsets :: Vec<usize> : (fcall Vec::new)
-  @int_const_values :: Vec<i64> : (fcall Vec::new)
-  {flow: stmt}
-    !kind : for
-    !pat : ci
-    !iter : (range 0 (call (field bc_module consts) len))
-    {body}
-      @centry (ref (index (field bc_module consts) ci))
-      {flow: result}
-        !kind : iflet
-        !pat : ConstKind::Int
-        !scrut : (field centry kind)
-        {then}
-          {flow: result}
-            !kind : match
-            !scrut : (call const_offsets get (ref ci))
-            {arm}
-              !pat : Some(coff)
-              {body}
-                !do : (call int_const_offsets push (deref coff))
-                !do : (call int_const_values push (field centry value))
-              {/body}
-            {/arm}
-            {arm}
-              !pat : None
-              {body}
-              {/body}
-            {/arm}
-          {/flow: result}
-        {/then}
-      {/flow: result}
-    {/body}
-  {/flow: stmt}
-  @fnaddr_const_offsets :: Vec<usize> : (fcall Vec::new)
-  @fnaddr_const_names :: Vec<String> : (fcall Vec::new)
-  {flow: stmt}
-    !kind : for
-    !pat : ci
-    !iter : (range 0 (call (field bc_module consts) len))
-    {body}
-      @tag_clone :: String : (call (field (index (field bc_module consts) ci) type_tag) clone)
-      @tag_len :: usize : (call tag_clone len)
-      @fa_ok :: bool : false
-      {flow: stmt}
-        !kind : if
-        !cond : (ge tag_len 8)
-        {then}
-          !set fa_ok : true
-          {flow: stmt}
-            !kind : if
-            !cond : (ne (index (call tag_clone as_bytes) 0) 102)
-            {then}
-              !set fa_ok : false
-            {/then}
-          {/flow: stmt}
-          {flow: stmt}
-            !kind : if
-            !cond : (ne (index (call tag_clone as_bytes) 1) 110)
-            {then}
-              !set fa_ok : false
-            {/then}
-          {/flow: stmt}
-          {flow: stmt}
-            !kind : if
-            !cond : (ne (index (call tag_clone as_bytes) 2) 97)
-            {then}
-              !set fa_ok : false
-            {/then}
-          {/flow: stmt}
-          {flow: stmt}
-            !kind : if
-            !cond : (ne (index (call tag_clone as_bytes) 3) 100)
-            {then}
-              !set fa_ok : false
-            {/then}
-          {/flow: stmt}
-          {flow: stmt}
-            !kind : if
-            !cond : (ne (index (call tag_clone as_bytes) 4) 100)
-            {then}
-              !set fa_ok : false
-            {/then}
-          {/flow: stmt}
-          {flow: stmt}
-            !kind : if
-            !cond : (ne (index (call tag_clone as_bytes) 5) 114)
-            {then}
-              !set fa_ok : false
-            {/then}
-          {/flow: stmt}
-          {flow: stmt}
-            !kind : if
-            !cond : (ne (index (call tag_clone as_bytes) 6) 58)
-            {then}
-              !set fa_ok : false
-            {/then}
-          {/flow: stmt}
-          {flow: result}
-            !kind : if
-            !cond : (ne (index (call tag_clone as_bytes) 7) 58)
-            {then}
-              !set fa_ok : false
-            {/then}
-          {/flow: result}
-        {/then}
-      {/flow: stmt}
-      {flow: result}
-        !kind : if
-        !cond : fa_ok
-        {then}
-          @have_off :: bool : false
-          @off_val :: usize : 0
-          {flow: stmt}
-            !kind : match
-            !scrut : (call const_offsets get (ref ci))
-            {arm}
-              !pat : Some(coff)
-              {body}
-                !set off_val : (deref coff)
-                !set have_off : true
-              {/body}
-            {/arm}
-            {arm}
-              !pat : None
-              {body}
-              {/body}
-            {/arm}
-          {/flow: stmt}
-          {flow: result}
-            !kind : if
-            !cond : have_off
-            {then}
-              @nm (fcall String::new)
-              @k :: usize : 8
-              {flow: stmt}
-                !kind : while
-                !cond : (lt k tag_len)
-                {body}
-                  !do : (call nm push (cast (index (call tag_clone as_bytes) k) char))
-                  !set k : (add k 1)
-                {/body}
-              {/flow: stmt}
-              !do : (call fnaddr_const_offsets push off_val)
-              !do : (call fnaddr_const_names push nm)
-            {/then}
-          {/flow: result}
-        {/then}
       {/flow: result}
     {/body}
   {/flow: stmt}
@@ -2818,6 +2429,305 @@ pub {struct: LoweringResult}
   {/flow: stmt}
   ~result result
 {/fn: shift_branch_targets}
+
+// build_fn_names: the module's function-name table (index -> name, plus
+// allocator and extern/string-const pseudo names). Module-invariant: built ONCE
+// per module in lower_module, not per function.
+{fn: build_fn_names}
+  {params}
+    @bc_module :: &BytecodeModule :
+  {/params}
+  @ret :: HashMap<i64, String> :
+  @names :: HashMap<i64, String> : (fcall HashMap::new)
+  {flow: stmt}
+    !kind : for
+    !pat : idx
+    !iter : (range 0 (call (field bc_module functions) len))
+    {body}
+      !do : (call names insert (cast idx i64) (call (field (index (field bc_module functions) idx) name) clone))
+    {/body}
+  {/flow: stmt}
+  !do : (call names insert (cast ALLOC_HEAP_FN_ID i64) (fcall String::from "__ubeloer_alloc"))
+  {flow: stmt}
+    !kind : for
+    !pat : ci
+    !iter : (range 0 (call (field bc_module consts) len))
+    {body}
+      @entry (ref (index (field bc_module consts) ci))
+      {flow: result}
+        !kind : iflet
+        !pat : ConstKind::String
+        !scrut : (field entry kind)
+        {then}
+          @fr_ok :: bool : false
+          {flow: stmt}
+            !kind : if
+            !cond : (ge (call (field entry type_tag) len) 8)
+            {then}
+              !set fr_ok : true
+              {flow: stmt}
+                !kind : if
+                !cond : (ne (index (call (field entry type_tag) as_bytes) 0) 102)
+                {then}
+                  !set fr_ok : false
+                {/then}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : if
+                !cond : (ne (index (call (field entry type_tag) as_bytes) 1) 110)
+                {then}
+                  !set fr_ok : false
+                {/then}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : if
+                !cond : (ne (index (call (field entry type_tag) as_bytes) 2) 95)
+                {then}
+                  !set fr_ok : false
+                {/then}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : if
+                !cond : (ne (index (call (field entry type_tag) as_bytes) 3) 114)
+                {then}
+                  !set fr_ok : false
+                {/then}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : if
+                !cond : (ne (index (call (field entry type_tag) as_bytes) 4) 101)
+                {then}
+                  !set fr_ok : false
+                {/then}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : if
+                !cond : (ne (index (call (field entry type_tag) as_bytes) 5) 102)
+                {then}
+                  !set fr_ok : false
+                {/then}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : if
+                !cond : (ne (index (call (field entry type_tag) as_bytes) 6) 58)
+                {then}
+                  !set fr_ok : false
+                {/then}
+              {/flow: stmt}
+              {flow: result}
+                !kind : if
+                !cond : (ne (index (call (field entry type_tag) as_bytes) 7) 58)
+                {then}
+                  !set fr_ok : false
+                {/then}
+              {/flow: result}
+            {/then}
+          {/flow: stmt}
+          {flow: result}
+            !kind : if
+            !cond : fr_ok
+            {then}
+              @name (fcall String::new)
+              @k :: usize : 8
+              {flow: stmt}
+                !kind : while
+                !cond : (lt k (call (field entry type_tag) len))
+                {body}
+                  !do : (call name push (cast (index (call (field entry type_tag) as_bytes) k) char))
+                  !set k : (add k 1)
+                {/body}
+              {/flow: stmt}
+              @neg_id :: i64 : (neg (add (cast ci i64) 1))
+              !do : (call names insert neg_id name)
+            {/then}
+          {/flow: result}
+        {/then}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : for
+    !pat : ci
+    !iter : (range 0 (call (field bc_module consts) len))
+    {body}
+      {flow: stmt}
+        !kind : iflet
+        !pat : Some(esname)
+        !scrut : (fcall extern_const_name (ref (field (index (field bc_module consts) ci) type_tag)))
+        {then}
+          !do : (call names insert (neg (add (cast ci i64) 1)) esname)
+        {/then}
+      {/flow: stmt}
+    {/body}
+  {/flow: stmt}
+  ~result names
+{/fn: build_fn_names}
+
+// collect_const_tables: module-invariant constant lookup tables consumed by
+// lower_function's const-substitution pass. Built ONCE per module.
+{fn: collect_const_tables}
+  {params}
+    @bc_module :: &BytecodeModule :
+    @const_offsets :: &HashMap<usize, usize> :
+    @int_offsets :: &mut Vec<usize> :
+    @int_values :: &mut Vec<i64> :
+    @fnaddr_offsets :: &mut Vec<usize> :
+    @fnaddr_names :: &mut Vec<String> :
+  {/params}
+  {flow: stmt}
+    !kind : for
+    !pat : ci
+    !iter : (range 0 (call (field bc_module consts) len))
+    {body}
+      @centry (ref (index (field bc_module consts) ci))
+      {flow: result}
+        !kind : iflet
+        !pat : ConstKind::Int
+        !scrut : (field centry kind)
+        {then}
+          {flow: result}
+            !kind : match
+            !scrut : (call const_offsets get (ref ci))
+            {arm}
+              !pat : Some(coff)
+              {body}
+                !do : (call int_offsets push (deref coff))
+                !do : (call int_values push (field centry value))
+              {/body}
+            {/arm}
+            {arm}
+              !pat : None
+              {body}
+              {/body}
+            {/arm}
+          {/flow: result}
+        {/then}
+      {/flow: result}
+    {/body}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : for
+    !pat : ci
+    !iter : (range 0 (call (field bc_module consts) len))
+    {body}
+      @tag :: String : (call (field (index (field bc_module consts) ci) type_tag) clone)
+      @fa_ok :: bool : false
+      {flow: stmt}
+        !kind : if
+        !cond : (ge (call tag len) 8)
+        {then}
+          !set fa_ok : true
+          {flow: stmt}
+            !kind : if
+            !cond : (ne (index (call tag as_bytes) 0) 102)
+            {then}
+              !set fa_ok : false
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : (ne (index (call tag as_bytes) 1) 110)
+            {then}
+              !set fa_ok : false
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : (ne (index (call tag as_bytes) 2) 97)
+            {then}
+              !set fa_ok : false
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : (ne (index (call tag as_bytes) 3) 100)
+            {then}
+              !set fa_ok : false
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : (ne (index (call tag as_bytes) 4) 100)
+            {then}
+              !set fa_ok : false
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : (ne (index (call tag as_bytes) 5) 114)
+            {then}
+              !set fa_ok : false
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : (ne (index (call tag as_bytes) 6) 58)
+            {then}
+              !set fa_ok : false
+            {/then}
+          {/flow: stmt}
+          {flow: result}
+            !kind : if
+            !cond : (ne (index (call tag as_bytes) 7) 58)
+            {then}
+              !set fa_ok : false
+            {/then}
+          {/flow: result}
+        {/then}
+      {/flow: stmt}
+      {flow: stmt}
+        !kind : if
+        !cond : fa_ok
+        {then}
+          @have_off :: bool : false
+          @off_val :: usize : 0
+          {flow: stmt}
+            !kind : match
+            !scrut : (call const_offsets get (ref ci))
+            {arm}
+              !pat : Some(coff)
+              {body}
+                !set off_val : (deref coff)
+                !set have_off : true
+              {/body}
+            {/arm}
+            {arm}
+              !pat : None
+              {body}
+              {/body}
+            {/arm}
+          {/flow: stmt}
+          {flow: result}
+            !kind : if
+            !cond : have_off
+            {then}
+              @nm (fcall String::new)
+              @k :: usize : 8
+              {flow: stmt}
+                !kind : while
+                !cond : (lt k (call tag len))
+                {body}
+                  !do : (call nm push (cast (index (call tag as_bytes) k) char))
+                  !set k : (add k 1)
+                {/body}
+              {/flow: stmt}
+              !do : (call fnaddr_offsets push off_val)
+              !do : (call fnaddr_names push nm)
+              {flow: stmt}
+                !kind : if
+                !cond : (ne (fcall dbg_dump_enabled) 0)
+                {then}
+                  !do : (mac eprintln "FNADDR ci={} off={} name={} tag={}" ci off_val nm tag)
+                {/then}
+              {/flow: stmt}
+            {/then}
+          {/flow: result}
+        {/then}
+      {/flow: stmt}
+    {/body}
+  {/flow: stmt}
+{/fn: collect_const_tables}
+
 {fn: lower_module}
   {params}
     @bc_module :: &BytecodeModule :
@@ -2829,6 +2739,15 @@ pub {struct: LoweringResult}
   @mop_fns :: Vec<MicroopFn> : (fcall Vec::new)
   @source_maps :: Vec<MicroopSourceMap> : (fcall Vec::new)
   @relocations :: Vec<Relocation> : (fcall Vec::new)
+  // Module-invariant tables, built ONCE. lower_function used to rebuild them
+  // for every function, so F functions x C constants allocated O(F*(F+C))
+  // strings (measured: ~4 GiB on the self-host build).
+  @module_fn_names :: HashMap<i64, String> : (fcall build_fn_names bc_module)
+  @int_const_offsets :: Vec<usize> : (fcall Vec::new)
+  @int_const_values :: Vec<i64> : (fcall Vec::new)
+  @fnaddr_const_offsets :: Vec<usize> : (fcall Vec::new)
+  @fnaddr_const_names :: Vec<String> : (fcall Vec::new)
+  !do : (fcall collect_const_tables bc_module (ref const_offsets) (refmut int_const_offsets) (refmut int_const_values) (refmut fnaddr_const_offsets) (refmut fnaddr_const_names))
   {flow: stmt}
     !kind : for
     !pat : fn_idx
@@ -2842,7 +2761,7 @@ pub {struct: LoweringResult}
           !continue
         {/then}
       {/flow: stmt}
-      @result (fcall lower_function bc_fn bc_module (ref const_offsets) target)
+      @result (fcall lower_function bc_fn bc_module (ref const_offsets) (ref module_fn_names) (ref int_const_offsets) (ref int_const_values) (ref fnaddr_const_offsets) (ref fnaddr_const_names) target)
       {flow: stmt}
         !kind : for
         !pat : mop_idx

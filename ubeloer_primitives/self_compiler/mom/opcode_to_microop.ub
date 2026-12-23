@@ -11,9 +11,9 @@
 pub {struct: OpcodeMapContext}
   @vreg_map_keys :: Vec<usize> :
   @vreg_map_vals :: Vec<PhysReg> :
-  @const_offsets :: HashMap<usize, usize> :
+  @const_offsets :: &HashMap<usize, usize> :
   @label_map :: HashMap<usize, usize> :
-  @fn_names :: HashMap<i64, String> :
+  @fn_names :: &HashMap<i64, String> :
   @current_microop_idx :: usize :
   @fuse_cmp :: Vec<i64> :
   @fuse_br_cc :: Vec<i64> :
