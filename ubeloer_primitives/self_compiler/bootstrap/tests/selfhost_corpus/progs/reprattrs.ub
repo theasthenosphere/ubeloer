@@ -1,0 +1,15 @@
+// #[repr(...)] attributes parse and are carried into the AST: C, packed and
+// align(N) structs still construct and access fields normally. (Layout
+// semantics beyond the ABI cell model are applied in later work.)
+#[repr(C)]
+struct S { a: u8, b: u32 }
+#[repr(packed)]
+struct P { a: u8, b: u64 }
+#[repr(align(32))]
+struct A { x: u8 }
+fn main() -> i32 {
+    let s = S { a: 1, b: 2 };
+    let p = P { a: 3, b: 4 };
+    let a = A { x: 5 };
+    if s.a == 1 && s.b == 2 && p.a == 3 && p.b == 4 && a.x == 5 { 42 } else { 1 }
+}

@@ -1227,6 +1227,8 @@ pub {struct: Parser}
   @wl_hoist :: Vec<Stmt> :
   @wl_depth :: usize :
   @wl_ctr :: i64 :
+  @pending_repr :: i32 :
+  @pending_align :: usize :
 {/struct: Parser}
 {fn: plit_ty_is_signed}
   {params}
@@ -1711,7 +1713,7 @@ pub {struct: Parser}
       @tokens :: Vec<Token> :
     {/params}
     @ret :: Parser :
-    ~result (new Parser tokens tokens pos 0 errors (fcall Vec::new) generic_depth 0 no_struct_literal false collect_string false wl_hoist (fcall Vec::new) wl_depth 0 wl_ctr 0)
+    ~result (new Parser tokens tokens pos 0 errors (fcall Vec::new) generic_depth 0 no_struct_literal false collect_string false wl_hoist (fcall Vec::new) wl_depth 0 wl_ctr 0 pending_repr 0 pending_align 0)
   {/fn: new}
   pub {fn: parse_crate}
     {params}
@@ -1736,6 +1738,10 @@ pub {struct: Parser}
           {arm}
             !pat : Err(e)
             {body}
+              !do : (mac eprintln "DBG parse-err pos={}" (field self pos))
+              !do : (mac eprintln "DBG ntok={}" (call (field self tokens) len))
+              !do : (mac eprintln "DBG ctx=[{}]" (field e context))
+              !do : (mac eprintln "DBG span-line={}" (field (field e span) line))
               {flow: stmt}
                 !kind : if
                 !cond : sigil_item
@@ -2145,11 +2151,118 @@ pub {struct: Parser}
       {/body}
     {/flow: result}
   {/fn: synchronize}
+  // Attributes are parsed at the top of parse_item itself: an intermediate
+  // wrapper call frame corrupted parser state (2026-12-23 bisect: wrapper
+  // removed -> structs parse; wrapper present -> the next item fails with a
+  // garbage ParseError).
+  // parse_repr_attr: `#[repr(C)]`, `#[repr(packed)]`, `#[repr(align(N))]` (or a
+  // comma list). Returns (mask, align): mask bit0 = C, bit1 = packed.
+  {fn: parse_repr_attr}
+    {params}
+      @self :: refmutself :
+    {/params}
+    @ret :: Result<(i32, usize), ParseError> :
+    !do : (try (call self expect (ref TokenKind::Hash) "attribute hash"))
+    !do : (try (call self expect (ref TokenKind::LBracket) "attribute open"))
+    @an (try (call self expect_ident "attribute name"))
+    {flow: not_repr}
+      !kind : if
+      !cond : (not (fcall pstr_eq (ref an) "repr"))
+      {then}
+        {flow: stmt}
+          !kind : while
+          !cond : (and (not (call self check (ref TokenKind::RBracket))) (not (call self at_eof)))
+          {body}
+            !do : (call self advance)
+          {/body}
+        {/flow: stmt}
+        !do : (try (call self expect (ref TokenKind::RBracket) "attribute close"))
+        !return : (fcall Ok (tuple 0 0))
+      {/then}
+    {/flow: not_repr}
+    !do : (try (call self expect (ref TokenKind::LParen) "repr args"))
+    @mask :: i32 : 0
+    @align :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (and (not (call self check (ref TokenKind::RParen))) (not (call self at_eof)))
+      {body}
+        @arg (try (call self expect_ident "repr argument"))
+        {flow: arg}
+          !kind : if
+          !cond : (fcall pstr_eq (ref arg) "C")
+          {then}
+            !set mask : (bitor mask 1)
+          {/then}
+          {else}
+            {flow: packed}
+              !kind : if
+              !cond : (fcall pstr_eq (ref arg) "packed")
+              {then}
+                !set mask : (bitor mask 2)
+              {/then}
+              {else}
+                {flow: aligned}
+                  !kind : if
+                  !cond : (fcall pstr_eq (ref arg) "align")
+                  {then}
+                    !do : (try (call self expect (ref TokenKind::LParen) "align args"))
+                    @av :: i128 : 0
+                    {flow: read_align}
+                      !kind : match
+                      !scrut : (ref (field (call self current) kind))
+                      {arm}
+                        !pat : TokenKind::IntLit(v, _suf)
+                        {body}
+                          !set av : v
+                          !do : (call self advance)
+                        {/body}
+                      {/arm}
+                      {arm}
+                        !pat : _
+                        {body}
+                        {/body}
+                      {/arm}
+                    {/flow: read_align}
+                    !do : (try (call self expect (ref TokenKind::RParen) "align close"))
+                    !set align : (cast av usize)
+                  {/then}
+                {/flow: aligned}
+              {/else}
+            {/flow: packed}
+          {/else}
+        {/flow: arg}
+        !do : (call self eat (ref TokenKind::Comma))
+      {/body}
+    {/flow: stmt}
+    !do : (try (call self expect (ref TokenKind::RParen) "repr close"))
+    !do : (try (call self expect (ref TokenKind::RBracket) "attribute close"))
+    ~result (fcall Ok (tuple mask align))
+  {/fn: parse_repr_attr}
   {fn: parse_item}
     {params}
       @self :: refmutself :
     {/params}
     @ret :: Result<Item, ParseError> :
+    // Leading `#[repr(...)]` attributes annotate the struct/union that follows.
+    // Reset first so an attribute never leaks from a previous item.
+    !set (field self pending_repr) : 0
+    !set (field self pending_align) : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (call self check (ref TokenKind::Hash))
+      {body}
+        @ri (try (call self parse_repr_attr))
+        !set (field self pending_repr) : (bitor (field self pending_repr) (field ri 0))
+        {flow: stmt}
+          !kind : if
+          !cond : (gt (field ri 1) (field self pending_align))
+          {then}
+            !set (field self pending_align) : (field ri 1)
+          {/then}
+        {/flow: stmt}
+      {/body}
+    {/flow: stmt}
     @start_span (call self current_span)
     @vis (call self parse_visibility)
     {flow: result}
@@ -4051,7 +4164,7 @@ pub {struct: Parser}
         ~result StructKind::Named
       {/else}
     {/flow: kind}
-    ~result (fcall Ok (fcall Item::Struct (new ItemStruct name name generics generics fields fields kind kind vis vis span (fcall Some span))))
+    ~result (fcall Ok (fcall Item::Struct (new ItemStruct name name generics generics fields fields kind kind vis vis span (fcall Some span) repr 0 repr_align 0)))
   {/fn: parse_struct_block}
   {fn: parse_const_block}
     {params}
@@ -6202,7 +6315,7 @@ pub {struct: Parser}
         @fields (try (call self parse_struct_fields))
         !do : (try (call self expect (ref TokenKind::RBrace) "struct body"))
         @end_span (call self current_span)
-        ~result (fcall Ok (fcall Item::Struct (new ItemStruct name name generics generics fields fields kind (if is_union StructKind::Union StructKind::Named) vis vis span (fcall Some (call self merge_spans (ref start_span) (ref end_span))))))
+        ~result (fcall Ok (fcall Item::Struct (new ItemStruct name name generics generics fields fields kind (if is_union StructKind::Union StructKind::Named) vis vis span (fcall Some (call self merge_spans (ref start_span) (ref end_span))) repr 0 repr_align 0)))
       {/then}
       {else}
         {flow: result}
@@ -6214,12 +6327,12 @@ pub {struct: Parser}
             !do : (try (call self expect (ref TokenKind::RParen) "tuple struct"))
             !do : (try (call self expect (ref TokenKind::Semicolon) "tuple struct"))
             @end_span (call self current_span)
-            ~result (fcall Ok (fcall Item::Struct (new ItemStruct name name generics generics fields fields kind StructKind::Tuple vis vis span (fcall Some (call self merge_spans (ref start_span) (ref end_span))))))
+            ~result (fcall Ok (fcall Item::Struct (new ItemStruct name name generics generics fields fields kind StructKind::Tuple vis vis span (fcall Some (call self merge_spans (ref start_span) (ref end_span))) repr 0 repr_align 0)))
           {/then}
           {else}
             !do : (try (call self expect (ref TokenKind::Semicolon) "unit struct"))
             @end_span (call self current_span)
-            ~result (fcall Ok (fcall Item::Struct (new ItemStruct name name generics generics fields (fcall Vec::new) kind StructKind::Unit vis vis span (fcall Some (call self merge_spans (ref start_span) (ref end_span))))))
+            ~result (fcall Ok (fcall Item::Struct (new ItemStruct name name generics generics fields (fcall Vec::new) kind StructKind::Unit vis vis span (fcall Some (call self merge_spans (ref start_span) (ref end_span))) repr 0 repr_align 0)))
           {/else}
         {/flow: result}
       {/else}

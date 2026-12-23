@@ -2394,6 +2394,8 @@ refusesplitany	127	strings	regression-twin		REFUSE control: str.split(d).any(pre
 
 refusestruct	46	strings	regression-twin		REFUSE control: struct Bag{v:Vec<Cell>,n:i32} has a DEFERRED Vec<struct> field -> fmt_expr_is_struct false -> all_ok rejects -> None. UPDATED: the refuse now renders the <UBELOER:UNPRINTABLE-FMT-ARG> sentinel instead of an empty String; the REFUSE assertion is unchanged -> 46
 
+reprattrs	42	types-traits	semantic		#[repr(C)] / #[repr(packed)] / #[repr(align(32))] parse into ItemStruct and fields stay accessible
+
 repro	198	types-traits	regression-twin		struct with String field, .body read via method and free fn
 
 repro2	198	types-traits	regression-twin		5-field struct .body read via method and free fn

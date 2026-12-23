@@ -935,7 +935,7 @@
       !set i : (add i 1)
     {/body}
   {/flow: stmt}
-  ~result (new ast::ItemStruct name (call (field s name) clone) generics (fcall mono_empty_generic) fields new_fields kind (fcall sm_clone_kind (ref (field s kind))) vis (new ast::Visibility is_pub (field (field s vis) is_pub) span None) span (call (field s span) clone))
+  ~result (new ast::ItemStruct name (call (field s name) clone) generics (fcall mono_empty_generic) fields new_fields kind (fcall sm_clone_kind (ref (field s kind))) vis (new ast::Visibility is_pub (field (field s vis) is_pub) span None) span (call (field s span) clone) repr (field s repr) repr_align (field s repr_align))
 {/fn: sm_monomorphize_struct}
 {fn: sm_clone_kind}
   {params}

@@ -242,6 +242,8 @@ pub {struct: ItemStruct}
   @kind :: StructKind :
   @vis :: Visibility :
   @span :: Option<Span> :
+  @repr :: i32 :
+  @repr_align :: usize :
 {/struct: ItemStruct}
 pub {enum: StructKind}
   @Unit :
