@@ -1,0 +1,5 @@
+#[repr(C)]
+struct First { next: Second }
+#[repr(C)]
+struct Second { next: First }
+fn main() -> i32 { size_of::<First>() as i32 }

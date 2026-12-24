@@ -81,6 +81,8 @@ pub {enum: PlaceElem}
   // Field at an explicit BYTE offset (declared layout: repr(C)/packed). The
   // numeric payload is a byte displacement, not a cell index.
   @FieldByte( usize, Option<Ty> ) :
+  // A declared-layout struct embedded by value. Size is in bytes.
+  @FieldInline( usize, usize, Option<Ty> ) :
   @Index( LocalId, usize, bool ) :
   @Subslice( LocalId, LocalId ) :
   @Deref :

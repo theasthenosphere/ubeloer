@@ -2597,6 +2597,39 @@ pub {struct: BytecodeLowerer}
     {/flow: stmt}
     !do : (call self emit (new Instruction opcode Opcode::Store operands (mac vec (cast base i64) (cast off i64) (cast src i64))))
   {/fn: emit_declared_field_store}
+  // Copy an embedded struct from its address-valued representation.
+  {fn: emit_inline_field_store}
+    {params}
+      @self :: refmutself :
+      @base :: usize :
+      @off :: usize :
+      @src :: usize :
+      @size :: usize :
+    {/params}
+    @dst_ptr (call self alloc_temp_reg)
+    @src_ptr (call self alloc_temp_reg)
+    @count (call self alloc_temp_reg)
+    @limit (call self alloc_temp_reg)
+    @one (call self alloc_temp_reg)
+    @byte (call self alloc_temp_reg)
+    @cond (call self alloc_temp_reg)
+    !do : (call self emit (new Instruction opcode Opcode::LeaField operands (mac vec (cast dst_ptr i64) (cast base i64) (cast off i64))))
+    !do : (call self emit (new Instruction opcode Opcode::Mov operands (mac vec (cast src_ptr i64) (cast src i64))))
+    !do : (call self emit (new Instruction opcode Opcode::Load operands (mac vec (cast count i64) 0)))
+    !do : (call self emit (new Instruction opcode Opcode::Load operands (mac vec (cast limit i64) (cast size i64))))
+    !do : (call self emit (new Instruction opcode Opcode::Load operands (mac vec (cast one i64) 1)))
+    @top (call (field (field self bc_fn) instructions) len)
+    !do : (call self emit (new Instruction opcode Opcode::Lt operands (mac vec (cast cond i64) (cast count i64) (cast limit i64))))
+    @exit (call self emit (new Instruction opcode Opcode::Jz operands (mac vec (cast cond i64) 0)))
+    !do : (call self emit (new Instruction opcode Opcode::LoadByteMem operands (mac vec (cast byte i64) (cast src_ptr i64))))
+    !do : (call self emit (new Instruction opcode Opcode::StoreByteMem operands (mac vec (cast dst_ptr i64) (cast byte i64))))
+    !do : (call self emit (new Instruction opcode Opcode::Add operands (mac vec (cast src_ptr i64) (cast src_ptr i64) (cast one i64))))
+    !do : (call self emit (new Instruction opcode Opcode::Add operands (mac vec (cast dst_ptr i64) (cast dst_ptr i64) (cast one i64))))
+    !do : (call self emit (new Instruction opcode Opcode::Add operands (mac vec (cast count i64) (cast count i64) (cast one i64))))
+    !do : (call self emit (new Instruction opcode Opcode::Jmp operands (mac vec (cast top i64))))
+    @end (call (field (field self bc_fn) instructions) len)
+    !set (index (field (index (field (field self bc_fn) instructions) exit) operands) 1) : (cast end i64)
+  {/fn: emit_inline_field_store}
   {fn: normalize_width}
     {params}
       @self :: refmutself :
@@ -3064,6 +3097,10 @@ pub {struct: BytecodeLowerer}
             {/body}
           {/arm}
           {arm}
+            !pat : PlaceElem::FieldInline(off, _size, _fty)
+            ~body : (call self emit (new Instruction opcode Opcode::LeaField operands (mac vec (cast dest i64) (cast current_reg i64) (cast (deref off) i64))))
+          {/arm}
+          {arm}
             !pat : PlaceElem::Index(idx_local, elem_size, trusted)
             {body}
               @idx_reg (call self value_reg_for_local (deref idx_local))
@@ -3252,6 +3289,10 @@ pub {struct: BytecodeLowerer}
             {/body}
           {/arm}
           {arm}
+            !pat : PlaceElem::FieldInline(off, _size, _fty)
+            ~body : (call self emit (new Instruction opcode Opcode::LeaField operands (mac vec (cast dest i64) (cast current_reg i64) (cast (deref off) i64))))
+          {/arm}
+          {arm}
             !pat : PlaceElem::Index(idx_local, elem_size, trusted)
             {body}
               @idx_reg (call self value_reg_for_local (deref idx_local))
@@ -3348,6 +3389,13 @@ pub {struct: BytecodeLowerer}
             {/body}
           {/arm}
           {arm}
+            !pat : PlaceElem::FieldInline(off, size, _fty)
+            {body}
+              !do : (call self emit_inline_field_store base_reg (deref off) src_reg (deref size))
+              !return
+            {/body}
+          {/arm}
+          {arm}
             !pat : PlaceElem::Deref
             {body}
               {flow: stmt}
@@ -3391,6 +3439,10 @@ pub {struct: BytecodeLowerer}
             ~body : (call self emit_declared_field_load dest current_reg (deref off) (ref fty))
           {/arm}
           {arm}
+            !pat : PlaceElem::FieldInline(off, _size, _fty)
+            ~body : (call self emit (new Instruction opcode Opcode::LeaField operands (mac vec (cast dest i64) (cast current_reg i64) (cast (deref off) i64))))
+          {/arm}
+          {arm}
             !pat : _
             ~body : (call self emit (new Instruction opcode Opcode::Mov operands (mac vec (cast dest i64) (cast current_reg i64))))
           {/arm}
@@ -3412,6 +3464,10 @@ pub {struct: BytecodeLowerer}
         {body}
           !do : (call self emit_declared_field_store current_reg (deref off) src_reg (ref fty))
         {/body}
+      {/arm}
+      {arm}
+        !pat : PlaceElem::FieldInline(off, size, _fty)
+        ~body : (call self emit_inline_field_store current_reg (deref off) src_reg (deref size))
       {/arm}
       {arm}
         !pat : PlaceElem::Index(idx_local, elem_size, _trusted)

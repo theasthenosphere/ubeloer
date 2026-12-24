@@ -1,0 +1,21 @@
+// Declared nested structs are embedded by value, including packed parents.
+#[repr(C)]
+struct Inner { x: u8, y: u32, z: u64 }
+#[repr(C)]
+struct Outer { a: u8, b: Inner, c: u8 }
+#[repr(packed)]
+struct Packed { a: u8, b: Inner, c: u8 }
+fn main() -> i32 {
+    if size_of::<Inner>() != 16 || align_of::<Inner>() != 8 { return 1; }
+    if size_of::<Outer>() != 32 || align_of::<Outer>() != 8 || offset_of::<Outer>("b") != 8 || offset_of::<Outer>("c") != 24 { return 2; }
+    if size_of::<Packed>() != 18 || align_of::<Packed>() != 1 || offset_of::<Packed>("b") != 1 || offset_of::<Packed>("c") != 17 { return 3; }
+    let mut p = Packed { a: 11, b: Inner { x: 22, y: 123456, z: 987654 }, c: 33 };
+    if p.a != 11 || p.b.x != 22 || p.b.y != 123456 || p.b.z != 987654 || p.c != 33 { return 4; }
+    let mut other = Inner { x: 44, y: 3000000000, z: 123 };
+    p.b = other;
+    other.y = 777;
+    p.b.z = 456;
+    if p.a != 11 || p.b.x != 44 || p.b.y != 3000000000 || p.b.z != 456 || p.c != 33 || other.y != 777 { return 5; }
+    let o = Outer { a: 1, b: other, c: 2 };
+    if o.a == 1 && o.b.y == 777 && o.c == 2 { 42 } else { 6 }
+}
