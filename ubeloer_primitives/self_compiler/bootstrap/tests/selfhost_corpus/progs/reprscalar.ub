@@ -1,0 +1,108 @@
+// Declared scalar widths, signed extension, and adjacent-field preservation.
+#[repr(C)]
+struct CI16 { a: u8, b: i16, c: u8 }
+#[repr(packed)]
+struct PackedI16 { a: u8, b: i16, c: u8 }
+#[repr(C)]
+struct CU16 { a: u8, b: u16, c: u8 }
+#[repr(packed)]
+struct PackedU16 { a: u8, b: u16, c: u8 }
+#[repr(C)]
+struct CI32 { a: u8, b: i32, c: u8 }
+#[repr(packed)]
+struct PackedI32 { a: u8, b: i32, c: u8 }
+#[repr(C)]
+struct CU32 { a: u8, b: u32, c: u8 }
+#[repr(packed)]
+struct PackedU32 { a: u8, b: u32, c: u8 }
+fn main() -> i32 {
+    let mut ci16 = CI16 { a: 17, b: -1234, c: 29 };
+    if ci16.b != -1234 { return 1; }
+    ci16.b = -2345;
+    if ci16.a != 17 || ci16.b != -2345 || ci16.c != 29 { return 2; }
+    ci16.a = 41;
+    ci16.c = 53;
+    if ci16.a != 41 || ci16.b != -2345 || ci16.c != 53 { return 3; }
+    let mut packedi16 = PackedI16 { a: 17, b: -1234, c: 29 };
+    if packedi16.b != -1234 { return 1; }
+    packedi16.b = -2345;
+    if packedi16.a != 17 || packedi16.b != -2345 || packedi16.c != 29 { return 2; }
+    packedi16.a = 41;
+    packedi16.c = 53;
+    if packedi16.a != 41 || packedi16.b != -2345 || packedi16.c != 53 { return 3; }
+    let mut cu16 = CU16 { a: 17, b: 50000, c: 29 };
+    if cu16.b != 50000 { return 1; }
+    cu16.b = 60000;
+    if cu16.a != 17 || cu16.b != 60000 || cu16.c != 29 { return 2; }
+    cu16.a = 41;
+    cu16.c = 53;
+    if cu16.a != 41 || cu16.b != 60000 || cu16.c != 53 { return 3; }
+    let mut packedu16 = PackedU16 { a: 17, b: 50000, c: 29 };
+    if packedu16.b != 50000 { return 1; }
+    packedu16.b = 60000;
+    if packedu16.a != 17 || packedu16.b != 60000 || packedu16.c != 29 { return 2; }
+    packedu16.a = 41;
+    packedu16.c = 53;
+    if packedu16.a != 41 || packedu16.b != 60000 || packedu16.c != 53 { return 3; }
+    let mut ci32 = CI32 { a: 17, b: -123456, c: 29 };
+    if ci32.b != -123456 { return 1; }
+    ci32.b = -234567;
+    if ci32.a != 17 || ci32.b != -234567 || ci32.c != 29 { return 2; }
+    ci32.a = 41;
+    ci32.c = 53;
+    if ci32.a != 41 || ci32.b != -234567 || ci32.c != 53 { return 3; }
+    let mut packedi32 = PackedI32 { a: 17, b: -123456, c: 29 };
+    if packedi32.b != -123456 { return 1; }
+    packedi32.b = -234567;
+    if packedi32.a != 17 || packedi32.b != -234567 || packedi32.c != 29 { return 2; }
+    packedi32.a = 41;
+    packedi32.c = 53;
+    if packedi32.a != 41 || packedi32.b != -234567 || packedi32.c != 53 { return 3; }
+    let mut cu32 = CU32 { a: 17, b: 3000000000, c: 29 };
+    if cu32.b != 3000000000 { return 1; }
+    cu32.b = 4000000000;
+    if cu32.a != 17 || cu32.b != 4000000000 || cu32.c != 29 { return 2; }
+    cu32.a = 41;
+    cu32.c = 53;
+    if cu32.a != 41 || cu32.b != 4000000000 || cu32.c != 53 { return 3; }
+    let mut packedu32 = PackedU32 { a: 17, b: 3000000000, c: 29 };
+    if packedu32.b != 3000000000 { return 1; }
+    packedu32.b = 4000000000;
+    if packedu32.a != 17 || packedu32.b != 4000000000 || packedu32.c != 29 { return 2; }
+    packedu32.a = 41;
+    packedu32.c = 53;
+    if packedu32.a != 41 || packedu32.b != 4000000000 || packedu32.c != 53 { return 3; }
+    let layout_ok = offset_of::<CI16>("b") == 2
+        && offset_of::<CI16>("c") == 4
+        && size_of::<CI16>() == 6
+        && align_of::<CI16>() == 2
+        && offset_of::<PackedI16>("b") == 1
+        && offset_of::<PackedI16>("c") == 3
+        && size_of::<PackedI16>() == 4
+        && align_of::<PackedI16>() == 1
+        && offset_of::<CU16>("b") == 2
+        && offset_of::<CU16>("c") == 4
+        && size_of::<CU16>() == 6
+        && align_of::<CU16>() == 2
+        && offset_of::<PackedU16>("b") == 1
+        && offset_of::<PackedU16>("c") == 3
+        && size_of::<PackedU16>() == 4
+        && align_of::<PackedU16>() == 1
+        && offset_of::<CI32>("b") == 4
+        && offset_of::<CI32>("c") == 8
+        && size_of::<CI32>() == 12
+        && align_of::<CI32>() == 4
+        && offset_of::<PackedI32>("b") == 1
+        && offset_of::<PackedI32>("c") == 5
+        && size_of::<PackedI32>() == 6
+        && align_of::<PackedI32>() == 1
+        && offset_of::<CU32>("b") == 4
+        && offset_of::<CU32>("c") == 8
+        && size_of::<CU32>() == 12
+        && align_of::<CU32>() == 4
+        && offset_of::<PackedU32>("b") == 1
+        && offset_of::<PackedU32>("c") == 5
+        && size_of::<PackedU32>() == 6
+        && align_of::<PackedU32>() == 1;
+    if layout_ok { 42 } else { 4 }
+}

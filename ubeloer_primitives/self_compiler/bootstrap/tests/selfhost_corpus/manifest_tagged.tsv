@@ -3184,3 +3184,5 @@ reprcpattern	42	types-traits	semantic		Struct pattern binding and literal-field 
 reprpackedi8	42	memory	regression-twin		Declared i8 fields access one byte with sign extension and no neighbor clobber
 unionreprc	42	types-traits	semantic		repr(C) union keeps one shared cell for mixed-width fields, init, assignment, size/align/offset
 externcfn	42	ffi	semantic		extern "C" fn with body lowers as normal function (forward ref + call)
+
+reprscalar	42	types-traits	regression-twin		Declared scalar widths and packed neighbor preservation

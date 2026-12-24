@@ -35894,8 +35894,8 @@ pub {struct: FnLowerer}
 {/fn: ast_is_zero_literal}
 // ---------------------------------------------------------------------------
 // Declared-layout helpers (#[repr(C)] / #[repr(packed)] / #[repr(align(N))]).
-// Field slots follow the ABI's element widths: u8/i8 are byte elements, every
-// other type is one 8-byte cell (aggregates are boxed pointers). repr(C) packs
+// Declared scalar fields use their natural widths; other types retain an
+// 8-byte cell (aggregates are boxed pointers). repr(C) packs
 // byte runs and aligns the rest; repr(packed) removes padding entirely;
 // repr(align(N)) raises the struct alignment.
 // ---------------------------------------------------------------------------
@@ -35930,6 +35930,22 @@ pub {struct: FnLowerer}
     {arm}
       !pat : Ty::Int(IntTy::I8)
       ~body : 1
+    {/arm}
+    {arm}
+      !pat : Ty::UInt(UIntTy::U16)
+      ~body : 2
+    {/arm}
+    {arm}
+      !pat : Ty::Int(IntTy::I16)
+      ~body : 2
+    {/arm}
+    {arm}
+      !pat : Ty::UInt(UIntTy::U32)
+      ~body : 4
+    {/arm}
+    {arm}
+      !pat : Ty::Int(IntTy::I32)
+      ~body : 4
     {/arm}
     {arm}
       !pat : _
