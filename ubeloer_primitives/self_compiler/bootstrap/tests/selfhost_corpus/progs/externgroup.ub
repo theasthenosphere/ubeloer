@@ -1,0 +1,18 @@
+// Conventional extern blocks expand into individual declarations.
+extern "C" {}
+extern "C" {
+    fn foreign_add(a: i32, b: i32) -> i32;
+    static foreign_count: i64;
+    static mut foreign_flag: u8;
+}
+mod nested {
+    pub extern "C" {
+        fn nested_foreign() -> i32;
+        fn nested_other(x: i64) -> i64;
+    }
+    pub fn answer() -> i32 { 40 }
+}
+fn main() -> i32 {
+    extern "C" { fn local_foreign() -> i32; }
+    nested::answer() + 2
+}

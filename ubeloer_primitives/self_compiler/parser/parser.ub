@@ -1730,10 +1730,10 @@ pub {struct: Parser}
         @sigil_item (or (call self check (ref TokenKind::LBrace)) (and (call self check (ref TokenKind::Pub)) (fcall discriminant_eq (ref (field (call self peek_at 1) kind)) (ref TokenKind::LBrace))))
         {flow: result}
           !kind : match
-          !scrut : (call self parse_item)
+          !scrut : (call self parse_item_list_entry (refmut items))
           {arm}
-            !pat : Ok(item)
-            ~body : (call items push item)
+            !pat : Ok(_)
+            ~body : (tuple)
           {/arm}
           {arm}
             !pat : Err(e)
@@ -6505,7 +6505,7 @@ pub {struct: Parser}
       !kind : while
       !cond : (and (not (call self check (ref TokenKind::RBrace))) (not (call self at_eof)))
       {body}
-        !do : (call items push (try (call self parse_item)))
+        !do : (try (call self parse_item_list_entry (refmut items)))
       {/body}
     {/flow: stmt}
     !do : (try (call self expect (ref TokenKind::RBrace) "trait body"))
@@ -6529,7 +6529,7 @@ pub {struct: Parser}
       !kind : while
       !cond : (and (not (call self check (ref TokenKind::RBrace))) (not (call self at_eof)))
       {body}
-        !do : (call items push (try (call self parse_item)))
+        !do : (try (call self parse_item_list_entry (refmut items)))
       {/body}
     {/flow: stmt}
     !do : (try (call self expect (ref TokenKind::RBrace) "impl body"))
@@ -6555,7 +6555,7 @@ pub {struct: Parser}
           !kind : while
           !cond : (and (not (call self check (ref TokenKind::RBrace))) (not (call self at_eof)))
           {body}
-            !do : (call items push (try (call self parse_item)))
+            !do : (try (call self parse_item_list_entry (refmut items)))
           {/body}
         {/flow: stmt}
         !do : (try (call self expect (ref TokenKind::RBrace) "module body"))
@@ -6797,6 +6797,74 @@ pub {struct: Parser}
     @end_span (call self current_span)
     ~result (fcall Ok (fcall Item::Type (new ItemType name name generics generics ty ty vis vis span (fcall Some (call self merge_spans (ref start_span) (ref end_span))))))
   {/fn: parse_type_alias}
+  // A conventional extern block expands into ordinary extern items in the
+  // surrounding scope. This also permits an empty block.
+  {fn: is_extern_group}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: bool :
+    @skip :: usize : (if (call self check (ref TokenKind::Pub)) 1 0)
+    {flow: stmt}
+      !kind : if
+      !cond : (not (fcall discriminant_eq (ref (field (call self peek_at skip) kind)) (ref TokenKind::Extern)))
+      {then}
+        !return : false
+      {/then}
+    {/flow: stmt}
+    @has_abi :: bool : (match (ref (field (call self peek_at (add skip 1)) kind)) (arm TokenKind::StringLit(_) true) (arm _ false))
+    ~result (and has_abi (fcall discriminant_eq (ref (field (call self peek_at (add skip 2)) kind)) (ref TokenKind::LBrace)))
+  {/fn: is_extern_group}
+  {fn: parse_item_list_entry}
+    {params}
+      @self :: refmutself :
+      @items :: &mut Vec<Item> :
+    {/params}
+    @ret :: Result<(), ParseError> :
+    {flow: stmt}
+      !kind : if
+      !cond : (call self is_extern_group)
+      {then}
+        !do : (try (call self parse_extern_group items))
+        !return : (fcall Ok (tuple))
+      {/then}
+    {/flow: stmt}
+    !do : (call items push (try (call self parse_item)))
+    ~result (fcall Ok (tuple))
+  {/fn: parse_item_list_entry}
+  {fn: parse_extern_group}
+    {params}
+      @self :: refmutself :
+      @items :: &mut Vec<Item> :
+    {/params}
+    @ret :: Result<(), ParseError> :
+    @outer_vis (call self parse_visibility)
+    !do : (try (call self expect (ref TokenKind::Extern) "extern group"))
+    @abi :: String : (match (ref (field (call self current) kind)) (arm TokenKind::StringLit(s) (call s clone)) (arm _ (fcall String::new)))
+    !do : (call self advance)
+    !do : (try (call self expect (ref TokenKind::LBrace) "extern group open"))
+    {flow: stmt}
+      !kind : while
+      !cond : (and (not (call self check (ref TokenKind::RBrace))) (not (call self at_eof)))
+      {body}
+        @start_span (call self current_span)
+        @inner_vis (call self parse_visibility)
+        @vis (if (field inner_vis is_pub) inner_vis (call outer_vis clone))
+        {flow: item}
+          !kind : if
+          !cond : (call self check (ref TokenKind::Fn))
+          {then}
+            !do : (call items push (try (call self parse_extern_fn vis start_span (call abi clone))))
+          {/then}
+          {else}
+            !do : (call items push (try (call self parse_extern_static vis start_span (call abi clone))))
+          {/else}
+        {/flow: item}
+      {/body}
+    {/flow: stmt}
+    !do : (try (call self expect (ref TokenKind::RBrace) "extern group close"))
+    ~result (fcall Ok (tuple))
+  {/fn: parse_extern_group}
   {fn: parse_extern}
     {params}
       @self :: refmutself :
@@ -7803,6 +7871,44 @@ pub {struct: Parser}
       !kind : while
       !cond : (and (not (call self check (ref TokenKind::RBrace))) (not (call self at_eof)))
       {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (call self is_extern_group)
+          {then}
+            @group_items (fcall Vec::new)
+            !do : (try (call self parse_extern_group (refmut group_items)))
+            @ordered (fcall Vec::new)
+            {flow: reverse}
+              !kind : while
+              !cond : (gt (call group_items len) 0)
+              {body}
+                {flow: stmt}
+                  !kind : iflet
+                  !pat : Some(item)
+                  !scrut : (call group_items pop)
+                  {then}
+                    !do : (call ordered push item)
+                  {/then}
+                {/flow: stmt}
+              {/body}
+            {/flow: reverse}
+            {flow: append}
+              !kind : while
+              !cond : (gt (call ordered len) 0)
+              {body}
+                {flow: stmt}
+                  !kind : iflet
+                  !pat : Some(item)
+                  !scrut : (call ordered pop)
+                  {then}
+                    !do : (call stmts push (fcall Stmt::Item (fcall Box::new item)))
+                  {/then}
+                {/flow: stmt}
+              {/body}
+            {/flow: append}
+            !continue
+          {/then}
+        {/flow: stmt}
         @wl_mark :: usize : (call (field self wl_hoist) len)
         {flow: result}
           !kind : match

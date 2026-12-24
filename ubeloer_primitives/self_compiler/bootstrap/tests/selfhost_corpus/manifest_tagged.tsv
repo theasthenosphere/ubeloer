@@ -3186,3 +3186,5 @@ unionreprc	42	types-traits	semantic		repr(C) union keeps one shared cell for mix
 externcfn	42	ffi	semantic		extern "C" fn with body lowers as normal function (forward ref + call)
 
 reprscalar	42	types-traits	regression-twin		Declared scalar widths and packed neighbor preservation
+
+externgroup	42	ffi	semantic		Conventional extern blocks expand multiple functions and statics in scope
