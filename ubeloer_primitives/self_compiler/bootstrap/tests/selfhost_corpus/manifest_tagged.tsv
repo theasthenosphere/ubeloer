@@ -748,7 +748,6 @@ clcap4	13	closures	regression-twin		closure multi-capture of two enclosing Copy 
 
 clcap5	20	closures	semantic	EMPTY	closure capturing three enclosing Copy scalars a,b,c summed
 
-clcap6	101	closures	regression-twin		capturing closure passed as fn-arg escapes to loud panic trap not SIGSEGV
 
 clcap7	6	closures	regression-twin		non-capturing closure fn-arg not caught by capturing-escape trap
 
@@ -770,7 +769,6 @@ cloop_sigil	42	control-flow	tri-representational		pure-sigil loop with break car
 
 closlitok	6	closures	regression-twin		non-capturing closure LITERAL arg apply(|x| x+1,5) NOT caught by capturing-literal trap; lowers to real fn-ptr and computes 5+1=6; literal-arg sibling of clcap7
 
-closlittrap	101	closures	regression-twin		capturing closure LITERAL arg apply(|x| x+k,5) loud-traps (101) not silent SIGSEGV (139); literal-arg sibling of clcap6, closes the by-name guard's literal gap
 
 closurecap	42	closures	semantic	EMPTY	closure capturing outer let binding by environment
 
@@ -3185,3 +3183,4 @@ reprpackedstore	42	memory	regression-twin		Packed u8 fields store/load one byte 
 reprcpattern	42	types-traits	semantic		Struct pattern binding and literal-field match on compact declared-layout structs
 reprpackedi8	42	memory	regression-twin		Declared i8 fields access one byte with sign extension and no neighbor clobber
 unionreprc	42	types-traits	semantic		repr(C) union keeps one shared cell for mixed-width fields, init, assignment, size/align/offset
+externcfn	42	ffi	semantic		extern "C" fn with body lowers as normal function (forward ref + call)

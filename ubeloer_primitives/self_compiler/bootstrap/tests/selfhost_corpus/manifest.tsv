@@ -748,7 +748,6 @@ clcap4	13
 
 clcap5	20
 
-clcap6	101
 
 clcap7	6
 
@@ -770,7 +769,6 @@ cloop_sigil	42
 
 closlitok	6
 
-closlittrap	101
 
 closurecap	42
 
@@ -3187,3 +3185,5 @@ reprcpattern	42
 reprpackedi8	42
 
 unionreprc	42
+
+externcfn	42

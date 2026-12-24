@@ -1,0 +1,7 @@
+// extern "C" fn with a body is lowered as a normal function definition.
+// Forward reference and direct call must both resolve.
+extern "C" fn add(a: i32, b: i32) -> i32 { a + b }
+fn main() -> i32 {
+    let x = add(20, 22);
+    if x == 42 { 42 } else { 0 }
+}

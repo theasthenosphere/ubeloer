@@ -7387,9 +7387,8 @@ pub {struct: FnLowerer}
           !kind : if
           !cond : (ge __capci 0)
           {then}
-            @__capt (call self new_temp (fcall Ty::Path (call "usize" to_string) (new GenericArgs args (fcall Vec::new))))
-            !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local __capt projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Constant (fcall Const::Unevaluated (fcall String::from "__panic_oob"))))))
-            !do : (call arg_ops push (fcall Operand::Copy (new Place local __capt projection (fcall Vec::new))))
+            !do : (mac eprintln "ubeloer: error[E0308]: capturing closure cannot be returned or converted to fn pointer")
+            !do : (fcall exit_group 73)
           {/then}
           {else}
             @__ap (call self lower_expr (ref (index args __sai)))
@@ -38564,8 +38563,20 @@ pub {fn: lower_crate}
       ~body : None
     {/arm}
     {arm}
-      !pat : ast::Item::ExternFn(_)
-      ~body : None
+      !pat : ast::Item::ExternFn(data)
+      {body}
+        {flow: result}
+          !kind : if
+          !cond : (call (field data body) is_some)
+          {then}
+            @synth :: ast::ItemFn : (new ast::ItemFn name (call (field data name) clone) generics (new ast::Generic type_params (fcall Vec::new) lifetime_params (fcall Vec::new) const_params (fcall Vec::new) where_predicates (fcall Vec::new) span None) params (call (field data params) clone) ret_type (call (field data ret_type) clone) body (call (field data body) clone) vis (call (field data vis) clone) is_async false span (call (field data span) clone))
+            ~result (fcall Some (fcall MirItem::Fn (fcall lower_fn_item (ref synth) ctx (ref empty_self) out)))
+          {/then}
+          {else}
+            ~result None
+          {/else}
+        {/flow: result}
+      {/body}
     {/arm}
     {arm}
       !pat : ast::Item::ExternStatic(_)
