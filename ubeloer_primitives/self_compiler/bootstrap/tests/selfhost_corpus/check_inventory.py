@@ -12,6 +12,7 @@ FAMILIES = frozenset({
     'collections',
     'control-flow',
     'errors',
+    'ffi',
     'floats',
     'format',
     'generics',
