@@ -4164,7 +4164,7 @@ pub {struct: Parser}
         ~result StructKind::Named
       {/else}
     {/flow: kind}
-    ~result (fcall Ok (fcall Item::Struct (new ItemStruct name name generics generics fields fields kind kind vis vis span (fcall Some span) repr 0 repr_align 0)))
+    ~result (fcall Ok (fcall Item::Struct (new ItemStruct name name generics generics fields fields kind kind vis vis span (fcall Some span) repr (field self pending_repr) repr_align (field self pending_align))))
   {/fn: parse_struct_block}
   {fn: parse_const_block}
     {params}
@@ -6315,7 +6315,7 @@ pub {struct: Parser}
         @fields (try (call self parse_struct_fields))
         !do : (try (call self expect (ref TokenKind::RBrace) "struct body"))
         @end_span (call self current_span)
-        ~result (fcall Ok (fcall Item::Struct (new ItemStruct name name generics generics fields fields kind (if is_union StructKind::Union StructKind::Named) vis vis span (fcall Some (call self merge_spans (ref start_span) (ref end_span))) repr 0 repr_align 0)))
+        ~result (fcall Ok (fcall Item::Struct (new ItemStruct name name generics generics fields fields kind (if is_union StructKind::Union StructKind::Named) vis vis span (fcall Some (call self merge_spans (ref start_span) (ref end_span))) repr (field self pending_repr) repr_align (field self pending_align))))
       {/then}
       {else}
         {flow: result}
@@ -6327,12 +6327,12 @@ pub {struct: Parser}
             !do : (try (call self expect (ref TokenKind::RParen) "tuple struct"))
             !do : (try (call self expect (ref TokenKind::Semicolon) "tuple struct"))
             @end_span (call self current_span)
-            ~result (fcall Ok (fcall Item::Struct (new ItemStruct name name generics generics fields fields kind StructKind::Tuple vis vis span (fcall Some (call self merge_spans (ref start_span) (ref end_span))) repr 0 repr_align 0)))
+            ~result (fcall Ok (fcall Item::Struct (new ItemStruct name name generics generics fields fields kind StructKind::Tuple vis vis span (fcall Some (call self merge_spans (ref start_span) (ref end_span))) repr (field self pending_repr) repr_align (field self pending_align))))
           {/then}
           {else}
             !do : (try (call self expect (ref TokenKind::Semicolon) "unit struct"))
             @end_span (call self current_span)
-            ~result (fcall Ok (fcall Item::Struct (new ItemStruct name name generics generics fields (fcall Vec::new) kind StructKind::Unit vis vis span (fcall Some (call self merge_spans (ref start_span) (ref end_span))) repr 0 repr_align 0)))
+            ~result (fcall Ok (fcall Item::Struct (new ItemStruct name name generics generics fields (fcall Vec::new) kind StructKind::Unit vis vis span (fcall Some (call self merge_spans (ref start_span) (ref end_span))) repr (field self pending_repr) repr_align (field self pending_align))))
           {/else}
         {/flow: result}
       {/else}

@@ -2992,6 +2992,29 @@ pub {struct: BytecodeLowerer}
             {/body}
           {/arm}
           {arm}
+            !pat : PlaceElem::FieldByte(off, fty)
+            {body}
+              @boff (deref off)
+              {flow: result}
+                !kind : if
+                !cond : (match (ref fty) (arm Some(t) (fcall is_byte_ty t)) (arm None false))
+                {then}
+                  !do : (call self emit (new Instruction opcode Opcode::LoadByteMem operands (mac vec (cast dest i64) (cast current_reg i64) (cast boff i64))))
+                  {flow: sext}
+                    !kind : if
+                    !cond : (match (ref fty) (arm Some(t) (fcall ty_is_signed_int t)) (arm None false))
+                    {then}
+                      !do : (call self normalize_width dest 8 true)
+                    {/then}
+                  {/flow: sext}
+                {/then}
+                {else}
+                  !do : (call self emit (new Instruction opcode Opcode::LoadMem operands (mac vec (cast dest i64) (cast current_reg i64) (cast boff i64))))
+                {/else}
+              {/flow: result}
+            {/body}
+          {/arm}
+          {arm}
             !pat : PlaceElem::Index(idx_local, elem_size, trusted)
             {body}
               @idx_reg (call self value_reg_for_local (deref idx_local))
@@ -3143,6 +3166,43 @@ pub {struct: BytecodeLowerer}
             {/body}
           {/arm}
           {arm}
+            !pat : PlaceElem::FieldByte(off, fty)
+            {body}
+              @boff (deref off)
+              {flow: result}
+                !kind : if
+                !cond : is_last
+                {then}
+                  {flow: fb_scalar}
+                    !kind : match
+                    !scrut : fty
+                    {arm}
+                      !pat : Some(t)
+                      ~body : (fcall is_homed_scalar_ty t)
+                    {/arm}
+                    {arm}
+                      !pat : None
+                      ~body : false
+                    {/arm}
+                  {/flow: fb_scalar}
+                  {flow: result}
+                    !kind : if
+                    !cond : fb_scalar
+                    {then}
+                      !do : (call self emit (new Instruction opcode Opcode::LeaField operands (mac vec (cast dest i64) (cast current_reg i64) (cast boff i64))))
+                    {/then}
+                    {else}
+                      !do : (call self emit (new Instruction opcode Opcode::LoadMem operands (mac vec (cast dest i64) (cast current_reg i64) (cast boff i64))))
+                    {/else}
+                  {/flow: result}
+                {/then}
+                {else}
+                  !do : (call self emit (new Instruction opcode Opcode::LoadMem operands (mac vec (cast dest i64) (cast current_reg i64) (cast boff i64))))
+                {/else}
+              {/flow: result}
+            {/body}
+          {/arm}
+          {arm}
             !pat : PlaceElem::Index(idx_local, elem_size, trusted)
             {body}
               @idx_reg (call self value_reg_for_local (deref idx_local))
@@ -3232,6 +3292,23 @@ pub {struct: BytecodeLowerer}
             {/body}
           {/arm}
           {arm}
+            !pat : PlaceElem::FieldByte(off, fty)
+            {body}
+              @boff (deref off)
+              {flow: stmt}
+                !kind : if
+                !cond : (match (ref fty) (arm Some(t) (fcall is_byte_ty t)) (arm None false))
+                {then}
+                  !do : (call self emit (new Instruction opcode Opcode::StoreByteMem operands (mac vec (cast base_reg i64) (cast src_reg i64) (cast boff i64))))
+                {/then}
+                {else}
+                  !do : (call self emit (new Instruction opcode Opcode::Store operands (mac vec (cast base_reg i64) (cast boff i64) (cast src_reg i64))))
+                {/else}
+              {/flow: stmt}
+              !return
+            {/body}
+          {/arm}
+          {arm}
             !pat : PlaceElem::Deref
             {body}
               {flow: stmt}
@@ -3264,15 +3341,20 @@ pub {struct: BytecodeLowerer}
       {body}
         @dest (call self alloc_temp_reg)
         {flow: stmt}
-          !kind : iflet
-          !pat : PlaceElem::Field(idx, _ty)
+          !kind : match
           !scrut : (ref (index (field place projection) i))
-          {then}
-            !do : (call self emit (new Instruction opcode Opcode::LoadMem operands (mac vec (cast dest i64) (cast current_reg i64) (cast (mul (deref idx) 8) i64))))
-          {/then}
-          {else}
-            !do : (call self emit (new Instruction opcode Opcode::Mov operands (mac vec (cast dest i64) (cast current_reg i64))))
-          {/else}
+          {arm}
+            !pat : PlaceElem::Field(idx, _ty)
+            ~body : (call self emit (new Instruction opcode Opcode::LoadMem operands (mac vec (cast dest i64) (cast current_reg i64) (cast (mul (deref idx) 8) i64))))
+          {/arm}
+          {arm}
+            !pat : PlaceElem::FieldByte(off, _ty)
+            ~body : (call self emit (new Instruction opcode Opcode::LoadMem operands (mac vec (cast dest i64) (cast current_reg i64) (cast (deref off) i64))))
+          {/arm}
+          {arm}
+            !pat : _
+            ~body : (call self emit (new Instruction opcode Opcode::Mov operands (mac vec (cast dest i64) (cast current_reg i64))))
+          {/arm}
         {/flow: stmt}
         !set current_reg : dest
       {/body}
@@ -3284,6 +3366,22 @@ pub {struct: BytecodeLowerer}
         !pat : PlaceElem::Field(idx, _ty)
         {body}
           !do : (call self emit (new Instruction opcode Opcode::Store operands (mac vec (cast current_reg i64) (cast (mul (deref idx) 8) i64) (cast src_reg i64))))
+        {/body}
+      {/arm}
+      {arm}
+        !pat : PlaceElem::FieldByte(off, fty)
+        {body}
+          @boff (deref off)
+          {flow: stmt}
+            !kind : if
+            !cond : (match (ref fty) (arm Some(t) (fcall is_byte_ty t)) (arm None false))
+            {then}
+              !do : (call self emit (new Instruction opcode Opcode::StoreByteMem operands (mac vec (cast current_reg i64) (cast src_reg i64) (cast boff i64))))
+            {/then}
+            {else}
+              !do : (call self emit (new Instruction opcode Opcode::Store operands (mac vec (cast current_reg i64) (cast boff i64) (cast src_reg i64))))
+            {/else}
+          {/flow: stmt}
         {/body}
       {/arm}
       {arm}
@@ -3586,6 +3684,35 @@ pub {struct: BytecodeLowerer}
     {/arm}
   {/flow: result}
 {/fn: is_u8_ty}
+{fn: is_byte_ty}
+  {params}
+    @ty :: &Ty :
+  {/params}
+  @ret :: bool :
+  {flow: stmt}
+    !kind : if
+    !cond : (lt (cast (cast ty *const Ty) usize) 4096)
+    {then}
+      !return : false
+    {/then}
+  {/flow: stmt}
+  {flow: result}
+    !kind : match
+    !scrut : ty
+    {arm}
+      !pat : Ty::UInt(UIntTy::U8)
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : Ty::Int(IntTy::I8)
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : false
+    {/arm}
+  {/flow: result}
+{/fn: is_byte_ty}
 {fn: is_unsigned_int_ty}
   {params}
     @ty :: &Ty :

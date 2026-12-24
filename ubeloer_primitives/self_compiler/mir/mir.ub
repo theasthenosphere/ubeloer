@@ -78,6 +78,9 @@ pub {type: BasicBlockId}
 {/type: BasicBlockId}
 pub {enum: PlaceElem}
   @Field( usize, Option<Ty> ) :
+  // Field at an explicit BYTE offset (declared layout: repr(C)/packed). The
+  // numeric payload is a byte displacement, not a cell index.
+  @FieldByte( usize, Option<Ty> ) :
   @Index( LocalId, usize, bool ) :
   @Subslice( LocalId, LocalId ) :
   @Deref :

@@ -1,0 +1,14 @@
+// Declared-layout i8 fields are one byte and sign-extend on read; writes
+// touch only their own byte and leave neighbors intact.
+#[repr(C)]
+struct P { a: i8, b: u8, c: i8, d: u64 }
+fn main() -> i32 {
+    let mut p = P { a: -1, b: 0x22, c: -3, d: 0x1122334455667788 };
+    let ok = p.a == -1 && p.b == 0x22 && p.c == -3 && p.d == 0x1122334455667788
+        && offset_of::<P>("b") == 1 && offset_of::<P>("c") == 2 && offset_of::<P>("d") == 8
+        && size_of::<P>() == 16 && align_of::<P>() == 8;
+    p.b = 0x44;
+    p.a = -7;
+    let ok2 = p.a == -7 && p.b == 0x44 && p.c == -3 && p.d == 0x1122334455667788;
+    if ok && ok2 { 42 } else { 1 }
+}

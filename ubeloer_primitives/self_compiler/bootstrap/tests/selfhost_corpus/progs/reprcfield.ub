@@ -1,0 +1,27 @@
+// repr(C)/repr(packed) field access uses declared byte offsets; shared field
+// names resolve by each base's struct type; size/align/offset_of agree with
+// the layout. repr(align(N)) alone keeps the default cell layout and raises
+// alignment.
+#[repr(C)]
+struct X { k: u8, z: u8 }
+#[repr(C)]
+struct Y { k: u8, w: u64 }
+#[repr(packed)]
+struct P { a: u8, b: u64, c: u8 }
+#[repr(align(32))]
+struct A { p: u8, q: u8 }
+fn main() -> i32 {
+    let x = X { k: 1, z: 2 };
+    let y = Y { k: 3, w: 4 };
+    let p = P { a: 5, b: 6, c: 7 };
+    let a = A { p: 8, q: 9 };
+    let ok = x.k == 1 && x.z == 2 && y.k == 3 && y.w == 4
+        && p.a == 5 && p.b == 6 && p.c == 7 && a.p == 8 && a.q == 9
+        && offset_of::<X>("z") == 1 && offset_of::<Y>("w") == 8
+        && offset_of::<P>("b") == 1 && offset_of::<P>("c") == 9
+        && offset_of::<A>("q") == 8
+        && size_of::<X>() == 2 && size_of::<Y>() == 16
+        && size_of::<P>() == 10 && size_of::<A>() == 32
+        && align_of::<P>() == 1 && align_of::<Y>() == 8 && align_of::<A>() == 32;
+    if ok { 42 } else { 1 }
+}

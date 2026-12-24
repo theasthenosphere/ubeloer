@@ -1,0 +1,11 @@
+// Packed byte store/load must touch one byte at the declared offset: writing
+// P.a does not clobber P.b, and reading P.a zero-extends only its own byte.
+#[repr(packed)]
+struct P { a: u8, b: u64, c: u8 }
+fn main() -> i32 {
+    let mut p = P { a: 1, b: 0x1122334455667788, c: 3 };
+    p.a = 0xAA;
+    p.c = 0x55;
+    let ok = p.a == 0xAA && p.b == 0x1122334455667788 && p.c == 0x55;
+    if ok { 42 } else { 1 }
+}

@@ -3179,3 +3179,9 @@ lexcomments_sigil	42	control-flow	tri-representational	Y	Line comments and comme
 associated_projection	42	types-traits	semantic		Generic associated return types with i32 and i64 values
 
 unionoverlap	42	types-traits	semantic		Union overlaps at cell 0, one-field init, u32/f32 view, size/align/offset reflection
+
+reprcfield	42	types-traits	semantic		Declared repr(C)/packed byte offsets, shared field names, align-only cell layout, size/align/offset_of
+reprpackedstore	42	memory	regression-twin		Packed u8 fields store/load one byte at declared offsets without clobbering neighbors
+reprcpattern	42	types-traits	semantic		Struct pattern binding and literal-field match on compact declared-layout structs
+reprpackedi8	42	memory	regression-twin		Declared i8 fields access one byte with sign extension and no neighbor clobber
+unionreprc	42	types-traits	semantic		repr(C) union keeps one shared cell for mixed-width fields, init, assignment, size/align/offset

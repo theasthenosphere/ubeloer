@@ -215,16 +215,17 @@ pub {struct: OpcodeMapContext}
   @ret :: Vec<Microop> :
   @base_reg (cast (index (field instr operands) 0) usize)
   @src_reg (cast (index (field instr operands) 1) usize)
+  @boff :: i64 : (if (gt (call (field instr operands) len) 2) (index (field instr operands) 2) 0)
   @base (call ctx phys base_reg)
   @src (call ctx phys src_reg)
   {flow: result}
     !kind : if
     !cond : (eq base src)
     {then}
-      ~result (mac vec (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg R11) (fcall MopOperand::Reg src)) (fcall String::from "store-byte-collision-guard: save src -> R11")) (fcall Microop::with_comment MicroopKind::StoreByteR (mac vec (fcall MopOperand::Mem base 0) (fcall MopOperand::Reg R11)) (fcall String::from "store_byte [base], R11 (collision-guarded)")))
+      ~result (mac vec (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg R11) (fcall MopOperand::Reg src)) (fcall String::from "store-byte-collision-guard: save src -> R11")) (fcall Microop::with_comment MicroopKind::StoreByteR (mac vec (fcall MopOperand::Mem base boff) (fcall MopOperand::Reg R11)) (fcall String::from "store_byte [base], R11 (collision-guarded)")))
     {/then}
     {else}
-      ~result (mac vec (fcall Microop::with_comment MicroopKind::StoreByteR (mac vec (fcall MopOperand::Mem base 0) (fcall MopOperand::Reg src)) (fcall String::from "store_byte [base], src (low 8 bits)")))
+      ~result (mac vec (fcall Microop::with_comment MicroopKind::StoreByteR (mac vec (fcall MopOperand::Mem base boff) (fcall MopOperand::Reg src)) (fcall String::from "store_byte [base], src (low 8 bits)")))
     {/else}
   {/flow: result}
 {/fn: map_store_byte_mem}
@@ -236,9 +237,10 @@ pub {struct: OpcodeMapContext}
   @ret :: Vec<Microop> :
   @dest_reg (cast (index (field instr operands) 0) usize)
   @base_reg (cast (index (field instr operands) 1) usize)
+  @boff :: i64 : (if (gt (call (field instr operands) len) 2) (index (field instr operands) 2) 0)
   @dst (call ctx phys dest_reg)
   @base (call ctx phys base_reg)
-  ~result (mac vec (fcall Microop::with_comment MicroopKind::LoadByteR (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Mem base 0)) (fcall String::from "load_byte [base] -> dst (zero-extend low 8 bits)")))
+  ~result (mac vec (fcall Microop::with_comment MicroopKind::LoadByteR (mac vec (fcall MopOperand::Reg dst) (fcall MopOperand::Mem base boff)) (fcall String::from "load_byte [base] -> dst (zero-extend low 8 bits)")))
 {/fn: map_load_byte_mem}
 {fn: map_load_mem}
   {params}

@@ -1760,6 +1760,7 @@ pub {struct: FnLowerer}
                       {/body}
                     {/flow: stmt}
                     !do : (call (field self type_ctx) register_struct (call (field item_struct name) clone) named_fields (match (ref (field item_struct kind)) (arm ast::StructKind::Union true) (arm _ false)))
+                    !do : (call (field self type_ctx) register_repr (call (field item_struct name) clone) (field item_struct repr) (field item_struct repr_align))
                   {/then}
                 {/flow: result}
               {/then}
@@ -6271,7 +6272,20 @@ pub {struct: FnLowerer}
                         !do : (fcall exit_group 71)
                       {/then}
                     {/flow: stmt}
-                    !set sz_val : (cast (mul of_idx 8) usize)
+                    // Declared compact layout uses byte offsets from the field
+                    // table, not cell_idx*8; the default cell layout keeps its
+                    // 8-byte stride.
+                    {flow: of_compact}
+                      !kind : if
+                      !cond : (fcall mir_struct_compact (ref (field self type_ctx)) (ref of_tyname))
+                      {then}
+                        @of_offs (fcall mir_struct_offsets (ref (field self type_ctx)) (ref of_tyname))
+                        !set sz_val : (index of_offs (cast of_idx usize))
+                      {/then}
+                      {else}
+                        !set sz_val : (cast (mul of_idx 8) usize)
+                      {/else}
+                    {/flow: of_compact}
                   {/then}
                   {else}
                     !set sz_val : (if sz_is_size (call self layout_size_of_ty (ref sz_ty)) (call self layout_align_of_ty (ref sz_ty)))
@@ -17342,6 +17356,13 @@ pub {struct: FnLowerer}
               !return : 8
             {/then}
           {/flow: stmt}
+          {flow: declared_layout}
+            !kind : if
+            !cond : (or (ne (call (field self type_ctx) struct_repr_mask (ref pn_own)) 0) (ne (call (field self type_ctx) struct_repr_align (ref pn_own)) 0))
+            {then}
+              !return : (fcall mir_struct_size (ref (field self type_ctx)) (ref pn_own))
+            {/then}
+          {/flow: declared_layout}
           {flow: stmt}
             !kind : if
             !cond : (call (field self type_ctx) struct_fields_contains (ref pn_own))
@@ -17421,6 +17442,20 @@ pub {struct: FnLowerer}
             {/body}
           {/flow: stmt}
           !return : amsz
+        {/body}
+      {/arm}
+      {arm}
+        !pat : Ty::Path(_, _)
+        {body}
+          @pn_al :: String : (fcall extract_type_name ty)
+          {flow: declared_align}
+            !kind : if
+            !cond : (or (ne (call (field self type_ctx) struct_repr_mask (ref pn_al)) 0) (ne (call (field self type_ctx) struct_repr_align (ref pn_al)) 0))
+            {then}
+              !return : (fcall mir_struct_align (ref (field self type_ctx)) (ref pn_al))
+            {/then}
+          {/flow: declared_align}
+          !return : 8
         {/body}
       {/arm}
       {arm}
@@ -19751,7 +19786,7 @@ pub {struct: FnLowerer}
               !cond : (call (field self type_ctx) struct_fields_contains (ref size_type_name))
               {then}
                 @fields (call (call (field self type_ctx) struct_fields_get (ref size_type_name)) unwrap)
-                !set clone_size_bytes : (cast (if (call (field self type_ctx) is_union_name (ref size_type_name)) 8 (mul (call fields len) 8)) u64)
+                !set clone_size_bytes : (cast (if (call (field self type_ctx) is_union_name (ref size_type_name)) 8 (if (or (ne (call (field self type_ctx) struct_repr_mask (ref size_type_name)) 0) (ne (call (field self type_ctx) struct_repr_align (ref size_type_name)) 0)) (fcall mir_struct_size (ref (field self type_ctx)) (ref size_type_name)) (mul (call fields len) 8))) u64)
               {/then}
               {else}
                 {flow: result}
@@ -20340,6 +20375,150 @@ pub {struct: FnLowerer}
     {/flow: stmt}
     ~result field_idx
   {/fn: resolve_field_index}
+  {fn: cfi_struct_name}
+    {params}
+      @self :: refmutself :
+      @base :: &Place :
+      @field_name :: &str :
+    {/params}
+    @ret :: String :
+    // The struct name behind a field-access base, resolved ONLY through
+    // constructs with plain control flow: the local's type, then the name
+    // binding (the let site bound the concrete type by name), then a
+    // unique-registered-struct scan. Ambiguity is a hard error (exit 71),
+    // never a silent cell access.
+    @bty (call (field self type_ctx) resolve (ref (call self local_ty_at (field base local))))
+    @sn :: String : (fcall extract_type_name (ref bty))
+    {flow: stmt}
+      !kind : if
+      !cond : (call sn is_empty)
+      {then}
+        !set sn : (fcall extract_inner_type_name (ref bty))
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (fcall str_eq_ub (call sn as_str) "Self")
+      {then}
+        !set sn : (call (field self self_type_name) clone)
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (not (call sn is_empty))
+      {then}
+        !return : sn
+      {/then}
+    {/flow: stmt}
+    @bnm :: String : (fcall String::new)
+    @bi :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (and (call bnm is_empty) (lt bi (call (field self local_name_ids) len)))
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (eq (index (field self local_name_ids) bi) (field base local))
+          {then}
+            !set bnm : (call (index (field self local_names) bi) clone)
+          {/then}
+        {/flow: stmt}
+        !set bi : (add bi 1)
+      {/body}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (not (call bnm is_empty))
+      {then}
+        @lk :: Option<Ty> : (call (field self type_ctx) lookup (call bnm as_str))
+        {flow: stmt}
+          !kind : iflet
+          !pat : Some(lkt)
+          !scrut : (ref lk)
+          {then}
+            @lkn :: String : (fcall extract_type_name (ref lkt))
+            {flow: stmt}
+              !kind : if
+              !cond : (and (not (call lkn is_empty)) (fcall mir_struct_compact (ref (field self type_ctx)) (ref lkn)))
+              {then}
+                !return : lkn
+              {/then}
+            {/flow: stmt}
+          {/then}
+        {/flow: stmt}
+      {/then}
+    {/flow: stmt}
+    @cand :: String : (fcall String::new)
+    @ncand :: usize : 0
+    @rk :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt rk (call (field (field self type_ctx) sf_struct) len))
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (and (fcall str_eq_ub (call (index (field (field self type_ctx) sf_field) rk) as_str) field_name) (fcall mir_struct_compact (ref (field self type_ctx)) (ref (index (field (field self type_ctx) sf_struct) rk))))
+          {then}
+            {flow: stmt}
+              !kind : if
+              !cond : (not (fcall str_eq_ub (call cand as_str) (call (index (field (field self type_ctx) sf_struct) rk) as_str)))
+              {then}
+                !set cand : (call (index (field (field self type_ctx) sf_struct) rk) clone)
+                !set ncand : (add ncand 1)
+              {/then}
+            {/flow: stmt}
+          {/then}
+        {/flow: stmt}
+        !set rk : (add rk 1)
+      {/body}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (gt ncand 1)
+      {then}
+        !do : (mac eprintln "ubeloer: error[E0609]: ambiguous declared-layout field name across structs: `{}`" (fcall String::from field_name))
+        !do : (fcall exit_group 71)
+      {/then}
+    {/flow: stmt}
+    ~result cand
+  {/fn: cfi_struct_name}
+  {fn: compact_field_info}
+    {params}
+      @self :: refmutself :
+      @base :: &Place :
+      @field_name :: &str :
+    {/params}
+    @ret :: Option<(usize, Ty)> :
+    // (byte offset, DECLARED field type) when the struct carries a declared
+    // layout; None means "use the ordinary cell projection". The declared type
+    // matters: codegen picks byte vs cell access from it, and inference alone
+    // can leave a u8 field typed as a wider default.
+    {flow: stmt}
+      !kind : if
+      !cond : (lt (field base local) (call (field (field self body) locals) len))
+      {then}
+        @sname :: String : (call self cfi_struct_name (ref base) field_name)
+        {flow: compact}
+          !kind : if
+          !cond : (fcall mir_struct_compact (ref (field self type_ctx)) (ref sname))
+          {then}
+            @fname :: String : (fcall String::from field_name)
+            @idx (call self layout_field_index (ref sname) (ref fname))
+            {flow: idx}
+              !kind : if
+              !cond : (ge idx 0)
+              {then}
+                @offs (fcall mir_struct_offsets (ref (field self type_ctx)) (ref sname))
+                @sfields (call (call (field self type_ctx) struct_fields_get (ref sname)) unwrap)
+                !return : (fcall Some (tuple (index offs (cast idx usize)) (call (field (index sfields (cast idx usize)) 1) clone)))
+              {/then}
+            {/flow: idx}
+          {/then}
+        {/flow: compact}
+      {/then}
+    {/flow: stmt}
+    ~result None
+  {/fn: compact_field_info}
   {fn: lower_field}
     {params}
       @self :: refmutself :
@@ -20575,7 +20754,8 @@ pub {struct: FnLowerer}
     {/flow: stmt}
     @tmp (call self new_temp (call result_ty clone))
     @proj (call (field base projection) clone)
-    !do : (call proj push (fcall PlaceElem::Field field_idx (fcall Some result_ty)))
+    @cfinfo (call self compact_field_info (ref base) field_name)
+    !do : (call proj push (match (ref cfinfo) (arm Some(pair) (fcall PlaceElem::FieldByte (field pair 0) (fcall Some (call (field pair 1) clone)))) (arm None (fcall PlaceElem::Field field_idx (fcall Some (call result_ty clone))))))
     !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local tmp projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy (new Place local (field base local) projection proj)))))
     ~result (new Place local tmp projection (fcall Vec::new))
   {/fn: lower_field}
@@ -20683,7 +20863,8 @@ pub {struct: FnLowerer}
         {/flow: stmt}
       {/then}
     {/flow: stmt}
-    !do : (call proj push (fcall PlaceElem::Field field_idx (fcall Some result_ty)))
+    @cfinfo (call self compact_field_info (ref base) field_name)
+    !do : (call proj push (match (ref cfinfo) (arm Some(pair) (fcall PlaceElem::FieldByte (field pair 0) (fcall Some (call (field pair 1) clone)))) (arm None (fcall PlaceElem::Field field_idx (fcall Some (call result_ty clone))))))
     ~result (new Place local (field base local) projection proj)
   {/fn: lower_field_place}
   {fn: lower_deref_place}
@@ -22449,6 +22630,50 @@ pub {struct: FnLowerer}
     {/flow: stmt}
     @ops :: Vec<Operand> : (call self struct_literal_ops (ref name) fields (ref field_places) (ref base_place_opt))
     !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local tmp projection (fcall Vec::new)) (fcall Rvalue::Aggregate AggregateKind::Struct (fcall Some name) ops)))
+    // Declared layout: the Aggregate above wrote operand i to cell i, which is
+    // only right for the default cell layout. Store every provided field again
+    // at its declared BYTE offset; padding keeps whatever the Aggregate left.
+    {flow: stmt}
+      !kind : if
+      !cond : (fcall mir_struct_compact (ref (field self type_ctx)) (ref name))
+      {then}
+        {flow: stmt}
+          !kind : if
+          !cond : (call base_place_opt is_some)
+          {then}
+            !do : (mac eprintln "ubeloer: error: a declared-layout struct cannot use `..base` update")
+            !do : (fcall exit_group 71)
+          {/then}
+        {/flow: stmt}
+        @offs (fcall mir_struct_offsets (ref (field self type_ctx)) (ref name))
+        @sfields (call (call (field self type_ctx) struct_fields_get (ref name)) unwrap)
+        @fi :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt fi (call fields len))
+          {body}
+            @fname2 :: String : (call (field (index fields fi) name) clone)
+            @didx (call self layout_field_index (ref name) (ref fname2))
+            {flow: stmt}
+              !kind : if
+              !cond : (ge didx 0)
+              {then}
+                {flow: stmt}
+                  !kind : iflet
+                  !pat : Some(pl)
+                  !scrut : (ref (index field_places fi))
+                  {then}
+                    @fty2 :: Ty : (call (field (index sfields (cast didx usize)) 1) clone)
+                    !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local tmp projection (mac vec (fcall PlaceElem::FieldByte (cast (index offs (cast didx usize)) usize) (fcall Some fty2)))) (fcall Rvalue::Use (fcall Operand::Copy (call pl clone)))))
+                  {/then}
+                {/flow: stmt}
+              {/then}
+            {/flow: stmt}
+            !set fi : (add fi 1)
+          {/body}
+        {/flow: stmt}
+      {/then}
+    {/flow: stmt}
     ~result (new Place local tmp projection (fcall Vec::new))
   {/fn: lower_struct_expr}
   {fn: struct_literal_ops}
@@ -27403,7 +27628,26 @@ pub {struct: FnLowerer}
               !return
             {/then}
           {/flow: stmt}
-          @local_id (call self new_temp (call elem_ty clone))
+          @bound_ty :: Ty : (call elem_ty clone)
+          // A let-bound aggregate often arrives with an erased (Infer) binding
+          // type while the initializer place still carries the concrete type
+          // (e.g. the struct-literal temp). Inherit it: field access then knows
+          // which struct it is looking at, which declared layouts require.
+          {flow: refine}
+            !kind : if
+            !cond : (and (match (ref bound_ty) (arm Ty::Infer(_) true) (arm _ false)) (lt source_local (call (field (field self body) locals) len)))
+            {then}
+              @src_ty (call (field self type_ctx) resolve (ref (call self local_ty_at source_local)))
+              {flow: stmt}
+                !kind : if
+                !cond : (not (match (ref src_ty) (arm Ty::Infer(_) true) (arm _ false)))
+                {then}
+                  !set bound_ty : src_ty
+                {/then}
+              {/flow: stmt}
+            {/then}
+          {/flow: refine}
+          @local_id (call self new_temp (call bound_ty clone))
           !do : (call (field self name_to_local) insert (call name clone) local_id)
           !do : (call (field self local_names) push (call name clone))
           !do : (call (field self local_name_ids) push local_id)
@@ -28256,7 +28500,21 @@ pub {struct: FnLowerer}
                     {then}
                       @fty (call (field self type_ctx) fresh_infer)
                       @ft (call self new_temp fty)
-                      !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local ft projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy (new Place local source_local projection (mac vec (fcall PlaceElem::Field fidx None)))))))
+                      // Declared compact layout: read the field at its byte
+                      // offset, not cell index*8.
+                      {flow: pd_compact}
+                        !kind : if
+                        !cond : (fcall mir_struct_compact (ref (field self type_ctx)) sname)
+                        {then}
+                          @pd_offs (fcall mir_struct_offsets (ref (field self type_ctx)) sname)
+                          @pd_sfields (call (call (field self type_ctx) struct_fields_get sname) unwrap)
+                          @pd_fty :: Ty : (call (field (index pd_sfields fidx) 1) clone)
+                          !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local ft projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy (new Place local source_local projection (mac vec (fcall PlaceElem::FieldByte (index pd_offs fidx) (fcall Some (call pd_fty clone)))))))))
+                        {/then}
+                        {else}
+                          !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local ft projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy (new Place local source_local projection (mac vec (fcall PlaceElem::Field fidx None)))))))
+                        {/else}
+                      {/flow: pd_compact}
                       !do : (call self emit_pattern_dispatch_test (ref (field fp pattern)) ft fail_block)
                     {/then}
                   {/flow: result}
@@ -29356,21 +29614,15 @@ pub {struct: FnLowerer}
               !pat : elem
               !iter : (ref (field sp projection))
               {body}
-                {flow: result}
+                @elem_fty :: Option<Ty> : (match (ref elem) (arm PlaceElem::Field(_, t) (call t clone)) (arm PlaceElem::FieldByte(_, t) (call t clone)) (arm _ None))
+                {flow: stmt}
                   !kind : iflet
-                  !pat : PlaceElem::Field(_, refbind fty)
-                  !scrut : elem
+                  !pat : Some(t)
+                  !scrut : elem_fty
                   {then}
-                    {flow: result}
-                      !kind : iflet
-                      !pat : Some(t)
-                      !scrut : fty
-                      {then}
-                        !set field_ty : (fcall Some (call (field self type_ctx) resolve t))
-                      {/then}
-                    {/flow: result}
+                    !set field_ty : (fcall Some (call (field self type_ctx) resolve t))
                   {/then}
-                {/flow: result}
+                {/flow: stmt}
               {/body}
             {/flow: stmt}
             {flow: result}
@@ -31231,19 +31483,13 @@ pub {struct: FnLowerer}
           !pat : proj_elem_ref
           !iter : (ref (field ip projection))
           {body}
+            @proj_elem_fty :: Option<Ty> : (match (ref proj_elem_ref) (arm PlaceElem::Field(_, t) (call t clone)) (arm PlaceElem::FieldByte(_, t) (call t clone)) (arm _ None))
             {flow: stmt}
               !kind : iflet
-              !pat : PlaceElem::Field(_, refbind ref_proj_fty)
-              !scrut : proj_elem_ref
+              !pat : Some(ref_proj_ty)
+              !scrut : proj_elem_fty
               {then}
-                {flow: stmt}
-                  !kind : iflet
-                  !pat : Some(ref_proj_ty)
-                  !scrut : ref_proj_fty
-                  {then}
-                    !set inner_ty : (call ref_proj_ty clone)
-                  {/then}
-                {/flow: stmt}
+                !set inner_ty : (call ref_proj_ty clone)
               {/then}
             {/flow: stmt}
           {/body}
@@ -34513,11 +34759,43 @@ pub {struct: FnLowerer}
               ~result Mutability::Immut
             {/else}
           {/flow: mutability}
-          @local_id (call self new_local (call ty clone) mutability (fcall Some (call name clone)))
+          @bound_ty :: Ty : (call ty clone)
+          // A let-bound aggregate often arrives with an erased (Infer) binding
+          // type while the initializer place still carries the concrete type
+          // (the struct-literal temp is Ty::Path(name)). Inherit it so field
+          // access can identify declared-layout structs.
+          {flow: refine}
+            !kind : if
+            !cond : (match (ref bound_ty) (arm Ty::Infer(_) true) (arm _ false))
+            {then}
+              {flow: from_init}
+                !kind : iflet
+                !pat : Some(ipr2)
+                !scrut : (ref init_place)
+                {then}
+                  {flow: proj_empty}
+                    !kind : if
+                    !cond : (call (field ipr2 projection) is_empty)
+                    {then}
+                      @src_ty (call (field self type_ctx) resolve (ref (call self local_ty_at (field ipr2 local))))
+                      {flow: set}
+                        !kind : if
+                        !cond : (not (match (ref src_ty) (arm Ty::Infer(_) true) (arm _ false)))
+                        {then}
+                          !set bound_ty : src_ty
+                        {/then}
+                      {/flow: set}
+                    {/then}
+                  {/flow: proj_empty}
+                {/then}
+              {/flow: from_init}
+            {/then}
+          {/flow: refine}
+          @local_id (call self new_local (call bound_ty clone) mutability (fcall Some (call name clone)))
           !do : (call (field self name_to_local) insert (call name clone) local_id)
           !do : (call (field self local_names) push (call name clone))
           !do : (call (field self local_name_ids) push local_id)
-          !do : (call (field self type_ctx) bind (call name clone) ty)
+          !do : (call (field self type_ctx) bind (call name clone) bound_ty)
           !do : (call self push_stmt (field self current_block) (fcall Statement::StorageLive local_id))
           @__prop_src :: i64 : (neg 1)
           {flow: stmt}
@@ -35506,7 +35784,20 @@ pub {struct: FnLowerer}
                 !cond : found
                 {then}
                   @field_tmp (call self new_temp (call (field self type_ctx) fresh_infer))
-                  !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local field_tmp projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy (new Place local source_local projection (mac vec (fcall PlaceElem::Field fidx None)))))))
+                  // Declared compact layout: bind from the field's byte offset.
+                  {flow: pb_compact}
+                    !kind : if
+                    !cond : (fcall mir_struct_compact (ref (field self type_ctx)) sname)
+                    {then}
+                      @pb_offs (fcall mir_struct_offsets (ref (field self type_ctx)) sname)
+                      @pb_sfields (call (call (field self type_ctx) struct_fields_get sname) unwrap)
+                      @pb_fty :: Ty : (call (field (index pb_sfields fidx) 1) clone)
+                      !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local field_tmp projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy (new Place local source_local projection (mac vec (fcall PlaceElem::FieldByte (index pb_offs fidx) (fcall Some (call pb_fty clone)))))))))
+                    {/then}
+                    {else}
+                      !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local field_tmp projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy (new Place local source_local projection (mac vec (fcall PlaceElem::Field fidx None)))))))
+                    {/else}
+                  {/flow: pb_compact}
                   !do : (call self lower_pattern_binding (ref (field fp pattern)) field_tmp)
                 {/then}
               {/flow: result}
@@ -35602,6 +35893,235 @@ pub {struct: FnLowerer}
     {/arm}
   {/flow: result}
 {/fn: ast_is_zero_literal}
+// ---------------------------------------------------------------------------
+// Declared-layout helpers (#[repr(C)] / #[repr(packed)] / #[repr(align(N))]).
+// Field slots follow the ABI's element widths: u8/i8 are byte elements, every
+// other type is one 8-byte cell (aggregates are boxed pointers). repr(C) packs
+// byte runs and aligns the rest; repr(packed) removes padding entirely;
+// repr(align(N)) raises the struct alignment.
+// ---------------------------------------------------------------------------
+{fn: mir_round_up}
+  {params}
+    @x :: usize :
+    @a :: usize :
+  {/params}
+  @ret :: usize :
+  {flow: stmt}
+    !kind : if
+    !cond : (le a 1)
+    {then}
+      !return : x
+    {/then}
+  {/flow: stmt}
+  @m :: usize : (sub a 1)
+  ~result (bitand (add x m) (not m))
+{/fn: mir_round_up}
+{fn: mir_field_size}
+  {params}
+    @ty :: &Ty :
+  {/params}
+  @ret :: usize :
+  {flow: result}
+    !kind : match
+    !scrut : ty
+    {arm}
+      !pat : Ty::UInt(UIntTy::U8)
+      ~body : 1
+    {/arm}
+    {arm}
+      !pat : Ty::Int(IntTy::I8)
+      ~body : 1
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : 8
+    {/arm}
+  {/flow: result}
+{/fn: mir_field_size}
+{fn: mir_field_align}
+  {params}
+    @ty :: &Ty :
+  {/params}
+  @ret :: usize :
+  ~result (fcall mir_field_size ty)
+{/fn: mir_field_align}
+{fn: mir_struct_compact}
+  {params}
+    @ctx :: &TypeContext :
+    @name :: &String :
+  {/params}
+  @ret :: bool :
+  @mask (call ctx struct_repr_mask name)
+  // Unions are always one shared cell: never select the declared-layout
+  // byte-offset path for them, even when #[repr(C)] is present.
+  ~result (and (not (call ctx is_union_name name)) (ne (bitand mask 3) 0))
+{/fn: mir_struct_compact}
+{fn: mir_struct_offsets}
+  {params}
+    @ctx :: &TypeContext :
+    @name :: &String :
+  {/params}
+  @ret :: Vec<usize> :
+  @offs :: Vec<usize> : (fcall Vec::new)
+  @fields_opt (call ctx struct_fields_get name)
+  {flow: stmt}
+    !kind : iflet
+    !pat : Some(fields)
+    !scrut : (ref fields_opt)
+    {then}
+      @mask (call ctx struct_repr_mask name)
+      // No C/packed bit: the default ABI cell layout stays in force even when
+      // repr(align(N)) raises the alignment; every field is a cell at i*8.
+      {flow: cell}
+        !kind : if
+        !cond : (eq (bitand mask 3) 0)
+        {then}
+          @cfi :: usize : 0
+          {flow: stmt}
+            !kind : while
+            !cond : (lt cfi (call fields len))
+            {body}
+              !do : (call offs push (mul cfi 8))
+              !set cfi : (add cfi 1)
+            {/body}
+          {/flow: stmt}
+          !return : offs
+        {/then}
+      {/flow: cell}
+      @cur :: usize : 0
+      @al :: usize : 1
+      @i :: usize : 0
+      {flow: stmt}
+        !kind : while
+        !cond : (lt i (call fields len))
+        {body}
+          @fty :: Ty : (call (field (index fields i) 1) clone)
+          @fs (fcall mir_field_size (ref fty))
+          @fa (fcall mir_field_align (ref fty))
+          {flow: packed}
+            !kind : if
+            !cond : (ne (bitand mask 2) 0)
+            {then}
+              !set fa : 1
+            {/then}
+          {/flow: packed}
+          @cur2 (fcall mir_round_up cur fa)
+          !do : (call offs push cur2)
+          !set cur : (add cur2 fs)
+          {flow: al}
+            !kind : if
+            !cond : (gt fa al)
+            {then}
+              !set al : fa
+            {/then}
+          {/flow: al}
+          !set i : (add i 1)
+        {/body}
+      {/flow: stmt}
+    {/then}
+  {/flow: stmt}
+  ~result offs
+{/fn: mir_struct_offsets}
+{fn: mir_struct_size}
+  {params}
+    @ctx :: &TypeContext :
+    @name :: &String :
+  {/params}
+  @ret :: usize :
+  @offs (fcall mir_struct_offsets ctx name)
+  @fields_opt (call ctx struct_fields_get name)
+  @end :: usize : 0
+  @mask (call ctx struct_repr_mask name)
+  {flow: stmt}
+    !kind : iflet
+    !pat : Some(fields)
+    !scrut : (ref fields_opt)
+    {then}
+      // No C/packed bit: default cell layout (i*8 per field) rounded up to the
+      // alignment, which may be raised by repr(align(N)).
+      {flow: sz_cell}
+        !kind : if
+        !cond : (eq (bitand mask 3) 0)
+        {then}
+          @cell_al (fcall mir_struct_align ctx name)
+          !return : (fcall mir_round_up (mul (call fields len) 8) cell_al)
+        {/then}
+      {/flow: sz_cell}
+      @i :: usize : 0
+      {flow: stmt}
+        !kind : while
+        !cond : (lt i (call fields len))
+        {body}
+          @fty :: Ty : (call (field (index fields i) 1) clone)
+          @fs (fcall mir_field_size (ref fty))
+          @fe (add (index offs i) fs)
+          {flow: end}
+            !kind : if
+            !cond : (gt fe end)
+            {then}
+              !set end : fe
+            {/then}
+          {/flow: end}
+          !set i : (add i 1)
+        {/body}
+      {/flow: stmt}
+    {/then}
+  {/flow: stmt}
+  @al (fcall mir_struct_align ctx name)
+  ~result (fcall mir_round_up end al)
+{/fn: mir_struct_size}
+{fn: mir_struct_align}
+  {params}
+    @ctx :: &TypeContext :
+    @name :: &String :
+  {/params}
+  @ret :: usize :
+  @fields_opt (call ctx struct_fields_get name)
+  @mask (call ctx struct_repr_mask name)
+  // Default cell layout and unions align to 8; C/packed struct fields compute
+  // from field alignment (unions stay one 8-byte cell).
+  @al :: usize : (if (or (call ctx is_union_name name) (eq (bitand mask 3) 0)) 8 1)
+  {flow: stmt}
+    !kind : iflet
+    !pat : Some(fields)
+    !scrut : (ref fields_opt)
+    {then}
+      @i :: usize : 0
+      {flow: stmt}
+        !kind : while
+        !cond : (lt i (call fields len))
+        {body}
+          @fty :: Ty : (call (field (index fields i) 1) clone)
+          @fa (fcall mir_field_align (ref fty))
+          {flow: packed}
+            !kind : if
+            !cond : (ne (bitand mask 2) 0)
+            {then}
+              !set fa : 1
+            {/then}
+          {/flow: packed}
+          {flow: al}
+            !kind : if
+            !cond : (gt fa al)
+            {then}
+              !set al : fa
+            {/then}
+          {/flow: al}
+          !set i : (add i 1)
+        {/body}
+      {/flow: stmt}
+    {/then}
+  {/flow: stmt}
+  @ra (call ctx struct_repr_align name)
+  {flow: ra}
+    !kind : if
+    !cond : (gt ra al)
+    {then}
+      !set al : ra
+    {/then}
+  {/flow: ra}
+  ~result al
+{/fn: mir_struct_align}
 {fn: recv_has_top_try}
   {params}
     @e :: &ast::Expr :
@@ -36159,6 +36679,7 @@ pub {struct: FnLowerer}
     {/body}
   {/flow: stmt}
   !do : (call type_ctx register_struct (call (field item_struct name) clone) named_fields (match (ref (field item_struct kind)) (arm ast::StructKind::Union true) (arm _ false)))
+  !do : (call type_ctx register_repr (call (field item_struct name) clone) (field item_struct repr) (field item_struct repr_align))
   ~result (new MirStruct name (call (field item_struct name) clone) fields fields kind (fcall String::from "named") generics None span (call (field item_struct span) clone))
 {/fn: lower_struct_item}
 {fn: enum_disc_const_eval}
@@ -37607,6 +38128,7 @@ pub {fn: lower_crate}
           {/body}
         {/flow: stmt}
         !do : (call ctx register_struct (call (field item_struct name) clone) fields (match (ref (field item_struct kind)) (arm ast::StructKind::Union true) (arm _ false)))
+        !do : (call ctx register_repr (call (field item_struct name) clone) (field item_struct repr) (field item_struct repr_align))
       {/body}
     {/arm}
     {arm}

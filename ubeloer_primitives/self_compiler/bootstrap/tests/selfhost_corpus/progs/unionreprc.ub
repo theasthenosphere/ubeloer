@@ -1,0 +1,14 @@
+// repr(C) unions remain one shared cell: fields of different widths all live
+// at offset 0, initialization writes the whole cell, and assignment updates it.
+#[repr(C)]
+union U { a: u8, b: u32, c: u64 }
+fn main() -> i32 {
+    let u = U { b: 42 };
+    let v = U { c: 0x1122334455667788 };
+    let mut w = U { a: 0 };
+    w.b = 99;
+    let ok = u.b == 42 && v.c == 0x1122334455667788 && w.b == 99
+        && size_of::<U>() == 8 && align_of::<U>() == 8
+        && offset_of::<U>("a") == 0 && offset_of::<U>("b") == 0 && offset_of::<U>("c") == 0;
+    if ok { 42 } else { 1 }
+}
