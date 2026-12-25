@@ -117,3 +117,5 @@ nullrefcast	reject	type	literal null cast to a reference is rejected (E0308, exi
 clcap6	reject	closures	capturing closure passed as fn-arg is rejected at compile time (E0308), not a runtime panic/SIGSEGV; Phase-2 loud-trap upgraded to compile-time refusal
 closlittrap	reject	closures	capturing closure LITERAL passed as fn-arg is rejected at compile time (E0308), not a runtime panic/SIGSEGV; literal-arg sibling of clcap6
 recursive_repr	reject	layout	By-value recursive declared structs have no finite layout
+
+recursive_array_repr	reject	layout	Recursive declared struct arrays have no finite layout

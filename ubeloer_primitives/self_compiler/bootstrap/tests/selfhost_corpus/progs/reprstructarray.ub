@@ -1,0 +1,72 @@
+// Declared arrays of structs use contiguous inline elements and value copies.
+#[repr(C)]
+struct Item { x: u8, y: u32 }
+#[repr(C)]
+struct Container { head: u8, items: [Item; 3], tail: u8 }
+#[repr(packed)]
+struct Packed { head: u8, items: [Item; 3], tail: u8 }
+#[repr(C)]
+struct Tiny { a: u8, b: u16 }
+#[repr(C)]
+struct Wide { a: u64, b: u32, c: u16 }
+#[repr(C)]
+struct Mixed { x: u8, t: [Tiny; 3], w: [Wide; 2], z: u8 }
+fn stride_check() -> i32 {
+    if size_of::<Tiny>() != 4 || size_of::<Wide>() != 16 { return 1; }
+    if offset_of::<Mixed>("t") != 2 || offset_of::<Mixed>("w") != 16 || offset_of::<Mixed>("z") != 48 || size_of::<Mixed>() != 56 { return 2; }
+    let mut h = Mixed { x: 1, t: [Tiny { a: 2, b: 300 }, Tiny { a: 3, b: 400 }, Tiny { a: 4, b: 500 }], w: [Wide { a: 100000, b: 600, c: 700 }, Wide { a: 200000, b: 800, c: 900 }], z: 5 };
+    h.t[1].b = 1234;
+    h.w[1].a = 300000;
+    if h.t[0].b != 300 || h.t[1].b != 1234 || h.t[2].b != 500 || h.w[0].a != 100000 || h.w[1].a != 300000 || h.w[1].c != 900 || h.z != 5 { return 3; }
+    42
+}
+#[repr(C)]
+struct Row { vals: [u16; 2], tag: u8 }
+#[repr(C)]
+struct Rows { rows: [Row; 2] }
+fn nested_array_check() -> i32 {
+    let mut h = Rows { rows: [Row { vals: [10, 20], tag: 1 }, Row { vals: [30, 40], tag: 2 }] };
+    let i = 1;
+    h.rows[i].vals[0] = 99;
+    if h.rows[1].vals[0] != 99 || h.rows[0].vals[0] != 10 || h.rows[1].tag != 2 { return 1; }
+    42
+}
+#[repr(C)] struct One { x: u8 }
+#[repr(packed)] struct Three { x: u8, y: u16 }
+#[repr(C)] struct Host { a: [One; 3], b: [Three; 2], z: u8 }
+fn short_stride_check()->i32 {
+ let mut h=Host{a:[One{x:1},One{x:2},One{x:3}],b:[Three{x:4,y:500},Three{x:6,y:700}],z:8};
+ h.a[1].x=22; h.b[1].y=777;
+ let mut v=h.b[1]; v.x=66;
+ if h.a[0].x!=1 || h.a[1].x!=22 || h.a[2].x!=3 || h.b[0].y!=500 || h.b[1].y!=777 || h.b[1].x!=6 || v.x!=66 || h.z!=8 {return 1;}
+ 42
+}
+
+fn main() -> i32 {
+    if short_stride_check() != 42 { return 13; }
+    if nested_array_check() != 42 { return 12; }
+    if stride_check() != 42 { return 11; }
+    if size_of::<Item>() != 8 || align_of::<Item>() != 4 { return 1; }
+    if size_of::<Container>() != 32 || align_of::<Container>() != 4 || offset_of::<Container>("items") != 4 || offset_of::<Container>("tail") != 28 { return 2; }
+    if size_of::<Packed>() != 26 || align_of::<Packed>() != 1 || offset_of::<Packed>("items") != 1 || offset_of::<Packed>("tail") != 25 { return 3; }
+    let mut c = Container { head: 11, items: [Item { x: 1, y: 100 }, Item { x: 2, y: 200 }, Item { x: 3, y: 300 }], tail: 22 };
+    if c.items[1].x != 2 || c.items[2].y != 300 { return 4; }
+    c.items[1].y = 555;
+    if c.items[1].y != 555 || c.items[0].y != 100 || c.tail != 22 { return 5; }
+    let mut copy = c.items[1];
+    copy.y = 777;
+    if c.items[1].y != 555 || copy.y != 777 { return 6; }
+    c.items[2] = copy;
+    copy.y = 999;
+    if c.items[2].y != 777 || copy.y != 999 { return 7; }
+    let mut p = Packed { head: 8, items: [Item { x: 4, y: 400 }, Item { x: 5, y: 500 }, Item { x: 6, y: 600 }], tail: 9 };
+    p.items[0].x = 44;
+    if p.items[0].x != 44 || p.items[1].y != 500 || p.head != 8 || p.tail != 9 { return 8; }
+    let mut items = p.items;
+    items[0].x = 33;
+    if p.items[0].x != 44 || items[0].x != 33 { return 9; }
+    p.items = items;
+    items[1].y = 123;
+    if p.items[0].x != 33 || p.items[1].y != 500 { return 10; }
+    42
+}

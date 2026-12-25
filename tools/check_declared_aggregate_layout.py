@@ -27,7 +27,9 @@ def main():
     cases = [
         ("array", "uint16_t b[3]", "[u16; 3]", "a.b[0] == 1000 && a.b[2] == 3000 && a.c == 22", "[1000, 2000, 3000]"),
         ("nested", "struct Inner b", "Inner", "a.b.x == 44 && a.b.y == 123456 && a.c == 22", "Inner { x: 44, y: 123456 }"),
-        ("array_nested", "struct Inner b[3]", "[Inner; 3]", None, None),
+        ("array_nested", "struct Inner b[3]", "[Inner; 3]",
+         "a.b[0].x == 1 && a.b[1].y == 123456 && a.b[2].x == 3 && a.c == 22",
+         "[Inner { x: 1, y: 100 }, Inner { x: 2, y: 123456 }, Inner { x: 3, y: 300 }]"),
     ]
     results = []
     for packed in (False, True):

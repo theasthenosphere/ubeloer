@@ -133,3 +133,10 @@ Update it deliberately when removing or renaming an API.
 `repr(packed)` structs, including indexed writes and value copies.
 `reprnestedarray` covers indexed writes and value copies through nested
 declared structs, including packed parents.
+
+### Declared arrays of structs
+
+`reprstructarray` covers contiguous struct elements, multiple strides,
+packed parents, indexed field writes, nested array fields, and value copies.
+`recursive_array_repr` rejects by-value layout cycles. The independent
+C-layout audit also checks array sizes, alignment, offsets, and field values.

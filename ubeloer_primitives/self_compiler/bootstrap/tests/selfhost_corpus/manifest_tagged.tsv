@@ -3194,3 +3194,5 @@ reprnested	42	types-traits	regression-twin		Nested declared structs embed by val
 reprscalararray	42	types-traits	regression-twin		Declared scalar arrays embed by value with indexed writes and copies
 
 reprnestedarray	42	types-traits	regression-twin		Nested declared scalar arrays retain their enclosing storage on indexed writes
+
+reprstructarray	42	types-traits	regression-twin		Declared arrays of structs retain C layout and independent value copies

@@ -2672,8 +2672,24 @@ pub {struct: BytecodeLowerer}
     !do : (call self emit (new Instruction opcode Opcode::Mul operands (mac vec (cast delta i64) (cast idx i64) (cast step i64))))
     !do : (call self emit (new Instruction opcode Opcode::Add operands (mac vec (cast dest i64) (cast base i64) (cast delta i64))))
   {/fn: emit_inline_array_addr}
-  // Transfer between a declared packed scalar array and the ordinary
-  // eight-byte-cell array representation used by local values.
+  // Materialize an inline struct as an independent address-valued local.
+  {fn: emit_inline_struct_load}
+    {params}
+      @self :: refmutself :
+      @dest :: usize :
+      @base :: usize :
+      @off :: usize :
+      @size :: usize :
+    {/params}
+    @cells (call self alloc_temp_reg)
+    !do : (call self emit (new Instruction opcode Opcode::Load operands (mac vec (cast cells i64) (cast (div (add size 7) 8) i64))))
+    !do : (call self emit (new Instruction opcode Opcode::Alloc operands (mac vec (cast dest i64) (cast cells i64))))
+    @src (call self alloc_temp_reg)
+    !do : (call self emit (new Instruction opcode Opcode::LeaField operands (mac vec (cast src i64) (cast base i64) (cast off i64))))
+    !do : (call self emit_inline_field_store dest 0 src size)
+  {/fn: emit_inline_struct_load}
+  // Transfer declared inline arrays to and from local eight-byte cells.
+  // Struct cells hold addresses of independent value copies.
   {fn: emit_inline_array_transfer}
     {params}
       @self :: refmutself :
@@ -2715,16 +2731,37 @@ pub {struct: BytecodeLowerer}
     @top (call (field (field self bc_fn) instructions) len)
     !do : (call self emit (new Instruction opcode Opcode::Lt operands (mac vec (cast cond i64) (cast counter i64) (cast limit i64))))
     @exit (call self emit (new Instruction opcode Opcode::Jz operands (mac vec (cast cond i64) 0)))
+    @struct_elem (match elem (arm Ty::Path(_, _) true) (arm _ false))
     {flow: transfer}
       !kind : if
-      !cond : loading
+      !cond : struct_elem
       {then}
-        !do : (call self emit_declared_field_load byte inline_ptr 0 (ref ety))
-        !do : (call self emit (new Instruction opcode Opcode::Store operands (mac vec (cast cell_ptr i64) 0 (cast byte i64))))
+        {flow: struct_copy}
+          !kind : if
+          !cond : loading
+          {then}
+            !do : (call self emit_inline_struct_load byte inline_ptr 0 stride)
+            !do : (call self emit (new Instruction opcode Opcode::Store operands (mac vec (cast cell_ptr i64) 0 (cast byte i64))))
+          {/then}
+          {else}
+            !do : (call self emit (new Instruction opcode Opcode::LoadMem operands (mac vec (cast byte i64) (cast cell_ptr i64) 0)))
+            !do : (call self emit_inline_field_store inline_ptr 0 byte stride)
+          {/else}
+        {/flow: struct_copy}
       {/then}
       {else}
-        !do : (call self emit (new Instruction opcode Opcode::LoadMem operands (mac vec (cast byte i64) (cast cell_ptr i64) 0)))
-        !do : (call self emit_declared_field_store inline_ptr 0 byte (ref ety))
+        {flow: scalar_copy}
+          !kind : if
+          !cond : loading
+          {then}
+            !do : (call self emit_declared_field_load byte inline_ptr 0 (ref ety))
+            !do : (call self emit (new Instruction opcode Opcode::Store operands (mac vec (cast cell_ptr i64) 0 (cast byte i64))))
+          {/then}
+          {else}
+            !do : (call self emit (new Instruction opcode Opcode::LoadMem operands (mac vec (cast byte i64) (cast cell_ptr i64) 0)))
+            !do : (call self emit_declared_field_store inline_ptr 0 byte (ref ety))
+          {/else}
+        {/flow: scalar_copy}
       {/else}
     {/flow: transfer}
     !do : (call self emit (new Instruction opcode Opcode::Add operands (mac vec (cast inline_ptr i64) (cast inline_ptr i64) (cast step i64))))
@@ -3231,7 +3268,16 @@ pub {struct: BytecodeLowerer}
                   @addr (call self alloc_temp_reg)
                   !do : (call self emit_inline_array_addr addr current_reg idx_reg (field info 0) (field info 1))
                   @ety :: Option<Ty> : (fcall Some (field info 2))
-                  !do : (call self emit_declared_field_load dest addr 0 (ref ety))
+                  {flow: indexed_value}
+                    !kind : if
+                    !cond : (match (ref (field info 2)) (arm Ty::Path(_, _) true) (arm _ false))
+                    {then}
+                      !do : (call self emit_inline_struct_load dest addr 0 (field info 1))
+                    {/then}
+                    {else}
+                      !do : (call self emit_declared_field_load dest addr 0 (ref ety))
+                    {/else}
+                  {/flow: indexed_value}
                   !set current_reg : dest
                   !continue
                 {/then}
@@ -3659,7 +3705,16 @@ pub {struct: BytecodeLowerer}
               @addr (call self alloc_temp_reg)
               !do : (call self emit_inline_array_addr addr current_reg idx_reg (field info 0) (field info 1))
               @ety :: Option<Ty> : (fcall Some (field info 2))
-              !do : (call self emit_declared_field_store addr 0 src_reg (ref ety))
+              {flow: indexed_store}
+                !kind : if
+                !cond : (match (ref (field info 2)) (arm Ty::Path(_, _) true) (arm _ false))
+                {then}
+                  !do : (call self emit_inline_field_store addr 0 src_reg (field info 1))
+                {/then}
+                {else}
+                  !do : (call self emit_declared_field_store addr 0 src_reg (ref ety))
+                {/else}
+              {/flow: indexed_store}
               !return
             {/then}
           {/flow: inline_index}

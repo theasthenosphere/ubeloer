@@ -1,0 +1,3 @@
+// A declared struct cannot contain an array of itself by value.
+#[repr(C)] struct Cycle { children: [Cycle; 1] }
+fn main() -> i32 { size_of::<Cycle>() as i32 }

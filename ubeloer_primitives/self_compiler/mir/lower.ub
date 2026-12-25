@@ -20408,6 +20408,26 @@ pub {struct: FnLowerer}
       !cond : (not (call (field base projection) is_empty))
       {then}
         @last (call (field base projection) len)
+        {flow: indexed}
+          !kind : if
+          !cond : (gt last 1)
+          {then}
+            {flow: index_kind}
+              !kind : if
+              !cond : (match (ref (index (field base projection) (sub last 1))) (arm PlaceElem::Index(_, _, _) true) (arm _ false))
+              {then}
+                {flow: element}
+                  !kind : iflet
+                  !pat : PlaceElem::FieldArray(_, _, _, elem)
+                  !scrut : (ref (index (field base projection) (sub last 2)))
+                  {then}
+                    !return : (fcall extract_type_name elem)
+                  {/then}
+                {/flow: element}
+              {/then}
+            {/flow: index_kind}
+          {/then}
+        {/flow: indexed}
         @projected_ty :: Option<Ty> : (match (ref (index (field base projection) (sub last 1))) (arm PlaceElem::FieldInline(_, _, t) (call t clone)) (arm PlaceElem::Field(_, t) (call t clone)) (arm PlaceElem::FieldByte(_, t) (call t clone)) (arm _ None))
         {flow: stmt}
           !kind : iflet
@@ -20837,7 +20857,49 @@ pub {struct: FnLowerer}
         !set base_place : (fcall Some (call self lower_field_place (ref (deref (deref parent))) (call name as_str)))
       {/then}
       {else}
-        !set base_place : (call self lower_expr inner)
+        @inline_index :: bool : false
+        {flow: indexed_base}
+          !kind : iflet
+          !pat : ast::Expr::Index(array, idx)
+          !scrut : inner
+          {then}
+            {flow: pure_base}
+              !kind : if
+              !cond : (call self is_field_chain (ref (deref (deref array))))
+              {then}
+                @ap (call self lower_index_base_place (ref (deref (deref array))))
+                {flow: available}
+                  !kind : iflet
+                  !pat : Some(p)
+                  !scrut : ap
+                  {then}
+                    @n (call (field p projection) len)
+                    {flow: nonempty}
+                      !kind : if
+                      !cond : (gt n 0)
+                      {then}
+                        !set inline_index : (match (ref (index (field p projection) (sub n 1))) (arm PlaceElem::FieldArray(_, _, _, _) true) (arm _ false))
+                      {/then}
+                    {/flow: nonempty}
+                  {/then}
+                {/flow: available}
+              {/then}
+            {/flow: pure_base}
+            {flow: choose}
+              !kind : if
+              !cond : inline_index
+              {then}
+                !set base_place : (fcall Some (call self lower_index_place (ref (deref (deref array))) (ref (deref (deref idx)))))
+              {/then}
+              {else}
+                !set base_place : (call self lower_expr inner)
+              {/else}
+            {/flow: choose}
+          {/then}
+          {else}
+            !set base_place : (call self lower_expr inner)
+          {/else}
+        {/flow: indexed_base}
       {/else}
     {/flow: nested_base}
     {flow: stmt}
@@ -21016,6 +21078,21 @@ pub {struct: FnLowerer}
         !return : (call self is_field_chain (ref (deref (deref parent))))
       {/then}
     {/flow: field}
+    {flow: indexed}
+      !kind : iflet
+      !pat : ast::Expr::Index(parent, idx)
+      !scrut : base
+      {then}
+        @simple_index (match (ref (deref (deref idx))) (arm ast::Expr::Path(_) true) (arm ast::Expr::Lit(_) true) (arm _ false))
+        {flow: pure}
+          !kind : if
+          !cond : simple_index
+          {then}
+            !return : (call self is_field_chain (ref (deref (deref parent))))
+          {/then}
+        {/flow: pure}
+      {/then}
+    {/flow: indexed}
     ~result false
   {/fn: is_field_chain}
   {fn: lower_index_base_place}
@@ -36112,6 +36189,53 @@ pub {struct: FnLowerer}
   @ret :: usize :
   ~result (fcall mir_field_size ty)
 {/fn: mir_field_align}
+{fn: mir_inline_child_name}
+  {params}
+    @ctx :: &TypeContext :
+    @ty :: &Ty :
+  {/params}
+  @ret :: String :
+  {flow: path}
+    !kind : iflet
+    !pat : Ty::Path(_, _)
+    !scrut : ty
+    {then}
+      @name (fcall extract_type_name ty)
+      {flow: declared}
+        !kind : if
+        !cond : (and (not (call ctx is_union_name (ref name))) (fcall mir_struct_compact ctx (ref name)))
+        {then}
+          !return : name
+        {/then}
+      {/flow: declared}
+    {/then}
+  {/flow: path}
+  ~result (fcall String::new)
+{/fn: mir_inline_child_name}
+{fn: mir_declared_array_stride}
+  {params}
+    @ctx :: &TypeContext :
+    @elem :: &Ty :
+  {/params}
+  @ret :: usize :
+  @scalar (fcall mir_array_scalar_size elem)
+  {flow: scalar}
+    !kind : if
+    !cond : (gt scalar 0)
+    {then}
+      !return : scalar
+    {/then}
+  {/flow: scalar}
+  @name (fcall mir_inline_struct_name ctx elem)
+  {flow: aggregate}
+    !kind : if
+    !cond : (not (call name is_empty))
+    {then}
+      !return : (fcall mir_struct_size ctx (ref name))
+    {/then}
+  {/flow: aggregate}
+  ~result 0
+{/fn: mir_declared_array_stride}
 {fn: mir_inline_struct_name}
   {params}
     @ctx :: &TypeContext :
@@ -36170,6 +36294,21 @@ pub {struct: FnLowerer}
         !cond : (lt i (call fields len))
         {body}
           @ty (ref (field (index fields i) 1))
+          {flow: array_child}
+            !kind : iflet
+            !pat : Ty::Array(elem, _)
+            !scrut : ty
+            {then}
+              @child (fcall mir_inline_child_name ctx (ref (deref (deref elem))))
+              {flow: child}
+                !kind : if
+                !cond : (not (call child is_empty))
+                {then}
+                  !do : (fcall mir_validate_inline ctx (ref child) seen)
+                {/then}
+              {/flow: child}
+            {/then}
+          {/flow: array_child}
           {flow: stmt}
             !kind : if
             !cond : (match ty (arm Ty::Path(_, _) true) (arm _ false))
@@ -36203,7 +36342,7 @@ pub {struct: FnLowerer}
     {arm}
       !pat : Ty::Array(inner, count)
       {body}
-        @stride (fcall mir_array_scalar_size (ref (deref (deref inner))))
+        @stride (fcall mir_declared_array_stride ctx (ref (deref (deref inner))))
         {flow: stmt}
           !kind : if
           !cond : (gt stride 0)
@@ -36234,11 +36373,19 @@ pub {struct: FnLowerer}
     {arm}
       !pat : Ty::Array(inner, _)
       {body}
-        @stride (fcall mir_array_scalar_size (ref (deref (deref inner))))
+        @stride (fcall mir_declared_array_stride ctx (ref (deref (deref inner))))
         {flow: stmt}
           !kind : if
           !cond : (gt stride 0)
           {then}
+            @child (fcall mir_inline_child_name ctx (ref (deref (deref inner))))
+            {flow: child_align}
+              !kind : if
+              !cond : (not (call child is_empty))
+              {then}
+                !return : (fcall mir_struct_align ctx (ref child))
+              {/then}
+            {/flow: child_align}
             !return : stride
           {/then}
         {/flow: stmt}
@@ -36266,7 +36413,7 @@ pub {struct: FnLowerer}
     {arm}
       !pat : Ty::Array(inner, count)
       {body}
-        @stride (fcall mir_array_scalar_size (ref (deref (deref inner))))
+        @stride (fcall mir_declared_array_stride ctx (ref (deref (deref inner))))
         {flow: stmt}
           !kind : if
           !cond : (gt stride 0)

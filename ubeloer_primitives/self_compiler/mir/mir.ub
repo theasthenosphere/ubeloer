@@ -83,7 +83,7 @@ pub {enum: PlaceElem}
   @FieldByte( usize, Option<Ty> ) :
   // A declared-layout struct embedded by value. Size is in bytes.
   @FieldInline( usize, usize, Option<Ty> ) :
-  // Inline scalar array: offset, length, element stride, element type.
+  // Inline declared array: offset, length, element stride, element type.
   @FieldArray( usize, usize, usize, Ty ) :
   @Index( LocalId, usize, bool ) :
   @Subslice( LocalId, LocalId ) :
