@@ -11,6 +11,7 @@
 {use: crate::self_compiler::mir::mir::{MirCrate, MirItem, MirFn, MirStruct, MirEnum, MirTrait, MirImpl, MirConst, MirStatic, MirTypeAlias, MirBody, Local, LocalId, BasicBlock, BasicBlockId, Statement, Terminator, Place, PlaceElem, Rvalue, Operand, Ty, IntTy, UIntTy, FloatTy, FnSig, GenericArgs, Region, Const, BinOp as MirBinOp, UnOp, CastKind, AggregateKind, Mutability, SwitchTargets}}
 {use: crate::self_compiler::mir::type_inference::{TypeContext, infer_expr, infer_stmt, infer_fn, infer_pattern, ast_type_to_mir_ty, check_undef_annot_ty, ti_validate_trait_impl_assoc_types, unify, builtin_container_ret_ty, ti_scalar_class, ti_lookup_field_ty,}}
 {use: crate::self_compiler::mir::diagnostics::{LowerError, TypeError, BorrowError}}
+{use: crate::self_compiler::emit::runtime::zzz_lower_async::{crate_has_async, async_lower_items}}
 {use: crate::runtime::syscalls::exit_group}
 {fn: ast_binop_to_mir}
   {params}
@@ -37512,6 +37513,15 @@ pub {fn: lower_crate}
     @ast_crate :: &ast::Crate :
   {/params}
   @ret :: (MirCrate, Vec<LowerError>) :
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall crate_has_async (ref (field ast_crate items)))
+    {then}
+      @as_items :: Vec<ast::Item> : (fcall async_lower_items (ref (field ast_crate items)))
+      @as_crate (new ast::Crate items as_items span (call (field ast_crate span) clone))
+      !return : (fcall lower_crate (ref as_crate))
+    {/then}
+  {/flow: stmt}
   {flow: stmt}
     !kind : if
     !cond : (fcall crate_has_mod (ref (field ast_crate items)))

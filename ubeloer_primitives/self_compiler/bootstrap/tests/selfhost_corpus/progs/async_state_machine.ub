@@ -1,0 +1,62 @@
+// Asynchronous state machine lowering: async fn with multiple .await suspension points
+// and capturing async { ... } block driving Poll::Pending -> Poll::Ready.
+struct Countdown {
+    left: i32,
+    val: i32,
+}
+
+impl Countdown {
+    fn poll(&mut self) -> Poll<i32> {
+        if self.left > 0 {
+            self.left = self.left - 1;
+            Poll::Pending
+        } else {
+            Poll::Ready(self.val)
+        }
+    }
+}
+
+async fn step(x: i32) -> i32 {
+    let a = Countdown { left: 1, val: x }.await;
+    let b = Countdown { left: 1, val: 2 }.await;
+    a + b
+}
+
+fn main() -> i32 {
+    let mut f = step(20);
+    let mut polls = 0;
+    let mut ans = 0;
+    loop {
+        polls = polls + 1;
+        match f.poll() {
+            Poll::Ready(v) => {
+                ans = v;
+                break;
+            }
+            Poll::Pending => {}
+        }
+        if polls > 10 {
+            return 99;
+        }
+    }
+    let bias = 20;
+    let mut blk = async {
+        let s = step(bias).await;
+        s
+    };
+    let mut ans2 = 0;
+    loop {
+        polls = polls + 1;
+        match blk.poll() {
+            Poll::Ready(v) => {
+                ans2 = v;
+                break;
+            }
+            Poll::Pending => {}
+        }
+        if polls > 20 {
+            return 98;
+        }
+    }
+    if polls == 6 && ans == 22 && ans2 == 22 { 42 } else { 1 }
+}

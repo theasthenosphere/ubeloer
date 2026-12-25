@@ -3199,3 +3199,7 @@ reprscalararray	42
 reprnestedarray	42
 
 reprstructarray	42
+
+async_state_machine	42
+
+async_early_return	42

@@ -1,0 +1,64 @@
+// Adversarial async test: early return inside async fn, nested async fn awaits,
+// and async move block capturing outer local.
+struct Countdown {
+    left: i32,
+    val: i32,
+}
+
+impl Countdown {
+    fn poll(&mut self) -> Poll<i32> {
+        if self.left > 0 {
+            self.left = self.left - 1;
+            Poll::Pending
+        } else {
+            Poll::Ready(self.val)
+        }
+    }
+}
+
+async fn leaf(v: i32) -> i32 {
+    Countdown { left: 1, val: v }.await
+}
+
+async fn with_early_ret(flag: i32) -> i32 {
+    if flag == 0 {
+        return 7;
+    }
+    let a = leaf(15).await;
+    let b = leaf(20).await;
+    a + b
+}
+
+fn drive(mut f: __UbAsyncFn_with_early_ret) -> i32 {
+    let mut i = 0;
+    loop {
+        i = i + 1;
+        match f.poll() {
+            Poll::Ready(v) => { return v; }
+            Poll::Pending => {}
+        }
+        if i > 20 { return 99; }
+    }
+    0
+}
+
+fn main() -> i32 {
+    let r1 = drive(with_early_ret(0));
+    let r2 = drive(with_early_ret(1));
+    let cap = 10;
+    let mut blk = async move {
+        let x = leaf(cap).await;
+        x + 2
+    };
+    let mut r3 = 0;
+    let mut i = 0;
+    loop {
+        i = i + 1;
+        match blk.poll() {
+            Poll::Ready(v) => { r3 = v; break; }
+            Poll::Pending => {}
+        }
+        if i > 20 { return 98; }
+    }
+    if r1 == 7 && r2 == 35 && r3 == 12 { 42 } else { 1 }
+}

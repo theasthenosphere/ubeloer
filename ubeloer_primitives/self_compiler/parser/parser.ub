@@ -7819,6 +7819,30 @@ pub {struct: Parser}
         ~body : (call self parse_match_expr)
       {/arm}
       {arm}
+        !pat : TokenKind::Async
+        {body}
+          !do : (call self advance)
+          {flow: stmt}
+            !kind : if
+            !cond : (call self check (ref TokenKind::LBrace))
+            {then}
+              @ab (try (call self parse_block_expr))
+              !return : (fcall Ok (fcall Expr::AsyncBlock (fcall Box::new ab) false))
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : (and (call self check (ref TokenKind::Move)) (fcall discriminant_eq (ref (field (call self peek_at 1) kind)) (ref TokenKind::LBrace)))
+            {then}
+              !do : (call self advance)
+              @ab (try (call self parse_block_expr))
+              !return : (fcall Ok (fcall Expr::AsyncBlock (fcall Box::new ab) true))
+            {/then}
+          {/flow: stmt}
+          ~result (fcall Err (fcall ParseError::new (fcall ParseErrorKind::ExpectedExpression (mac format "{:?}" (field (call self current) kind))) (call self current_span) (fcall String::from "expression")))
+        {/body}
+      {/arm}
+      {arm}
         !pat : TokenKind::Ident(_) | TokenKind::Self_ | TokenKind::SelfType | TokenKind::Super | TokenKind::Crate | TokenKind::DoubleColon
         {body}
           // `unsafe { ... }` block expression. `unsafe` is lexed as an Ident (not a
@@ -8055,6 +8079,30 @@ pub {struct: Parser}
       {arm}
         !pat : TokenKind::Match
         ~body : (call self parse_match_expr)
+      {/arm}
+      {arm}
+        !pat : TokenKind::Async
+        {body}
+          !do : (call self advance)
+          {flow: stmt}
+            !kind : if
+            !cond : (call self check (ref TokenKind::LBrace))
+            {then}
+              @ab (try (call self parse_block_expr))
+              !return : (fcall Ok (fcall Expr::AsyncBlock (fcall Box::new ab) false))
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : (and (call self check (ref TokenKind::Move)) (fcall discriminant_eq (ref (field (call self peek_at 1) kind)) (ref TokenKind::LBrace)))
+            {then}
+              !do : (call self advance)
+              @ab (try (call self parse_block_expr))
+              !return : (fcall Ok (fcall Expr::AsyncBlock (fcall Box::new ab) true))
+            {/then}
+          {/flow: stmt}
+          ~result (fcall Err (fcall ParseError::new (fcall ParseErrorKind::ExpectedExpression (mac format "{:?}" (field (call self current) kind))) (call self current_span) (fcall String::from "expression")))
+        {/body}
       {/arm}
       {arm}
         !pat : TokenKind::Loop

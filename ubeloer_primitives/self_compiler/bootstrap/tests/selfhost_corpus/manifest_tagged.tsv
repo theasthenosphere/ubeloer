@@ -3196,3 +3196,7 @@ reprscalararray	42	types-traits	regression-twin		Declared scalar arrays embed by
 reprnestedarray	42	types-traits	regression-twin		Nested declared scalar arrays retain their enclosing storage on indexed writes
 
 reprstructarray	42	types-traits	regression-twin		Declared arrays of structs retain C layout and independent value copies
+
+async_state_machine	42	control-flow	semantic		Async fn and capturing async block lower to Poll state machines with suspension/resumption
+
+async_early_return	42	control-flow	boundary		Async fn early return, nested async awaits, and async move block capture
