@@ -131,5 +131,5 @@ Update it deliberately when removing or renaming an API.
 
 `reprscalararray` covers direct scalar-array fields in `repr(C)` and
 `repr(packed)` structs, including indexed writes and value copies.
-Indexed writes through nested struct fields remain an open compiler
-correctness issue. The direct-field fixture does not cover that case.
+`reprnestedarray` covers indexed writes and value copies through nested
+declared structs, including packed parents.

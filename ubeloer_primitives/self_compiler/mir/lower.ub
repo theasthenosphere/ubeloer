@@ -20177,6 +20177,29 @@ pub {struct: FnLowerer}
         !return : (cast __nfi usize)
       {/then}
     {/flow: stmt}
+    // Nested projections carry the field's declared type.
+    @projected_name (call self projected_struct_name base_place)
+    {flow: projected}
+      !kind : if
+      !cond : (not (call projected_name is_empty))
+      {then}
+        @pi :: usize : 0
+        {flow: scan}
+          !kind : while
+          !cond : (lt pi (call (field (field self type_ctx) sf_struct) len))
+          {body}
+            {flow: found}
+              !kind : if
+              !cond : (and (fcall str_eq_ub (call (index (field (field self type_ctx) sf_struct) pi) as_str) (call projected_name as_str)) (fcall str_eq_ub (call (index (field (field self type_ctx) sf_field) pi) as_str) field_name))
+              {then}
+                !return : (index (field (field self type_ctx) sf_index) pi)
+              {/then}
+            {/flow: found}
+            !set pi : (add pi 1)
+          {/body}
+        {/flow: scan}
+      {/then}
+    {/flow: projected}
     @field_idx :: usize : 0
     @resolved false
     @base_local (field base_place local)
@@ -20374,6 +20397,37 @@ pub {struct: FnLowerer}
     {/flow: stmt}
     ~result field_idx
   {/fn: resolve_field_index}
+  {fn: projected_struct_name}
+    {params}
+      @self :: refself :
+      @base :: &Place :
+    {/params}
+    @ret :: String :
+    {flow: stmt}
+      !kind : if
+      !cond : (not (call (field base projection) is_empty))
+      {then}
+        @last (call (field base projection) len)
+        @projected_ty :: Option<Ty> : (match (ref (index (field base projection) (sub last 1))) (arm PlaceElem::FieldInline(_, _, t) (call t clone)) (arm PlaceElem::Field(_, t) (call t clone)) (arm PlaceElem::FieldByte(_, t) (call t clone)) (arm _ None))
+        {flow: stmt}
+          !kind : iflet
+          !pat : Some(ty)
+          !scrut : (ref projected_ty)
+          {then}
+            @projected_name (fcall extract_type_name ty)
+            {flow: stmt}
+              !kind : if
+              !cond : (not (call projected_name is_empty))
+              {then}
+                !return : projected_name
+              {/then}
+            {/flow: stmt}
+          {/then}
+        {/flow: stmt}
+      {/then}
+    {/flow: stmt}
+    ~result (fcall String::new)
+  {/fn: projected_struct_name}
   {fn: cfi_struct_name}
     {params}
       @self :: refmutself :
@@ -20386,6 +20440,14 @@ pub {struct: FnLowerer}
     // binding (the let site bound the concrete type by name), then a
     // unique-registered-struct scan. Ambiguity is a hard error (exit 71),
     // never a silent cell access.
+    @projected_name (call self projected_struct_name base)
+    {flow: projected}
+      !kind : if
+      !cond : (not (call projected_name is_empty))
+      {then}
+        !return : projected_name
+      {/then}
+    {/flow: projected}
     @bty (call (field self type_ctx) resolve (ref (call self local_ty_at (field base local))))
     @sn :: String : (fcall extract_type_name (ref bty))
     {flow: stmt}
@@ -20765,7 +20827,19 @@ pub {struct: FnLowerer}
       @field_name :: &str :
     {/params}
     @ret :: Place :
-    @base_place (call self lower_expr inner)
+    // Preserve nested field places so writes reach the original storage.
+    @base_place :: Option<Place> : None
+    {flow: nested_base}
+      !kind : iflet
+      !pat : ast::Expr::Field(parent, name)
+      !scrut : inner
+      {then}
+        !set base_place : (fcall Some (call self lower_field_place (ref (deref (deref parent))) (call name as_str)))
+      {/then}
+      {else}
+        !set base_place : (call self lower_expr inner)
+      {/else}
+    {/flow: nested_base}
     {flow: stmt}
       !kind : if
       !cond : (call base_place is_none)
@@ -20920,6 +20994,30 @@ pub {struct: FnLowerer}
     !do : (call proj push PlaceElem::Deref)
     ~result (new Place local (field base local) projection proj)
   {/fn: lower_deref_place}
+  {fn: is_field_chain}
+    {params}
+      @self :: refself :
+      @base :: &ast::Expr :
+    {/params}
+    @ret :: bool :
+    {flow: path}
+      !kind : iflet
+      !pat : ast::Expr::Path(_)
+      !scrut : base
+      {then}
+        !return : true
+      {/then}
+    {/flow: path}
+    {flow: field}
+      !kind : iflet
+      !pat : ast::Expr::Field(parent, _)
+      !scrut : base
+      {then}
+        !return : (call self is_field_chain (ref (deref (deref parent))))
+      {/then}
+    {/flow: field}
+    ~result false
+  {/fn: is_field_chain}
   {fn: lower_index_base_place}
     {params}
       @self :: refmutself :
@@ -20927,39 +21025,32 @@ pub {struct: FnLowerer}
     {/params}
     @ret :: Option<Place> :
     {flow: field_base}
-      !kind : match
+      !kind : iflet
+      !pat : ast::Expr::Field(inner, name)
       !scrut : base
-      {arm}
-        !pat : ast::Expr::Field(inner, name)
-        {body}
-          {flow: stmt}
-            !kind : if
-            !cond : (match (ref (deref (deref inner))) (arm ast::Expr::Path(_) true) (arm _ false))
-            {then}
-              @p (call self lower_field_place (ref (deref (deref inner))) (call name as_str))
-              @n (call (field p projection) len)
-              {flow: stmt}
-                !kind : if
-                !cond : (gt n 0)
-                {then}
-                  {flow: stmt}
-                    !kind : if
-                    !cond : (match (ref (index (field p projection) (sub n 1))) (arm PlaceElem::FieldArray(_, _, _, _) true) (arm _ false))
-                    {then}
-                      !return : (fcall Some p)
-                    {/then}
-                  {/flow: stmt}
-                {/then}
-              {/flow: stmt}
-            {/then}
-          {/flow: stmt}
-        {/body}
-      {/arm}
-      {arm}
-        !pat : _
-        {body}
-        {/body}
-      {/arm}
+      {then}
+        {flow: simple}
+          !kind : if
+          !cond : (call self is_field_chain (ref (deref (deref inner))))
+          {then}
+            @p (call self lower_field_place (ref (deref (deref inner))) (call name as_str))
+            @n (call (field p projection) len)
+            {flow: nonempty}
+              !kind : if
+              !cond : (gt n 0)
+              {then}
+                {flow: inline}
+                  !kind : if
+                  !cond : (match (ref (index (field p projection) (sub n 1))) (arm PlaceElem::FieldArray(_, _, _, _) true) (arm _ false))
+                  {then}
+                    !return : (fcall Some p)
+                  {/then}
+                {/flow: inline}
+              {/then}
+            {/flow: nonempty}
+          {/then}
+        {/flow: simple}
+      {/then}
     {/flow: field_base}
     ~result (call self lower_expr base)
   {/fn: lower_index_base_place}

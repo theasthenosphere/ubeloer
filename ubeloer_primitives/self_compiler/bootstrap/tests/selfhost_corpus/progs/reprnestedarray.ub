@@ -1,0 +1,21 @@
+// Indexed writes must retain the enclosing struct's storage.
+#[repr(C)]
+struct Inner { head: u8, values: [i16; 3], tail: u8 }
+#[repr(packed)]
+struct Outer { prefix: u8, inner: Inner, suffix: u8 }
+#[repr(C)]
+struct Root { marker: u64, outer: Outer }
+fn main() -> i32 {
+    let mut root = Root { marker: 99, outer: Outer { prefix: 1, inner: Inner { head: 2, values: [-1000, 2000, -3000], tail: 3 }, suffix: 4 } };
+    if root.outer.inner.values[1] != 2000 { return 1; }
+    root.outer.inner.values[1] = -2345;
+    if root.outer.inner.values[0] != -1000 || root.outer.inner.values[1] != -2345 || root.outer.inner.values[2] != -3000 { return 2; }
+    if root.marker != 99 || root.outer.prefix != 1 || root.outer.inner.head != 2 || root.outer.inner.tail != 3 || root.outer.suffix != 4 { return 3; }
+    let mut copy = root.outer.inner.values;
+    copy[0] = 55;
+    if root.outer.inner.values[0] != -1000 || copy[0] != 55 { return 4; }
+    root.outer.inner.values = copy;
+    copy[1] = 123;
+    if root.outer.inner.values[0] != 55 || root.outer.inner.values[1] != -2345 { return 5; }
+    42
+}
