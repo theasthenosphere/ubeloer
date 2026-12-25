@@ -1,0 +1,75 @@
+// Regression test for UTF-8 char lexing, String::push encoding, chars()/split() decoding, and stored iterators.
+use std::json;
+
+fn main() -> i32 {
+    let c: char = '猫';
+    let e_esc = "\u{1F642}";
+    let raw = r#"é猫"#;
+    let fmt_c = format!("{}", c);
+    if fmt_c.len() != 3 || fmt_c != "猫" { return 1; }
+    println!("c={} esc={} raw={} fmt={}", c, e_esc, raw, fmt_c);
+
+    let mut built = String::new();
+    built.push('a');
+    built.push(233 as char);
+    built.push('猫');
+    built.push(128578 as char);
+    built.push('z');
+    let bs = built.as_bytes();
+    if built.len() != 11 || bs[1] != 195 || bs[2] != 169 || bs[3] != 231 || bs[6] != 240 || bs[9] != 130 { return 2; }
+    if built.chars().count() != 5 { return 3; }
+    println!("pushed_len={} count={}", built.len(), built.chars().count());
+
+    let only_cat = String::from("猫🙂");
+    match only_cat.chars().next() {
+        Some(ch) => { if ch != '猫' { return 4; } }
+        None => { return 5; }
+    }
+    if only_cat.chars().next().unwrap() != '猫' { return 6; }
+
+    let mut mid_sum: i64 = 0;
+    for ch in built.chars() {
+        if ch == 'a' || ch == 'z' { continue; }
+        mid_sum = mid_sum + (ch as i64);
+    }
+    if mid_sum != (233 + 29483 + 128578) { return 7; }
+
+    let stored_it = built.chars();
+    let mut stored_sum: i64 = 0;
+    for ch in stored_it {
+        stored_sum = stored_sum + (ch as i64);
+    }
+    if stored_sum != (97 + 233 + 29483 + 128578 + 122) { return 8; }
+
+    let csv = String::from("p1猫p2猫p3");
+    let mut join1 = String::new();
+    for piece in csv.split(29483 as char) {
+        join1.push_str(piece.as_str());
+    }
+    if join1 != "p1p2p3" { return 9; }
+
+    let mut rjoin = String::new();
+    for piece in csv.rsplit('猫') {
+        rjoin.push_str(piece.as_str());
+    }
+    if rjoin != "p3p2p1" { return 10; }
+
+    let sit = csv.split('猫');
+    if sit.count() != 3 { return 11; }
+    let mut sjoined = String::new();
+    for piece in sit {
+        sjoined.push_str(piece.as_str());
+    }
+
+    let mut cit = only_cat.chars();
+    let mut ccount: usize = 0;
+    while let Some(_ch) = cit.next() {
+        ccount = ccount + 1;
+    }
+    println!("stored_split={} stored_chars={}", sjoined, ccount);
+
+    let j = std::json::parse("{\"k\":\"é猫🙂\"}");
+    if !j.is_ok() || j.get("k").as_str() != "é猫🙂" { return 12; }
+
+    42
+}

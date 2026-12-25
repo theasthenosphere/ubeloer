@@ -5212,7 +5212,7 @@ pub {fn: builtin_container_ret_ty}
   // iterator state (std::iter) whose `next()` returns Option<String>.
   {flow: split_iter_ty}
     !kind : if
-    !cond : (and (fcall ti_str_eq method "split") (eq (call args len) 1))
+    !cond : (and (or (fcall ti_str_eq method "split") (and (fcall ti_str_eq method "chars") (call args is_empty))) (or (fcall ti_str_eq method "chars") (eq (call args len) 1)))
     {then}
       {flow: is_str_m}
         !kind : match
@@ -5234,6 +5234,13 @@ pub {fn: builtin_container_ret_ty}
         !kind : if
         !cond : is_str_m
         {then}
+          {flow: iter_nm}
+            !kind : if
+            !cond : (fcall ti_str_eq method "chars")
+            {then}
+              !return : (fcall Ty::Path (fcall String::from "std::iter::__UbCharsIter") (new GenericArgs args (fcall Vec::new)))
+            {/then}
+          {/flow: iter_nm}
           !return : (fcall Ty::Path (fcall String::from "std::iter::__UbSplitIter") (new GenericArgs args (fcall Vec::new)))
         {/then}
       {/flow: stmt}
@@ -5757,6 +5764,25 @@ pub {fn: builtin_container_ret_ty}
         {arm}
           !pat : Ty::Slice(elem)
           ~body : (return (fcall Ty::Path (fcall String::from "Option") (new GenericArgs args (mac vec (deref (call elem clone))))))
+        {/arm}
+        {arm}
+          !pat : Ty::Path(itnm, _)
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (or (fcall ti_str_eq (call itnm as_str) "std::iter::__UbCharsIter") (fcall ti_str_eq (call itnm as_str) "__UbCharsIter"))
+              {then}
+                !return : (fcall Ty::Path (fcall String::from "Option") (new GenericArgs args (mac vec Ty::Char)))
+              {/then}
+            {/flow: stmt}
+            {flow: stmt}
+              !kind : if
+              !cond : (or (fcall ti_str_eq (call itnm as_str) "std::iter::__UbSplitIter") (fcall ti_str_eq (call itnm as_str) "__UbSplitIter"))
+              {then}
+                !return : (fcall Ty::Path (fcall String::from "Option") (new GenericArgs args (mac vec (fcall Ty::Path (fcall String::from "String") (new GenericArgs args (fcall Vec::new))))))
+              {/then}
+            {/flow: stmt}
+          {/body}
         {/arm}
         {arm}
           !pat : _

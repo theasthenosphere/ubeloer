@@ -1810,8 +1810,23 @@ pub {struct: Lexer}
             !do : (call value push escaped)
           {/then}
           {else}
-            !do : (call value push (call self peek))
-            !do : (call self advance)
+            {flow: dc}
+              !kind : match
+              !scrut : (call self decode_next_char)
+              {arm}
+                !pat : Some(uc)
+                {body}
+                  !do : (call value push uc)
+                {/body}
+              {/arm}
+              {arm}
+                !pat : None
+                {body}
+                  !do : (call self advance)
+                  !do : (call value push (cast 65533 char))
+                {/body}
+              {/arm}
+            {/flow: dc}
           {/else}
         {/flow: result}
       {/body}
@@ -1965,8 +1980,41 @@ pub {struct: Lexer}
       {/then}
     {/flow: stmt}
     !do : (call self advance)
-    @code_point (try (call (fcall u32::from_str_radix (ref hex_str) 16) map_err (closure _ : (fcall LexError::new (fcall LexErrorKind::InvalidUnicodeEscape (call hex_str clone)) (fcall Span::new lit_start (field self pos) lit_line lit_col)))))
-    ~result (call (fcall char::from_u32 code_point) ok_or_else (closure : (fcall LexError::new (fcall LexErrorKind::InvalidUnicodeEscape hex_str) (fcall Span::new lit_start (field self pos) lit_line lit_col))))
+    @hn :: usize : (call hex_str len)
+    {flow: stmt}
+      !kind : if
+      !cond : (or (eq hn 0) (gt hn 6))
+      {then}
+        !return : (fcall Err (fcall LexError::new (fcall LexErrorKind::InvalidUnicodeEscape hex_str) (fcall Span::new lit_start (field self pos) lit_line lit_col)))
+      {/then}
+    {/flow: stmt}
+    @hb (call hex_str as_bytes)
+    @cp :: u64 : 0
+    @hi :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt hi hn)
+      {body}
+        @dv :: u64 : (fcall Self::radix_digit_value (index hb hi))
+        {flow: stmt}
+          !kind : if
+          !cond : (ge dv 16)
+          {then}
+            !return : (fcall Err (fcall LexError::new (fcall LexErrorKind::InvalidUnicodeEscape hex_str) (fcall Span::new lit_start (field self pos) lit_line lit_col)))
+          {/then}
+        {/flow: stmt}
+        !set cp : (bitor (shl cp 4) dv)
+        !set hi : (add hi 1)
+      {/body}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (or (gt cp 1114111) (and (ge cp 55296) (le cp 57343)))
+      {then}
+        !return : (fcall Err (fcall LexError::new (fcall LexErrorKind::InvalidUnicodeEscape hex_str) (fcall Span::new lit_start (field self pos) lit_line lit_col)))
+      {/then}
+    {/flow: stmt}
+    ~result (fcall Ok (cast cp char))
   {/fn: scan_unicode_escape}
   {fn: scan_char_or_lifetime}
     {params}
@@ -2035,8 +2083,8 @@ pub {struct: Lexer}
         ~result (try (call self scan_escape_sequence start start_line start_col))
       {/then}
       {else}
-        !do : (call self advance)
-        ~result ch
+        @dc :: char : (match (call self decode_next_char) (arm Some(uc) uc) (arm None {body} !return : (fcall Err (fcall LexError::new LexErrorKind::UnterminatedCharLiteral (fcall Span::new start (field self pos) start_line start_col))) {/body}))
+        ~result dc
       {/else}
     {/flow: char_val}
     {flow: stmt}
@@ -2225,8 +2273,23 @@ pub {struct: Lexer}
             !continue
           {/then}
         {/flow: stmt}
-        !do : (call value push (call self peek))
-        !do : (call self advance)
+        {flow: dc}
+          !kind : match
+          !scrut : (call self decode_next_char)
+          {arm}
+            !pat : Some(uc)
+            {body}
+              !do : (call value push uc)
+            {/body}
+          {/arm}
+          {arm}
+            !pat : None
+            {body}
+              !do : (call self advance)
+              !do : (call value push (cast 65533 char))
+            {/body}
+          {/arm}
+        {/flow: dc}
       {/body}
     {/flow: stmt}
     @span (fcall Span::new start (field self pos) start_line start_col)
@@ -2668,6 +2731,98 @@ pub {struct: Lexer}
       {/then}
     {/flow: result}
   {/fn: advance}
+  {fn: decode_next_char}
+    {params}
+      @self :: refmutself :
+    {/params}
+    @ret :: Option<char> :
+    {flow: stmt}
+      !kind : if
+      !cond : (call self is_at_end)
+      {then}
+        !return : None
+      {/then}
+    {/flow: stmt}
+    @bs (call (field self input) as_bytes)
+    @pos :: usize : (field self pos)
+    @n :: usize : (call (field self input) len)
+    @b0 :: u32 : (cast (index bs pos) u32)
+    {flow: stmt}
+      !kind : if
+      !cond : (lt b0 128)
+      {then}
+        !do : (call self advance)
+        !return : (fcall Some (cast b0 char))
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (and (and (ge b0 194) (le b0 223)) (le (add pos 2) n))
+      {then}
+        @b1 :: u32 : (cast (index bs (add pos 1)) u32)
+        {flow: stmt}
+          !kind : if
+          !cond : (eq (bitand b1 192) 128)
+          {then}
+            @cp :: u32 : (bitor (shl (bitand b0 31) 6) (bitand b1 63))
+            !do : (call self advance)
+            !set (field self pos) : (add (field self pos) 1)
+            !return : (fcall Some (cast cp char))
+          {/then}
+        {/flow: stmt}
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (and (and (ge b0 224) (le b0 239)) (le (add pos 3) n))
+      {then}
+        @b1 :: u32 : (cast (index bs (add pos 1)) u32)
+        @b2 :: u32 : (cast (index bs (add pos 2)) u32)
+        {flow: stmt}
+          !kind : if
+          !cond : (and (eq (bitand b1 192) 128) (eq (bitand b2 192) 128))
+          {then}
+            @cp :: u32 : (bitor (bitor (shl (bitand b0 15) 12) (shl (bitand b1 63) 6)) (bitand b2 63))
+            {flow: stmt}
+              !kind : if
+              !cond : (and (ge cp 2048) (or (lt cp 55296) (gt cp 57343)))
+              {then}
+                !do : (call self advance)
+                !set (field self pos) : (add (field self pos) 2)
+                !return : (fcall Some (cast cp char))
+              {/then}
+            {/flow: stmt}
+          {/then}
+        {/flow: stmt}
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (and (and (ge b0 240) (le b0 244)) (le (add pos 4) n))
+      {then}
+        @b1 :: u32 : (cast (index bs (add pos 1)) u32)
+        @b2 :: u32 : (cast (index bs (add pos 2)) u32)
+        @b3 :: u32 : (cast (index bs (add pos 3)) u32)
+        {flow: stmt}
+          !kind : if
+          !cond : (and (and (eq (bitand b1 192) 128) (eq (bitand b2 192) 128)) (eq (bitand b3 192) 128))
+          {then}
+            @cp :: u32 : (bitor (bitor (shl (bitand b0 7) 18) (shl (bitand b1 63) 12)) (bitor (shl (bitand b2 63) 6) (bitand b3 63)))
+            {flow: stmt}
+              !kind : if
+              !cond : (and (ge cp 65536) (le cp 1114111))
+              {then}
+                !do : (call self advance)
+                !set (field self pos) : (add (field self pos) 3)
+                !return : (fcall Some (cast cp char))
+              {/then}
+            {/flow: stmt}
+          {/then}
+        {/flow: stmt}
+      {/then}
+    {/flow: stmt}
+    ~result None
+  {/fn: decode_next_char}
   {fn: eat}
     {params}
       @self :: refmutself :

@@ -3210,3 +3210,4 @@ drop_move_reassign	42
 async_sync_await	42
 async_loop_branch	42
 closure_escape	42
+utf8_string_surface	42

@@ -133,9 +133,17 @@ impl JsonParser {
                     self.bad = true;
                     return out;
                 }
-            } else {
+            } else if b < 128 {
                 out.push(b as char);
                 self.pos = self.pos + 1;
+            } else {
+                let run_start: usize = self.pos;
+                while self.pos < self.src.len() {
+                    let nb: u8 = self.src.as_bytes()[self.pos];
+                    if nb < 128 || nb == 34 || nb == 92 { break; }
+                    self.pos = self.pos + 1;
+                }
+                out.push_str(&self.src[run_start..self.pos]);
             }
         }
         self.bad = true;

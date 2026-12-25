@@ -6218,6 +6218,14 @@ pub {struct: Parser}
         {/body}
       {/arm}
       {arm}
+        !pat : TokenKind::RawStringLit(s)
+        {body}
+          @val (call s clone)
+          !do : (call self advance)
+          ~result (fcall Ok (fcall Expr::Lit (fcall LitKind::RawString val)))
+        {/body}
+      {/arm}
+      {arm}
         !pat : TokenKind::FloatLit(v)
         {body}
           @val (deref v)
@@ -7734,6 +7742,14 @@ pub {struct: Parser}
           @val (call s clone)
           !do : (call self advance)
           ~result (fcall Ok (fcall Expr::Lit (fcall LitKind::String val)))
+        {/body}
+      {/arm}
+      {arm}
+        !pat : TokenKind::RawStringLit(s)
+        {body}
+          @val (call s clone)
+          !do : (call self advance)
+          ~result (fcall Ok (fcall Expr::Lit (fcall LitKind::RawString val)))
         {/body}
       {/arm}
       {arm}

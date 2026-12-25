@@ -6854,6 +6854,7 @@ pub {struct: FnLowerer}
         // 64-bit word, dropping the high word. Route it through fmt_build_string
         // (fmt_emit_wide_dec) — the same delegation float/struct/enum use.
         @pf_has_wide :: bool : false
+        @pf_has_char :: bool : false
         @pfk :: usize : 1
         {flow: stmt}
           !kind : while
@@ -6901,12 +6902,19 @@ pub {struct: FnLowerer}
                 !set pf_has_wide : true
               {/then}
             {/flow: stmt}
+            {flow: stmt}
+              !kind : if
+              !cond : (call self fmt_expr_is_char (ref (index args pfk)))
+              {then}
+                !set pf_has_char : true
+              {/then}
+            {/flow: stmt}
             !set pfk : (add pfk 1)
           {/body}
         {/flow: stmt}
         {flow: stmt}
           !kind : if
-          !cond : (or (or (or (or pf_has_float pf_has_struct) pf_has_enum) pf_has_field_printable) pf_has_wide)
+          !cond : (or (or (or (or (or pf_has_float pf_has_struct) pf_has_enum) pf_has_field_printable) pf_has_wide) pf_has_char)
           {then}
             {flow: pf_res}
               !kind : match
@@ -13337,7 +13345,7 @@ pub {struct: FnLowerer}
                   !pat : Some(p)
                   !scrut : sp
                   {then}
-                    @len (call self str_len_into (field p local))
+                    @len (call self lower_str_chars_count (field p local))
                     !return : (fcall Some (new Place local len projection (fcall Vec::new)))
                   {/then}
                 {/flow: result}
@@ -13459,7 +13467,9 @@ pub {struct: FnLowerer}
     @result (call self new_temp opt_ty)
     !set (field self current_block) : some_block
     @data_start (call self add_const_i64 (field self current_block) str_local 4 (ref usize_ty))
-    @ch (call self load_byte_at data_start)
+    @z_idx (call self new_temp (call i64_ty clone))
+    !do : (call self assign_const_i64_into (field self current_block) z_idx 0)
+    @(ch _dstep) (call self emit_utf8_decode_at data_start z_idx len)
     @some_ops :: Vec<Operand> : (fcall Vec::new)
     !do : (call some_ops push (fcall Operand::Constant (fcall Const::Scalar 0 (fcall Ty::Int IntTy::I64))))
     !do : (call some_ops push (fcall Operand::Copy (new Place local ch projection (fcall Vec::new))))
@@ -15077,8 +15087,20 @@ pub {struct: FnLowerer}
     !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local n_local projection (fcall Vec::new)) (fcall Rvalue::Use n_op)))
     @max_t (call self new_temp (call i64_ty clone))
     !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local max_t projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Constant (fcall Const::Scalar 1114111 (call i64_ty clone))))))
+    @ok_max (call self new_temp (call bool_ty clone))
+    !do : (call self assign_binop (field self current_block) ok_max MirBinOp::Le n_local max_t)
+    @s_lo (call self new_temp (call i64_ty clone))
+    !do : (call self assign_const_i64_into (field self current_block) s_lo 55296)
+    @s_hi (call self new_temp (call i64_ty clone))
+    !do : (call self assign_const_i64_into (field self current_block) s_hi 57343)
+    @lt_sur (call self new_temp (call bool_ty clone))
+    !do : (call self assign_binop (field self current_block) lt_sur MirBinOp::Lt n_local s_lo)
+    @gt_sur (call self new_temp (call bool_ty clone))
+    !do : (call self assign_binop (field self current_block) gt_sur MirBinOp::Gt n_local s_hi)
+    @not_sur (call self new_temp (call bool_ty clone))
+    !do : (call self assign_binop (field self current_block) not_sur MirBinOp::BitOr lt_sur gt_sur)
     @ok (call self new_temp (call bool_ty clone))
-    !do : (call self assign_binop (field self current_block) ok MirBinOp::Le n_local max_t)
+    !do : (call self assign_binop (field self current_block) ok MirBinOp::BitAnd ok_max not_sur)
     @some_block (call self new_block)
     @none_block (call self new_block)
     @join_block (call self new_block)
@@ -17695,6 +17717,29 @@ pub {struct: FnLowerer}
         {/flow: sp_lowered}
         @sp_fallback_ty :: Ty : (fcall Ty::Path (fcall String::from "std::iter::__UbSplitIter") (new GenericArgs args (fcall Vec::new)))
         ~result (new Place local (call self new_temp sp_fallback_ty) projection (fcall Vec::new))
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (and (and (fcall str_eq_ub method "chars") (call args is_empty)) (call self expr_is_str receiver))
+      {then}
+        @ch_args :: Vec<ast::Expr> : (mac vec (call receiver clone))
+        @ch_call :: ast::Expr : (fcall ast::Expr::Call (fcall Box::new (fcall mk_path_expr "std::iter::chars_iter")) ch_args)
+        {flow: ch_lowered}
+          !kind : match
+          !scrut : (call self lower_expr (ref ch_call))
+          {arm}
+            !pat : Some(pl)
+            ~body : (return pl)
+          {/arm}
+          {arm}
+            !pat : None
+            {body}
+            {/body}
+          {/arm}
+        {/flow: ch_lowered}
+        @ch_fallback_ty :: Ty : (fcall Ty::Path (fcall String::from "std::iter::__UbCharsIter") (new GenericArgs args (fcall Vec::new)))
+        ~result (new Place local (call self new_temp ch_fallback_ty) projection (fcall Vec::new))
       {/then}
     {/flow: stmt}
     // 2026-09-27 root-fix lane: HashMap.get with a key ref'd into a heap
@@ -22600,16 +22645,28 @@ pub {struct: FnLowerer}
       {/then}
     {/flow: stmt}
     @rp (call recv_place unwrap)
+    @i64_ty (fcall Ty::Int IntTy::I64)
     @usize_ty (fcall Ty::Path (call "usize" to_string) (new GenericArgs args (fcall Vec::new)))
+    @str_len (call self str_len_into (field rp local))
     @data_start (call self new_temp (call usize_ty clone))
     !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local data_start projection (fcall Vec::new)) (fcall Rvalue::BinaryOp BinOp::Add (fcall Operand::Copy (new Place local (field rp local) projection (fcall Vec::new))) (fcall Operand::Constant (fcall Const::Scalar 4 (call usize_ty clone))))))
+    @z_idx (call self new_temp (call i64_ty clone))
+    !do : (call self assign_const_i64_into (field self current_block) z_idx 0)
+    @zero_cmp (call self new_temp Ty::Bool)
+    !do : (call self assign_binop (field self current_block) zero_cmp MirBinOp::Gt str_len z_idx)
+    @dec_blk (call self new_block)
+    @empty_blk (call self new_block)
+    @join_blk (call self new_block)
+    !do : (call self set_terminator (field self current_block) (fcall Terminator::SwitchInt (fcall Operand::Copy (new Place local zero_cmp projection (fcall Vec::new))) (new SwitchTargets values (mac vec (tuple 1 dec_blk)) otherwise empty_blk)))
     @result (call self new_temp Ty::Char)
-    @load_args :: Vec<Operand> : (fcall Vec::new)
-    !do : (call load_args push (fcall Operand::Copy (new Place local data_start projection (fcall Vec::new))))
-    @func_op (fcall Operand::Constant (fcall Const::Unevaluated (fcall String::from "__ubeloer_load_byte")))
-    @cont_block (call self new_block)
-    !do : (call self set_terminator (field self current_block) (fcall Terminator::Call func_op load_args (fcall Some (new Place local result projection (fcall Vec::new))) (fcall Some cont_block)))
-    !set (field self current_block) : cont_block
+    !set (field self current_block) : dec_blk
+    @(ch _dstep) (call self emit_utf8_decode_at data_start z_idx str_len)
+    !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local result projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy (new Place local ch projection (fcall Vec::new))))))
+    !do : (call self set_terminator (field self current_block) (fcall Terminator::Goto join_blk))
+    !set (field self current_block) : empty_blk
+    !do : (call self push_stmt empty_blk (fcall Statement::Assign (new Place local result projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Constant (fcall Const::Scalar 0 Ty::Char)))))
+    !do : (call self set_terminator empty_blk (fcall Terminator::Goto join_blk))
+    !set (field self current_block) : join_blk
     ~result (new Place local result projection (fcall Vec::new))
   {/fn: lower_chars_next_first}
   {fn: lower_index_range_slice}
@@ -23751,7 +23808,7 @@ pub {struct: FnLowerer}
       !pat : Some(str_source)
       !scrut : (call self detect_str_chars_source iter_expr)
       {then}
-        !return : (call self lower_for_str_bytes pat (ref str_source) body Ty::Char)
+        !return : (call self lower_for_str_chars pat (ref str_source) body)
       {/then}
     {/flow: stmt}
     {flow: stmt}
@@ -23872,6 +23929,14 @@ pub {struct: FnLowerer}
       {then}
         @(slice_source elem_ty) slice_local
         !return : (call self lower_for_slice_local pat (ref slice_source) elem_ty body)
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : iflet
+      !pat : Some(stored_p)
+      !scrut : (call self try_lower_for_stored_iter pat iter_expr body)
+      {then}
+        !return : stored_p
       {/then}
     {/flow: stmt}
     @_ (call self lower_expr iter_expr)
@@ -27400,6 +27465,551 @@ pub {struct: FnLowerer}
     {/flow: stmt}
     ~result false
   {/fn: expr_is_str}
+  {fn: emit_load_byte_off}
+    {params}
+      @self :: refmutself :
+      @data_start :: LocalId :
+      @idx_local :: LocalId :
+      @off :: u128 :
+    {/params}
+    @ret :: LocalId :
+    @usize_ty (fcall Ty::Path (call "usize" to_string) (new GenericArgs args (fcall Vec::new)))
+    @addr0 (call self new_temp (call usize_ty clone))
+    !do : (call self assign_binop (field self current_block) addr0 MirBinOp::Add data_start idx_local)
+    @addr :: LocalId : (if (eq off 0) addr0 (call self add_const_i64 (field self current_block) addr0 off (ref usize_ty)))
+    ~result (call self load_byte_at addr)
+  {/fn: emit_load_byte_off}
+  {fn: emit_const_binop}
+    {params}
+      @self :: refmutself :
+      @op :: MirBinOp :
+      @lhs :: LocalId :
+      @k :: u128 :
+      @res_ty :: &Ty :
+    {/params}
+    @ret :: LocalId :
+    @i64_ty (fcall Ty::Int IntTy::I64)
+    @kc (call self new_temp (call i64_ty clone))
+    !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local kc projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Constant (fcall Const::Scalar k (call i64_ty clone))))))
+    @out (call self new_temp (call res_ty clone))
+    !do : (call self assign_binop (field self current_block) out op lhs kc)
+    ~result out
+  {/fn: emit_const_binop}
+  {fn: emit_is_utf8_cont}
+    {params}
+      @self :: refmutself :
+      @b :: LocalId :
+    {/params}
+    @ret :: LocalId :
+    @i64_ty (fcall Ty::Int IntTy::I64)
+    @masked (call self emit_const_binop MirBinOp::BitAnd b 192 (ref i64_ty))
+    ~result (call self emit_const_binop MirBinOp::Eq masked 128 (ref Ty::Bool))
+  {/fn: emit_is_utf8_cont}
+  {fn: emit_utf8_decode_at}
+    {params}
+      @self :: refmutself :
+      @data_start :: LocalId :
+      @idx_local :: LocalId :
+      @len_local :: LocalId :
+    {/params}
+    @ret :: (LocalId, LocalId) :
+    @i64_ty (fcall Ty::Int IntTy::I64)
+    @bool_ty Ty::Bool
+    @cp_out (call self new_local Ty::Char Mutability::Mut None)
+    @step_out (call self new_local (call i64_ty clone) Mutability::Mut None)
+    @b0_v (call self new_local (call i64_ty clone) Mutability::Mut None)
+    @b1_v (call self new_local (call i64_ty clone) Mutability::Mut None)
+    @b2_v (call self new_local (call i64_ty clone) Mutability::Mut None)
+    @b3_v (call self new_local (call i64_ty clone) Mutability::Mut None)
+    !do : (call self assign_const_i64_into (field self current_block) step_out 1)
+    @b0_raw (call self emit_load_byte_off data_start idx_local 0)
+    !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local b0_v projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy (new Place local b0_raw projection (fcall Vec::new))))))
+    !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local cp_out projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy (new Place local b0_v projection (fcall Vec::new))))))
+    @is_ascii (call self emit_const_binop MirBinOp::Lt b0_v 128 (ref bool_ty))
+    @done_blk (call self new_block)
+    @nonascii_blk (call self new_block)
+    !do : (call self set_terminator (field self current_block) (fcall Terminator::SwitchInt (fcall Operand::Copy (new Place local is_ascii projection (fcall Vec::new))) (new SwitchTargets values (mac vec (tuple 1 done_blk)) otherwise nonascii_blk)))
+
+    !set (field self current_block) : nonascii_blk
+    !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local cp_out projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Constant (fcall Const::Scalar 65533 Ty::Char)))))
+    @rem (call self new_local (call i64_ty clone) Mutability::Mut None)
+    !do : (call self assign_binop (field self current_block) rem MirBinOp::Sub len_local idx_local)
+    @ge194 (call self emit_const_binop MirBinOp::Ge b0_v 194 (ref bool_ty))
+    @le223 (call self emit_const_binop MirBinOp::Le b0_v 223 (ref bool_ty))
+    @rem2 (call self emit_const_binop MirBinOp::Ge rem 2 (ref bool_ty))
+    @c2a (call self new_temp (call bool_ty clone))
+    !do : (call self assign_binop (field self current_block) c2a MirBinOp::BitAnd ge194 le223)
+    @c2 (call self new_temp (call bool_ty clone))
+    !do : (call self assign_binop (field self current_block) c2 MirBinOp::BitAnd c2a rem2)
+    @try2_blk (call self new_block)
+    @chk3_blk (call self new_block)
+    !do : (call self set_terminator (field self current_block) (fcall Terminator::SwitchInt (fcall Operand::Copy (new Place local c2 projection (fcall Vec::new))) (new SwitchTargets values (mac vec (tuple 1 try2_blk)) otherwise chk3_blk)))
+
+    !set (field self current_block) : try2_blk
+    @b1_2_raw (call self emit_load_byte_off data_start idx_local 1)
+    !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local b1_v projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy (new Place local b1_2_raw projection (fcall Vec::new))))))
+    @ok2 (call self emit_is_utf8_cont b1_v)
+    @dec2_blk (call self new_block)
+    !do : (call self set_terminator (field self current_block) (fcall Terminator::SwitchInt (fcall Operand::Copy (new Place local ok2 projection (fcall Vec::new))) (new SwitchTargets values (mac vec (tuple 1 dec2_blk)) otherwise done_blk)))
+
+    !set (field self current_block) : dec2_blk
+    @p2a (call self emit_const_binop MirBinOp::BitAnd b0_v 31 (ref i64_ty))
+    @p2as (call self emit_const_binop MirBinOp::Shl p2a 6 (ref i64_ty))
+    @p2b (call self emit_const_binop MirBinOp::BitAnd b1_v 63 (ref i64_ty))
+    @cp2 (call self new_temp (call i64_ty clone))
+    !do : (call self assign_binop (field self current_block) cp2 MirBinOp::BitOr p2as p2b)
+    !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local cp_out projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy (new Place local cp2 projection (fcall Vec::new))))))
+    !do : (call self assign_const_i64_into (field self current_block) step_out 2)
+    !do : (call self set_terminator (field self current_block) (fcall Terminator::Goto done_blk))
+
+    !set (field self current_block) : chk3_blk
+    @ge224 (call self emit_const_binop MirBinOp::Ge b0_v 224 (ref bool_ty))
+    @le239 (call self emit_const_binop MirBinOp::Le b0_v 239 (ref bool_ty))
+    @rem3 (call self emit_const_binop MirBinOp::Ge rem 3 (ref bool_ty))
+    @c3a (call self new_temp (call bool_ty clone))
+    !do : (call self assign_binop (field self current_block) c3a MirBinOp::BitAnd ge224 le239)
+    @c3 (call self new_temp (call bool_ty clone))
+    !do : (call self assign_binop (field self current_block) c3 MirBinOp::BitAnd c3a rem3)
+    @try3_blk (call self new_block)
+    @chk4_blk (call self new_block)
+    !do : (call self set_terminator (field self current_block) (fcall Terminator::SwitchInt (fcall Operand::Copy (new Place local c3 projection (fcall Vec::new))) (new SwitchTargets values (mac vec (tuple 1 try3_blk)) otherwise chk4_blk)))
+
+    !set (field self current_block) : try3_blk
+    @b1_3_raw (call self emit_load_byte_off data_start idx_local 1)
+    !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local b1_v projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy (new Place local b1_3_raw projection (fcall Vec::new))))))
+    @b2_3_raw (call self emit_load_byte_off data_start idx_local 2)
+    !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local b2_v projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy (new Place local b2_3_raw projection (fcall Vec::new))))))
+    @ok3a (call self emit_is_utf8_cont b1_v)
+    @ok3b (call self emit_is_utf8_cont b2_v)
+    @ok3 (call self new_temp (call bool_ty clone))
+    !do : (call self assign_binop (field self current_block) ok3 MirBinOp::BitAnd ok3a ok3b)
+    @dec3_blk (call self new_block)
+    !do : (call self set_terminator (field self current_block) (fcall Terminator::SwitchInt (fcall Operand::Copy (new Place local ok3 projection (fcall Vec::new))) (new SwitchTargets values (mac vec (tuple 1 dec3_blk)) otherwise done_blk)))
+
+    !set (field self current_block) : dec3_blk
+    @p3a (call self emit_const_binop MirBinOp::BitAnd b0_v 15 (ref i64_ty))
+    @p3as (call self emit_const_binop MirBinOp::Shl p3a 12 (ref i64_ty))
+    @p3b (call self emit_const_binop MirBinOp::BitAnd b1_v 63 (ref i64_ty))
+    @p3bs (call self emit_const_binop MirBinOp::Shl p3b 6 (ref i64_ty))
+    @p3c (call self emit_const_binop MirBinOp::BitAnd b2_v 63 (ref i64_ty))
+    @cp3_ab (call self new_temp (call i64_ty clone))
+    !do : (call self assign_binop (field self current_block) cp3_ab MirBinOp::BitOr p3as p3bs)
+    @cp3 (call self new_temp (call i64_ty clone))
+    !do : (call self assign_binop (field self current_block) cp3 MirBinOp::BitOr cp3_ab p3c)
+    @ge2048 (call self emit_const_binop MirBinOp::Ge cp3 2048 (ref bool_ty))
+    @lt55296 (call self emit_const_binop MirBinOp::Lt cp3 55296 (ref bool_ty))
+    @gt57343 (call self emit_const_binop MirBinOp::Gt cp3 57343 (ref bool_ty))
+    @ns3 (call self new_temp (call bool_ty clone))
+    !do : (call self assign_binop (field self current_block) ns3 MirBinOp::BitOr lt55296 gt57343)
+    @v3 (call self new_temp (call bool_ty clone))
+    !do : (call self assign_binop (field self current_block) v3 MirBinOp::BitAnd ge2048 ns3)
+    @set3_blk (call self new_block)
+    !do : (call self set_terminator (field self current_block) (fcall Terminator::SwitchInt (fcall Operand::Copy (new Place local v3 projection (fcall Vec::new))) (new SwitchTargets values (mac vec (tuple 1 set3_blk)) otherwise done_blk)))
+    !set (field self current_block) : set3_blk
+    !do : (call self push_stmt set3_blk (fcall Statement::Assign (new Place local cp_out projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy (new Place local cp3 projection (fcall Vec::new))))))
+    !do : (call self assign_const_i64_into set3_blk step_out 3)
+    !do : (call self set_terminator set3_blk (fcall Terminator::Goto done_blk))
+
+    !set (field self current_block) : chk4_blk
+    @ge240 (call self emit_const_binop MirBinOp::Ge b0_v 240 (ref bool_ty))
+    @le244 (call self emit_const_binop MirBinOp::Le b0_v 244 (ref bool_ty))
+    @rem4 (call self emit_const_binop MirBinOp::Ge rem 4 (ref bool_ty))
+    @c4a (call self new_temp (call bool_ty clone))
+    !do : (call self assign_binop (field self current_block) c4a MirBinOp::BitAnd ge240 le244)
+    @c4 (call self new_temp (call bool_ty clone))
+    !do : (call self assign_binop (field self current_block) c4 MirBinOp::BitAnd c4a rem4)
+    @try4_blk (call self new_block)
+    !do : (call self set_terminator (field self current_block) (fcall Terminator::SwitchInt (fcall Operand::Copy (new Place local c4 projection (fcall Vec::new))) (new SwitchTargets values (mac vec (tuple 1 try4_blk)) otherwise done_blk)))
+
+    !set (field self current_block) : try4_blk
+    @b1_4_raw (call self emit_load_byte_off data_start idx_local 1)
+    !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local b1_v projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy (new Place local b1_4_raw projection (fcall Vec::new))))))
+    @b2_4_raw (call self emit_load_byte_off data_start idx_local 2)
+    !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local b2_v projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy (new Place local b2_4_raw projection (fcall Vec::new))))))
+    @b3_4_raw (call self emit_load_byte_off data_start idx_local 3)
+    !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local b3_v projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy (new Place local b3_4_raw projection (fcall Vec::new))))))
+    @ok4a (call self emit_is_utf8_cont b1_v)
+    @ok4b (call self emit_is_utf8_cont b2_v)
+    @ok4c (call self emit_is_utf8_cont b3_v)
+    @ok4ab (call self new_temp (call bool_ty clone))
+    !do : (call self assign_binop (field self current_block) ok4ab MirBinOp::BitAnd ok4a ok4b)
+    @ok4 (call self new_temp (call bool_ty clone))
+    !do : (call self assign_binop (field self current_block) ok4 MirBinOp::BitAnd ok4ab ok4c)
+    @dec4_blk (call self new_block)
+    !do : (call self set_terminator (field self current_block) (fcall Terminator::SwitchInt (fcall Operand::Copy (new Place local ok4 projection (fcall Vec::new))) (new SwitchTargets values (mac vec (tuple 1 dec4_blk)) otherwise done_blk)))
+
+    !set (field self current_block) : dec4_blk
+    @p4a (call self emit_const_binop MirBinOp::BitAnd b0_v 7 (ref i64_ty))
+    @p4as (call self emit_const_binop MirBinOp::Shl p4a 18 (ref i64_ty))
+    @p4b (call self emit_const_binop MirBinOp::BitAnd b1_v 63 (ref i64_ty))
+    @p4bs (call self emit_const_binop MirBinOp::Shl p4b 12 (ref i64_ty))
+    @p4c (call self emit_const_binop MirBinOp::BitAnd b2_v 63 (ref i64_ty))
+    @p4cs (call self emit_const_binop MirBinOp::Shl p4c 6 (ref i64_ty))
+    @p4d (call self emit_const_binop MirBinOp::BitAnd b3_v 63 (ref i64_ty))
+    @cp4_ab (call self new_temp (call i64_ty clone))
+    !do : (call self assign_binop (field self current_block) cp4_ab MirBinOp::BitOr p4as p4bs)
+    @cp4_cd (call self new_temp (call i64_ty clone))
+    !do : (call self assign_binop (field self current_block) cp4_cd MirBinOp::BitOr p4cs p4d)
+    @cp4 (call self new_temp (call i64_ty clone))
+    !do : (call self assign_binop (field self current_block) cp4 MirBinOp::BitOr cp4_ab cp4_cd)
+    @ge65536 (call self emit_const_binop MirBinOp::Ge cp4 65536 (ref bool_ty))
+    @lemax (call self emit_const_binop MirBinOp::Le cp4 1114111 (ref bool_ty))
+    @v4 (call self new_temp (call bool_ty clone))
+    !do : (call self assign_binop (field self current_block) v4 MirBinOp::BitAnd ge65536 lemax)
+    @set4_blk (call self new_block)
+    !do : (call self set_terminator (field self current_block) (fcall Terminator::SwitchInt (fcall Operand::Copy (new Place local v4 projection (fcall Vec::new))) (new SwitchTargets values (mac vec (tuple 1 set4_blk)) otherwise done_blk)))
+    !set (field self current_block) : set4_blk
+    !do : (call self push_stmt set4_blk (fcall Statement::Assign (new Place local cp_out projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy (new Place local cp4 projection (fcall Vec::new))))))
+    !do : (call self assign_const_i64_into set4_blk step_out 4)
+    !do : (call self set_terminator set4_blk (fcall Terminator::Goto done_blk))
+
+    !set (field self current_block) : done_blk
+    ~result (tuple cp_out step_out)
+  {/fn: emit_utf8_decode_at}
+  {fn: lower_str_chars_count}
+    {params}
+      @self :: refmutself :
+      @str_local :: LocalId :
+    {/params}
+    @ret :: LocalId :
+    @i64_ty (fcall Ty::Int IntTy::I64)
+    @usize_ty (fcall Ty::Path (call "usize" to_string) (new GenericArgs args (fcall Vec::new)))
+    @len_local (call self str_len_into str_local)
+    @data_start (call self add_const_i64 (field self current_block) str_local 4 (ref usize_ty))
+    @idx (call self new_local (call i64_ty clone) Mutability::Mut None)
+    !do : (call self assign_const_i64_into (field self current_block) idx 0)
+    @cnt (call self new_local (call i64_ty clone) Mutability::Mut None)
+    !do : (call self assign_const_i64_into (field self current_block) cnt 0)
+    @hdr (call self new_block)
+    @bdy (call self new_block)
+    @done (call self new_block)
+    !do : (call self set_terminator (field self current_block) (fcall Terminator::Goto hdr))
+    !set (field self current_block) : hdr
+    @cmp (call self new_temp Ty::Bool)
+    !do : (call self assign_binop hdr cmp MirBinOp::Lt idx len_local)
+    !do : (call self set_terminator hdr (fcall Terminator::SwitchInt (fcall Operand::Copy (new Place local cmp projection (fcall Vec::new))) (new SwitchTargets values (mac vec (tuple 1 bdy)) otherwise done)))
+    !set (field self current_block) : bdy
+    @(_cp step) (call self emit_utf8_decode_at data_start idx len_local)
+    !do : (call self assign_binop (field self current_block) idx MirBinOp::Add idx step)
+    @one (call self new_temp (call i64_ty clone))
+    !do : (call self assign_const_i64_into (field self current_block) one 1)
+    !do : (call self assign_binop (field self current_block) cnt MirBinOp::Add cnt one)
+    !do : (call self set_terminator (field self current_block) (fcall Terminator::Goto hdr))
+    !set (field self current_block) : done
+    ~result cnt
+  {/fn: lower_str_chars_count}
+  {fn: lower_for_str_chars}
+    {params}
+      @self :: refmutself :
+      @pat :: &ast::Pattern :
+      @str_expr :: &ast::Expr :
+      @body :: &ast::Expr :
+    {/params}
+    @ret :: Place :
+    @i64_ty (fcall Ty::Int IntTy::I64)
+    @usize_ty (fcall Ty::Path (call "usize" to_string) (new GenericArgs args (fcall Vec::new)))
+    @char_ty Ty::Char
+    @sp (call self lower_expr str_expr)
+    @str_local (call self new_temp (call usize_ty clone))
+    {flow: s_op}
+      !kind : match
+      !scrut : sp
+      {arm}
+        !pat : Some(p)
+        ~body : (fcall Operand::Copy p)
+      {/arm}
+      {arm}
+        !pat : None
+        ~body : (fcall Operand::Constant (fcall Const::Scalar 0 (call usize_ty clone)))
+      {/arm}
+    {/flow: s_op}
+    !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local str_local projection (fcall Vec::new)) (fcall Rvalue::Use s_op)))
+    @len_local (call self str_len_into str_local)
+    @data_start (call self add_const_i64 (field self current_block) str_local 4 (ref usize_ty))
+    @counter (call self new_local (call i64_ty clone) Mutability::Mut None)
+    !do : (call self assign_const_i64 counter 0)
+    @header (call self new_block)
+    @body_block (call self new_block)
+    @after_block (call self new_block)
+    !do : (call self set_terminator (field self current_block) (fcall Terminator::Goto header))
+    !set (field self current_block) : header
+    @cmp_result (call self new_temp Ty::Bool)
+    !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local cmp_result projection (fcall Vec::new)) (fcall Rvalue::BinaryOp BinOp::Lt (fcall Operand::Copy (new Place local counter projection (fcall Vec::new))) (fcall Operand::Copy (new Place local len_local projection (fcall Vec::new))))))
+    @targets (new SwitchTargets values (mac vec (tuple 1 body_block)) otherwise after_block)
+    !do : (call self set_terminator (field self current_block) (fcall Terminator::SwitchInt (fcall Operand::Copy (new Place local cmp_result projection (fcall Vec::new))) targets))
+    !set (field self current_block) : body_block
+    @(cp_local step_local) (call self emit_utf8_decode_at data_start counter len_local)
+    @latch_block (call self new_block)
+    !do : (call (field self loop_stack) push (tuple latch_block after_block (call (field self current_loop_label) clone)))
+    !do : (call (field self loop_result_stack) push (call self new_temp Ty::Unit))
+    !do : (call self lower_pattern_binding_from_place_typed pat cp_local (ref char_ty))
+    !do : (call self lower_expr body)
+    !do : (call self set_terminator (field self current_block) (fcall Terminator::Goto latch_block))
+    !set (field self current_block) : latch_block
+    !do : (call self assign_binop latch_block counter MirBinOp::Add counter step_local)
+    !do : (call self set_terminator latch_block (fcall Terminator::Goto header))
+    !do : (call (field self loop_stack) pop)
+    !do : (call (field self loop_result_stack) pop)
+    !set (field self current_block) : after_block
+    @tmp (call self new_temp Ty::Unit)
+    ~result (new Place local tmp projection (fcall Vec::new))
+  {/fn: lower_for_str_chars}
+  {fn: try_lower_for_stored_iter}
+    {params}
+      @self :: refmutself :
+      @pat :: &ast::Pattern :
+      @iter_expr :: &ast::Expr :
+      @body :: &ast::Expr :
+    {/params}
+    @ret :: Option<Place> :
+    @base_ty :: Ty : Ty::Unit
+    @got_ty :: bool : false
+    {flow: stmt}
+      !kind : iflet
+      !pat : ast::Expr::Path(ip)
+      !scrut : iter_expr
+      {then}
+        {flow: stmt}
+          !kind : if
+          !cond : (eq (call (field ip segments) len) 1)
+          {then}
+            @ilid :: i64 : (call self lookup_local (call (field (index (field ip segments) 0) ident) as_str))
+            {flow: stmt}
+              !kind : if
+              !cond : (ge ilid 0)
+              {then}
+                !set base_ty : (call (field self type_ctx) resolve (ref (call self local_ty_at (cast ilid usize))))
+                !set got_ty : true
+              {/then}
+            {/flow: stmt}
+          {/then}
+        {/flow: stmt}
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (not got_ty)
+      {then}
+        @(ity _) (fcall infer_expr iter_expr (refmut (field self type_ctx)) None)
+        !set base_ty : (call (field self type_ctx) resolve (ref ity))
+      {/then}
+    {/flow: stmt}
+    @unwrapped_ty :: Ty : (match (ref base_ty) (arm Ty::Ref(_r, inner, _m) (call (field self type_ctx) resolve inner)) (arm _ (call base_ty clone)))
+    @tname :: String : (fcall extract_type_name (ref unwrapped_ty))
+    @tn :: &str : (call tname as_str)
+    @is_chars_it :: bool : (or (fcall str_eq_ub tn "std::iter::__UbCharsIter") (fcall str_eq_ub tn "__UbCharsIter"))
+    @is_split_it :: bool : (or (fcall str_eq_ub tn "std::iter::__UbSplitIter") (fcall str_eq_ub tn "__UbSplitIter"))
+    {flow: stmt}
+      !kind : if
+      !cond : (and (not is_chars_it) (not is_split_it))
+      {then}
+        !return : None
+      {/then}
+    {/flow: stmt}
+    @next_sym :: String : (if is_chars_it (fcall String::from "std::iter::__UbCharsIter::next") (fcall String::from "std::iter::__UbSplitIter::next"))
+    @elem_ty :: Ty : (if is_chars_it Ty::Char (fcall Ty::Path (fcall String::from "String") (new GenericArgs args (fcall Vec::new))))
+    @opt_ty :: Ty : (fcall Ty::Path (fcall String::from "Option") (new GenericArgs args (mac vec (call elem_ty clone))))
+    @it_opt (call self lower_expr iter_expr)
+    {flow: it_op}
+      !kind : match
+      !scrut : it_opt
+      {arm}
+        !pat : Some(p)
+        ~body : (fcall Operand::Copy p)
+      {/arm}
+      {arm}
+        !pat : None
+        ~body : (return None)
+      {/arm}
+    {/flow: it_op}
+    @it_local (call self new_local (call unwrapped_ty clone) Mutability::Mut None)
+    !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local it_local projection (fcall Vec::new)) (fcall Rvalue::Use it_op)))
+    @header (call self new_block)
+    @check_blk (call self new_block)
+    @body_block (call self new_block)
+    @after_block (call self new_block)
+    !do : (call self set_terminator (field self current_block) (fcall Terminator::Goto header))
+    !do : (call (field self loop_stack) push (tuple header after_block (call (field self current_loop_label) clone)))
+    !do : (call (field self loop_result_stack) push (call self new_temp Ty::Unit))
+    !set (field self current_block) : header
+    @opt_local (call self new_temp (call opt_ty clone))
+    !do : (call self set_terminator header (fcall Terminator::Call (fcall Operand::Constant (fcall Const::Unevaluated next_sym)) (mac vec (fcall Operand::Copy (new Place local it_local projection (fcall Vec::new)))) (fcall Some (new Place local opt_local projection (fcall Vec::new))) (fcall Some check_blk)))
+    !set (field self current_block) : check_blk
+    @tag (call self new_temp (fcall Ty::Int IntTy::I32))
+    !do : (call self push_stmt check_blk (fcall Statement::Assign (new Place local tag projection (fcall Vec::new)) (fcall Rvalue::Discriminant (new Place local opt_local projection (fcall Vec::new)))))
+    !do : (call self set_terminator check_blk (fcall Terminator::SwitchInt (fcall Operand::Copy (new Place local tag projection (fcall Vec::new))) (new SwitchTargets values (mac vec (tuple 0 body_block)) otherwise after_block)))
+    !set (field self current_block) : body_block
+    @elem_local (call self new_temp (call elem_ty clone))
+    !do : (call self push_stmt body_block (fcall Statement::Assign (new Place local elem_local projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy (new Place local opt_local projection (mac vec (fcall PlaceElem::Field 1 None)))))))
+    !do : (call self lower_pattern_binding_from_place_typed pat elem_local (ref elem_ty))
+    !do : (call self lower_expr body)
+    !do : (call self set_terminator (field self current_block) (fcall Terminator::Goto header))
+    !do : (call (field self loop_stack) pop)
+    !do : (call (field self loop_result_stack) pop)
+    !set (field self current_block) : after_block
+    @tmp (call self new_temp Ty::Unit)
+    !return : (fcall Some (new Place local tmp projection (fcall Vec::new)))
+  {/fn: try_lower_for_stored_iter}
+  {fn: delim_is_byte_lit}
+    {params}
+      @self :: refself :
+      @e :: &ast::Expr :
+    {/params}
+    @ret :: bool :
+    ~result (match e (arm ast::Expr::Paren(inner) (call self delim_is_byte_lit (ref (deref (deref inner))))) (arm ast::Expr::Lit(ast::LitKind::Byte(_)) true) (arm _ false))
+  {/fn: delim_is_byte_lit}
+  {fn: delim_is_char_expr}
+    {params}
+      @self :: refmutself :
+      @e :: &ast::Expr :
+    {/params}
+    @ret :: bool :
+    {flow: stmt}
+      !kind : iflet
+      !pat : ast::Expr::Paren(inner)
+      !scrut : e
+      {then}
+        !return : (call self delim_is_char_expr (ref (deref (deref inner))))
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : iflet
+      !pat : ast::Expr::Lit(ast::LitKind::Char(_))
+      !scrut : e
+      {then}
+        !return : true
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : iflet
+      !pat : ast::Expr::As(_inner, ty)
+      !scrut : e
+      {then}
+        @cast_ty (fcall ast_type_to_mir_ty ty (refmut (field self type_ctx)))
+        {flow: stmt}
+          !kind : if
+          !cond : (fcall mir_ty_is_char (ref cast_ty))
+          {then}
+            !return : true
+          {/then}
+        {/flow: stmt}
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : iflet
+      !pat : ast::Expr::Path(p)
+      !scrut : e
+      {then}
+        {flow: stmt}
+          !kind : if
+          !cond : (eq (call (field p segments) len) 1)
+          {then}
+            @lid :: i64 : (call self lookup_local (call (field (index (field p segments) 0) ident) as_str))
+            {flow: stmt}
+              !kind : if
+              !cond : (ge lid 0)
+              {then}
+                @lty (call self local_ty_at (cast lid usize))
+                !return : (fcall mir_ty_is_char (ref lty))
+              {/then}
+            {/flow: stmt}
+          {/then}
+        {/flow: stmt}
+      {/then}
+    {/flow: stmt}
+    @(ity _) (fcall infer_expr e (refmut (field self type_ctx)) None)
+    @rty (call (field self type_ctx) resolve (ref ity))
+    ~result (fcall mir_ty_is_char (ref rty))
+  {/fn: delim_is_char_expr}
+  {fn: lower_char_delim_data_len}
+    {params}
+      @self :: refmutself :
+      @delim_expr :: &ast::Expr :
+    {/params}
+    @ret :: Option<(LocalId, LocalId)> :
+    @usize_ty (fcall Ty::Path (call "usize" to_string) (new GenericArgs args (fcall Vec::new)))
+    @string_ty (fcall Ty::Path (call "String" to_string) (new GenericArgs args (fcall Vec::new)))
+    @dp (call self lower_expr delim_expr)
+    {flow: d_op}
+      !kind : match
+      !scrut : dp
+      {arm}
+        !pat : Some(p)
+        ~body : (fcall Operand::Copy p)
+      {/arm}
+      {arm}
+        !pat : None
+        ~body : (return None)
+      {/arm}
+    {/flow: d_op}
+    @ch_local (call self new_temp Ty::Char)
+    !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local ch_local projection (fcall Vec::new)) (fcall Rvalue::Use d_op)))
+    @empty_s (call self new_temp (call string_ty clone))
+    !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local empty_s projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Constant (fcall Const::Str (fcall String::new))))))
+    @delim_s (call self new_temp (call string_ty clone))
+    @cont (call self new_block)
+    !do : (call self set_terminator (field self current_block) (fcall Terminator::Call (fcall Operand::Constant (fcall Const::Unevaluated (fcall String::from "String::push"))) (mac vec (fcall Operand::Copy (new Place local empty_s projection (fcall Vec::new))) (fcall Operand::Copy (new Place local ch_local projection (fcall Vec::new)))) (fcall Some (new Place local delim_s projection (fcall Vec::new))) (fcall Some cont)))
+    !set (field self current_block) : cont
+    @d_len (call self str_len_into delim_s)
+    @d_data (call self add_const_i64 (field self current_block) delim_s 4 (ref usize_ty))
+    ~result (fcall Some (tuple d_data d_len))
+  {/fn: lower_char_delim_data_len}
+  {fn: prepare_str_split_delim}
+    {params}
+      @self :: refmutself :
+      @delim_expr :: &ast::Expr :
+      @len_local :: LocalId :
+    {/params}
+    @ret :: (bool, LocalId, LocalId, LocalId) :
+    @i64_ty (fcall Ty::Int IntTy::I64)
+    @is_char (call self delim_is_byte_lit delim_expr)
+    @delim_byte (call self new_temp (call i64_ty clone))
+    @pat_data :: LocalId : 0
+    @pat_len (call self new_local (call i64_ty clone) Mutability::Mut None)
+    {flow: stmt}
+      !kind : if
+      !cond : is_char
+      {then}
+        @dp (call self lower_expr delim_expr)
+        {flow: d_op}
+          !kind : match
+          !scrut : dp
+          {arm}
+            !pat : Some(p)
+            ~body : (fcall Operand::Copy p)
+          {/arm}
+          {arm}
+            !pat : None
+            ~body : (fcall Operand::Constant (fcall Const::Scalar 0 (call i64_ty clone)))
+          {/arm}
+        {/flow: d_op}
+        !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local delim_byte projection (fcall Vec::new)) (fcall Rvalue::Use d_op)))
+        !do : (call self assign_const_i64_into (field self current_block) pat_len 1)
+      {/then}
+      {else}
+        @pdl :: Option<(LocalId, LocalId)> : (if (call self delim_is_char_expr delim_expr) (call self lower_char_delim_data_len delim_expr) (call self str_pat_data_len delim_expr))
+        {flow: stmt}
+          !kind : match
+          !scrut : pdl
+          {arm}
+            !pat : Some(x)
+            {body}
+              !set pat_data : (field x 0)
+              !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local pat_len projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy (new Place local (field x 1) projection (fcall Vec::new))))))
+            {/body}
+          {/arm}
+          {arm}
+            !pat : None
+            {body}
+              @big (call self add_const_i64 (field self current_block) len_local 1 (ref i64_ty))
+              !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local pat_len projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy (new Place local big projection (fcall Vec::new))))))
+            {/body}
+          {/arm}
+        {/flow: stmt}
+      {/else}
+    {/flow: stmt}
+    ~result (tuple is_char delim_byte pat_data pat_len)
+  {/fn: prepare_str_split_delim}
   {fn: lower_for_str_bytes}
     {params}
       @self :: refmutself :
@@ -27496,52 +28106,7 @@ pub {struct: FnLowerer}
     !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local str_local projection (fcall Vec::new)) (fcall Rvalue::Use s_op)))
     @len_local (call self str_len_into str_local)
     @data_start (call self add_const_i64 (field self current_block) str_local 4 (ref usize_ty))
-    @is_char (call self pat_is_char_lit (ref delim_expr))
-    @delim_byte (call self new_temp (call i64_ty clone))
-    @pat_data :: LocalId : 0
-    @pat_len (call self new_local (call i64_ty clone) Mutability::Mut None)
-    {flow: stmt}
-      !kind : if
-      !cond : is_char
-      {then}
-        @dp (call self lower_expr (ref delim_expr))
-        {flow: d_op}
-          !kind : match
-          !scrut : dp
-          {arm}
-            !pat : Some(p)
-            ~body : (fcall Operand::Copy p)
-          {/arm}
-          {arm}
-            !pat : None
-            ~body : (fcall Operand::Constant (fcall Const::Scalar 0 (call i64_ty clone)))
-          {/arm}
-        {/flow: d_op}
-        !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local delim_byte projection (fcall Vec::new)) (fcall Rvalue::Use d_op)))
-        !do : (call self assign_const_i64_into (field self current_block) pat_len 1)
-      {/then}
-      {else}
-        @pdl (call self str_pat_data_len (ref delim_expr))
-        {flow: stmt}
-          !kind : match
-          !scrut : pdl
-          {arm}
-            !pat : Some(x)
-            {body}
-              !set pat_data : (field x 0)
-              !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local pat_len projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy (new Place local (field x 1) projection (fcall Vec::new))))))
-            {/body}
-          {/arm}
-          {arm}
-            !pat : None
-            {body}
-              @big (call self add_const_i64 (field self current_block) len_local 1 (ref i64_ty))
-              !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local pat_len projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy (new Place local big projection (fcall Vec::new))))))
-            {/body}
-          {/arm}
-        {/flow: stmt}
-      {/else}
-    {/flow: stmt}
+    @(is_char delim_byte pat_data pat_len) (call self prepare_str_split_delim (ref delim_expr) len_local)
     @last_local (call self new_local (call i64_ty clone) Mutability::Mut None)
     !do : (call self assign_binop (field self current_block) last_local MirBinOp::Sub len_local pat_len)
     @i_local (call self new_local (call i64_ty clone) Mutability::Mut None)
@@ -27647,52 +28212,7 @@ pub {struct: FnLowerer}
     !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local str_local projection (fcall Vec::new)) (fcall Rvalue::Use s_op)))
     @len_local (call self str_len_into str_local)
     @data_start (call self add_const_i64 (field self current_block) str_local 4 (ref usize_ty))
-    @is_char (call self pat_is_char_lit (ref delim_expr))
-    @delim_byte (call self new_temp (call i64_ty clone))
-    @pat_data :: LocalId : 0
-    @pat_len (call self new_local (call i64_ty clone) Mutability::Mut None)
-    {flow: stmt}
-      !kind : if
-      !cond : is_char
-      {then}
-        @dp (call self lower_expr (ref delim_expr))
-        {flow: d_op}
-          !kind : match
-          !scrut : dp
-          {arm}
-            !pat : Some(p)
-            ~body : (fcall Operand::Copy p)
-          {/arm}
-          {arm}
-            !pat : None
-            ~body : (fcall Operand::Constant (fcall Const::Scalar 0 (call i64_ty clone)))
-          {/arm}
-        {/flow: d_op}
-        !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local delim_byte projection (fcall Vec::new)) (fcall Rvalue::Use d_op)))
-        !do : (call self assign_const_i64_into (field self current_block) pat_len 1)
-      {/then}
-      {else}
-        @pdl (call self str_pat_data_len (ref delim_expr))
-        {flow: stmt}
-          !kind : match
-          !scrut : pdl
-          {arm}
-            !pat : Some(x)
-            {body}
-              !set pat_data : (field x 0)
-              !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local pat_len projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy (new Place local (field x 1) projection (fcall Vec::new))))))
-            {/body}
-          {/arm}
-          {arm}
-            !pat : None
-            {body}
-              @big (call self add_const_i64 (field self current_block) len_local 1 (ref i64_ty))
-              !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local pat_len projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy (new Place local big projection (fcall Vec::new))))))
-            {/body}
-          {/arm}
-        {/flow: stmt}
-      {/else}
-    {/flow: stmt}
+    @(is_char delim_byte pat_data pat_len) (call self prepare_str_split_delim (ref delim_expr) len_local)
     @zero_local (call self new_local (call i64_ty clone) Mutability::Mut None)
     !do : (call self assign_const_i64 zero_local 0)
     @i_local (call self new_local (call i64_ty clone) Mutability::Mut None)

@@ -1881,7 +1881,7 @@ pub {fn: stdmod_scan_tokens}
         {then}
           {flow: stmt}
             !kind : if
-            !cond : (and (fcall modidx_tok_is_ident (ref (index tokens (add i 1))) "split") (fcall modidx_tok_is_lparen (ref (index tokens (add i 2)))))
+            !cond : (and (or (fcall modidx_tok_is_ident (ref (index tokens (add i 1))) "split") (fcall modidx_tok_is_ident (ref (index tokens (add i 1))) "chars")) (fcall modidx_tok_is_lparen (ref (index tokens (add i 2)))))
             {then}
               !set flags : (bitor flags 2)
             {/then}

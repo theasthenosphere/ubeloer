@@ -2258,8 +2258,33 @@ pub {struct: BytecodeLowerer}
                 {/flow: result}
               {/then}
               {else}
-                !do : (call lit push (cast b char))
-                !set i : (add i 1)
+                {flow: nonascii_lit}
+                  !kind : if
+                  !cond : (lt b 128)
+                  {then}
+                    !do : (call lit push (cast b char))
+                    !set i : (add i 1)
+                  {/then}
+                  {else}
+                    @run_start :: usize : i
+                    {flow: stmt}
+                      !kind : while
+                      !cond : (lt i n)
+                      {body}
+                        @nb :: u8 : (index (call fmt as_bytes) i)
+                        {flow: stmt}
+                          !kind : if
+                          !cond : (or (or (lt nb 128) (eq nb 123)) (eq nb 125))
+                          {then}
+                            !break
+                          {/then}
+                        {/flow: stmt}
+                        !set i : (add i 1)
+                      {/body}
+                    {/flow: stmt}
+                    !do : (call lit push_str (ref (index fmt (range run_start i))))
+                  {/else}
+                {/flow: nonascii_lit}
               {/else}
             {/flow: result}
           {/else}
@@ -5238,10 +5263,10 @@ pub {struct: BytecodeLowerer}
           !return : (tuple false (fcall String::new) (fcall String::new))
         {/then}
       {/flow: stmt}
-      !do : (call prefix push (cast b char))
       !set k : (add k 1)
     {/body}
   {/flow: stmt}
+  !do : (call prefix push_str (ref (index s (range 0 h))))
   @suffix (fcall String::new)
   @j :: usize : (add h 2)
   {flow: stmt}
@@ -5256,10 +5281,10 @@ pub {struct: BytecodeLowerer}
           !return : (tuple false (fcall String::new) (fcall String::new))
         {/then}
       {/flow: stmt}
-      !do : (call suffix push (cast b char))
       !set j : (add j 1)
     {/body}
   {/flow: stmt}
+  !do : (call suffix push_str (ref (index s (range (add h 2) n))))
   ~result (tuple true prefix suffix)
 {/fn: split_fmt_once}
 {fn: owned_str}
@@ -5267,18 +5292,7 @@ pub {struct: BytecodeLowerer}
     @s :: &str :
   {/params}
   @ret :: String :
-  @out (fcall String::new)
-  @n (call s len)
-  @i :: usize : 0
-  {flow: stmt}
-    !kind : while
-    !cond : (lt i n)
-    {body}
-      !do : (call out push (cast (index (call s as_bytes) i) char))
-      !set i : (add i 1)
-    {/body}
-  {/flow: stmt}
-  ~result out
+  ~result (fcall String::from s)
 {/fn: owned_str}
 {fn: arg_ty_kind}
   {params}

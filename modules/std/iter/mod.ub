@@ -46,6 +46,42 @@ impl __UbCharsIter {
     pub fn count(&self) -> usize {
         self.items.len() - self.idx
     }
+    pub fn collect(&self) -> Vec<char> {
+        let mut out: Vec<char> = Vec::new();
+        let mut i: usize = self.idx;
+        while i < self.items.len() {
+            out.push(self.items[i]);
+            i = i + 1;
+        }
+        out
+    }
+}
+
+fn __ub_utf8_char_len_at(bs: &[u8], n: usize, i: usize) -> usize {
+    let b0: u32 = bs[i] as u32;
+    if b0 < 128 { return 1; }
+    if b0 >= 194 && b0 <= 223 && i + 2 <= n {
+        let b1: u32 = bs[i + 1] as u32;
+        if (b1 & 192) == 128 { return 2; }
+    }
+    if b0 >= 224 && b0 <= 239 && i + 3 <= n {
+        let b1: u32 = bs[i + 1] as u32;
+        let b2: u32 = bs[i + 2] as u32;
+        if (b1 & 192) == 128 && (b2 & 192) == 128 {
+            let cp: u32 = ((b0 & 15) << 12) | ((b1 & 63) << 6) | (b2 & 63);
+            if cp >= 2048 && (cp < 55296 || cp > 57343) { return 3; }
+        }
+    }
+    if b0 >= 240 && b0 <= 244 && i + 4 <= n {
+        let b1: u32 = bs[i + 1] as u32;
+        let b2: u32 = bs[i + 2] as u32;
+        let b3: u32 = bs[i + 3] as u32;
+        if (b1 & 192) == 128 && (b2 & 192) == 128 && (b3 & 192) == 128 {
+            let cp: u32 = ((b0 & 7) << 18) | ((b1 & 63) << 12) | ((b2 & 63) << 6) | (b3 & 63);
+            if cp >= 65536 && cp <= 1114111 { return 4; }
+        }
+    }
+    1
 }
 
 pub fn split_str(src: &str, delim: &str) -> __UbSplitIter {
@@ -57,10 +93,9 @@ pub fn split_str(src: &str, delim: &str) -> __UbSplitIter {
     if dn == 0 {
         let mut k: usize = 0;
         while k < n {
-            let mut piece: String = String::new();
-            piece.push(sb[k] as char);
-            items.push(piece);
-            k = k + 1;
+            let clen: usize = __ub_utf8_char_len_at(sb, n, k);
+            items.push(String::from(&src[k..k + clen]));
+            k = k + clen;
         }
         return __UbSplitIter { items: items, idx: 0 };
     }
@@ -77,59 +112,21 @@ pub fn split_str(src: &str, delim: &str) -> __UbSplitIter {
             j = j + 1;
         }
         if same {
-            let mut piece: String = String::new();
-            let mut q: usize = lo;
-            while q < i {
-                piece.push(sb[q] as char);
-                q = q + 1;
-            }
-            items.push(piece);
+            items.push(String::from(&src[lo..i]));
             i = i + dn;
             lo = i;
         } else {
             i = i + 1;
         }
     }
-    let mut tail: String = String::new();
-    let mut q2: usize = lo;
-    while q2 < n {
-        tail.push(sb[q2] as char);
-        q2 = q2 + 1;
-    }
-    items.push(tail);
+    items.push(String::from(&src[lo..n]));
     __UbSplitIter { items: items, idx: 0 }
 }
 
 pub fn split_char(src: &str, delim: char) -> __UbSplitIter {
-    let mut items: Vec<String> = Vec::new();
-    let n: usize = src.len();
-    let sb = src.as_bytes();
-    let db: u8 = delim as u8;
-    let mut i: usize = 0;
-    let mut lo: usize = 0;
-    while i < n {
-        if sb[i] == db {
-            let mut piece: String = String::new();
-            let mut q: usize = lo;
-            while q < i {
-                piece.push(sb[q] as char);
-                q = q + 1;
-            }
-            items.push(piece);
-            i = i + 1;
-            lo = i;
-        } else {
-            i = i + 1;
-        }
-    }
-    let mut tail: String = String::new();
-    let mut q2: usize = lo;
-    while q2 < n {
-        tail.push(sb[q2] as char);
-        q2 = q2 + 1;
-    }
-    items.push(tail);
-    __UbSplitIter { items: items, idx: 0 }
+    let mut dstr: String = String::new();
+    dstr.push(delim);
+    split_str(src, dstr.as_str())
 }
 
 pub fn chars_iter(src: &str) -> __UbCharsIter {
@@ -138,8 +135,57 @@ pub fn chars_iter(src: &str) -> __UbCharsIter {
     let n: usize = src.len();
     let mut i: usize = 0;
     while i < n {
-        items.push(bs[i] as char);
-        i = i + 1;
+        let b0: u32 = bs[i] as u32;
+        if b0 < 128 {
+            items.push(b0 as char);
+            i = i + 1;
+        } else if b0 >= 194 && b0 <= 223 && i + 2 <= n {
+            let b1: u32 = bs[i + 1] as u32;
+            if (b1 & 192) == 128 {
+                let cp: u32 = ((b0 & 31) << 6) | (b1 & 63);
+                items.push(cp as char);
+                i = i + 2;
+            } else {
+                items.push(65533 as char);
+                i = i + 1;
+            }
+        } else if b0 >= 224 && b0 <= 239 && i + 3 <= n {
+            let b1: u32 = bs[i + 1] as u32;
+            let b2: u32 = bs[i + 2] as u32;
+            if (b1 & 192) == 128 && (b2 & 192) == 128 {
+                let cp: u32 = ((b0 & 15) << 12) | ((b1 & 63) << 6) | (b2 & 63);
+                if cp >= 2048 && (cp < 55296 || cp > 57343) {
+                    items.push(cp as char);
+                    i = i + 3;
+                } else {
+                    items.push(65533 as char);
+                    i = i + 1;
+                }
+            } else {
+                items.push(65533 as char);
+                i = i + 1;
+            }
+        } else if b0 >= 240 && b0 <= 244 && i + 4 <= n {
+            let b1: u32 = bs[i + 1] as u32;
+            let b2: u32 = bs[i + 2] as u32;
+            let b3: u32 = bs[i + 3] as u32;
+            if (b1 & 192) == 128 && (b2 & 192) == 128 && (b3 & 192) == 128 {
+                let cp: u32 = ((b0 & 7) << 18) | ((b1 & 63) << 12) | ((b2 & 63) << 6) | (b3 & 63);
+                if cp >= 65536 && cp <= 1114111 {
+                    items.push(cp as char);
+                    i = i + 4;
+                } else {
+                    items.push(65533 as char);
+                    i = i + 1;
+                }
+            } else {
+                items.push(65533 as char);
+                i = i + 1;
+            }
+        } else {
+            items.push(65533 as char);
+            i = i + 1;
+        }
     }
     __UbCharsIter { items: items, idx: 0 }
 }
