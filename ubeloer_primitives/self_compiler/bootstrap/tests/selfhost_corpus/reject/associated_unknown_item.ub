@@ -1,0 +1,21 @@
+trait Source {
+    type Item;
+    fn get(&self) -> Self::Item;
+}
+
+struct Extra {
+    val: i32,
+}
+
+impl Source for Extra {
+    type Item = i32;
+    type Bogus = i64;
+    fn get(&self) -> i32 {
+        self.val
+    }
+}
+
+fn main() -> i32 {
+    let e = Extra { val: 42 };
+    e.get()
+}

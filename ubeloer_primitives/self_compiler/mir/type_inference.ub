@@ -7488,6 +7488,642 @@ pub {fn: infer_fn}
   ~result (tuple param_pairs ret_ty)
 {/fn: infer_fn}
 
+{fn: ti_find_impl_assoc_type}
+  {params}
+    @im :: &ast::ItemImpl :
+    @assoc_name :: &str :
+  {/params}
+  @ret :: Option<ast::Type> :
+  {flow: stmt}
+    !kind : for
+    !pat : sub_item
+    !iter : (ref (field im items))
+    {body}
+      {flow: stmt}
+        !kind : iflet
+        !pat : ast::Item::Type(it)
+        !scrut : sub_item
+        {then}
+          {flow: stmt}
+            !kind : if
+            !cond : (fcall ti_str_eq (call (field it name) as_str) assoc_name)
+            {then}
+              {flow: stmt}
+                !kind : iflet
+                !pat : Some(bty)
+                !scrut : (call (field it ty) as_deref)
+                {then}
+                  !return : (fcall Some (call bty clone))
+                {/then}
+              {/flow: stmt}
+            {/then}
+          {/flow: stmt}
+        {/then}
+      {/flow: stmt}
+    {/body}
+  {/flow: stmt}
+  ~result None
+{/fn: ti_find_impl_assoc_type}
+
+{fn: ti_subst_assoc_ast_ty}
+  {params}
+    @ty :: &ast::Type :
+    @im :: &ast::ItemImpl :
+  {/params}
+  @ret :: ast::Type :
+  {flow: result}
+    !kind : match
+    !scrut : ty
+    {arm}
+      !pat : ast::Type::Path(path)
+      {body}
+        @nseg :: usize : (call (field path segments) len)
+        @did_subst :: bool : false
+        @out_ty :: ast::Type : (call ty clone)
+        {flow: stmt}
+          !kind : if
+          !cond : (and (eq nseg 2) (fcall ti_str_eq (call (field (index (field path segments) 0) ident) as_str) "Self"))
+          {then}
+            @assoc_nm :: String : (call (field (index (field path segments) 1) ident) clone)
+            {flow: stmt}
+              !kind : iflet
+              !pat : Some(bty)
+              !scrut : (fcall ti_find_impl_assoc_type im (call assoc_nm as_str))
+              {then}
+                !set out_ty : bty
+                !set did_subst : true
+              {/then}
+            {/flow: stmt}
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : (and (not did_subst) (and (eq nseg 1) (fcall ti_str_eq (call (field (index (field path segments) 0) ident) as_str) "Self")))
+          {then}
+            !set out_ty : (call (deref (field im self_type)) clone)
+            !set did_subst : true
+          {/then}
+        {/flow: stmt}
+        {flow: result}
+          !kind : if
+          !cond : did_subst
+          {then}
+            ~result out_ty
+          {/then}
+          {else}
+            @new_segs :: Vec<ast::PathSegment> : (fcall Vec::new)
+            {flow: stmt}
+              !kind : for
+              !pat : seg
+              !iter : (ref (field path segments))
+              {body}
+                @new_gargs :: Vec<ast::Type> : (fcall Vec::new)
+                {flow: stmt}
+                  !kind : for
+                  !pat : ga
+                  !iter : (ref (field seg generic_args))
+                  {body}
+                    !do : (call new_gargs push (fcall ti_subst_assoc_ast_ty ga im))
+                  {/body}
+                {/flow: stmt}
+                !do : (call new_segs push (new ast::PathSegment ident (call (field seg ident) clone) generic_args new_gargs span (call (field seg span) clone)))
+              {/body}
+            {/flow: stmt}
+            ~result (fcall ast::Type::Path (new ast::Path segments new_segs is_global (field path is_global) span (call (field path span) clone)))
+          {/else}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Type::Ref(inner, m, lt)
+      ~body : (fcall ast::Type::Ref (fcall Box::new (fcall ti_subst_assoc_ast_ty inner im)) (deref m) (call lt clone))
+    {/arm}
+    {arm}
+      !pat : ast::Type::RawPtr(inner, m)
+      ~body : (fcall ast::Type::RawPtr (fcall Box::new (fcall ti_subst_assoc_ast_ty inner im)) (deref m))
+    {/arm}
+    {arm}
+      !pat : ast::Type::Slice(inner)
+      ~body : (fcall ast::Type::Slice (fcall Box::new (fcall ti_subst_assoc_ast_ty inner im)))
+    {/arm}
+    {arm}
+      !pat : ast::Type::Tuple(elems)
+      {body}
+        @new_elems :: Vec<ast::Type> : (fcall Vec::new)
+        {flow: stmt}
+          !kind : for
+          !pat : el
+          !iter : elems
+          {body}
+            !do : (call new_elems push (fcall ti_subst_assoc_ast_ty el im))
+          {/body}
+        {/flow: stmt}
+        ~result (fcall ast::Type::Tuple new_elems)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Type::Array(elem, len_expr)
+      ~body : (fcall ast::Type::Array (fcall Box::new (fcall ti_subst_assoc_ast_ty elem im)) (fcall Box::new (call (deref len_expr) clone)))
+    {/arm}
+    {arm}
+      !pat : ast::Type::Fn(params, ret_opt)
+      {body}
+        @new_params :: Vec<ast::Type> : (fcall Vec::new)
+        {flow: stmt}
+          !kind : for
+          !pat : pt
+          !iter : params
+          {body}
+            !do : (call new_params push (fcall ti_subst_assoc_ast_ty pt im))
+          {/body}
+        {/flow: stmt}
+        {flow: new_ret}
+          !kind : match
+          !scrut : (call ret_opt as_deref)
+          {arm}
+            !pat : Some(rt)
+            ~body : (fcall Some (fcall Box::new (fcall ti_subst_assoc_ast_ty rt im)))
+          {/arm}
+          {arm}
+            !pat : None
+            ~body : None
+          {/arm}
+        {/flow: new_ret}
+        ~result (fcall ast::Type::Fn new_params new_ret)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (call ty clone)
+    {/arm}
+  {/flow: result}
+{/fn: ti_subst_assoc_ast_ty}
+
+{fn: ti_trait_has_assoc_type}
+  {params}
+    @tr :: &ast::ItemTrait :
+    @assoc_name :: &str :
+  {/params}
+  @ret :: bool :
+  {flow: stmt}
+    !kind : for
+    !pat : sub_item
+    !iter : (ref (field tr items))
+    {body}
+      {flow: stmt}
+        !kind : iflet
+        !pat : ast::Item::Type(tt)
+        !scrut : sub_item
+        {then}
+          {flow: stmt}
+            !kind : if
+            !cond : (fcall ti_str_eq (call (field tt name) as_str) assoc_name)
+            {then}
+              !return : true
+            {/then}
+          {/flow: stmt}
+        {/then}
+      {/flow: stmt}
+    {/body}
+  {/flow: stmt}
+  ~result false
+{/fn: ti_trait_has_assoc_type}
+
+{fn: ti_param_is_self}
+  {params}
+    @p :: &ast::Param :
+  {/params}
+  @ret :: bool :
+  ~result (or (or (or (field p is_self) (field p is_ref_self)) (field p is_mut_self)) (field p is_ref_mut_self))
+{/fn: ti_param_is_self}
+
+{fn: ti_int_ty_tag}
+  {params}
+    @t :: &IntTy :
+  {/params}
+  @ret :: i64 :
+  {flow: result}
+    !kind : match
+    !scrut : t
+    {arm} !pat : IntTy::I8 ~body : 1 {/arm}
+    {arm} !pat : IntTy::I16 ~body : 2 {/arm}
+    {arm} !pat : IntTy::I32 ~body : 3 {/arm}
+    {arm} !pat : IntTy::I64 ~body : 4 {/arm}
+    {arm} !pat : IntTy::I128 ~body : 5 {/arm}
+    {arm} !pat : IntTy::Isize ~body : 6 {/arm}
+    {arm} !pat : _ ~body : 0 {/arm}
+  {/flow: result}
+{/fn: ti_int_ty_tag}
+
+{fn: ti_uint_ty_tag}
+  {params}
+    @t :: &UIntTy :
+  {/params}
+  @ret :: i64 :
+  {flow: result}
+    !kind : match
+    !scrut : t
+    {arm} !pat : UIntTy::U8 ~body : 1 {/arm}
+    {arm} !pat : UIntTy::U16 ~body : 2 {/arm}
+    {arm} !pat : UIntTy::U32 ~body : 3 {/arm}
+    {arm} !pat : UIntTy::U64 ~body : 4 {/arm}
+    {arm} !pat : UIntTy::U128 ~body : 5 {/arm}
+    {arm} !pat : UIntTy::Usize ~body : 6 {/arm}
+    {arm} !pat : _ ~body : 0 {/arm}
+  {/flow: result}
+{/fn: ti_uint_ty_tag}
+
+{fn: ti_float_ty_tag}
+  {params}
+    @t :: &FloatTy :
+  {/params}
+  @ret :: i64 :
+  {flow: result}
+    !kind : match
+    !scrut : t
+    {arm} !pat : FloatTy::F32 ~body : 1 {/arm}
+    {arm} !pat : FloatTy::F64 ~body : 2 {/arm}
+    {arm} !pat : _ ~body : 0 {/arm}
+  {/flow: result}
+{/fn: ti_float_ty_tag}
+
+{fn: ti_mut_tag}
+  {params}
+    @m :: &Mutability :
+  {/params}
+  @ret :: i64 :
+  {flow: result}
+    !kind : match
+    !scrut : m
+    {arm} !pat : Mutability::Mut ~body : 1 {/arm}
+    {arm} !pat : _ ~body : 0 {/arm}
+  {/flow: result}
+{/fn: ti_mut_tag}
+
+{fn: ti_mir_ty_eq}
+  {params}
+    @a :: &Ty :
+    @b :: &Ty :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : (tuple a b)
+    {arm} !pat : (Ty::Int(x) Ty::Int(y)) ~body : (eq (fcall ti_int_ty_tag x) (fcall ti_int_ty_tag y)) {/arm}
+    {arm} !pat : (Ty::UInt(x) Ty::UInt(y)) ~body : (eq (fcall ti_uint_ty_tag x) (fcall ti_uint_ty_tag y)) {/arm}
+    {arm} !pat : (Ty::Float(x) Ty::Float(y)) ~body : (eq (fcall ti_float_ty_tag x) (fcall ti_float_ty_tag y)) {/arm}
+    {arm} !pat : (Ty::Bool Ty::Bool) ~body : true {/arm}
+    {arm} !pat : (Ty::Char Ty::Char) ~body : true {/arm}
+    {arm} !pat : (Ty::Str Ty::Str) ~body : true {/arm}
+    {arm} !pat : (Ty::Unit Ty::Unit) ~body : true {/arm}
+    {arm} !pat : (Ty::Never Ty::Never) ~body : true {/arm}
+    {arm} !pat : (Ty::Error _) ~body : true {/arm}
+    {arm} !pat : (_ Ty::Error) ~body : true {/arm}
+    {arm} !pat : (Ty::Infer(_) _) ~body : true {/arm}
+    {arm} !pat : (_ Ty::Infer(_)) ~body : true {/arm}
+    {arm}
+      !pat : (Ty::Tuple(xs) Ty::Tuple(ys))
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (ne (call xs len) (call ys len))
+          {then} !return : false {/then}
+        {/flow: stmt}
+        @i :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt i (call xs len))
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (not (fcall ti_mir_ty_eq (ref (index xs i)) (ref (index ys i))))
+              {then} !return : false {/then}
+            {/flow: stmt}
+            !set i : (add i 1)
+          {/body}
+        {/flow: stmt}
+        ~result true
+      {/body}
+    {/arm}
+    {arm}
+      !pat : (Ty::Array(xe, xn) Ty::Array(ye, yn))
+      ~body : (and (eq (deref xn) (deref yn)) (fcall ti_mir_ty_eq xe ye))
+    {/arm}
+    {arm}
+      !pat : (Ty::Slice(xs) Ty::Slice(ys))
+      ~body : (fcall ti_mir_ty_eq xs ys)
+    {/arm}
+    {arm}
+      !pat : (Ty::Ref(_r1, xi, xm) Ty::Ref(_r2, yi, ym))
+      ~body : (and (eq (fcall ti_mut_tag xm) (fcall ti_mut_tag ym)) (fcall ti_mir_ty_eq xi yi))
+    {/arm}
+    {arm}
+      !pat : (Ty::RawPtr(xi, xm) Ty::RawPtr(yi, ym))
+      ~body : (and (eq (fcall ti_mut_tag xm) (fcall ti_mut_tag ym)) (fcall ti_mir_ty_eq xi yi))
+    {/arm}
+    {arm}
+      !pat : (Ty::Path(xn, xa) Ty::Path(yn, ya))
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (not (fcall ti_str_eq (call xn as_str) (call yn as_str)))
+          {then} !return : false {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : (ne (call (field xa args) len) (call (field ya args) len))
+          {then} !return : false {/then}
+        {/flow: stmt}
+        @i :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt i (call (field xa args) len))
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (not (fcall ti_mir_ty_eq (ref (index (field xa args) i)) (ref (index (field ya args) i))))
+              {then} !return : false {/then}
+            {/flow: stmt}
+            !set i : (add i 1)
+          {/body}
+        {/flow: stmt}
+        ~result true
+      {/body}
+    {/arm}
+    {arm} !pat : (Ty::Param(x) Ty::Param(y)) ~body : (eq (deref x) (deref y)) {/arm}
+    {arm} !pat : _ ~body : false {/arm}
+  {/flow: result}
+{/fn: ti_mir_ty_eq}
+
+pub {fn: ti_validate_trait_impl_assoc_types}
+  {params}
+    @items :: &Vec<ast::Item> :
+    @ctx :: &mut TypeContext :
+  {/params}
+  {flow: stmt}
+    !kind : for
+    !pat : item
+    !iter : items
+    {body}
+      {flow: stmt}
+        !kind : iflet
+        !pat : ast::Item::Impl(im)
+        !scrut : item
+        {then}
+          @trait_name :: String : (fcall String::new)
+          {flow: stmt}
+            !kind : iflet
+            !pat : Some(tp)
+            !scrut : (ref (field im trait_path))
+            {then}
+              {flow: stmt}
+                !kind : if
+                !cond : (not (call (field tp segments) is_empty))
+                {then}
+                  !set trait_name : (call (field (index (field tp segments) 0) ident) clone)
+                {/then}
+              {/flow: stmt}
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : (call trait_name is_empty)
+            {then}
+              !continue
+            {/then}
+          {/flow: stmt}
+          @found_trait :: Option<&ast::ItemTrait> : None
+          {flow: stmt}
+            !kind : for
+            !pat : cand
+            !iter : items
+            {body}
+              {flow: stmt}
+                !kind : iflet
+                !pat : ast::Item::Trait(tr)
+                !scrut : cand
+                {then}
+                  {flow: stmt}
+                    !kind : if
+                    !cond : (fcall ti_str_eq (call (field tr name) as_str) (call trait_name as_str))
+                    {then}
+                      !set found_trait : (fcall Some tr)
+                    {/then}
+                  {/flow: stmt}
+                {/then}
+              {/flow: stmt}
+            {/body}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : iflet
+            !pat : Some(tr)
+            !scrut : found_trait
+            {then}
+              @has_any_assoc :: bool : false
+              {flow: stmt}
+                !kind : for
+                !pat : ts
+                !iter : (ref (field tr items))
+                {body}
+                  {flow: stmt}
+                    !kind : iflet
+                    !pat : ast::Item::Type(_)
+                    !scrut : ts
+                    {then}
+                      !set has_any_assoc : true
+                    {/then}
+                  {/flow: stmt}
+                {/body}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : for
+                !pat : isub
+                !iter : (ref (field im items))
+                {body}
+                  {flow: stmt}
+                    !kind : iflet
+                    !pat : ast::Item::Type(_)
+                    !scrut : isub
+                    {then}
+                      !set has_any_assoc : true
+                    {/then}
+                  {/flow: stmt}
+                {/body}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : if
+                !cond : (not has_any_assoc)
+                {then}
+                  !continue
+                {/then}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : for
+                !pat : isub
+                !iter : (ref (field im items))
+                {body}
+                  {flow: stmt}
+                    !kind : iflet
+                    !pat : ast::Item::Type(it)
+                    !scrut : isub
+                    {then}
+                      {flow: stmt}
+                        !kind : if
+                        !cond : (not (fcall ti_trait_has_assoc_type tr (call (field it name) as_str)))
+                        {then}
+                          !do : (mac eprintln "ubeloer: error[E0437]: type is not a member of trait")
+                          !do : (fcall exit_group 70)
+                        {/then}
+                      {/flow: stmt}
+                    {/then}
+                  {/flow: stmt}
+                {/body}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : for
+                !pat : ts
+                !iter : (ref (field tr items))
+                {body}
+                  {flow: stmt}
+                    !kind : iflet
+                    !pat : ast::Item::Type(tt)
+                    !scrut : ts
+                    {then}
+                      {flow: stmt}
+                        !kind : if
+                        !cond : (and (call (field tt ty) is_none) (call (fcall ti_find_impl_assoc_type im (call (field tt name) as_str)) is_none))
+                        {then}
+                          !do : (mac eprintln "ubeloer: error[E0046]: not all trait items implemented, missing associated type")
+                          !do : (fcall exit_group 70)
+                        {/then}
+                      {/flow: stmt}
+                    {/then}
+                  {/flow: stmt}
+                {/body}
+              {/flow: stmt}
+              {flow: stmt}
+                !kind : for
+                !pat : ts
+                !iter : (ref (field tr items))
+                {body}
+                  {flow: stmt}
+                    !kind : iflet
+                    !pat : ast::Item::Fn(tfn)
+                    !scrut : ts
+                    {then}
+                      {flow: stmt}
+                        !kind : for
+                        !pat : isub
+                        !iter : (ref (field im items))
+                        {body}
+                          {flow: stmt}
+                            !kind : iflet
+                            !pat : ast::Item::Fn(ifn)
+                            !scrut : isub
+                            {then}
+                              {flow: stmt}
+                                !kind : if
+                                !cond : (fcall ti_str_eq (call (field tfn name) as_str) (call (field ifn name) as_str))
+                                {then}
+                                  {flow: trt_ty}
+                                    !kind : match
+                                    !scrut : (call (field tfn ret_type) as_deref)
+                                    {arm}
+                                      !pat : Some(trt)
+                                      {body}
+                                        @st :: ast::Type : (fcall ti_subst_assoc_ast_ty trt im)
+                                        @mt :: Ty : (fcall ast_type_to_mir_ty (ref st) ctx)
+                                        ~result (call ctx resolve (ref mt))
+                                      {/body}
+                                    {/arm}
+                                    {arm}
+                                      !pat : None
+                                      ~body : Ty::Unit
+                                    {/arm}
+                                  {/flow: trt_ty}
+                                  {flow: irt_ty}
+                                    !kind : match
+                                    !scrut : (call (field ifn ret_type) as_deref)
+                                    {arm}
+                                      !pat : Some(irt)
+                                      {body}
+                                        @st :: ast::Type : (fcall ti_subst_assoc_ast_ty irt im)
+                                        @mt :: Ty : (fcall ast_type_to_mir_ty (ref st) ctx)
+                                        ~result (call ctx resolve (ref mt))
+                                      {/body}
+                                    {/arm}
+                                    {arm}
+                                      !pat : None
+                                      ~body : Ty::Unit
+                                    {/arm}
+                                  {/flow: irt_ty}
+                                  {flow: stmt}
+                                    !kind : if
+                                    !cond : (not (fcall ti_mir_ty_eq (ref trt_ty) (ref irt_ty)))
+                                    {then}
+                                      !do : (mac eprintln "ubeloer: error[E0308]: mismatched types: impl method return type does not match trait associated type")
+                                      !do : (fcall exit_group 70)
+                                    {/then}
+                                  {/flow: stmt}
+                                  {flow: stmt}
+                                    !kind : if
+                                    !cond : (eq (call (field tfn params) len) (call (field ifn params) len))
+                                    {then}
+                                      @pi :: usize : 0
+                                      {flow: stmt}
+                                        !kind : while
+                                        !cond : (lt pi (call (field tfn params) len))
+                                        {body}
+                                          @tp :: &ast::Param : (ref (index (field tfn params) pi))
+                                          @ip :: &ast::Param : (ref (index (field ifn params) pi))
+                                          {flow: stmt}
+                                            !kind : if
+                                            !cond : (and (not (fcall ti_param_is_self tp)) (not (fcall ti_param_is_self ip)))
+                                            {then}
+                                              {flow: stmt}
+                                                !kind : iflet
+                                                !pat : (Some(tpt) Some(ipt))
+                                                !scrut : (tuple (call (field tp ty) as_deref) (call (field ip ty) as_deref))
+                                                {then}
+                                                  @st_tp :: ast::Type : (fcall ti_subst_assoc_ast_ty tpt im)
+                                                  @mt_tp :: Ty : (call ctx resolve (ref (fcall ast_type_to_mir_ty (ref st_tp) ctx)))
+                                                  @st_ip :: ast::Type : (fcall ti_subst_assoc_ast_ty ipt im)
+                                                  @mt_ip :: Ty : (call ctx resolve (ref (fcall ast_type_to_mir_ty (ref st_ip) ctx)))
+                                                  {flow: stmt}
+                                                    !kind : if
+                                                    !cond : (not (fcall ti_mir_ty_eq (ref mt_tp) (ref mt_ip)))
+                                                    {then}
+                                                      !do : (mac eprintln "ubeloer: error[E0308]: mismatched types: impl method parameter type does not match trait associated type")
+                                                      !do : (fcall exit_group 70)
+                                                    {/then}
+                                                  {/flow: stmt}
+                                                {/then}
+                                              {/flow: stmt}
+                                            {/then}
+                                          {/flow: stmt}
+                                          !set pi : (add pi 1)
+                                        {/body}
+                                      {/flow: stmt}
+                                    {/then}
+                                  {/flow: stmt}
+                                {/then}
+                              {/flow: stmt}
+                            {/then}
+                          {/flow: stmt}
+                        {/body}
+                      {/flow: stmt}
+                    {/then}
+                  {/flow: stmt}
+                {/body}
+              {/flow: stmt}
+            {/then}
+          {/flow: stmt}
+        {/then}
+      {/flow: stmt}
+    {/body}
+  {/flow: stmt}
+{/fn: ti_validate_trait_impl_assoc_types}
+
 // [UBELoER] — File Metadata
 // Author:     eta235
 // Project:    UBELoER — self-hosting native x86-64/ELF compiler for Sigil

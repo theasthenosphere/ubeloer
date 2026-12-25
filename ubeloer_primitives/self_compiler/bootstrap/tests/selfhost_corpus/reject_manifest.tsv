@@ -109,7 +109,10 @@ match-exhaust_nonexh_option	reject	match-exhaust	non-exhaustive Option match (So
 match-exhaust_nonexh_result	reject	match-exhaust	non-exhaustive Result match (Ok arm only, no catch-all) — 5th bypass, twin of nonexh_option; pinned separately because sibling asymmetry is a confirmed defect class here and the two are tracked by independent flag pairs
 match-exhaust_over_bind_builtin	reject	match-exhaust	E0023 over-binding on a BUILTIN variant (`Some(a, b)`) — the MEMORY-UNSAFE direction, reading past the payload; two bypasses closed (Option/Result absent from the enum registry, and the >=2-segment path gate)
 field_no_such_on_builtin	reject	field-resolve	E0609 on a BUILTIN type — the refusal was gated on the base being FOUND in the struct registry, so every builtin skipped it and yielded 0; `Self` is excluded by MEASUREMENT (3191/3191 observe-phase arrivals were Self)
-associated_item_mismatch	xfail-permissive	type	Associated Item declared i32 while get returns i64. RC2 accepts the inconsistent implementation.
+associated_item_mismatch	reject	type	Associated Item declared i32 while get returns i64.
+associated_param_mismatch	reject	type	Associated Item declared i32 while impl method parameter takes i64 instead of Self::Item (i32).
+associated_missing_item	reject	type	Trait declares associated type Item without default, but impl omits type Item (E0046).
+associated_unknown_item	reject	type	Impl defines associated type Bogus not declared on the trait (E0437).
 privmodoutside	reject	name-res	pub fn inside a private nested module must not be reachable from the crate root
 privconstoutside	reject	name-res	pub const inside a private nested module must not be reachable from the crate root
 unionmulti	reject	semantic	union literal with two declared fields must be rejected

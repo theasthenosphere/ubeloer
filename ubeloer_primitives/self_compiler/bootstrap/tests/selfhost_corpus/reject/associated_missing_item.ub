@@ -1,0 +1,19 @@
+trait Source {
+    type Item;
+    fn get(&self) -> i32;
+}
+
+struct Empty {
+    val: i32,
+}
+
+impl Source for Empty {
+    fn get(&self) -> i32 {
+        self.val
+    }
+}
+
+fn main() -> i32 {
+    let e = Empty { val: 42 };
+    e.get()
+}
