@@ -1,0 +1,71 @@
+// Regression test for inverse/hyperbolic float math (asin, acos, sinh, cosh) and powf negative/zero edge cases.
+fn approx(got: f64, exp: f64, tol: f64) -> bool {
+    let diff: f64 = got - exp;
+    let adiff: f64 = if diff < 0.0 { 0.0 - diff } else { diff };
+    adiff <= tol
+}
+
+fn is_nan(v: f64) -> bool {
+    v != v
+}
+
+fn main() -> i32 {
+    let a1: f64 = (0.5).asin();
+    let a2: f64 = (-0.5).asin();
+    let a3: f64 = (1.0).asin();
+    let a4: f64 = (-1.0).asin();
+    let a5: f64 = (1.1).asin();
+    if !approx(a1, 0.5235987755982989, 1e-12) { return 1; }
+    if !approx(a2, -0.5235987755982989, 1e-12) { return 2; }
+    if !approx(a3, 1.5707963267948966, 1e-12) { return 3; }
+    if !approx(a4, -1.5707963267948966, 1e-12) { return 4; }
+    if !is_nan(a5) { return 5; }
+
+    let c1: f64 = (0.5).acos();
+    let c2: f64 = (-0.5).acos();
+    let c3: f64 = (1.0).acos();
+    let c4: f64 = (-1.0).acos();
+    let c5: f64 = (1.1).acos();
+    if !approx(c1, 1.0471975511965979, 1e-12) { return 6; }
+    if !approx(c2, 2.0943951023931957, 1e-12) { return 7; }
+    if !approx(c3, 0.0, 1e-12) { return 8; }
+    if !approx(c4, 3.141592653589793, 1e-12) { return 9; }
+    if !is_nan(c5) { return 10; }
+
+    let s1: f64 = (0.5).sinh();
+    let s2: f64 = (-0.5).sinh();
+    let s3: f64 = (10.0).sinh();
+    let s4: f64 = (0.0).sinh();
+    let s5: f64 = (1e-9).sinh();
+    if !approx(s1, 0.5210953054937474, 1e-12) { return 11; }
+    if !approx(s2, -0.5210953054937474, 1e-12) { return 12; }
+    if !approx(s3, 11013.232874703393, 1e-8) { return 13; }
+    if s4 != 0.0 { return 14; }
+    if !approx(s5, 1e-9, 1e-20) { return 15; }
+
+    let h1: f64 = (0.5).cosh();
+    let h2: f64 = (-0.5).cosh();
+    let h3: f64 = (10.0).cosh();
+    let h4: f64 = (0.0).cosh();
+    if !approx(h1, 1.1276259652063807, 1e-12) { return 16; }
+    if !approx(h2, 1.1276259652063807, 1e-12) { return 17; }
+    if !approx(h3, 11013.232920103324, 1e-8) { return 18; }
+    if h4 != 1.0 { return 19; }
+
+    let p1: f64 = (-2.0).powf(3.0);
+    let p2: f64 = (-2.0).powf(2.0);
+    let p3: f64 = (-2.0).powf(0.5);
+    let p4: f64 = (0.0).powf(-1.0);
+    let p5: f64 = (0.0).powf(0.0);
+    let p6: f64 = (0.0).powf(2.0);
+    let p7: f64 = (100.0).powf(-0.5);
+    if !approx(p1, -8.0, 1e-12) { return 20; }
+    if !approx(p2, 4.0, 1e-12) { return 21; }
+    if !is_nan(p3) { return 22; }
+    if p4 <= 1e300 { return 23; }
+    if p5 != 1.0 { return 24; }
+    if p6 != 0.0 { return 25; }
+    if !approx(p7, 0.1, 1e-12) { return 26; }
+    println!("p1={} p2={} p4={} p5={} p6={}", p1, p2, p4, p5, p6);
+    42
+}

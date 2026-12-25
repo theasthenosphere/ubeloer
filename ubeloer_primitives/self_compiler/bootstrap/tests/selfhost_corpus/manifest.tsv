@@ -3211,3 +3211,5 @@ async_sync_await	42
 async_loop_branch	42
 closure_escape	42
 utf8_string_surface	42
+math_hyper_inv	42
+regex_alt_group	42

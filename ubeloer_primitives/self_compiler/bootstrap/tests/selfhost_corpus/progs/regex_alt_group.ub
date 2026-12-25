@@ -1,0 +1,30 @@
+// Regression test for std::regex::Regex alternation, parenthesized groups, and UTF-8 \w/char matching.
+fn main() -> i32 {
+    if !std::regex::Regex::new("alpha|beta").is_match("alpha") { return 1; }
+    if !std::regex::Regex::new("alpha|beta").is_match("bar 🧪 beta") { return 2; }
+    if std::regex::Regex::new("alpha|beta").is_match("gamma delta") { return 3; }
+    if !std::regex::Regex::new("^alpha|beta$").is_match("alpha123") { return 4; }
+    if std::regex::Regex::new("^alpha|beta$").is_match("xalpha") { return 5; }
+    if std::regex::Regex::new("^alpha|beta$").is_match("betax") { return 6; }
+
+    if !std::regex::Regex::new("(a|ab)c").is_match("abc") { return 7; }
+    if !std::regex::Regex::new("^(foo|bar)+baz$").is_match("foobarfoobaz") { return 8; }
+    if std::regex::Regex::new("^(foo|bar)+baz$").is_match("baz") { return 9; }
+    if !std::regex::Regex::new("^(foo|bar)*baz$").is_match("baz") { return 10; }
+    if !std::regex::Regex::new("^(a*)+$").is_match("") { return 11; }
+    if std::regex::Regex::new("^(a*)+b$").is_match("aaaa") { return 12; }
+    if !std::regex::Regex::new("^pre(fix)?$").is_match("pre") { return 13; }
+    if !std::regex::Regex::new("^pre(?:fix|view)$").is_match("preview") { return 14; }
+
+    if !std::regex::Regex::new("\\w+").is_match("é") { return 15; }
+    if !std::regex::Regex::new("\\w+").is_match("漢字") { return 16; }
+    if !std::regex::Regex::new("\\w+").is_match("βeta") { return 17; }
+    if std::regex::Regex::new("\\w+").is_match("🧪") { return 18; }
+    if std::regex::Regex::new("\\w+").is_match("   !@#  ") { return 19; }
+    if !std::regex::Regex::new("^.$").is_match("🧪") { return 20; }
+    if !std::regex::Regex::new("^[éü]+$").is_match("éüé") { return 21; }
+    if !std::regex::Regex::new("^[^é]$").is_match("ü") { return 22; }
+    if std::regex::Regex::new("^[^é]$").is_match("é") { return 23; }
+    println!("regex_ok=1");
+    42
+}
