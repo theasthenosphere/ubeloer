@@ -1,0 +1,63 @@
+// Sync .await inside main, impl methods, mod fns, match/if/while/binary exprs,
+// and async blocks; verifies lazy Future execution order via stdout + exit 42.
+struct Tick {
+    left: i32,
+    val: i32,
+}
+
+impl Tick {
+    fn poll(&mut self) -> Poll<i32> {
+        if self.left > 0 {
+            self.left = self.left - 1;
+            Poll::Pending
+        } else {
+            Poll::Ready(self.val)
+        }
+    }
+}
+
+async fn delayed(v: i32) -> i32 {
+    println("run {}", v);
+    Tick { left: 1, val: v }.await
+}
+
+struct Runner {
+    bias: i32,
+}
+
+impl Runner {
+    fn compute(&self, x: i32) -> i32 {
+        match delayed(x).await {
+            10 => delayed(self.bias).await,
+            other => other,
+        }
+    }
+}
+
+mod inner_mod {
+    pub fn run_mod(v: i32) -> i32 {
+        if delayed(v).await > 5 {
+            delayed(10).await + delayed(5).await
+        } else {
+            1
+        }
+    }
+}
+
+fn main() -> i32 {
+    println("before");
+    let lazy_fut = delayed(7);
+    println("after-create");
+    let v0 = lazy_fut.await;
+    let r = Runner { bias: 12 };
+    let v1 = r.compute(10);
+    let v2 = inner_mod::run_mod(7);
+    let mut acc = 0;
+    let mut i = 0;
+    while i < 2 {
+        acc = acc + delayed(5).await;
+        i = i + 1;
+    }
+    let v3 = async { delayed(1).await }.await;
+    if v0 == 7 && v1 == 12 && v2 == 15 && acc == 10 && v3 == 1 { 42 } else { 1 }
+}

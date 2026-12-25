@@ -37883,20 +37883,45 @@ pub {struct: FnLowerer}
   {/flow: ty}
   ~result (new MirTypeAlias name (call (field item_type name) clone) ty (call type_ctx resolve (ref ty)) generics None span (call (field item_type span) clone))
 {/fn: lower_type_item}
-pub {fn: lower_crate}
+{fn: lower_crate_async_bounded}
   {params}
     @ast_crate :: &ast::Crate :
+    @depth :: usize :
   {/params}
   @ret :: (MirCrate, Vec<LowerError>) :
   {flow: stmt}
     !kind : if
     !cond : (fcall crate_has_async (ref (field ast_crate items)))
     {then}
+      {flow: stmt}
+        !kind : if
+        !cond : (ge depth 4)
+        {then}
+          !do : (mac eprintln "internal error: async lowering failed to converge after 4 passes")
+          !do : (fcall exit_group 73)
+        {/then}
+      {/flow: stmt}
       @as_items :: Vec<ast::Item> : (fcall async_lower_items (ref (field ast_crate items)))
       @as_crate (new ast::Crate items as_items span (call (field ast_crate span) clone))
-      !return : (fcall lower_crate (ref as_crate))
+      !return : (fcall lower_crate_async_bounded (ref as_crate) (add depth 1))
     {/then}
   {/flow: stmt}
+  !return : (fcall lower_crate_after_async ast_crate)
+{/fn: lower_crate_async_bounded}
+
+pub {fn: lower_crate}
+  {params}
+    @ast_crate :: &ast::Crate :
+  {/params}
+  @ret :: (MirCrate, Vec<LowerError>) :
+  !return : (fcall lower_crate_async_bounded ast_crate 0)
+{/fn: lower_crate}
+
+{fn: lower_crate_after_async}
+  {params}
+    @ast_crate :: &ast::Crate :
+  {/params}
+  @ret :: (MirCrate, Vec<LowerError>) :
   {flow: stmt}
     !kind : if
     !cond : (fcall crate_has_mod (ref (field ast_crate items)))
@@ -37918,7 +37943,7 @@ pub {fn: lower_crate}
     {/then}
   {/flow: stmt}
   ~result (fcall lower_after_multidyn (ref (field ast_crate items)))
-{/fn: lower_crate}
+{/fn: lower_crate_after_async}
 {fn: lower_after_multidyn}
   {params}
     @items :: &Vec<ast::Item> :

@@ -3204,3 +3204,4 @@ async_early_return	42	control-flow	boundary		Async fn early return, nested async
 drop_scope_lifo	42	types-traits	semantic		Drop glue runs in LIFO scope order, on early return, and recursively on struct fields
 
 drop_move_reassign	42	types-traits	boundary		Drop glue skips moved-out return/call values and drops old value on reassignment
+async_sync_await	42	control-flow	regression-twin	Y	Sync .await in main/impl/mod/compound exprs lowers cleanly and preserves lazy execution order

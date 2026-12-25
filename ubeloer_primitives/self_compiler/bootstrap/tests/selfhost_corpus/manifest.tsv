@@ -3207,3 +3207,4 @@ async_early_return	42
 drop_scope_lifo	42
 
 drop_move_reassign	42
+async_sync_await	42
