@@ -270,6 +270,7 @@
 {fn: as_build_sync_await_expr}
   {params}
     @inner_rw :: ast::Expr :
+    @val_ty :: &ast::Type :
   {/params}
   @ret :: ast::Expr :
   @aid :: usize : (fcall as_next_id)
@@ -285,7 +286,8 @@
   @fut_pat (fcall ast::Pattern::Ident (call fut_nm clone) true false None)
   !do : (call stmts push (fcall ast::Stmt::Let (fcall Box::new fut_pat) None (fcall Some (fcall Box::new inner_rw))))
   @out_pat (fcall ast::Pattern::Ident (call out_nm clone) true false None)
-  !do : (call stmts push (fcall ast::Stmt::Let (fcall Box::new out_pat) None (fcall Some (fcall Box::new (fcall as_expr_path1 "None")))))
+  @out_ty (fcall as_ty_wrap1 "Option" val_ty)
+  !do : (call stmts push (fcall ast::Stmt::Let (fcall Box::new out_pat) (fcall Some (fcall Box::new out_ty)) (fcall Some (fcall Box::new (fcall as_expr_path1 "None")))))
 
   @poll_call (fcall ast::Expr::MethodCall (fcall Box::new (fcall as_expr_path1 (call fut_nm as_str))) (fcall String::from "poll") (fcall Vec::new))
   @ready_pat (fcall ast::Pattern::TupleStruct (fcall as_path2 "Poll" "Ready") (mac vec (fcall ast::Pattern::Ident (call val_nm clone) false false None)))
@@ -303,9 +305,10 @@
   ~result (fcall ast::Expr::Block stmts (fcall Some (fcall Box::new unwrap_e)))
 {/fn: as_build_sync_await_expr}
 
-{fn: as_expr_has_async}
+{fn: as_expr_check}
   {params}
     @expr :: &ast::Expr :
+    @stop_inner :: bool :
   {/params}
   @ret :: bool :
   {flow: result}
@@ -317,22 +320,22 @@
     {/arm}
     {arm}
       !pat : ast::Expr::AsyncBlock(_, _)
-      ~body : true
+      ~body : (not stop_inner)
     {/arm}
     {arm}
       !pat : ast::Expr::Binary(_op, l, r)
-      ~body : (or (fcall as_expr_has_async l) (fcall as_expr_has_async r))
+      ~body : (or (fcall as_expr_check l stop_inner) (fcall as_expr_check r stop_inner))
     {/arm}
     {arm}
       !pat : ast::Expr::Unary(_op, inner)
-      ~body : (fcall as_expr_has_async inner)
+      ~body : (fcall as_expr_check inner stop_inner)
     {/arm}
     {arm}
       !pat : ast::Expr::Call(f, args)
       {body}
         {flow: stmt}
           !kind : if
-          !cond : (fcall as_expr_has_async f)
+          !cond : (fcall as_expr_check f stop_inner)
           {then}
             !return : true
           {/then}
@@ -344,7 +347,7 @@
           {body}
             {flow: stmt}
               !kind : if
-              !cond : (fcall as_expr_has_async a)
+              !cond : (fcall as_expr_check a stop_inner)
               {then}
                 !return : true
               {/then}
@@ -359,7 +362,7 @@
       {body}
         {flow: stmt}
           !kind : if
-          !cond : (fcall as_expr_has_async recv)
+          !cond : (fcall as_expr_check recv stop_inner)
           {then}
             !return : true
           {/then}
@@ -371,7 +374,7 @@
           {body}
             {flow: stmt}
               !kind : if
-              !cond : (fcall as_expr_has_async a)
+              !cond : (fcall as_expr_check a stop_inner)
               {then}
                 !return : true
               {/then}
@@ -402,7 +405,7 @@
                     {then}
                       {flow: stmt}
                         !kind : if
-                        !cond : (fcall as_expr_has_async ie)
+                        !cond : (fcall as_expr_check ie stop_inner)
                         {then}
                           !return : true
                         {/then}
@@ -416,7 +419,7 @@
                 {body}
                   {flow: stmt}
                     !kind : if
-                    !cond : (fcall as_expr_has_async e)
+                    !cond : (fcall as_expr_check e stop_inner)
                     {then}
                       !return : true
                     {/then}
@@ -428,7 +431,7 @@
                 {body}
                   {flow: stmt}
                     !kind : if
-                    !cond : (fcall as_expr_has_async e)
+                    !cond : (fcall as_expr_check e stop_inner)
                     {then}
                       !return : true
                     {/then}
@@ -448,7 +451,7 @@
           !pat : Some(te)
           !scrut : tail
           {then}
-            ~result (fcall as_expr_has_async te)
+            ~result (fcall as_expr_check te stop_inner)
           {/then}
           {else}
             ~result false
@@ -461,7 +464,7 @@
       {body}
         {flow: stmt}
           !kind : if
-          !cond : (or (fcall as_expr_has_async c) (fcall as_expr_has_async t))
+          !cond : (or (fcall as_expr_check c stop_inner) (fcall as_expr_check t stop_inner))
           {then}
             !return : true
           {/then}
@@ -471,7 +474,7 @@
           !pat : Some(ee)
           !scrut : e_opt
           {then}
-            ~result (fcall as_expr_has_async ee)
+            ~result (fcall as_expr_check ee stop_inner)
           {/then}
           {else}
             ~result false
@@ -481,58 +484,19 @@
     {/arm}
     {arm}
       !pat : ast::Expr::Paren(inner)
-      ~body : (fcall as_expr_has_async inner)
+      ~body : (fcall as_expr_check inner stop_inner)
     {/arm}
     {arm}
       !pat : ast::Expr::Return(val_opt)
-      {body}
-        {flow: result}
-          !kind : iflet
-          !pat : Some(ve)
-          !scrut : val_opt
-          {then}
-            ~result (fcall as_expr_has_async ve)
-          {/then}
-          {else}
-            ~result false
-          {/else}
-        {/flow: result}
-      {/body}
-    {/arm}
-    {arm}
-      !pat : ast::Expr::MethodCall(recv, _m, args)
-      {body}
-        {flow: stmt}
-          !kind : if
-          !cond : (fcall as_expr_has_async recv)
-          {then}
-            !return : true
-          {/then}
-        {/flow: stmt}
-        {flow: stmt}
-          !kind : for
-          !pat : a
-          !iter : args
-          {body}
-            {flow: stmt}
-              !kind : if
-              !cond : (fcall as_expr_has_async a)
-              {then}
-                !return : true
-              {/then}
-            {/flow: stmt}
-          {/body}
-        {/flow: stmt}
-        ~result false
-      {/body}
+      ~body : (match val_opt (arm Some(ve) (fcall as_expr_check ve stop_inner)) (arm None false))
     {/arm}
     {arm}
       !pat : ast::Expr::Field(inner, _fn)
-      ~body : (fcall as_expr_has_async inner)
+      ~body : (fcall as_expr_check inner stop_inner)
     {/arm}
     {arm}
       !pat : ast::Expr::Index(b, idx)
-      ~body : (or (fcall as_expr_has_async b) (fcall as_expr_has_async idx))
+      ~body : (or (fcall as_expr_check b stop_inner) (fcall as_expr_check idx stop_inner))
     {/arm}
     {arm}
       !pat : ast::Expr::Tuple(elems)
@@ -544,7 +508,7 @@
           {body}
             {flow: stmt}
               !kind : if
-              !cond : (fcall as_expr_has_async e)
+              !cond : (fcall as_expr_check e stop_inner)
               {then}
                 !return : true
               {/then}
@@ -564,7 +528,7 @@
           {body}
             {flow: stmt}
               !kind : if
-              !cond : (fcall as_expr_has_async e)
+              !cond : (fcall as_expr_check e stop_inner)
               {then}
                 !return : true
               {/then}
@@ -576,7 +540,7 @@
     {/arm}
     {arm}
       !pat : ast::Expr::Repeat(elem, cnt)
-      ~body : (or (fcall as_expr_has_async elem) (fcall as_expr_has_async cnt))
+      ~body : (or (fcall as_expr_check elem stop_inner) (fcall as_expr_check cnt stop_inner))
     {/arm}
     {arm}
       !pat : ast::Expr::Struct(_p, flds, base)
@@ -588,7 +552,7 @@
           {body}
             {flow: stmt}
               !kind : if
-              !cond : (fcall as_expr_has_async (ref (field fe value)))
+              !cond : (fcall as_expr_check (ref (field fe value)) stop_inner)
               {then}
                 !return : true
               {/then}
@@ -600,7 +564,7 @@
           !pat : Some(be)
           !scrut : base
           {then}
-            ~result (fcall as_expr_has_async be)
+            ~result (fcall as_expr_check be stop_inner)
           {/then}
           {else}
             ~result false
@@ -610,22 +574,22 @@
     {/arm}
     {arm}
       !pat : ast::Expr::While(c, b, _lbl)
-      ~body : (or (fcall as_expr_has_async c) (fcall as_expr_has_async b))
+      ~body : (or (fcall as_expr_check c stop_inner) (fcall as_expr_check b stop_inner))
     {/arm}
     {arm}
       !pat : ast::Expr::For(_pat, it_e, b, _lbl)
-      ~body : (or (fcall as_expr_has_async it_e) (fcall as_expr_has_async b))
+      ~body : (or (fcall as_expr_check it_e stop_inner) (fcall as_expr_check b stop_inner))
     {/arm}
     {arm}
       !pat : ast::Expr::Loop(b, _lbl)
-      ~body : (fcall as_expr_has_async b)
+      ~body : (fcall as_expr_check b stop_inner)
     {/arm}
     {arm}
       !pat : ast::Expr::Match(sc, arms)
       {body}
         {flow: stmt}
           !kind : if
-          !cond : (fcall as_expr_has_async sc)
+          !cond : (fcall as_expr_check sc stop_inner)
           {then}
             !return : true
           {/then}
@@ -637,7 +601,7 @@
           {body}
             {flow: stmt}
               !kind : if
-              !cond : (fcall as_expr_has_async (field arm body))
+              !cond : (fcall as_expr_check (field arm body) stop_inner)
               {then}
                 !return : true
               {/then}
@@ -649,42 +613,62 @@
     {/arm}
     {arm}
       !pat : ast::Expr::Break(val_opt, _lbl)
-      ~body : (match val_opt (arm Some(ve) (fcall as_expr_has_async ve)) (arm None false))
+      ~body : (match val_opt (arm Some(ve) (fcall as_expr_check ve stop_inner)) (arm None false))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Range(s_opt, e_opt, _incl)
+      ~body : (or (match s_opt (arm Some(se) (fcall as_expr_check se stop_inner)) (arm None false)) (match e_opt (arm Some(ee) (fcall as_expr_check ee stop_inner)) (arm None false)))
     {/arm}
     {arm}
       !pat : ast::Expr::Ref(inner, _im)
-      ~body : (fcall as_expr_has_async inner)
+      ~body : (fcall as_expr_check inner stop_inner)
     {/arm}
     {arm}
       !pat : ast::Expr::Deref(inner)
-      ~body : (fcall as_expr_has_async inner)
+      ~body : (fcall as_expr_check inner stop_inner)
     {/arm}
     {arm}
       !pat : ast::Expr::As(inner, _ty)
-      ~body : (fcall as_expr_has_async inner)
+      ~body : (fcall as_expr_check inner stop_inner)
     {/arm}
     {arm}
       !pat : ast::Expr::Closure(_p, _r, body, _im, _ia)
-      ~body : (fcall as_expr_has_async body)
+      ~body : (if stop_inner false (fcall as_expr_check body false))
     {/arm}
     {arm}
       !pat : ast::Expr::Try(inner)
-      ~body : (fcall as_expr_has_async inner)
+      ~body : (fcall as_expr_check inner stop_inner)
     {/arm}
     {arm}
       !pat : ast::Expr::Assign(lhs, rhs)
-      ~body : (or (fcall as_expr_has_async lhs) (fcall as_expr_has_async rhs))
+      ~body : (or (fcall as_expr_check lhs stop_inner) (fcall as_expr_check rhs stop_inner))
     {/arm}
     {arm}
       !pat : ast::Expr::AssignOp(_op, lhs, rhs)
-      ~body : (or (fcall as_expr_has_async lhs) (fcall as_expr_has_async rhs))
+      ~body : (or (fcall as_expr_check lhs stop_inner) (fcall as_expr_check rhs stop_inner))
     {/arm}
     {arm}
       !pat : _
       ~body : false
     {/arm}
   {/flow: result}
+{/fn: as_expr_check}
+
+{fn: as_expr_has_async}
+  {params}
+    @expr :: &ast::Expr :
+  {/params}
+  @ret :: bool :
+  ~result (fcall as_expr_check expr false)
 {/fn: as_expr_has_async}
+
+{fn: as_expr_has_await}
+  {params}
+    @expr :: &ast::Expr :
+  {/params}
+  @ret :: bool :
+  ~result (fcall as_expr_check expr true)
+{/fn: as_expr_has_await}
 
 pub {fn: crate_has_async}
   {params}
@@ -1099,8 +1083,49 @@ pub {fn: crate_has_async}
       {/body}
     {/arm}
     {arm}
-      !pat : ast::Expr::Binary(_op, l, _r)
-      ~body : (fcall as_infer_ty l locals async_fns items)
+      !pat : ast::Expr::Binary(op, l, _r)
+      {body}
+        {flow: result}
+          !kind : match
+          !scrut : (deref op)
+          {arm}
+            !pat : ast::BinOp::Eq
+            ~body : (fcall as_ty_path1 "bool")
+          {/arm}
+          {arm}
+            !pat : ast::BinOp::Ne
+            ~body : (fcall as_ty_path1 "bool")
+          {/arm}
+          {arm}
+            !pat : ast::BinOp::Lt
+            ~body : (fcall as_ty_path1 "bool")
+          {/arm}
+          {arm}
+            !pat : ast::BinOp::Gt
+            ~body : (fcall as_ty_path1 "bool")
+          {/arm}
+          {arm}
+            !pat : ast::BinOp::Le
+            ~body : (fcall as_ty_path1 "bool")
+          {/arm}
+          {arm}
+            !pat : ast::BinOp::Ge
+            ~body : (fcall as_ty_path1 "bool")
+          {/arm}
+          {arm}
+            !pat : ast::BinOp::And
+            ~body : (fcall as_ty_path1 "bool")
+          {/arm}
+          {arm}
+            !pat : ast::BinOp::Or
+            ~body : (fcall as_ty_path1 "bool")
+          {/arm}
+          {arm}
+            !pat : _
+            ~body : (fcall as_infer_ty l locals async_fns items)
+          {/arm}
+        {/flow: result}
+      {/body}
     {/arm}
     {arm}
       !pat : ast::Expr::As(_inner, tgt)
@@ -1111,13 +1136,124 @@ pub {fn: crate_has_async}
       ~body : (fcall as_infer_ty inner locals async_fns items)
     {/arm}
     {arm}
+      !pat : ast::Expr::Block(_bs, bt)
+      {body}
+        {flow: result}
+          !kind : iflet
+          !pat : Some(te)
+          !scrut : (call bt as_deref)
+          {then}
+            ~result (fcall as_infer_ty te locals async_fns items)
+          {/then}
+          {else}
+            ~result (fcall as_ty_unit)
+          {/else}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::If(_c, t, _e)
+      ~body : (fcall as_infer_ty t locals async_fns items)
+    {/arm}
+    {arm}
       !pat : _
       ~body : (fcall as_ty_path1 "i32")
     {/arm}
   {/flow: result}
 {/fn: as_infer_ty}
 
-{fn: as_rewrite_expr}
+{fn: as_assign_base_op}
+  {params}
+    @op :: &ast::BinOp :
+  {/params}
+  @ret :: ast::BinOp :
+  {flow: result}
+    !kind : match
+    !scrut : (deref op)
+    {arm}
+      !pat : ast::BinOp::AddAssign
+      ~body : ast::BinOp::Add
+    {/arm}
+    {arm}
+      !pat : ast::BinOp::SubAssign
+      ~body : ast::BinOp::Sub
+    {/arm}
+    {arm}
+      !pat : ast::BinOp::MulAssign
+      ~body : ast::BinOp::Mul
+    {/arm}
+    {arm}
+      !pat : ast::BinOp::DivAssign
+      ~body : ast::BinOp::Div
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : (deref op)
+    {/arm}
+  {/flow: result}
+{/fn: as_assign_base_op}
+
+{fn: as_collect_pat_idents}
+  {params}
+    @pat :: &ast::Pattern :
+    @out :: &mut Vec<String> :
+  {/params}
+  {flow: stmt}
+    !kind : match
+    !scrut : pat
+    {arm}
+      !pat : ast::Pattern::Ident(id_s, _m, _r, _sub)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (and (not (call id_s is_empty)) (not (fcall as_vec_contains out (call id_s as_str))))
+          {then}
+            !do : (call out push (call id_s clone))
+          {/then}
+        {/flow: stmt}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Pattern::Tuple(pats)
+      {body}
+        {flow: stmt}
+          !kind : for
+          !pat : sp
+          !iter : pats
+          {body}
+            !do : (fcall as_collect_pat_idents sp out)
+          {/body}
+        {/flow: stmt}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Pattern::TupleStruct(_p, pats)
+      {body}
+        {flow: stmt}
+          !kind : for
+          !pat : sp
+          !iter : pats
+          {body}
+            !do : (fcall as_collect_pat_idents sp out)
+          {/body}
+        {/flow: stmt}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Pattern::Ref(inner, _m)
+      {body}
+        !do : (fcall as_collect_pat_idents inner out)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      {body}
+      {/body}
+    {/arm}
+  {/flow: stmt}
+{/fn: as_collect_pat_idents}
+
+{fn: as_rewrite_expr_scoped}
   {params}
     @expr :: &ast::Expr :
     @param_names :: &Vec<String> :
@@ -1126,6 +1262,9 @@ pub {fn: crate_has_async}
     @items :: &Vec<ast::Item> :
     @out_items :: &mut Vec<ast::Item> :
     @outer_locals :: &Vec<(String, ast::Type)> :
+    @shadow :: &Vec<String> :
+    @break_st :: i64 :
+    @cont_st :: i64 :
   {/params}
   @ret :: ast::Expr :
   {flow: result}
@@ -1141,16 +1280,22 @@ pub {fn: crate_has_async}
             @nm :: &str : (call (field (index (field p segments) 0) ident) as_str)
             {flow: stmt}
               !kind : if
-              !cond : (fcall as_vec_contains param_names nm)
+              !cond : (not (fcall as_vec_contains shadow nm))
               {then}
-                !return : (fcall as_expr_self_field nm)
-              {/then}
-            {/flow: stmt}
-            {flow: stmt}
-              !kind : if
-              !cond : (fcall as_vec_contains local_names nm)
-              {then}
-                !return : (fcall as_expr_unwrap_self nm)
+                {flow: stmt}
+                  !kind : if
+                  !cond : (fcall as_vec_contains param_names nm)
+                  {then}
+                    !return : (fcall as_expr_self_field nm)
+                  {/then}
+                {/flow: stmt}
+                {flow: stmt}
+                  !kind : if
+                  !cond : (fcall as_vec_contains local_names nm)
+                  {then}
+                    !return : (fcall as_expr_unwrap_self nm)
+                  {/then}
+                {/flow: stmt}
               {/then}
             {/flow: stmt}
           {/then}
@@ -1160,23 +1305,23 @@ pub {fn: crate_has_async}
     {/arm}
     {arm}
       !pat : ast::Expr::Binary(op, l, r)
-      ~body : (fcall ast::Expr::Binary (deref op) (fcall Box::new (fcall as_rewrite_expr l param_names local_names async_fns items out_items outer_locals)) (fcall Box::new (fcall as_rewrite_expr r param_names local_names async_fns items out_items outer_locals)))
+      ~body : (fcall ast::Expr::Binary (deref op) (fcall Box::new (fcall as_rewrite_expr_scoped l param_names local_names async_fns items out_items outer_locals shadow break_st cont_st)) (fcall Box::new (fcall as_rewrite_expr_scoped r param_names local_names async_fns items out_items outer_locals shadow break_st cont_st)))
     {/arm}
     {arm}
       !pat : ast::Expr::Unary(op, inner)
-      ~body : (fcall ast::Expr::Unary (deref op) (fcall Box::new (fcall as_rewrite_expr inner param_names local_names async_fns items out_items outer_locals)))
+      ~body : (fcall ast::Expr::Unary (deref op) (fcall Box::new (fcall as_rewrite_expr_scoped inner param_names local_names async_fns items out_items outer_locals shadow break_st cont_st)))
     {/arm}
     {arm}
       !pat : ast::Expr::Call(f, args)
       {body}
-        @rf :: ast::Expr : (fcall as_rewrite_expr f param_names local_names async_fns items out_items outer_locals)
+        @rf :: ast::Expr : (fcall as_rewrite_expr_scoped f param_names local_names async_fns items out_items outer_locals shadow break_st cont_st)
         @rargs :: Vec<ast::Expr> : (fcall Vec::new)
         {flow: stmt}
           !kind : for
           !pat : a
           !iter : args
           {body}
-            !do : (call rargs push (fcall as_rewrite_expr a param_names local_names async_fns items out_items outer_locals))
+            !do : (call rargs push (fcall as_rewrite_expr_scoped a param_names local_names async_fns items out_items outer_locals shadow break_st cont_st))
           {/body}
         {/flow: stmt}
         ~result (fcall ast::Expr::Call (fcall Box::new rf) rargs)
@@ -1185,14 +1330,14 @@ pub {fn: crate_has_async}
     {arm}
       !pat : ast::Expr::MethodCall(recv, m, args)
       {body}
-        @rr :: ast::Expr : (fcall as_rewrite_expr recv param_names local_names async_fns items out_items outer_locals)
+        @rr :: ast::Expr : (fcall as_rewrite_expr_scoped recv param_names local_names async_fns items out_items outer_locals shadow break_st cont_st)
         @rargs :: Vec<ast::Expr> : (fcall Vec::new)
         {flow: stmt}
           !kind : for
           !pat : a
           !iter : args
           {body}
-            !do : (call rargs push (fcall as_rewrite_expr a param_names local_names async_fns items out_items outer_locals))
+            !do : (call rargs push (fcall as_rewrite_expr_scoped a param_names local_names async_fns items out_items outer_locals shadow break_st cont_st))
           {/body}
         {/flow: stmt}
         ~result (fcall ast::Expr::MethodCall (fcall Box::new rr) (call m clone) rargs)
@@ -1200,11 +1345,11 @@ pub {fn: crate_has_async}
     {/arm}
     {arm}
       !pat : ast::Expr::Field(inner, fnm)
-      ~body : (fcall ast::Expr::Field (fcall Box::new (fcall as_rewrite_expr inner param_names local_names async_fns items out_items outer_locals)) (call fnm clone))
+      ~body : (fcall ast::Expr::Field (fcall Box::new (fcall as_rewrite_expr_scoped inner param_names local_names async_fns items out_items outer_locals shadow break_st cont_st)) (call fnm clone))
     {/arm}
     {arm}
       !pat : ast::Expr::Index(b, idx)
-      ~body : (fcall ast::Expr::Index (fcall Box::new (fcall as_rewrite_expr b param_names local_names async_fns items out_items outer_locals)) (fcall Box::new (fcall as_rewrite_expr idx param_names local_names async_fns items out_items outer_locals)))
+      ~body : (fcall ast::Expr::Index (fcall Box::new (fcall as_rewrite_expr_scoped b param_names local_names async_fns items out_items outer_locals shadow break_st cont_st)) (fcall Box::new (fcall as_rewrite_expr_scoped idx param_names local_names async_fns items out_items outer_locals shadow break_st cont_st)))
     {/arm}
     {arm}
       !pat : ast::Expr::Tuple(elems)
@@ -1215,11 +1360,30 @@ pub {fn: crate_has_async}
           !pat : el
           !iter : elems
           {body}
-            !do : (call relems push (fcall as_rewrite_expr el param_names local_names async_fns items out_items outer_locals))
+            !do : (call relems push (fcall as_rewrite_expr_scoped el param_names local_names async_fns items out_items outer_locals shadow break_st cont_st))
           {/body}
         {/flow: stmt}
         ~result (fcall ast::Expr::Tuple relems)
       {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Array(elems)
+      {body}
+        @relems :: Vec<ast::Expr> : (fcall Vec::new)
+        {flow: stmt}
+          !kind : for
+          !pat : el
+          !iter : elems
+          {body}
+            !do : (call relems push (fcall as_rewrite_expr_scoped el param_names local_names async_fns items out_items outer_locals shadow break_st cont_st))
+          {/body}
+        {/flow: stmt}
+        ~result (fcall ast::Expr::Array relems)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Repeat(elem, cnt)
+      ~body : (fcall ast::Expr::Repeat (fcall Box::new (fcall as_rewrite_expr_scoped elem param_names local_names async_fns items out_items outer_locals shadow break_st cont_st)) (fcall Box::new (fcall as_rewrite_expr_scoped cnt param_names local_names async_fns items out_items outer_locals shadow break_st cont_st)))
     {/arm}
     {arm}
       !pat : ast::Expr::Struct(p, flds, base)
@@ -1230,33 +1394,127 @@ pub {fn: crate_has_async}
           !pat : fe
           !iter : flds
           {body}
-            !do : (call rflds push (new ast::FieldExpr name (call (field fe name) clone) value (fcall as_rewrite_expr (ref (field fe value)) param_names local_names async_fns items out_items outer_locals) span (call (field fe span) clone)))
+            !do : (call rflds push (new ast::FieldExpr name (call (field fe name) clone) value (fcall as_rewrite_expr_scoped (ref (field fe value)) param_names local_names async_fns items out_items outer_locals shadow break_st cont_st) span (call (field fe span) clone)))
           {/body}
         {/flow: stmt}
-        ~result (fcall ast::Expr::Struct (call p clone) rflds None)
+        @rbase :: Option<Box<ast::Expr>> : (match (call base as_deref) (arm Some(be) (fcall Some (fcall Box::new (fcall as_rewrite_expr_scoped be param_names local_names async_fns items out_items outer_locals shadow break_st cont_st)))) (arm None None))
+        ~result (fcall ast::Expr::Struct (call p clone) rflds rbase)
       {/body}
     {/arm}
     {arm}
       !pat : ast::Expr::If(c, t, e_opt)
       {body}
-        @rc :: ast::Expr : (fcall as_rewrite_expr c param_names local_names async_fns items out_items outer_locals)
-        @rt :: ast::Expr : (fcall as_rewrite_expr t param_names local_names async_fns items out_items outer_locals)
-        @re :: Option<Box<ast::Expr>> : (match (call e_opt as_deref) (arm Some(ee) (fcall Some (fcall Box::new (fcall as_rewrite_expr ee param_names local_names async_fns items out_items outer_locals)))) (arm None None))
+        @rc :: ast::Expr : (fcall as_rewrite_expr_scoped c param_names local_names async_fns items out_items outer_locals shadow break_st cont_st)
+        @rt :: ast::Expr : (fcall as_rewrite_expr_scoped t param_names local_names async_fns items out_items outer_locals shadow break_st cont_st)
+        @re :: Option<Box<ast::Expr>> : (match (call e_opt as_deref) (arm Some(ee) (fcall Some (fcall Box::new (fcall as_rewrite_expr_scoped ee param_names local_names async_fns items out_items outer_locals shadow break_st cont_st)))) (arm None None))
         ~result (fcall ast::Expr::If (fcall Box::new rc) (fcall Box::new rt) re)
       {/body}
     {/arm}
     {arm}
+      !pat : ast::Expr::While(c, b, lbl)
+      {body}
+        @rc :: ast::Expr : (fcall as_rewrite_expr_scoped c param_names local_names async_fns items out_items outer_locals shadow break_st cont_st)
+        @rb :: ast::Expr : (fcall as_rewrite_expr_scoped b param_names local_names async_fns items out_items outer_locals shadow (sub 0 1) (sub 0 1))
+        ~result (fcall ast::Expr::While (fcall Box::new rc) (fcall Box::new rb) (call lbl clone))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Loop(b, lbl)
+      ~body : (fcall ast::Expr::Loop (fcall Box::new (fcall as_rewrite_expr_scoped b param_names local_names async_fns items out_items outer_locals shadow (sub 0 1) (sub 0 1))) (call lbl clone))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::For(pat, it_e, b, lbl)
+      {body}
+        @rit :: ast::Expr : (fcall as_rewrite_expr_scoped it_e param_names local_names async_fns items out_items outer_locals shadow break_st cont_st)
+        @fshadow :: Vec<String> : (call shadow clone)
+        !do : (fcall as_collect_pat_idents pat (refmut fshadow))
+        @rb :: ast::Expr : (fcall as_rewrite_expr_scoped b param_names local_names async_fns items out_items outer_locals (ref fshadow) (sub 0 1) (sub 0 1))
+        ~result (fcall ast::Expr::For (call pat clone) (fcall Box::new rit) (fcall Box::new rb) (call lbl clone))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Match(sc, arms)
+      {body}
+        @rsc :: ast::Expr : (fcall as_rewrite_expr_scoped sc param_names local_names async_fns items out_items outer_locals shadow break_st cont_st)
+        @narms :: Vec<ast::Arm> : (fcall Vec::new)
+        {flow: stmt}
+          !kind : for
+          !pat : arm
+          !iter : arms
+          {body}
+            @arm_shadow :: Vec<String> : (call shadow clone)
+            !do : (fcall as_collect_pat_idents (field arm pattern) (refmut arm_shadow))
+            @ng :: Option<Box<ast::Expr>> : (match (call (field arm guard) as_deref) (arm Some(ge) (fcall Some (fcall Box::new (fcall as_rewrite_expr_scoped ge param_names local_names async_fns items out_items outer_locals (ref arm_shadow) break_st cont_st)))) (arm None None))
+            @nb :: ast::Expr : (fcall as_rewrite_expr_scoped (field arm body) param_names local_names async_fns items out_items outer_locals (ref arm_shadow) break_st cont_st)
+            !do : (call narms push (new ast::Arm pattern (call (field arm pattern) clone) guard ng body (fcall Box::new nb) span (call (field arm span) clone)))
+          {/body}
+        {/flow: stmt}
+        ~result (fcall ast::Expr::Match (fcall Box::new rsc) narms)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Break(val_opt, lbl)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (and (ge break_st 0) (and (call val_opt is_none) (call lbl is_none)))
+          {then}
+            @set_br :: ast::Stmt : (fcall as_stmt_assign_self "__state" (fcall as_expr_int break_st))
+            @cont_st_ex :: ast::Stmt : (fcall ast::Stmt::Semi (fcall Box::new (fcall ast::Expr::Continue None)))
+            !return : (fcall ast::Expr::Block (mac vec set_br cont_st_ex) None)
+          {/then}
+        {/flow: stmt}
+        @nv :: Option<Box<ast::Expr>> : (match (call val_opt as_deref) (arm Some(ve) (fcall Some (fcall Box::new (fcall as_rewrite_expr_scoped ve param_names local_names async_fns items out_items outer_locals shadow break_st cont_st)))) (arm None None))
+        ~result (fcall ast::Expr::Break nv (call lbl clone))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Continue(lbl)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (and (ge cont_st 0) (call lbl is_none))
+          {then}
+            @set_ct :: ast::Stmt : (fcall as_stmt_assign_self "__state" (fcall as_expr_int cont_st))
+            @cont_st_ex :: ast::Stmt : (fcall ast::Stmt::Semi (fcall Box::new (fcall ast::Expr::Continue None)))
+            !return : (fcall ast::Expr::Block (mac vec set_ct cont_st_ex) None)
+          {/then}
+        {/flow: stmt}
+        ~result (call expr clone)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Range(s_opt, e_opt, incl)
+      {body}
+        @ns :: Option<Box<ast::Expr>> : (match (call s_opt as_deref) (arm Some(se) (fcall Some (fcall Box::new (fcall as_rewrite_expr_scoped se param_names local_names async_fns items out_items outer_locals shadow break_st cont_st)))) (arm None None))
+        @ne :: Option<Box<ast::Expr>> : (match (call e_opt as_deref) (arm Some(ee) (fcall Some (fcall Box::new (fcall as_rewrite_expr_scoped ee param_names local_names async_fns items out_items outer_locals shadow break_st cont_st)))) (arm None None))
+        ~result (fcall ast::Expr::Range ns ne (deref incl))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Ref(inner, is_mut)
+      ~body : (fcall ast::Expr::Ref (fcall Box::new (fcall as_rewrite_expr_scoped inner param_names local_names async_fns items out_items outer_locals shadow break_st cont_st)) (deref is_mut))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Deref(inner)
+      ~body : (fcall ast::Expr::Deref (fcall Box::new (fcall as_rewrite_expr_scoped inner param_names local_names async_fns items out_items outer_locals shadow break_st cont_st)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Try(inner)
+      ~body : (fcall ast::Expr::Try (fcall Box::new (fcall as_rewrite_expr_scoped inner param_names local_names async_fns items out_items outer_locals shadow break_st cont_st)))
+    {/arm}
+    {arm}
       !pat : ast::Expr::Paren(inner)
-      ~body : (fcall ast::Expr::Paren (fcall Box::new (fcall as_rewrite_expr inner param_names local_names async_fns items out_items outer_locals)))
+      ~body : (fcall ast::Expr::Paren (fcall Box::new (fcall as_rewrite_expr_scoped inner param_names local_names async_fns items out_items outer_locals shadow break_st cont_st)))
     {/arm}
     {arm}
       !pat : ast::Expr::As(inner, tgt)
-      ~body : (fcall ast::Expr::As (fcall Box::new (fcall as_rewrite_expr inner param_names local_names async_fns items out_items outer_locals)) (call tgt clone))
+      ~body : (fcall ast::Expr::As (fcall Box::new (fcall as_rewrite_expr_scoped inner param_names local_names async_fns items out_items outer_locals shadow break_st cont_st)) (call tgt clone))
     {/arm}
     {arm}
       !pat : ast::Expr::Assign(lhs, rhs)
       {body}
-        @rr :: ast::Expr : (fcall as_rewrite_expr rhs param_names local_names async_fns items out_items outer_locals)
+        @rr :: ast::Expr : (fcall as_rewrite_expr_scoped rhs param_names local_names async_fns items out_items outer_locals shadow break_st cont_st)
         {flow: stmt}
           !kind : iflet
           !pat : ast::Expr::Path(lp)
@@ -1269,35 +1527,93 @@ pub {fn: crate_has_async}
                 @lnm :: &str : (call (field (index (field lp segments) 0) ident) as_str)
                 {flow: stmt}
                   !kind : if
-                  !cond : (fcall as_vec_contains param_names lnm)
+                  !cond : (not (fcall as_vec_contains shadow lnm))
                   {then}
-                    !return : (fcall ast::Expr::Assign (fcall Box::new (fcall as_expr_self_field lnm)) (fcall Box::new rr))
-                  {/then}
-                {/flow: stmt}
-                {flow: stmt}
-                  !kind : if
-                  !cond : (fcall as_vec_contains local_names lnm)
-                  {then}
-                    !return : (fcall ast::Expr::Assign (fcall Box::new (fcall as_expr_self_field lnm)) (fcall Box::new (fcall as_expr_some rr)))
+                    {flow: stmt}
+                      !kind : if
+                      !cond : (fcall as_vec_contains param_names lnm)
+                      {then}
+                        !return : (fcall ast::Expr::Assign (fcall Box::new (fcall as_expr_self_field lnm)) (fcall Box::new rr))
+                      {/then}
+                    {/flow: stmt}
+                    {flow: stmt}
+                      !kind : if
+                      !cond : (fcall as_vec_contains local_names lnm)
+                      {then}
+                        !return : (fcall ast::Expr::Assign (fcall Box::new (fcall as_expr_self_field lnm)) (fcall Box::new (fcall as_expr_some rr)))
+                      {/then}
+                    {/flow: stmt}
                   {/then}
                 {/flow: stmt}
               {/then}
             {/flow: stmt}
           {/then}
         {/flow: stmt}
-        @rl :: ast::Expr : (fcall as_rewrite_expr lhs param_names local_names async_fns items out_items outer_locals)
+        @rl :: ast::Expr : (fcall as_rewrite_expr_scoped lhs param_names local_names async_fns items out_items outer_locals shadow break_st cont_st)
         ~result (fcall ast::Expr::Assign (fcall Box::new rl) (fcall Box::new rr))
       {/body}
     {/arm}
     {arm}
+      !pat : ast::Expr::AssignOp(op, lhs, rhs)
+      {body}
+        @rr :: ast::Expr : (fcall as_rewrite_expr_scoped rhs param_names local_names async_fns items out_items outer_locals shadow break_st cont_st)
+        @bop :: ast::BinOp : (fcall as_assign_base_op op)
+        {flow: stmt}
+          !kind : iflet
+          !pat : ast::Expr::Path(lp)
+          !scrut : (ref (deref (deref lhs)))
+          {then}
+            {flow: stmt}
+              !kind : if
+              !cond : (eq (call (field lp segments) len) 1)
+              {then}
+                @lnm :: &str : (call (field (index (field lp segments) 0) ident) as_str)
+                {flow: stmt}
+                  !kind : if
+                  !cond : (not (fcall as_vec_contains shadow lnm))
+                  {then}
+                    {flow: stmt}
+                      !kind : if
+                      !cond : (fcall as_vec_contains param_names lnm)
+                      {then}
+                        @nb :: ast::Expr : (fcall ast::Expr::Binary bop (fcall Box::new (fcall as_expr_self_field lnm)) (fcall Box::new rr))
+                        !return : (fcall ast::Expr::Assign (fcall Box::new (fcall as_expr_self_field lnm)) (fcall Box::new nb))
+                      {/then}
+                    {/flow: stmt}
+                    {flow: stmt}
+                      !kind : if
+                      !cond : (fcall as_vec_contains local_names lnm)
+                      {then}
+                        @nb :: ast::Expr : (fcall ast::Expr::Binary bop (fcall Box::new (fcall as_expr_unwrap_self lnm)) (fcall Box::new rr))
+                        !return : (fcall ast::Expr::Assign (fcall Box::new (fcall as_expr_self_field lnm)) (fcall Box::new (fcall as_expr_some nb)))
+                      {/then}
+                    {/flow: stmt}
+                  {/then}
+                {/flow: stmt}
+              {/then}
+            {/flow: stmt}
+          {/then}
+        {/flow: stmt}
+        @rl :: ast::Expr : (fcall as_rewrite_expr_scoped lhs param_names local_names async_fns items out_items outer_locals shadow break_st cont_st)
+        ~result (fcall ast::Expr::AssignOp (call op clone) (fcall Box::new rl) (fcall Box::new rr))
+      {/body}
+    {/arm}
+    {arm}
       !pat : ast::Expr::AsyncBlock(ab_body, _is_mv)
-      ~body : (fcall as_lower_async_block ab_body outer_locals async_fns items out_items)
+      {body}
+        @ab_rewr :: ast::Expr : (fcall as_rewrite_expr_scoped ab_body param_names local_names async_fns items out_items outer_locals shadow (sub 0 1) (sub 0 1))
+        ~result (fcall as_lower_async_block (ref ab_rewr) outer_locals async_fns items out_items)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Closure(p, r, body, is_mv, is_as)
+      ~body : (fcall ast::Expr::Closure (call p clone) (call r clone) (fcall Box::new (fcall as_rewrite_expr_scoped body param_names local_names async_fns items out_items outer_locals shadow (sub 0 1) (sub 0 1))) (deref is_mv) (deref is_as))
     {/arm}
     {arm}
       !pat : ast::Expr::Return(val_opt)
       {body}
-        @rval :: ast::Expr : (match (call val_opt as_deref) (arm Some(ve) (fcall as_rewrite_expr ve param_names local_names async_fns items out_items outer_locals)) (arm None (fcall ast::Expr::Tuple (fcall Vec::new))))
-        @set_neg1 :: ast::Stmt : (fcall ast::Stmt::Semi (fcall Box::new (fcall ast::Expr::Assign (fcall Box::new (fcall as_expr_self_field "__state")) (fcall Box::new (fcall as_expr_int (sub 0 1))))))
+        @rval :: ast::Expr : (match (call val_opt as_deref) (arm Some(ve) (fcall as_rewrite_expr_scoped ve param_names local_names async_fns items out_items outer_locals shadow break_st cont_st)) (arm None (fcall ast::Expr::Tuple (fcall Vec::new))))
+        @set_neg1 :: ast::Stmt : (fcall ast_stmt_ret_state_assign_neg1)
         @ret_poll :: ast::Stmt : (fcall ast::Stmt::Semi (fcall Box::new (fcall ast::Expr::Return (fcall Some (fcall Box::new (fcall as_expr_poll_ready rval))))))
         ~result (fcall ast::Expr::Block (mac vec set_neg1 ret_poll) None)
       {/body}
@@ -1306,6 +1622,7 @@ pub {fn: crate_has_async}
       !pat : ast::Expr::Block(bstmts, btail)
       {body}
         @nstmts :: Vec<ast::Stmt> : (fcall Vec::new)
+        @cur_shadow :: Vec<String> : (call shadow clone)
         {flow: stmt}
           !kind : for
           !pat : st
@@ -1317,19 +1634,20 @@ pub {fn: crate_has_async}
               {arm}
                 !pat : ast::Stmt::Expr(e)
                 {body}
-                  !do : (call nstmts push (fcall ast::Stmt::Expr (fcall Box::new (fcall as_rewrite_expr e param_names local_names async_fns items out_items outer_locals))))
+                  !do : (call nstmts push (fcall ast::Stmt::Expr (fcall Box::new (fcall as_rewrite_expr_scoped e param_names local_names async_fns items out_items outer_locals (ref cur_shadow) break_st cont_st))))
                 {/body}
               {/arm}
               {arm}
                 !pat : ast::Stmt::Semi(e)
                 {body}
-                  !do : (call nstmts push (fcall ast::Stmt::Semi (fcall Box::new (fcall as_rewrite_expr e param_names local_names async_fns items out_items outer_locals))))
+                  !do : (call nstmts push (fcall ast::Stmt::Semi (fcall Box::new (fcall as_rewrite_expr_scoped e param_names local_names async_fns items out_items outer_locals (ref cur_shadow) break_st cont_st))))
                 {/body}
               {/arm}
               {arm}
                 !pat : ast::Stmt::Let(pat, ty, init_opt)
                 {body}
-                  @ni :: Option<Box<ast::Expr>> : (match (call init_opt as_deref) (arm Some(ie) (fcall Some (fcall Box::new (fcall as_rewrite_expr ie param_names local_names async_fns items out_items outer_locals)))) (arm None None))
+                  @ni :: Option<Box<ast::Expr>> : (match (call init_opt as_deref) (arm Some(ie) (fcall Some (fcall Box::new (fcall as_rewrite_expr_scoped ie param_names local_names async_fns items out_items outer_locals (ref cur_shadow) break_st cont_st)))) (arm None None))
+                  !do : (fcall as_collect_pat_idents pat (refmut cur_shadow))
                   !do : (call nstmts push (fcall ast::Stmt::Let (call pat clone) (call ty clone) ni))
                 {/body}
               {/arm}
@@ -1342,7 +1660,7 @@ pub {fn: crate_has_async}
             {/flow: stmt}
           {/body}
         {/flow: stmt}
-        @ntail :: Option<Box<ast::Expr>> : (match (call btail as_deref) (arm Some(te) (fcall Some (fcall Box::new (fcall as_rewrite_expr te param_names local_names async_fns items out_items outer_locals)))) (arm None None))
+        @ntail :: Option<Box<ast::Expr>> : (match (call btail as_deref) (arm Some(te) (fcall Some (fcall Box::new (fcall as_rewrite_expr_scoped te param_names local_names async_fns items out_items outer_locals (ref cur_shadow) break_st cont_st)))) (arm None None))
         ~result (fcall ast::Expr::Block nstmts ntail)
       {/body}
     {/arm}
@@ -1351,6 +1669,28 @@ pub {fn: crate_has_async}
       ~body : (call expr clone)
     {/arm}
   {/flow: result}
+{/fn: as_rewrite_expr_scoped}
+
+{fn: ast_stmt_ret_state_assign_neg1}
+  {params}
+  {/params}
+  @ret :: ast::Stmt :
+  ~result (fcall as_stmt_assign_self "__state" (fcall as_expr_int (sub 0 1)))
+{/fn: ast_stmt_ret_state_assign_neg1}
+
+{fn: as_rewrite_expr}
+  {params}
+    @expr :: &ast::Expr :
+    @param_names :: &Vec<String> :
+    @local_names :: &Vec<String> :
+    @async_fns :: &Vec<(String, String, ast::Type)> :
+    @items :: &Vec<ast::Item> :
+    @out_items :: &mut Vec<ast::Item> :
+    @outer_locals :: &Vec<(String, ast::Type)> :
+  {/params}
+  @ret :: ast::Expr :
+  @empty_shadow :: Vec<String> : (fcall Vec::new)
+  ~result (fcall as_rewrite_expr_scoped expr param_names local_names async_fns items out_items outer_locals (ref empty_shadow) (sub 0 1) (sub 0 1))
 {/fn: as_rewrite_expr}
 
 {fn: as_build_poll_await_stmts}
@@ -1394,6 +1734,944 @@ pub {fn: crate_has_async}
   ~result stmts
 {/fn: as_build_poll_await_stmts}
 
+{struct: AsSmCtx}
+  @param_names :: Vec<String> :
+  @local_names :: Vec<String> :
+  @local_tys :: Vec<(String, ast::Type)> :
+  @fut_names :: Vec<String> :
+  @sm_fields :: Vec<ast::Field> :
+  @states :: Vec<Vec<ast::Stmt>> :
+  @cur_st :: usize :
+  @fut_idx :: usize :
+  @tmp_idx :: usize :
+  @loop_break :: Vec<i64> :
+  @loop_cont :: Vec<i64> :
+  @ret_ty :: ast::Type :
+{/struct: AsSmCtx}
+
+{fn: sm_alloc_state}
+  {params}
+    @sm :: &mut AsSmCtx :
+  {/params}
+  @ret :: usize :
+  @idx :: usize : (call (field sm states) len)
+  !do : (call (field sm states) push (fcall Vec::new))
+  ~result idx
+{/fn: sm_alloc_state}
+
+{fn: sm_push_stmt}
+  {params}
+    @sm :: &mut AsSmCtx :
+    @st :: ast::Stmt :
+  {/params}
+  @ci :: usize : (field sm cur_st)
+  !do : (call (index (field sm states) ci) push st)
+{/fn: sm_push_stmt}
+
+{fn: sm_cur_break}
+  {params}
+    @sm :: &AsSmCtx :
+  {/params}
+  @ret :: i64 :
+  @n :: usize : (call (field sm loop_break) len)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq n 0)
+    {then}
+      !return : (sub 0 1)
+    {/then}
+  {/flow: stmt}
+  ~result (index (field sm loop_break) (sub n 1))
+{/fn: sm_cur_break}
+
+{fn: sm_cur_cont}
+  {params}
+    @sm :: &AsSmCtx :
+  {/params}
+  @ret :: i64 :
+  @n :: usize : (call (field sm loop_cont) len)
+  {flow: stmt}
+    !kind : if
+    !cond : (eq n 0)
+    {then}
+      !return : (sub 0 1)
+    {/then}
+  {/flow: stmt}
+  ~result (index (field sm loop_cont) (sub n 1))
+{/fn: sm_cur_cont}
+
+{fn: sm_fresh_name}
+  {params}
+    @sm :: &mut AsSmCtx :
+    @prefix :: &str :
+  {/params}
+  @ret :: String :
+  @idx :: usize : (field sm tmp_idx)
+  !set (field sm tmp_idx) : (add idx 1)
+  @s :: String : (fcall String::from prefix)
+  !do : (call s push_str (call (fcall as_usize_to_str idx) as_str))
+  ~result s
+{/fn: sm_fresh_name}
+
+{fn: sm_register_local}
+  {params}
+    @sm :: &mut AsSmCtx :
+    @vname :: &str :
+    @lty :: &ast::Type :
+  {/params}
+  {flow: stmt}
+    !kind : if
+    !cond : (and (not (fcall as_vec_contains (ref (field sm local_names)) vname)) (not (fcall as_vec_contains (ref (field sm param_names)) vname)))
+    {then}
+      !do : (call (field sm local_names) push (fcall String::from vname))
+      !do : (call (field sm local_tys) push (tuple (fcall String::from vname) (call lty clone)))
+      !do : (call (field sm sm_fields) push (new ast::Field name (fcall Some (fcall String::from vname)) ty (fcall Box::new (fcall as_ty_wrap1 "Option" lty)) vis (fcall as_vis false) span None))
+    {/then}
+  {/flow: stmt}
+{/fn: sm_register_local}
+
+{fn: sm_rewrite}
+  {params}
+    @sm :: &AsSmCtx :
+    @expr :: &ast::Expr :
+    @async_fns :: &Vec<(String, String, ast::Type)> :
+    @items :: &Vec<ast::Item> :
+    @out_items :: &mut Vec<ast::Item> :
+  {/params}
+  @ret :: ast::Expr :
+  @empty_shadow :: Vec<String> : (fcall Vec::new)
+  @br :: i64 : (fcall sm_cur_break sm)
+  @ct :: i64 : (fcall sm_cur_cont sm)
+  ~result (fcall as_rewrite_expr_scoped expr (ref (field sm param_names)) (ref (field sm local_names)) async_fns items out_items (ref (field sm local_tys)) (ref empty_shadow) br ct)
+{/fn: sm_rewrite}
+
+{fn: sm_emit_ret_ready}
+  {params}
+    @sm :: &mut AsSmCtx :
+    @val :: ast::Expr :
+  {/params}
+  !do : (fcall sm_push_stmt sm (fcall ast_stmt_ret_state_assign_neg1))
+  !do : (fcall sm_push_stmt sm (fcall ast::Stmt::Semi (fcall Box::new (fcall ast::Expr::Return (fcall Some (fcall Box::new (fcall as_expr_poll_ready val)))))))
+{/fn: sm_emit_ret_ready}
+
+{fn: sm_finish_val}
+  {params}
+    @sm :: &mut AsSmCtx :
+    @val :: ast::Expr :
+    @target :: &str :
+  {/params}
+  @ret :: bool :
+  {flow: stmt}
+    !kind : if
+    !cond : (fcall as_str_eq target "__RETURN__")
+    {then}
+      !do : (fcall sm_push_stmt sm (fcall as_stmt_let "__ret_val" val))
+      !do : (fcall sm_emit_ret_ready sm (fcall as_expr_path1 "__ret_val"))
+      !return : true
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : if
+    !cond : (not (call target is_empty))
+    {then}
+      !do : (fcall sm_push_stmt sm (fcall as_stmt_assign_self target (fcall as_expr_some val)))
+      !return : false
+    {/then}
+  {/flow: stmt}
+  !do : (fcall sm_push_stmt sm (fcall ast::Stmt::Semi (fcall Box::new val)))
+  ~result false
+{/fn: sm_finish_val}
+
+{fn: sm_emit_await_into}
+  {params}
+    @sm :: &mut AsSmCtx :
+    @aw_inner :: &ast::Expr :
+    @bind_name :: &str :
+    @async_fns :: &Vec<(String, String, ast::Type)> :
+    @items :: &Vec<ast::Item> :
+    @out_items :: &mut Vec<ast::Item> :
+  {/params}
+  @rewr_in :: ast::Expr : (fcall sm_hoist_awaits sm aw_inner async_fns items out_items)
+  @fi :: usize : (field sm fut_idx)
+  !set (field sm fut_idx) : (add fi 1)
+  @fnm :: String : (call "__fut_" to_string)
+  !do : (call fnm push_str (call (fcall as_usize_to_str fi) as_str))
+  @fty :: ast::Type : (fcall as_infer_ty aw_inner (ref (field sm local_tys)) async_fns items)
+  !do : (call (field sm fut_names) push (call fnm clone))
+  !do : (call (field sm sm_fields) push (new ast::Field name (fcall Some (call fnm clone)) ty (fcall Box::new (fcall as_ty_wrap1 "Option" (ref fty))) vis (fcall as_vis false) span None))
+  !do : (fcall sm_push_stmt sm (fcall as_stmt_assign_self (call fnm as_str) (fcall as_expr_some rewr_in)))
+  @wait_st :: usize : (fcall sm_alloc_state sm)
+  @next_st :: usize : (fcall sm_alloc_state sm)
+  !do : (fcall sm_push_stmt sm (fcall as_stmt_assign_self "__state" (fcall as_expr_int (cast wait_st i64))))
+  @bopt :: Option<&str> : (if (call bind_name is_empty) None (fcall Some bind_name))
+  !set (index (field sm states) wait_st) : (fcall as_build_poll_await_stmts (call fnm as_str) bopt (cast next_st i64))
+  !set (field sm cur_st) : next_st
+{/fn: sm_emit_await_into}
+
+{fn: sm_hoist_awaits}
+  {params}
+    @sm :: &mut AsSmCtx :
+    @expr :: &ast::Expr :
+    @async_fns :: &Vec<(String, String, ast::Type)> :
+    @items :: &Vec<ast::Item> :
+    @out_items :: &mut Vec<ast::Item> :
+  {/params}
+  @ret :: ast::Expr :
+  {flow: stmt}
+    !kind : if
+    !cond : (not (fcall as_expr_has_await expr))
+    {then}
+      !return : (fcall sm_rewrite sm expr async_fns items out_items)
+    {/then}
+  {/flow: stmt}
+  {flow: result}
+    !kind : match
+    !scrut : expr
+    {arm}
+      !pat : ast::Expr::Await(aw_inner)
+      {body}
+        @awnm :: String : (fcall sm_fresh_name sm "__aw_")
+        @vty :: ast::Type : (fcall as_infer_ty expr (ref (field sm local_tys)) async_fns items)
+        !do : (fcall sm_register_local sm (call awnm as_str) (ref vty))
+        !do : (fcall sm_emit_await_into sm (ref (deref (deref aw_inner))) (call awnm as_str) async_fns items out_items)
+        ~result (fcall as_expr_unwrap_self (call awnm as_str))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Binary(op, l, r)
+      {body}
+        @hl :: ast::Expr : (fcall sm_hoist_awaits sm l async_fns items out_items)
+        @hr :: ast::Expr : (fcall sm_hoist_awaits sm r async_fns items out_items)
+        ~result (fcall ast::Expr::Binary (deref op) (fcall Box::new hl) (fcall Box::new hr))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Unary(op, inner)
+      ~body : (fcall ast::Expr::Unary (deref op) (fcall Box::new (fcall sm_hoist_awaits sm inner async_fns items out_items)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Call(f, args)
+      {body}
+        @hf :: ast::Expr : (fcall sm_hoist_awaits sm f async_fns items out_items)
+        @hargs :: Vec<ast::Expr> : (fcall Vec::new)
+        {flow: stmt}
+          !kind : for
+          !pat : a
+          !iter : args
+          {body}
+            !do : (call hargs push (fcall sm_hoist_awaits sm a async_fns items out_items))
+          {/body}
+        {/flow: stmt}
+        ~result (fcall ast::Expr::Call (fcall Box::new hf) hargs)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::MethodCall(recv, m, args)
+      {body}
+        @hrecv :: ast::Expr : (fcall sm_hoist_awaits sm recv async_fns items out_items)
+        @hargs :: Vec<ast::Expr> : (fcall Vec::new)
+        {flow: stmt}
+          !kind : for
+          !pat : a
+          !iter : args
+          {body}
+            !do : (call hargs push (fcall sm_hoist_awaits sm a async_fns items out_items))
+          {/body}
+        {/flow: stmt}
+        ~result (fcall ast::Expr::MethodCall (fcall Box::new hrecv) (call m clone) hargs)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Field(inner, fnm)
+      ~body : (fcall ast::Expr::Field (fcall Box::new (fcall sm_hoist_awaits sm inner async_fns items out_items)) (call fnm clone))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Index(b, idx)
+      {body}
+        @hb :: ast::Expr : (fcall sm_hoist_awaits sm b async_fns items out_items)
+        @hidx :: ast::Expr : (fcall sm_hoist_awaits sm idx async_fns items out_items)
+        ~result (fcall ast::Expr::Index (fcall Box::new hb) (fcall Box::new hidx))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Tuple(elems)
+      {body}
+        @he :: Vec<ast::Expr> : (fcall Vec::new)
+        {flow: stmt}
+          !kind : for
+          !pat : el
+          !iter : elems
+          {body}
+            !do : (call he push (fcall sm_hoist_awaits sm el async_fns items out_items))
+          {/body}
+        {/flow: stmt}
+        ~result (fcall ast::Expr::Tuple he)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Array(elems)
+      {body}
+        @he :: Vec<ast::Expr> : (fcall Vec::new)
+        {flow: stmt}
+          !kind : for
+          !pat : el
+          !iter : elems
+          {body}
+            !do : (call he push (fcall sm_hoist_awaits sm el async_fns items out_items))
+          {/body}
+        {/flow: stmt}
+        ~result (fcall ast::Expr::Array he)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Repeat(elem, cnt)
+      {body}
+        @he :: ast::Expr : (fcall sm_hoist_awaits sm elem async_fns items out_items)
+        @hc :: ast::Expr : (fcall sm_hoist_awaits sm cnt async_fns items out_items)
+        ~result (fcall ast::Expr::Repeat (fcall Box::new he) (fcall Box::new hc))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Struct(p, flds, base)
+      {body}
+        @hflds :: Vec<ast::FieldExpr> : (fcall Vec::new)
+        {flow: stmt}
+          !kind : for
+          !pat : fe
+          !iter : flds
+          {body}
+            !do : (call hflds push (new ast::FieldExpr name (call (field fe name) clone) value (fcall sm_hoist_awaits sm (ref (field fe value)) async_fns items out_items) span (call (field fe span) clone)))
+          {/body}
+        {/flow: stmt}
+        @hbase :: Option<Box<ast::Expr>> : (match (call base as_deref) (arm Some(be) (fcall Some (fcall Box::new (fcall sm_hoist_awaits sm be async_fns items out_items)))) (arm None None))
+        ~result (fcall ast::Expr::Struct (call p clone) hflds hbase)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Range(s_opt, e_opt, incl)
+      {body}
+        @hs :: Option<Box<ast::Expr>> : (match (call s_opt as_deref) (arm Some(se) (fcall Some (fcall Box::new (fcall sm_hoist_awaits sm se async_fns items out_items)))) (arm None None))
+        @he :: Option<Box<ast::Expr>> : (match (call e_opt as_deref) (arm Some(ee) (fcall Some (fcall Box::new (fcall sm_hoist_awaits sm ee async_fns items out_items)))) (arm None None))
+        ~result (fcall ast::Expr::Range hs he (deref incl))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Paren(inner)
+      ~body : (fcall ast::Expr::Paren (fcall Box::new (fcall sm_hoist_awaits sm inner async_fns items out_items)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::As(inner, tgt)
+      ~body : (fcall ast::Expr::As (fcall Box::new (fcall sm_hoist_awaits sm inner async_fns items out_items)) (call tgt clone))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Ref(inner, is_mut)
+      ~body : (fcall ast::Expr::Ref (fcall Box::new (fcall sm_hoist_awaits sm inner async_fns items out_items)) (deref is_mut))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Deref(inner)
+      ~body : (fcall ast::Expr::Deref (fcall Box::new (fcall sm_hoist_awaits sm inner async_fns items out_items)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Try(inner)
+      ~body : (fcall ast::Expr::Try (fcall Box::new (fcall sm_hoist_awaits sm inner async_fns items out_items)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Assign(lhs, rhs)
+      {body}
+        @hr :: ast::Expr : (fcall sm_hoist_awaits sm rhs async_fns items out_items)
+        {flow: stmt}
+          !kind : iflet
+          !pat : ast::Expr::Path(lp)
+          !scrut : (ref (deref (deref lhs)))
+          {then}
+            {flow: stmt}
+              !kind : if
+              !cond : (eq (call (field lp segments) len) 1)
+              {then}
+                @lnm :: &str : (call (field (index (field lp segments) 0) ident) as_str)
+                {flow: stmt}
+                  !kind : if
+                  !cond : (fcall as_vec_contains (ref (field sm param_names)) lnm)
+                  {then}
+                    !return : (fcall ast::Expr::Assign (fcall Box::new (fcall as_expr_self_field lnm)) (fcall Box::new hr))
+                  {/then}
+                {/flow: stmt}
+                {flow: stmt}
+                  !kind : if
+                  !cond : (fcall as_vec_contains (ref (field sm local_names)) lnm)
+                  {then}
+                    !return : (fcall ast::Expr::Assign (fcall Box::new (fcall as_expr_self_field lnm)) (fcall Box::new (fcall as_expr_some hr)))
+                  {/then}
+                {/flow: stmt}
+              {/then}
+            {/flow: stmt}
+          {/then}
+        {/flow: stmt}
+        @hl :: ast::Expr : (fcall sm_hoist_awaits sm lhs async_fns items out_items)
+        ~result (fcall ast::Expr::Assign (fcall Box::new hl) (fcall Box::new hr))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::AssignOp(op, lhs, rhs)
+      {body}
+        @hr :: ast::Expr : (fcall sm_hoist_awaits sm rhs async_fns items out_items)
+        @bop :: ast::BinOp : (fcall as_assign_base_op op)
+        {flow: stmt}
+          !kind : iflet
+          !pat : ast::Expr::Path(lp)
+          !scrut : (ref (deref (deref lhs)))
+          {then}
+            {flow: stmt}
+              !kind : if
+              !cond : (eq (call (field lp segments) len) 1)
+              {then}
+                @lnm :: &str : (call (field (index (field lp segments) 0) ident) as_str)
+                {flow: stmt}
+                  !kind : if
+                  !cond : (fcall as_vec_contains (ref (field sm param_names)) lnm)
+                  {then}
+                    @nb :: ast::Expr : (fcall ast::Expr::Binary bop (fcall Box::new (fcall as_expr_self_field lnm)) (fcall Box::new hr))
+                    !return : (fcall ast::Expr::Assign (fcall Box::new (fcall as_expr_self_field lnm)) (fcall Box::new nb))
+                  {/then}
+                {/flow: stmt}
+                {flow: stmt}
+                  !kind : if
+                  !cond : (fcall as_vec_contains (ref (field sm local_names)) lnm)
+                  {then}
+                    @nb :: ast::Expr : (fcall ast::Expr::Binary bop (fcall Box::new (fcall as_expr_unwrap_self lnm)) (fcall Box::new hr))
+                    !return : (fcall ast::Expr::Assign (fcall Box::new (fcall as_expr_self_field lnm)) (fcall Box::new (fcall as_expr_some nb)))
+                  {/then}
+                {/flow: stmt}
+              {/then}
+            {/flow: stmt}
+          {/then}
+        {/flow: stmt}
+        @hl :: ast::Expr : (fcall sm_hoist_awaits sm lhs async_fns items out_items)
+        ~result (fcall ast::Expr::AssignOp (call op clone) (fcall Box::new hl) (fcall Box::new hr))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Return(val_opt)
+      {body}
+        @rval :: ast::Expr : (match (call val_opt as_deref) (arm Some(ve) (fcall sm_hoist_awaits sm ve async_fns items out_items)) (arm None (fcall ast::Expr::Tuple (fcall Vec::new))))
+        !do : (fcall sm_emit_ret_ready sm rval)
+        ~result (fcall ast::Expr::Tuple (fcall Vec::new))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      {body}
+        @vnm :: String : (fcall sm_fresh_name sm "__val_")
+        @vty :: ast::Type : (fcall as_infer_ty expr (ref (field sm local_tys)) async_fns items)
+        !do : (fcall sm_register_local sm (call vnm as_str) (ref vty))
+        !do : (fcall sm_emit_expr sm expr (call vnm as_str) async_fns items out_items)
+        ~result (fcall as_expr_unwrap_self (call vnm as_str))
+      {/body}
+    {/arm}
+  {/flow: result}
+{/fn: sm_hoist_awaits}
+
+{fn: sm_emit_expr}
+  {params}
+    @sm :: &mut AsSmCtx :
+    @expr :: &ast::Expr :
+    @target :: &str :
+    @async_fns :: &Vec<(String, String, ast::Type)> :
+    @items :: &Vec<ast::Item> :
+    @out_items :: &mut Vec<ast::Item> :
+  {/params}
+  @ret :: bool :
+  {flow: result}
+    !kind : match
+    !scrut : expr
+    {arm}
+      !pat : ast::Expr::Return(val_opt)
+      {body}
+        @rval :: ast::Expr : (match (call val_opt as_deref) (arm Some(ve) (fcall sm_hoist_awaits sm ve async_fns items out_items)) (arm None (fcall ast::Expr::Tuple (fcall Vec::new))))
+        !do : (fcall sm_emit_ret_ready sm rval)
+        ~result true
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Break(val_opt, lbl)
+      {body}
+        @br :: i64 : (fcall sm_cur_break sm)
+        {flow: stmt}
+          !kind : if
+          !cond : (and (ge br 0) (and (call val_opt is_none) (call lbl is_none)))
+          {then}
+            !do : (fcall sm_push_stmt sm (fcall as_stmt_assign_self "__state" (fcall as_expr_int br)))
+            !do : (fcall sm_push_stmt sm (fcall ast::Stmt::Semi (fcall Box::new (fcall ast::Expr::Continue None))))
+            !return : true
+          {/then}
+        {/flow: stmt}
+        @re :: ast::Expr : (fcall sm_hoist_awaits sm expr async_fns items out_items)
+        ~result (fcall sm_finish_val sm re target)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Continue(lbl)
+      {body}
+        @ct :: i64 : (fcall sm_cur_cont sm)
+        {flow: stmt}
+          !kind : if
+          !cond : (and (ge ct 0) (call lbl is_none))
+          {then}
+            !do : (fcall sm_push_stmt sm (fcall as_stmt_assign_self "__state" (fcall as_expr_int ct)))
+            !do : (fcall sm_push_stmt sm (fcall ast::Stmt::Semi (fcall Box::new (fcall ast::Expr::Continue None))))
+            !return : true
+          {/then}
+        {/flow: stmt}
+        @re :: ast::Expr : (fcall sm_hoist_awaits sm expr async_fns items out_items)
+        ~result (fcall sm_finish_val sm re target)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Block(bs, bt)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (and (not (fcall as_expr_has_await expr)) (not (fcall as_str_eq target "__RETURN__")))
+          {then}
+            @re :: ast::Expr : (fcall sm_rewrite sm expr async_fns items out_items)
+            !return : (fcall sm_finish_val sm re target)
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : for
+          !pat : st
+          !iter : bs
+          {body}
+            {flow: stmt}
+              !kind : match
+              !scrut : st
+              {arm}
+                !pat : ast::Stmt::Let(pat, ty_ann, init_opt)
+                {body}
+                  @vname :: String : (fcall String::new)
+                  {flow: stmt}
+                    !kind : iflet
+                    !pat : ast::Pattern::Ident(id_s, _m, _r, _sub)
+                    !scrut : (ref (deref (deref pat)))
+                    {then}
+                      !set vname : (call id_s clone)
+                    {/then}
+                  {/flow: stmt}
+                  {flow: stmt}
+                    !kind : if
+                    !cond : (call vname is_empty)
+                    {then}
+                      @ni :: Option<Box<ast::Expr>> : (match (call init_opt as_deref) (arm Some(ie) (fcall Some (fcall Box::new (fcall sm_hoist_awaits sm ie async_fns items out_items)))) (arm None None))
+                      !do : (fcall sm_push_stmt sm (fcall ast::Stmt::Let (call pat clone) (call ty_ann clone) ni))
+                    {/then}
+                    {else}
+                      @lty :: ast::Type : (match (call ty_ann as_deref) (arm Some(ta) (call ta clone)) (arm None (match (call init_opt as_deref) (arm Some(ie) (fcall as_infer_ty ie (ref (field sm local_tys)) async_fns items)) (arm None (fcall as_ty_path1 "i32")))))
+                      !do : (fcall sm_register_local sm (call vname as_str) (ref lty))
+                      {flow: stmt}
+                        !kind : iflet
+                        !pat : Some(ie)
+                        !scrut : (call init_opt as_deref)
+                        {then}
+                          !do : (fcall sm_emit_expr sm ie (call vname as_str) async_fns items out_items)
+                        {/then}
+                      {/flow: stmt}
+                    {/else}
+                  {/flow: stmt}
+                {/body}
+              {/arm}
+              {arm}
+                !pat : ast::Stmt::Semi(e)
+                {body}
+                  !do : (fcall sm_emit_expr sm (ref (deref (deref e))) "" async_fns items out_items)
+                {/body}
+              {/arm}
+              {arm}
+                !pat : ast::Stmt::Expr(e)
+                {body}
+                  !do : (fcall sm_emit_expr sm (ref (deref (deref e))) "" async_fns items out_items)
+                {/body}
+              {/arm}
+              {arm}
+                !pat : _
+                {body}
+                  !do : (fcall sm_push_stmt sm (call st clone))
+                {/body}
+              {/arm}
+            {/flow: stmt}
+          {/body}
+        {/flow: stmt}
+        {flow: result}
+          !kind : iflet
+          !pat : Some(te)
+          !scrut : (call bt as_deref)
+          {then}
+            ~result (fcall sm_emit_expr sm te target async_fns items out_items)
+          {/then}
+          {else}
+            {flow: result}
+              !kind : if
+              !cond : (fcall as_str_eq target "__RETURN__")
+              {then}
+                !do : (fcall sm_emit_ret_ready sm (fcall ast::Expr::Tuple (fcall Vec::new)))
+                ~result true
+              {/then}
+              {else}
+                ~result false
+              {/else}
+            {/flow: result}
+          {/else}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::If(c, t, e_opt)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (not (fcall as_expr_has_await expr))
+          {then}
+            @re :: ast::Expr : (fcall sm_rewrite sm expr async_fns items out_items)
+            !return : (fcall sm_finish_val sm re target)
+          {/then}
+        {/flow: stmt}
+        @rc :: ast::Expr : (fcall sm_hoist_awaits sm c async_fns items out_items)
+        @then_st :: usize : (fcall sm_alloc_state sm)
+        @has_else :: bool : (call e_opt is_some)
+        @else_st :: usize : (if has_else (fcall sm_alloc_state sm) 0)
+        @join_st :: usize : (fcall sm_alloc_state sm)
+        @else_tgt :: usize : (if has_else else_st join_st)
+        @then_br :: ast::Expr : (fcall ast::Expr::Block (mac vec (fcall as_stmt_assign_self "__state" (fcall as_expr_int (cast then_st i64)))) None)
+        @else_br :: ast::Expr : (fcall ast::Expr::Block (mac vec (fcall as_stmt_assign_self "__state" (fcall as_expr_int (cast else_tgt i64)))) None)
+        !do : (fcall sm_push_stmt sm (fcall ast::Stmt::Semi (fcall Box::new (fcall ast::Expr::If (fcall Box::new rc) (fcall Box::new then_br) (fcall Some (fcall Box::new else_br))))))
+
+        !set (field sm cur_st) : then_st
+        @t_term :: bool : (fcall sm_emit_expr sm t target async_fns items out_items)
+        {flow: stmt}
+          !kind : if
+          !cond : (not t_term)
+          {then}
+            !do : (fcall sm_push_stmt sm (fcall as_stmt_assign_self "__state" (fcall as_expr_int (cast join_st i64))))
+          {/then}
+        {/flow: stmt}
+
+        @e_term :: bool : false
+        {flow: stmt}
+          !kind : iflet
+          !pat : Some(ee)
+          !scrut : (call e_opt as_deref)
+          {then}
+            !set (field sm cur_st) : else_st
+            !set e_term : (fcall sm_emit_expr sm ee target async_fns items out_items)
+            {flow: stmt}
+              !kind : if
+              !cond : (not e_term)
+              {then}
+                !do : (fcall sm_push_stmt sm (fcall as_stmt_assign_self "__state" (fcall as_expr_int (cast join_st i64))))
+              {/then}
+            {/flow: stmt}
+          {/then}
+        {/flow: stmt}
+
+        !set (field sm cur_st) : join_st
+        {flow: stmt}
+          !kind : if
+          !cond : (and (not has_else) (fcall as_str_eq target "__RETURN__"))
+          {then}
+            !do : (fcall sm_emit_ret_ready sm (fcall ast::Expr::Tuple (fcall Vec::new)))
+            !return : true
+          {/then}
+        {/flow: stmt}
+        ~result (and has_else (and t_term e_term))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::While(c, b, _lbl)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (not (fcall as_expr_has_await expr))
+          {then}
+            @re :: ast::Expr : (fcall sm_rewrite sm expr async_fns items out_items)
+            !return : (fcall sm_finish_val sm re target)
+          {/then}
+        {/flow: stmt}
+        @cond_st :: usize : (fcall sm_alloc_state sm)
+        @body_st :: usize : (fcall sm_alloc_state sm)
+        @after_st :: usize : (fcall sm_alloc_state sm)
+        !do : (fcall sm_push_stmt sm (fcall as_stmt_assign_self "__state" (fcall as_expr_int (cast cond_st i64))))
+
+        !set (field sm cur_st) : cond_st
+        @rc :: ast::Expr : (fcall sm_hoist_awaits sm c async_fns items out_items)
+        @go_body :: ast::Expr : (fcall ast::Expr::Block (mac vec (fcall as_stmt_assign_self "__state" (fcall as_expr_int (cast body_st i64)))) None)
+        @go_after :: ast::Expr : (fcall ast::Expr::Block (mac vec (fcall as_stmt_assign_self "__state" (fcall as_expr_int (cast after_st i64)))) None)
+        !do : (fcall sm_push_stmt sm (fcall ast::Stmt::Semi (fcall Box::new (fcall ast::Expr::If (fcall Box::new rc) (fcall Box::new go_body) (fcall Some (fcall Box::new go_after))))))
+
+        !do : (call (field sm loop_break) push (cast after_st i64))
+        !do : (call (field sm loop_cont) push (cast cond_st i64))
+        !set (field sm cur_st) : body_st
+        @b_term :: bool : (fcall sm_emit_expr sm b "" async_fns items out_items)
+        {flow: stmt}
+          !kind : if
+          !cond : (not b_term)
+          {then}
+            !do : (fcall sm_push_stmt sm (fcall as_stmt_assign_self "__state" (fcall as_expr_int (cast cond_st i64))))
+          {/then}
+        {/flow: stmt}
+        !do : (call (field sm loop_break) pop)
+        !do : (call (field sm loop_cont) pop)
+        !set (field sm cur_st) : after_st
+        {flow: stmt}
+          !kind : if
+          !cond : (fcall as_str_eq target "__RETURN__")
+          {then}
+            !do : (fcall sm_emit_ret_ready sm (fcall ast::Expr::Tuple (fcall Vec::new)))
+            !return : true
+          {/then}
+        {/flow: stmt}
+        ~result false
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Loop(b, _lbl)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (not (fcall as_expr_has_await expr))
+          {then}
+            @re :: ast::Expr : (fcall sm_rewrite sm expr async_fns items out_items)
+            !return : (fcall sm_finish_val sm re target)
+          {/then}
+        {/flow: stmt}
+        @body_st :: usize : (fcall sm_alloc_state sm)
+        @after_st :: usize : (fcall sm_alloc_state sm)
+        !do : (fcall sm_push_stmt sm (fcall as_stmt_assign_self "__state" (fcall as_expr_int (cast body_st i64))))
+
+        !do : (call (field sm loop_break) push (cast after_st i64))
+        !do : (call (field sm loop_cont) push (cast body_st i64))
+        !set (field sm cur_st) : body_st
+        @b_term :: bool : (fcall sm_emit_expr sm b "" async_fns items out_items)
+        {flow: stmt}
+          !kind : if
+          !cond : (not b_term)
+          {then}
+            !do : (fcall sm_push_stmt sm (fcall as_stmt_assign_self "__state" (fcall as_expr_int (cast body_st i64))))
+          {/then}
+        {/flow: stmt}
+        !do : (call (field sm loop_break) pop)
+        !do : (call (field sm loop_cont) pop)
+        !set (field sm cur_st) : after_st
+        {flow: stmt}
+          !kind : if
+          !cond : (fcall as_str_eq target "__RETURN__")
+          {then}
+            !do : (fcall sm_emit_ret_ready sm (fcall ast::Expr::Tuple (fcall Vec::new)))
+            !return : true
+          {/then}
+        {/flow: stmt}
+        ~result false
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::For(pat, it_e, b, _lbl)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (not (fcall as_expr_has_await expr))
+          {then}
+            @re :: ast::Expr : (fcall sm_rewrite sm expr async_fns items out_items)
+            !return : (fcall sm_finish_val sm re target)
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : iflet
+          !pat : ast::Expr::Range(rlo_opt, rhi_opt, is_incl)
+          !scrut : (ref (deref (deref it_e)))
+          {then}
+            {flow: stmt}
+              !kind : if
+              !cond : (and (call rlo_opt is_some) (call rhi_opt is_some))
+              {then}
+                @rlo_raw :: &ast::Expr : (match (call rlo_opt as_deref) (arm Some(e) e) (arm None expr))
+                @rhi_raw :: &ast::Expr : (match (call rhi_opt as_deref) (arm Some(e) e) (arm None expr))
+                @ity :: ast::Type : (fcall as_infer_ty rlo_raw (ref (field sm local_tys)) async_fns items)
+                @hlo :: ast::Expr : (fcall sm_hoist_awaits sm rlo_raw async_fns items out_items)
+                @hhi :: ast::Expr : (fcall sm_hoist_awaits sm rhi_raw async_fns items out_items)
+                @fidx :: String : (fcall sm_fresh_name sm "__fi_")
+                @fend :: String : (fcall sm_fresh_name sm "__fend_")
+                !do : (fcall sm_register_local sm (call fidx as_str) (ref ity))
+                !do : (fcall sm_register_local sm (call fend as_str) (ref ity))
+                @pat_vnm :: String : (fcall String::new)
+                {flow: stmt}
+                  !kind : iflet
+                  !pat : ast::Pattern::Ident(ids, _m, _r, _s)
+                  !scrut : (ref (deref (deref pat)))
+                  {then}
+                    !set pat_vnm : (call ids clone)
+                    !do : (fcall sm_register_local sm (call pat_vnm as_str) (ref ity))
+                  {/then}
+                {/flow: stmt}
+                @cond_st :: usize : (fcall sm_alloc_state sm)
+                @body_st :: usize : (fcall sm_alloc_state sm)
+                @step_st :: usize : (fcall sm_alloc_state sm)
+                @after_st :: usize : (fcall sm_alloc_state sm)
+                !do : (fcall sm_push_stmt sm (fcall as_stmt_assign_self (call fidx as_str) (fcall as_expr_some hlo)))
+                !do : (fcall sm_push_stmt sm (fcall as_stmt_assign_self (call fend as_str) (fcall as_expr_some hhi)))
+                !do : (fcall sm_push_stmt sm (fcall as_stmt_assign_self "__state" (fcall as_expr_int (cast cond_st i64))))
+
+                !set (field sm cur_st) : cond_st
+                @cmp_op :: ast::BinOp : (if (deref is_incl) ast::BinOp::Le ast::BinOp::Lt)
+                @cond_cmp :: ast::Expr : (fcall ast::Expr::Binary cmp_op (fcall Box::new (fcall as_expr_unwrap_self (call fidx as_str))) (fcall Box::new (fcall as_expr_unwrap_self (call fend as_str))))
+                @tstmts :: Vec<ast::Stmt> : (fcall Vec::new)
+                {flow: stmt}
+                  !kind : if
+                  !cond : (not (call pat_vnm is_empty))
+                  {then}
+                    !do : (call tstmts push (fcall as_stmt_assign_self (call pat_vnm as_str) (fcall as_expr_some (fcall as_expr_unwrap_self (call fidx as_str)))))
+                  {/then}
+                {/flow: stmt}
+                !do : (call tstmts push (fcall as_stmt_assign_self "__state" (fcall as_expr_int (cast body_st i64))))
+                @go_body :: ast::Expr : (fcall ast::Expr::Block tstmts None)
+                @go_after :: ast::Expr : (fcall ast::Expr::Block (mac vec (fcall as_stmt_assign_self "__state" (fcall as_expr_int (cast after_st i64)))) None)
+                !do : (fcall sm_push_stmt sm (fcall ast::Stmt::Semi (fcall Box::new (fcall ast::Expr::If (fcall Box::new cond_cmp) (fcall Box::new go_body) (fcall Some (fcall Box::new go_after))))))
+
+                !do : (call (field sm loop_break) push (cast after_st i64))
+                !do : (call (field sm loop_cont) push (cast step_st i64))
+                !set (field sm cur_st) : body_st
+                @b_term :: bool : (fcall sm_emit_expr sm b "" async_fns items out_items)
+                {flow: stmt}
+                  !kind : if
+                  !cond : (not b_term)
+                  {then}
+                    !do : (fcall sm_push_stmt sm (fcall as_stmt_assign_self "__state" (fcall as_expr_int (cast step_st i64))))
+                  {/then}
+                {/flow: stmt}
+                !do : (call (field sm loop_break) pop)
+                !do : (call (field sm loop_cont) pop)
+
+                !set (field sm cur_st) : step_st
+                @inc_ex :: ast::Expr : (fcall ast::Expr::Binary ast::BinOp::Add (fcall Box::new (fcall as_expr_unwrap_self (call fidx as_str))) (fcall Box::new (fcall as_expr_int 1)))
+                !do : (fcall sm_push_stmt sm (fcall as_stmt_assign_self (call fidx as_str) (fcall as_expr_some inc_ex)))
+                !do : (fcall sm_push_stmt sm (fcall as_stmt_assign_self "__state" (fcall as_expr_int (cast cond_st i64))))
+
+                !set (field sm cur_st) : after_st
+                {flow: stmt}
+                  !kind : if
+                  !cond : (fcall as_str_eq target "__RETURN__")
+                  {then}
+                    !do : (fcall sm_emit_ret_ready sm (fcall ast::Expr::Tuple (fcall Vec::new)))
+                    !return : true
+                  {/then}
+                {/flow: stmt}
+                !return : false
+              {/then}
+            {/flow: stmt}
+          {/then}
+        {/flow: stmt}
+        @re :: ast::Expr : (fcall sm_hoist_awaits sm expr async_fns items out_items)
+        ~result (fcall sm_finish_val sm re target)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Match(sc, arms)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (not (fcall as_expr_has_await expr))
+          {then}
+            @re :: ast::Expr : (fcall sm_rewrite sm expr async_fns items out_items)
+            !return : (fcall sm_finish_val sm re target)
+          {/then}
+        {/flow: stmt}
+        @rsc :: ast::Expr : (fcall sm_hoist_awaits sm sc async_fns items out_items)
+        @join_st :: usize : (fcall sm_alloc_state sm)
+        @arm_sts :: Vec<usize> : (fcall Vec::new)
+        @narms :: Vec<ast::Arm> : (fcall Vec::new)
+        {flow: stmt}
+          !kind : for
+          !pat : arm
+          !iter : arms
+          {body}
+            @ast_id :: usize : (fcall sm_alloc_state sm)
+            !do : (call arm_sts push ast_id)
+            @abinds :: Vec<String> : (fcall Vec::new)
+            !do : (fcall as_collect_pat_idents (field arm pattern) (refmut abinds))
+            @disp_stmts :: Vec<ast::Stmt> : (fcall Vec::new)
+            {flow: stmt}
+              !kind : for
+              !pat : bnm
+              !iter : (ref abinds)
+              {body}
+                @def_ty :: ast::Type : (fcall as_ty_path1 "i32")
+                !do : (fcall sm_register_local sm (call bnm as_str) (ref def_ty))
+                !do : (call disp_stmts push (fcall as_stmt_assign_self (call bnm as_str) (fcall as_expr_some (fcall as_expr_path1 (call bnm as_str)))))
+              {/body}
+            {/flow: stmt}
+            !do : (call disp_stmts push (fcall as_stmt_assign_self "__state" (fcall as_expr_int (cast ast_id i64))))
+            @ng :: Option<Box<ast::Expr>> : (match (call (field arm guard) as_deref) (arm Some(ge) (fcall Some (fcall Box::new (fcall as_rewrite_expr_scoped ge (ref (field sm param_names)) (ref (field sm local_names)) async_fns items out_items (ref (field sm local_tys)) (ref abinds) (fcall sm_cur_break sm) (fcall sm_cur_cont sm))))) (arm None None))
+            @disp_blk :: ast::Expr : (fcall ast::Expr::Block disp_stmts None)
+            !do : (call narms push (new ast::Arm pattern (call (field arm pattern) clone) guard ng body (fcall Box::new disp_blk) span (call (field arm span) clone)))
+          {/body}
+        {/flow: stmt}
+        !do : (fcall sm_push_stmt sm (fcall ast::Stmt::Semi (fcall Box::new (fcall ast::Expr::Match (fcall Box::new rsc) narms))))
+        @ai :: usize : 0
+        @all_term :: bool : (gt (call arms len) 0)
+        {flow: stmt}
+          !kind : while
+          !cond : (lt ai (call arms len))
+          {body}
+            !set (field sm cur_st) : (index arm_sts ai)
+            @aterm :: bool : (fcall sm_emit_expr sm (field (index arms ai) body) target async_fns items out_items)
+            {flow: stmt}
+              !kind : if
+              !cond : (not aterm)
+              {then}
+                !set all_term : false
+                !do : (fcall sm_push_stmt sm (fcall as_stmt_assign_self "__state" (fcall as_expr_int (cast join_st i64))))
+              {/then}
+            {/flow: stmt}
+            !set ai : (add ai 1)
+          {/body}
+        {/flow: stmt}
+        !set (field sm cur_st) : join_st
+        ~result all_term
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Await(aw_inner)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (and (not (call target is_empty)) (not (fcall as_str_eq target "__RETURN__")))
+          {then}
+            !do : (fcall sm_emit_await_into sm (ref (deref (deref aw_inner))) target async_fns items out_items)
+            !return : false
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : (fcall as_str_eq target "__RETURN__")
+          {then}
+            @tail_nm :: String : (fcall sm_fresh_name sm "__await_tail_")
+            !do : (fcall sm_register_local sm (call tail_nm as_str) (ref (field sm ret_ty)))
+            !do : (fcall sm_emit_await_into sm (ref (deref (deref aw_inner))) (call tail_nm as_str) async_fns items out_items)
+            !do : (fcall sm_emit_ret_ready sm (fcall as_expr_unwrap_self (call tail_nm as_str)))
+            !return : true
+          {/then}
+        {/flow: stmt}
+        !do : (fcall sm_emit_await_into sm (ref (deref (deref aw_inner))) "" async_fns items out_items)
+        ~result false
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      {body}
+        @val :: ast::Expr : (fcall sm_hoist_awaits sm expr async_fns items out_items)
+        ~result (fcall sm_finish_val sm val target)
+      {/body}
+    {/arm}
+  {/flow: result}
+{/fn: sm_emit_expr}
+
 {fn: as_build_state_machine}
   {params}
     @struct_name :: &str :
@@ -1407,13 +2685,12 @@ pub {fn: crate_has_async}
   {/params}
   @ret :: (Vec<String>, Vec<String>) :
   // Returns (local_field_names, fut_field_names) while emitting struct + impl Poll into out_items.
-  @param_names :: Vec<String> : (fcall Vec::new)
-  @local_names :: Vec<String> : (fcall Vec::new)
-  @local_tys :: Vec<(String, ast::Type)> : (fcall Vec::new)
-  @struct_fields :: Vec<ast::Field> : (fcall Vec::new)
+  @p_names :: Vec<String> : (fcall Vec::new)
+  @l_tys :: Vec<(String, ast::Type)> : (fcall Vec::new)
+  @s_fields :: Vec<ast::Field> : (fcall Vec::new)
 
   // __state: i64
-  !do : (call struct_fields push (new ast::Field name (fcall Some (fcall String::from "__state")) ty (fcall Box::new (fcall as_ty_path1 "i64")) vis (fcall as_vis false) span None))
+  !do : (call s_fields push (new ast::Field name (fcall Some (fcall String::from "__state")) ty (fcall Box::new (fcall as_ty_path1 "i64")) vis (fcall as_vis false) span None))
 
   {flow: stmt}
     !kind : for
@@ -1424,10 +2701,10 @@ pub {fn: crate_has_async}
         !kind : if
         !cond : (and (not (field p is_self)) (not (call (field p name) is_empty)))
         {then}
-          !do : (call param_names push (call (field p name) clone))
+          !do : (call p_names push (call (field p name) clone))
           @pty :: ast::Type : (match (call (field p ty) as_deref) (arm Some(t) (call t clone)) (arm None (fcall as_ty_path1 "i32")))
-          !do : (call local_tys push (tuple (call (field p name) clone) (call pty clone)))
-          !do : (call struct_fields push (new ast::Field name (fcall Some (call (field p name) clone)) ty (fcall Box::new pty) vis (fcall as_vis false) span None))
+          !do : (call l_tys push (tuple (call (field p name) clone) (call pty clone)))
+          !do : (call s_fields push (new ast::Field name (fcall Some (call (field p name) clone)) ty (fcall Box::new pty) vis (fcall as_vis false) span None))
         {/then}
       {/flow: stmt}
     {/body}
@@ -1441,221 +2718,35 @@ pub {fn: crate_has_async}
       @cnm :: &str : (call (field cap 0) as_str)
       {flow: stmt}
         !kind : if
-        !cond : (not (fcall as_vec_contains (ref param_names) cnm))
+        !cond : (not (fcall as_vec_contains (ref p_names) cnm))
         {then}
-          !do : (call param_names push (call (field cap 0) clone))
-          !do : (call local_tys push (tuple (call (field cap 0) clone) (call (field cap 1) clone)))
-          !do : (call struct_fields push (new ast::Field name (fcall Some (call (field cap 0) clone)) ty (fcall Box::new (call (field cap 1) clone)) vis (fcall as_vis false) span None))
+          !do : (call p_names push (call (field cap 0) clone))
+          !do : (call l_tys push (tuple (call (field cap 0) clone) (call (field cap 1) clone)))
+          !do : (call s_fields push (new ast::Field name (fcall Some (call (field cap 0) clone)) ty (fcall Box::new (call (field cap 1) clone)) vis (fcall as_vis false) span None))
         {/then}
       {/flow: stmt}
     {/body}
   {/flow: stmt}
 
-  @states :: Vec<Vec<ast::Stmt>> : (fcall Vec::new)
-  !do : (call states push (fcall Vec::new))
-  @cur_st :: usize : 0
-  @fut_names :: Vec<String> : (fcall Vec::new)
-  @fut_idx :: usize : 0
+  @init_states :: Vec<Vec<ast::Stmt>> : (fcall Vec::new)
+  !do : (call init_states push (fcall Vec::new))
+  @sm :: AsSmCtx : (new AsSmCtx param_names p_names local_names (fcall Vec::new) local_tys l_tys fut_names (fcall Vec::new) sm_fields s_fields states init_states cur_st 0 fut_idx 0 tmp_idx 0 loop_break (fcall Vec::new) loop_cont (fcall Vec::new) ret_ty (call ret_ty clone))
 
-  @stmts_list :: Vec<ast::Stmt> : (fcall Vec::new)
-  @tail_opt :: Option<ast::Expr> : None
+  @body_term :: bool : (fcall sm_emit_expr (refmut sm) body "__RETURN__" async_fns items out_items)
   {flow: stmt}
-    !kind : match
-    !scrut : body
-    {arm}
-      !pat : ast::Expr::Block(bs, bt)
-      {body}
-        !set stmts_list : (call bs clone)
-        {flow: stmt}
-          !kind : iflet
-          !pat : Some(te)
-          !scrut : (call bt as_deref)
-          {then}
-            !set tail_opt : (fcall Some (call te clone))
-          {/then}
-        {/flow: stmt}
-      {/body}
-    {/arm}
-    {arm}
-      !pat : _
-      {body}
-        !set tail_opt : (fcall Some (call body clone))
-      {/body}
-    {/arm}
-  {/flow: stmt}
-
-  {flow: stmt}
-    !kind : for
-    !pat : st
-    !iter : (ref stmts_list)
-    {body}
-      {flow: stmt}
-        !kind : match
-        !scrut : st
-        {arm}
-          !pat : ast::Stmt::Let(pat, ty_ann, init_opt)
-          {body}
-            @vname :: String : (fcall String::new)
-            {flow: stmt}
-              !kind : iflet
-              !pat : ast::Pattern::Ident(id_s, _m, _r, _sub)
-              !scrut : (ref (deref (deref pat)))
-              {then}
-                !set vname : (call id_s clone)
-              {/then}
-            {/flow: stmt}
-            {flow: stmt}
-              !kind : if
-              !cond : (call vname is_empty)
-              {then}
-                !do : (call (index states cur_st) push (call st clone))
-              {/then}
-              {else}
-                @lty :: ast::Type : (match (call ty_ann as_deref) (arm Some(ta) (call ta clone)) (arm None (match (call init_opt as_deref) (arm Some(ie) (fcall as_infer_ty ie (ref local_tys) async_fns items)) (arm None (fcall as_ty_path1 "i32")))))
-                {flow: stmt}
-                  !kind : if
-                  !cond : (not (fcall as_vec_contains (ref local_names) (call vname as_str)))
-                  {then}
-                    !do : (call local_names push (call vname clone))
-                    !do : (call local_tys push (tuple (call vname clone) (call lty clone)))
-                    !do : (call struct_fields push (new ast::Field name (fcall Some (call vname clone)) ty (fcall Box::new (fcall as_ty_wrap1 "Option" (ref lty))) vis (fcall as_vis false) span None))
-                  {/then}
-                {/flow: stmt}
-                {flow: stmt}
-                  !kind : iflet
-                  !pat : Some(ie)
-                  !scrut : (call init_opt as_deref)
-                  {then}
-                    {flow: stmt}
-                      !kind : iflet
-                      !pat : ast::Expr::Await(aw_inner)
-                      !scrut : ie
-                      {then}
-                        @fnm :: String : (call "__fut_" to_string)
-                        !do : (call fnm push_str (call (fcall as_usize_to_str fut_idx) as_str))
-                        !set fut_idx : (add fut_idx 1)
-                        @fty :: ast::Type : (fcall as_infer_ty (ref (deref (deref aw_inner))) (ref local_tys) async_fns items)
-                        !do : (call fut_names push (call fnm clone))
-                        !do : (call struct_fields push (new ast::Field name (fcall Some (call fnm clone)) ty (fcall Box::new (fcall as_ty_wrap1 "Option" (ref fty))) vis (fcall as_vis false) span None))
-                        @rewr_in :: ast::Expr : (fcall as_rewrite_expr (ref (deref (deref aw_inner))) (ref param_names) (ref local_names) async_fns items out_items (ref local_tys))
-                        !do : (call (index states cur_st) push (fcall as_stmt_assign_self (call fnm as_str) (fcall as_expr_some rewr_in)))
-                        @wait_st :: usize : (add cur_st 1)
-                        @next_st :: usize : (add cur_st 2)
-                        !do : (call (index states cur_st) push (fcall as_stmt_assign_self "__state" (fcall as_expr_int (cast wait_st i64))))
-                        @wait_stmts :: Vec<ast::Stmt> : (fcall as_build_poll_await_stmts (call fnm as_str) (fcall Some (call vname as_str)) (cast next_st i64))
-                        !do : (call states push wait_stmts)
-                        !do : (call states push (fcall Vec::new))
-                        !set cur_st : next_st
-                      {/then}
-                      {else}
-                        @rewr_ie :: ast::Expr : (fcall as_rewrite_expr ie (ref param_names) (ref local_names) async_fns items out_items (ref local_tys))
-                        !do : (call (index states cur_st) push (fcall as_stmt_assign_self (call vname as_str) (fcall as_expr_some rewr_ie)))
-                      {/else}
-                    {/flow: stmt}
-                  {/then}
-                {/flow: stmt}
-              {/else}
-            {/flow: stmt}
-          {/body}
-        {/arm}
-        {arm}
-          !pat : ast::Stmt::Semi(e)
-          {body}
-            {flow: stmt}
-              !kind : iflet
-              !pat : ast::Expr::Await(aw_inner)
-              !scrut : (ref (deref (deref e)))
-              {then}
-                @fnm :: String : (call "__fut_" to_string)
-                !do : (call fnm push_str (call (fcall as_usize_to_str fut_idx) as_str))
-                !set fut_idx : (add fut_idx 1)
-                @fty :: ast::Type : (fcall as_infer_ty (ref (deref (deref aw_inner))) (ref local_tys) async_fns items)
-                !do : (call fut_names push (call fnm clone))
-                !do : (call struct_fields push (new ast::Field name (fcall Some (call fnm clone)) ty (fcall Box::new (fcall as_ty_wrap1 "Option" (ref fty))) vis (fcall as_vis false) span None))
-                @rewr_in :: ast::Expr : (fcall as_rewrite_expr (ref (deref (deref aw_inner))) (ref param_names) (ref local_names) async_fns items out_items (ref local_tys))
-                !do : (call (index states cur_st) push (fcall as_stmt_assign_self (call fnm as_str) (fcall as_expr_some rewr_in)))
-                @wait_st :: usize : (add cur_st 1)
-                @next_st :: usize : (add cur_st 2)
-                !do : (call (index states cur_st) push (fcall as_stmt_assign_self "__state" (fcall as_expr_int (cast wait_st i64))))
-                @wait_stmts :: Vec<ast::Stmt> : (fcall as_build_poll_await_stmts (call fnm as_str) None (cast next_st i64))
-                !do : (call states push wait_stmts)
-                !do : (call states push (fcall Vec::new))
-                !set cur_st : next_st
-              {/then}
-              {else}
-                @rewr_e :: ast::Expr : (fcall as_rewrite_expr (ref (deref (deref e))) (ref param_names) (ref local_names) async_fns items out_items (ref local_tys))
-                !do : (call (index states cur_st) push (fcall ast::Stmt::Semi (fcall Box::new rewr_e)))
-              {/else}
-            {/flow: stmt}
-          {/body}
-        {/arm}
-        {arm}
-          !pat : ast::Stmt::Expr(e)
-          {body}
-            @rewr_e :: ast::Expr : (fcall as_rewrite_expr (ref (deref (deref e))) (ref param_names) (ref local_names) async_fns items out_items (ref local_tys))
-            !do : (call (index states cur_st) push (fcall ast::Stmt::Expr (fcall Box::new rewr_e)))
-          {/body}
-        {/arm}
-        {arm}
-          !pat : _
-          {body}
-            !do : (call (index states cur_st) push (call st clone))
-          {/body}
-        {/arm}
-      {/flow: stmt}
-    {/body}
-  {/flow: stmt}
-
-  // Final tail expression
-  {flow: stmt}
-    !kind : iflet
-    !pat : Some(refbind te)
-    !scrut : (ref tail_opt)
+    !kind : if
+    !cond : (not body_term)
     {then}
-      {flow: stmt}
-        !kind : iflet
-        !pat : ast::Expr::Await(aw_inner)
-        !scrut : te
-        {then}
-          @fnm :: String : (call "__fut_" to_string)
-          !do : (call fnm push_str (call (fcall as_usize_to_str fut_idx) as_str))
-          !set fut_idx : (add fut_idx 1)
-          @fty :: ast::Type : (fcall as_infer_ty (ref (deref (deref aw_inner))) (ref local_tys) async_fns items)
-          !do : (call fut_names push (call fnm clone))
-          !do : (call struct_fields push (new ast::Field name (fcall Some (call fnm clone)) ty (fcall Box::new (fcall as_ty_wrap1 "Option" (ref fty))) vis (fcall as_vis false) span None))
-          @rewr_in :: ast::Expr : (fcall as_rewrite_expr (ref (deref (deref aw_inner))) (ref param_names) (ref local_names) async_fns items out_items (ref local_tys))
-          !do : (call (index states cur_st) push (fcall as_stmt_assign_self (call fnm as_str) (fcall as_expr_some rewr_in)))
-          @wait_st :: usize : (add cur_st 1)
-          @next_st :: usize : (add cur_st 2)
-          !do : (call (index states cur_st) push (fcall as_stmt_assign_self "__state" (fcall as_expr_int (cast wait_st i64))))
-          !do : (call states push (fcall as_build_poll_await_stmts (call fnm as_str) (fcall Some "__await_tail") (cast next_st i64)))
-          !do : (call struct_fields push (new ast::Field name (fcall Some (fcall String::from "__await_tail")) ty (fcall Box::new (fcall as_ty_wrap1 "Option" ret_ty)) vis (fcall as_vis false) span None))
-          !do : (call local_names push (fcall String::from "__await_tail"))
-          @fin_stmts :: Vec<ast::Stmt> : (fcall Vec::new)
-          !do : (call fin_stmts push (fcall as_stmt_assign_self "__state" (fcall as_expr_int (sub 0 1))))
-          !do : (call fin_stmts push (fcall ast::Stmt::Semi (fcall Box::new (fcall ast::Expr::Return (fcall Some (fcall Box::new (fcall as_expr_poll_ready (fcall as_expr_unwrap_self "__await_tail"))))))))
-          !do : (call states push fin_stmts)
-        {/then}
-        {else}
-          @rewr_te :: ast::Expr : (fcall as_rewrite_expr te (ref param_names) (ref local_names) async_fns items out_items (ref local_tys))
-          !do : (call (index states cur_st) push (fcall as_stmt_let "__ret_val" rewr_te))
-          !do : (call (index states cur_st) push (fcall as_stmt_assign_self "__state" (fcall as_expr_int (sub 0 1))))
-          !do : (call (index states cur_st) push (fcall ast::Stmt::Semi (fcall Box::new (fcall ast::Expr::Return (fcall Some (fcall Box::new (fcall as_expr_poll_ready (fcall as_expr_path1 "__ret_val"))))))))
-        {/else}
-      {/flow: stmt}
+      !do : (fcall sm_emit_ret_ready (refmut sm) (fcall ast::Expr::Tuple (fcall Vec::new)))
     {/then}
-    {else}
-      !do : (call (index states cur_st) push (fcall as_stmt_assign_self "__state" (fcall as_expr_int (sub 0 1))))
-      !do : (call (index states cur_st) push (fcall ast::Stmt::Semi (fcall Box::new (fcall ast::Expr::Return (fcall Some (fcall Box::new (fcall as_expr_poll_ready (fcall ast::Expr::Tuple (fcall Vec::new)))))))))
-    {/else}
   {/flow: stmt}
 
   // Emit struct <struct_name>
-  @fut_struct (new ast::ItemStruct name (fcall String::from struct_name) generics (fcall as_empty_generic) fields struct_fields kind ast::StructKind::Named vis (fcall as_vis true) span None repr 0 repr_align 0)
+  @fut_struct (new ast::ItemStruct name (fcall String::from struct_name) generics (fcall as_empty_generic) fields (call (field sm sm_fields) clone) kind ast::StructKind::Named vis (fcall as_vis true) span None repr 0 repr_align 0)
   !do : (call out_items push (fcall ast::Item::Struct fut_struct))
 
   // Build if/else chain over self.__state inside loop { ... }
-  @n_states :: usize : (call states len)
+  @n_states :: usize : (call (field sm states) len)
   @chain :: ast::Expr : (fcall ast::Expr::Return (fcall Some (fcall Box::new (fcall as_expr_poll_pending))))
   @si :: usize : n_states
   {flow: stmt}
@@ -1664,7 +2755,16 @@ pub {fn: crate_has_async}
     {body}
       !set si : (sub si 1)
       @cond_expr (fcall ast::Expr::Binary ast::BinOp::Eq (fcall Box::new (fcall as_expr_self_field "__state")) (fcall Box::new (fcall as_expr_int (cast si i64))))
-      @then_blk (fcall ast::Expr::Block (call (index states si) clone) None)
+      @st_vec :: Vec<ast::Stmt> : (call (index (field sm states) si) clone)
+      {flow: stmt}
+        !kind : if
+        !cond : (call st_vec is_empty)
+        {then}
+          !do : (call st_vec push (fcall ast_stmt_ret_state_assign_neg1))
+          !do : (call st_vec push (fcall ast::Stmt::Semi (fcall Box::new (fcall ast::Expr::Return (fcall Some (fcall Box::new (fcall as_expr_poll_pending)))))))
+        {/then}
+      {/flow: stmt}
+      @then_blk (fcall ast::Expr::Block st_vec None)
       !set chain : (fcall ast::Expr::If (fcall Box::new cond_expr) (fcall Box::new then_blk) (fcall Some (fcall Box::new chain)))
     {/body}
   {/flow: stmt}
@@ -1674,7 +2774,7 @@ pub {fn: crate_has_async}
   @poll_fn (new ast::ItemFn name (fcall String::from "poll") generics (fcall as_empty_generic) params (mac vec (fcall as_param_mut_self)) ret_type (fcall Some (fcall Box::new poll_ret)) body (fcall Some (fcall Box::new poll_body)) vis (fcall as_vis true) is_async false span None)
   @poll_impl (new ast::ItemImpl generics (fcall as_empty_generic) trait_path None self_type (fcall Box::new (fcall as_ty_path1 struct_name)) items (mac vec (fcall ast::Item::Fn poll_fn)) span None)
   !do : (call out_items push (fcall ast::Item::Impl poll_impl))
-  ~result (tuple local_names fut_names)
+  ~result (tuple (call (field sm local_names) clone) (call (field sm fut_names) clone))
 {/fn: as_build_state_machine}
 
 {fn: as_lower_async_block}
@@ -1736,7 +2836,10 @@ pub {fn: crate_has_async}
     !scrut : expr
     {arm}
       !pat : ast::Expr::Await(inner)
-      ~body : (fcall as_build_sync_await_expr (fcall as_rewrite_sync_expr inner locals async_fns items out_items))
+      {body}
+        @aw_vty :: ast::Type : (fcall as_infer_ty expr locals async_fns items)
+        ~result (fcall as_build_sync_await_expr (fcall as_rewrite_sync_expr inner locals async_fns items out_items) (ref aw_vty))
+      {/body}
     {/arm}
     {arm}
       !pat : ast::Expr::AsyncBlock(ab_body, _is_mv)

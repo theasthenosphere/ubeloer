@@ -21542,6 +21542,20 @@ pub {struct: FnLowerer}
     {/flow: stmt}
     {flow: stmt}
       !kind : if
+      !cond : (call struct_name is_empty)
+      {then}
+        {flow: stmt}
+          !kind : iflet
+          !pat : ast::Expr::Field(fb2, fn2)
+          !scrut : base
+          {then}
+            !set struct_name : (call self field_type_name fb2 fn2)
+          {/then}
+        {/flow: stmt}
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
       !cond : (fcall str_eq_ub (ref struct_name) "Self")
       {then}
         !set struct_name : (call (field self self_type_name) clone)
@@ -24042,6 +24056,20 @@ pub {struct: FnLowerer}
     {/flow: stmt}
     {flow: stmt}
       !kind : if
+      !cond : (call struct_name is_empty)
+      {then}
+        {flow: stmt}
+          !kind : iflet
+          !pat : ast::Expr::Field(fb2, fn2)
+          !scrut : base
+          {then}
+            !set struct_name : (call self field_type_name fb2 fn2)
+          {/then}
+        {/flow: stmt}
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
       !cond : (fcall str_eq_ub (ref struct_name) "Self")
       {then}
         !set struct_name : (call (field self self_type_name) clone)
@@ -25191,6 +25219,20 @@ pub {struct: FnLowerer}
             {/flow: result}
           {/then}
         {/flow: result}
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : if
+      !cond : (call struct_name is_empty)
+      {then}
+        {flow: stmt}
+          !kind : iflet
+          !pat : ast::Expr::Field(fb2, fn2)
+          !scrut : base
+          {then}
+            !set struct_name : (call self field_type_name fb2 fn2)
+          {/then}
+        {/flow: stmt}
       {/then}
     {/flow: stmt}
     {flow: stmt}
@@ -35542,6 +35584,7 @@ pub {struct: FnLowerer}
       @self :: refself :
       @path :: &ast::Path :
       @idx :: usize :
+      @source_local :: LocalId :
     {/params}
     @ret :: Option<Ty> :
     @nseg (call (field path segments) len)
@@ -35559,7 +35602,54 @@ pub {struct: FnLowerer}
       !kind : if
       !cond : (lt idx (call field_tys len))
       {then}
-        !return : (fcall Some (call (index field_tys idx) clone))
+        @ft :: Ty : (call (index field_tys idx) clone)
+        {flow: stmt}
+          !kind : iflet
+          !pat : Ty::Path(pn, pargs)
+          !scrut : (ref ft)
+          {then}
+            @pn_bs :: &[u8] : (call pn as_bytes)
+            @is_tvar :: bool : (and (and (eq (call (field pargs args) len) 0) (eq (call pn_bs len) 1)) (and (ge (index pn_bs 0) 65) (le (index pn_bs 0) 90)))
+            {flow: stmt}
+              !kind : if
+              !cond : (and is_tvar (lt source_local (call (field (field self body) locals) len)))
+              {then}
+                @scrutinee_ty (call self local_ty_at source_local)
+                @resolved (call (field self type_ctx) resolve (ref scrutinee_ty))
+                {flow: inner}
+                  !kind : match
+                  !scrut : (ref resolved)
+                  {arm}
+                    !pat : Ty::Ref(_, b, _)
+                    ~body : (call (field self type_ctx) resolve b)
+                  {/arm}
+                  {arm}
+                    !pat : _
+                    ~body : (call resolved clone)
+                  {/arm}
+                {/flow: inner}
+                {flow: stmt}
+                  !kind : iflet
+                  !pat : Ty::Path(_sn, sargs)
+                  !scrut : (ref inner)
+                  {then}
+                    @slen :: usize : (call (field sargs args) len)
+                    {flow: stmt}
+                      !kind : if
+                      !cond : (gt slen 0)
+                      {then}
+                        @ch :: u8 : (index pn_bs 0)
+                        @gi :: usize : (if (and (gt slen 1) (or (or (eq ch 69) (eq ch 66)) (or (eq ch 85) (eq ch 86)))) 1 0)
+                        !return : (fcall Some (call (index (field sargs args) gi) clone))
+                      {/then}
+                    {/flow: stmt}
+                  {/then}
+                {/flow: stmt}
+              {/then}
+            {/flow: stmt}
+          {/then}
+        {/flow: stmt}
+        !return : (fcall Some ft)
       {/then}
     {/flow: stmt}
     ~result None
@@ -36158,7 +36248,7 @@ pub {struct: FnLowerer}
                 {else}
                   {flow: result}
                     !kind : match
-                    !scrut : (call self resolve_variant_payload_ty path ti)
+                    !scrut : (call self resolve_variant_payload_ty path ti source_local)
                     {arm}
                       !pat : Some(t)
                       ~body : t

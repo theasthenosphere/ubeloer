@@ -1,0 +1,126 @@
+// Async state-machine control flow: while/loop/for with .await, break/continue,
+// conditional early return with sub-expression .await, match/if-val .await, and println on Poll::Ready.
+struct Countdown {
+    left: i32,
+    val: i32,
+}
+
+impl Countdown {
+    fn poll(&mut self) -> Poll<i32> {
+        if self.left > 0 {
+            self.left = self.left - 1;
+            Poll::Pending
+        } else {
+            Poll::Ready(self.val)
+        }
+    }
+}
+
+async fn leaf(x: i32, n: i32) -> i32 {
+    Countdown { left: n, val: x }.await
+}
+
+async fn while_await(n: i32) -> i32 {
+    let mut i: i32 = 0;
+    let mut sum: i32 = 0;
+    while i < n {
+        let v: i32 = leaf(i + 1, 1).await;
+        sum = sum + v;
+        i = i + 1;
+    }
+    sum
+}
+
+async fn loop_break_cont() -> i32 {
+    let mut sum: i32 = 0;
+    let mut i: i32 = 0;
+    loop {
+        if i >= 5 { break; }
+        i += 1;
+        if i == 3 { continue; }
+        let v: i32 = leaf(i, 1).await;
+        sum += v;
+    }
+    sum
+}
+
+async fn for_await(n: i32) -> i32 {
+    let mut tot: i32 = 0;
+    for k in 0..n {
+        let v: i32 = leaf(k + 10, 1).await;
+        tot += v;
+    }
+    tot
+}
+
+async fn cond_ret_await(flag: bool, x: i32) -> i32 {
+    if flag {
+        return leaf(x, 1).await + 10;
+    }
+    let y: i32 = leaf(9, 2).await;
+    y + 1
+}
+
+async fn cond_early_pending(flag: bool) -> i32 {
+    if flag {
+        let v: i32 = leaf(4, 1).await;
+        return v;
+    }
+    let v: i32 = leaf(9, 2).await;
+    v
+}
+
+async fn match_if_chained(x: i32) -> i32 {
+    let m: i32 = match x {
+        1 => leaf(10, 1).await + 1,
+        _ => 0,
+    };
+    let z: i32 = if x == 1 { leaf(5, 1).await } else { leaf(2, 1).await };
+    leaf(leaf(m, 1).await + z, 1).await
+}
+
+fn main() -> i32 {
+    let mut wf = while_await(3);
+    let mut wn: i32 = 0;
+    let mut wv: i32 = 0;
+    loop {
+        wn = wn + 1;
+        match wf.poll() {
+            Poll::Ready(v) => {
+                println!("while {} {}", wn, v);
+                wv = v;
+                break;
+            },
+            Poll::Pending => {},
+        }
+        if wn > 15 { return 1; }
+    }
+
+    let mut cf = cond_early_pending(true);
+    let mut cn: i32 = 0;
+    let mut cv: i32 = 0;
+    loop {
+        cn = cn + 1;
+        match cf.poll() {
+            Poll::Ready(v) => {
+                println!("cond {} {}", cn, v);
+                cv = v;
+                break;
+            },
+            Poll::Pending => {},
+        }
+        if cn > 10 { return 2; }
+    }
+
+    let lb = loop_break_cont().await; // 1+2+4+5 = 12
+    let fa = for_await(3).await;       // 10+11+12 = 33
+    let ca = cond_ret_await(true, 5).await;  // 15
+    let cb = cond_ret_await(false, 5).await; // 10
+    let mc = match_if_chained(1).await;      // (10+1)+5 = 16
+    println!("rest {} {} {} {} {}", lb, fa, ca, cb, mc);
+    if wn == 4 && wv == 6 && cn == 2 && cv == 4 && lb == 12 && fa == 33 && ca == 15 && cb == 10 && mc == 16 {
+        42
+    } else {
+        3
+    }
+}
