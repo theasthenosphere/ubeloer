@@ -20920,6 +20920,49 @@ pub {struct: FnLowerer}
     !do : (call proj push PlaceElem::Deref)
     ~result (new Place local (field base local) projection proj)
   {/fn: lower_deref_place}
+  {fn: lower_index_base_place}
+    {params}
+      @self :: refmutself :
+      @base :: &ast::Expr :
+    {/params}
+    @ret :: Option<Place> :
+    {flow: field_base}
+      !kind : match
+      !scrut : base
+      {arm}
+        !pat : ast::Expr::Field(inner, name)
+        {body}
+          {flow: stmt}
+            !kind : if
+            !cond : (match (ref (deref (deref inner))) (arm ast::Expr::Path(_) true) (arm _ false))
+            {then}
+              @p (call self lower_field_place (ref (deref (deref inner))) (call name as_str))
+              @n (call (field p projection) len)
+              {flow: stmt}
+                !kind : if
+                !cond : (gt n 0)
+                {then}
+                  {flow: stmt}
+                    !kind : if
+                    !cond : (match (ref (index (field p projection) (sub n 1))) (arm PlaceElem::FieldArray(_, _, _, _) true) (arm _ false))
+                    {then}
+                      !return : (fcall Some p)
+                    {/then}
+                  {/flow: stmt}
+                {/then}
+              {/flow: stmt}
+            {/then}
+          {/flow: stmt}
+        {/body}
+      {/arm}
+      {arm}
+        !pat : _
+        {body}
+        {/body}
+      {/arm}
+    {/flow: field_base}
+    ~result (call self lower_expr base)
+  {/fn: lower_index_base_place}
   {fn: lower_index_place}
     {params}
       @self :: refmutself :
@@ -20927,7 +20970,9 @@ pub {struct: FnLowerer}
       @idx :: &ast::Expr :
     {/params}
     @ret :: Place :
-    @base_place (call self lower_expr base)
+    // Preserve the field projection for writes into an embedded array.
+    // Reading the field as a value would materialize a separate array.
+    @base_place :: Option<Place> : (call self lower_index_base_place base)
     @idx_place (call self lower_expr idx)
     {flow: stmt}
       !kind : if
@@ -29629,7 +29674,7 @@ pub {struct: FnLowerer}
               !pat : elem
               !iter : (ref (field sp projection))
               {body}
-                @elem_fty :: Option<Ty> : (match (ref elem) (arm PlaceElem::Field(_, t) (call t clone)) (arm PlaceElem::FieldByte(_, t) (call t clone)) (arm PlaceElem::FieldInline(_, _, t) (call t clone)) (arm _ None))
+                @elem_fty :: Option<Ty> : (match (ref elem) (arm PlaceElem::Field(_, t) (call t clone)) (arm PlaceElem::FieldByte(_, t) (call t clone)) (arm PlaceElem::FieldInline(_, _, t) (call t clone)) (arm PlaceElem::FieldArray(_, n, _, t) (fcall Some (fcall mir_array_type (deref n) t))) (arm _ None))
                 {flow: stmt}
                   !kind : iflet
                   !pat : Some(t)
@@ -31498,7 +31543,7 @@ pub {struct: FnLowerer}
           !pat : proj_elem_ref
           !iter : (ref (field ip projection))
           {body}
-            @proj_elem_fty :: Option<Ty> : (match (ref proj_elem_ref) (arm PlaceElem::Field(_, t) (call t clone)) (arm PlaceElem::FieldByte(_, t) (call t clone)) (arm PlaceElem::FieldInline(_, _, t) (call t clone)) (arm _ None))
+            @proj_elem_fty :: Option<Ty> : (match (ref proj_elem_ref) (arm PlaceElem::Field(_, t) (call t clone)) (arm PlaceElem::FieldByte(_, t) (call t clone)) (arm PlaceElem::FieldInline(_, _, t) (call t clone)) (arm PlaceElem::FieldArray(_, n, _, t) (fcall Some (fcall mir_array_type (deref n) t))) (arm _ None))
             {flow: stmt}
               !kind : iflet
               !pat : Some(ref_proj_ty)
@@ -36061,6 +36106,28 @@ pub {struct: FnLowerer}
     @ty :: &Ty :
   {/params}
   @ret :: usize :
+  {flow: array}
+    !kind : match
+    !scrut : ty
+    {arm}
+      !pat : Ty::Array(inner, count)
+      {body}
+        @stride (fcall mir_array_scalar_size (ref (deref (deref inner))))
+        {flow: stmt}
+          !kind : if
+          !cond : (gt stride 0)
+          {then}
+            !return : (mul (deref count) stride)
+          {/then}
+        {/flow: stmt}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      {body}
+      {/body}
+    {/arm}
+  {/flow: array}
   @name (fcall mir_inline_struct_name ctx ty)
   ~result (if (call name is_empty) (fcall mir_field_size ty) (fcall mir_struct_size ctx (ref name)))
 {/fn: mir_declared_size}
@@ -36070,6 +36137,28 @@ pub {struct: FnLowerer}
     @ty :: &Ty :
   {/params}
   @ret :: usize :
+  {flow: array}
+    !kind : match
+    !scrut : ty
+    {arm}
+      !pat : Ty::Array(inner, _)
+      {body}
+        @stride (fcall mir_array_scalar_size (ref (deref (deref inner))))
+        {flow: stmt}
+          !kind : if
+          !cond : (gt stride 0)
+          {then}
+            !return : stride
+          {/then}
+        {/flow: stmt}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      {body}
+      {/body}
+    {/arm}
+  {/flow: array}
   @name (fcall mir_inline_struct_name ctx ty)
   ~result (if (call name is_empty) (fcall mir_field_align ty) (fcall mir_struct_align ctx (ref name)))
 {/fn: mir_declared_align}
@@ -36080,6 +36169,28 @@ pub {struct: FnLowerer}
     @ty :: Ty :
   {/params}
   @ret :: PlaceElem :
+  {flow: array}
+    !kind : match
+    !scrut : (ref ty)
+    {arm}
+      !pat : Ty::Array(inner, count)
+      {body}
+        @stride (fcall mir_array_scalar_size (ref (deref (deref inner))))
+        {flow: stmt}
+          !kind : if
+          !cond : (gt stride 0)
+          {then}
+            !return : (fcall PlaceElem::FieldArray off (deref count) stride (call (deref (deref inner)) clone))
+          {/then}
+        {/flow: stmt}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      {body}
+      {/body}
+    {/arm}
+  {/flow: array}
   @name (fcall mir_inline_struct_name ctx (ref ty))
   {flow: stmt}
     !kind : if
@@ -36090,6 +36201,60 @@ pub {struct: FnLowerer}
   {/flow: stmt}
   ~result (fcall PlaceElem::FieldByte off (fcall Some ty))
 {/fn: mir_declared_projection}
+{fn: mir_array_scalar_size}
+  {params}
+    @ty :: &Ty :
+  {/params}
+  @ret :: usize :
+  {flow: result}
+    !kind : match
+    !scrut : ty
+    {arm}
+      !pat : Ty::Int(IntTy::I8)
+      ~body : 1
+    {/arm}
+    {arm}
+      !pat : Ty::UInt(UIntTy::U8)
+      ~body : 1
+    {/arm}
+    {arm}
+      !pat : Ty::Int(IntTy::I16)
+      ~body : 2
+    {/arm}
+    {arm}
+      !pat : Ty::UInt(UIntTy::U16)
+      ~body : 2
+    {/arm}
+    {arm}
+      !pat : Ty::Int(IntTy::I32)
+      ~body : 4
+    {/arm}
+    {arm}
+      !pat : Ty::UInt(UIntTy::U32)
+      ~body : 4
+    {/arm}
+    {arm}
+      !pat : Ty::Int(IntTy::I64) | Ty::Int(IntTy::Isize)
+      ~body : 8
+    {/arm}
+    {arm}
+      !pat : Ty::UInt(UIntTy::U64) | Ty::UInt(UIntTy::Usize)
+      ~body : 8
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : 0
+    {/arm}
+  {/flow: result}
+{/fn: mir_array_scalar_size}
+{fn: mir_array_type}
+  {params}
+    @count :: usize :
+    @elem :: &Ty :
+  {/params}
+  @ret :: Ty :
+  ~result (fcall Ty::Array (fcall Box::new (call elem clone)) count)
+{/fn: mir_array_type}
 {fn: mir_struct_compact}
   {params}
     @ctx :: &TypeContext :

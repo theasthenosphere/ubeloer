@@ -1,0 +1,20 @@
+#[repr(C)]
+struct A { x: u8, a: [i16; 3], y: u8 }
+#[repr(packed)]
+struct P { x: u8, a: [u32; 3], y: u8 }
+fn main() -> i32 {
+    let mut a = A { x: 11, a: [-1000, 2000, -3000], y: 22 };
+    if a.a[0] != -1000 || a.a[2] != -3000 || a.y != 22 { return 1; }
+    a.a[1] = -2345;
+    if a.x != 11 || a.a[1] != -2345 || a.y != 22 { return 2; }
+    let mut copy = a.a;
+    copy[0] = 55;
+    if a.a[0] != -1000 || copy[0] != 55 || copy[1] != -2345 { return 3; }
+    a.a = copy;
+    copy[1] = 123;
+    if a.a[0] != 55 || a.a[1] != -2345 || a.y != 22 { return 4; }
+    let mut p = P { x: 1, a: [100000, 3000000000, 4000000000], y: 2 };
+    p.a[0] = 2000000000;
+    if p.x != 1 || p.a[0] != 2000000000 || p.a[1] != 3000000000 || p.a[2] != 4000000000 || p.y != 2 { return 5; }
+    42
+}

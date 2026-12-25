@@ -3190,3 +3190,5 @@ reprscalar	42	types-traits	regression-twin		Declared scalar widths and packed ne
 externgroup	42	ffi	semantic		Conventional extern blocks expand multiple functions and statics in scope
 
 reprnested	42	types-traits	regression-twin		Nested declared structs embed by value and copy without aliasing
+
+reprscalararray	42	types-traits	regression-twin		Declared scalar arrays embed by value with indexed writes and copies

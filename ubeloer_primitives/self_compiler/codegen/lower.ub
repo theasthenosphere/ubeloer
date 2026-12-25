@@ -2630,6 +2630,110 @@ pub {struct: BytecodeLowerer}
     @end (call (field (field self bc_fn) instructions) len)
     !set (index (field (index (field (field self bc_fn) instructions) exit) operands) 1) : (cast end i64)
   {/fn: emit_inline_field_store}
+  {fn: inline_array_before}
+    {params}
+      @self :: refself :
+      @projection :: &Vec<PlaceElem> :
+      @pos :: usize :
+    {/params}
+    @ret :: Option<(usize, usize, Ty)> :
+    {flow: stmt}
+      !kind : if
+      !cond : (gt pos 0)
+      {then}
+        !return : (match (ref (index projection (sub pos 1))) (arm PlaceElem::FieldArray(_, n, s, t) (fcall Some (tuple (deref n) (deref s) (call t clone)))) (arm _ None))
+      {/then}
+    {/flow: stmt}
+    ~result None
+  {/fn: inline_array_before}
+  {fn: emit_inline_array_addr}
+    {params}
+      @self :: refmutself :
+      @dest :: usize :
+      @base :: usize :
+      @idx :: usize :
+      @count :: usize :
+      @stride :: usize :
+    {/params}
+    @limit (call self alloc_temp_reg)
+    @cond (call self alloc_temp_reg)
+    @step (call self alloc_temp_reg)
+    @delta (call self alloc_temp_reg)
+    !do : (call self emit (new Instruction opcode Opcode::Load operands (mac vec (cast limit i64) (cast count i64))))
+    !do : (call self emit (new Instruction opcode Opcode::Lt operands (mac vec (cast cond i64) (cast idx i64) (cast limit i64))))
+    @bad (call self emit (new Instruction opcode Opcode::Jz operands (mac vec (cast cond i64) 0)))
+    @good (call self emit (new Instruction opcode Opcode::Jmp operands (mac vec 0)))
+    @bad_at (call (field (field self bc_fn) instructions) len)
+    !set (index (field (index (field (field self bc_fn) instructions) bad) operands) 1) : (cast bad_at i64)
+    !do : (call self emit (new Instruction opcode Opcode::Panic operands (mac vec 0)))
+    @good_at (call (field (field self bc_fn) instructions) len)
+    !set (index (field (index (field (field self bc_fn) instructions) good) operands) 0) : (cast good_at i64)
+    !do : (call self emit (new Instruction opcode Opcode::Load operands (mac vec (cast step i64) (cast stride i64))))
+    !do : (call self emit (new Instruction opcode Opcode::Mul operands (mac vec (cast delta i64) (cast idx i64) (cast step i64))))
+    !do : (call self emit (new Instruction opcode Opcode::Add operands (mac vec (cast dest i64) (cast base i64) (cast delta i64))))
+  {/fn: emit_inline_array_addr}
+  // Transfer between a declared packed scalar array and the ordinary
+  // eight-byte-cell array representation used by local values.
+  {fn: emit_inline_array_transfer}
+    {params}
+      @self :: refmutself :
+      @value :: usize :
+      @base :: usize :
+      @off :: usize :
+      @count :: usize :
+      @stride :: usize :
+      @elem :: &Ty :
+      @loading :: bool :
+    {/params}
+    @inline_ptr (call self alloc_temp_reg)
+    @cell_ptr (call self alloc_temp_reg)
+    @counter (call self alloc_temp_reg)
+    @limit (call self alloc_temp_reg)
+    @step (call self alloc_temp_reg)
+    @eight (call self alloc_temp_reg)
+    @one (call self alloc_temp_reg)
+    @byte (call self alloc_temp_reg)
+    @cond (call self alloc_temp_reg)
+    @ety :: Option<Ty> : (fcall Some (call elem clone))
+    !do : (call self emit (new Instruction opcode Opcode::LeaField operands (mac vec (cast inline_ptr i64) (cast base i64) (cast off i64))))
+    {flow: init}
+      !kind : if
+      !cond : loading
+      {then}
+        !do : (call self emit (new Instruction opcode Opcode::Alloc operands (mac vec (cast value i64) (cast count i64))))
+        !do : (call self emit (new Instruction opcode Opcode::Mov operands (mac vec (cast cell_ptr i64) (cast value i64))))
+      {/then}
+      {else}
+        !do : (call self emit (new Instruction opcode Opcode::Mov operands (mac vec (cast cell_ptr i64) (cast value i64))))
+      {/else}
+    {/flow: init}
+    !do : (call self emit (new Instruction opcode Opcode::Load operands (mac vec (cast counter i64) 0)))
+    !do : (call self emit (new Instruction opcode Opcode::Load operands (mac vec (cast limit i64) (cast count i64))))
+    !do : (call self emit (new Instruction opcode Opcode::Load operands (mac vec (cast step i64) (cast stride i64))))
+    !do : (call self emit (new Instruction opcode Opcode::Load operands (mac vec (cast eight i64) 8)))
+    !do : (call self emit (new Instruction opcode Opcode::Load operands (mac vec (cast one i64) 1)))
+    @top (call (field (field self bc_fn) instructions) len)
+    !do : (call self emit (new Instruction opcode Opcode::Lt operands (mac vec (cast cond i64) (cast counter i64) (cast limit i64))))
+    @exit (call self emit (new Instruction opcode Opcode::Jz operands (mac vec (cast cond i64) 0)))
+    {flow: transfer}
+      !kind : if
+      !cond : loading
+      {then}
+        !do : (call self emit_declared_field_load byte inline_ptr 0 (ref ety))
+        !do : (call self emit (new Instruction opcode Opcode::Store operands (mac vec (cast cell_ptr i64) 0 (cast byte i64))))
+      {/then}
+      {else}
+        !do : (call self emit (new Instruction opcode Opcode::LoadMem operands (mac vec (cast byte i64) (cast cell_ptr i64) 0)))
+        !do : (call self emit_declared_field_store inline_ptr 0 byte (ref ety))
+      {/else}
+    {/flow: transfer}
+    !do : (call self emit (new Instruction opcode Opcode::Add operands (mac vec (cast inline_ptr i64) (cast inline_ptr i64) (cast step i64))))
+    !do : (call self emit (new Instruction opcode Opcode::Add operands (mac vec (cast cell_ptr i64) (cast cell_ptr i64) (cast eight i64))))
+    !do : (call self emit (new Instruction opcode Opcode::Add operands (mac vec (cast counter i64) (cast counter i64) (cast one i64))))
+    !do : (call self emit (new Instruction opcode Opcode::Jmp operands (mac vec (cast top i64))))
+    @end (call (field (field self bc_fn) instructions) len)
+    !set (index (field (index (field (field self bc_fn) instructions) exit) operands) 1) : (cast end i64)
+  {/fn: emit_inline_array_transfer}
   {fn: normalize_width}
     {params}
       @self :: refmutself :
@@ -3101,9 +3205,37 @@ pub {struct: BytecodeLowerer}
             ~body : (call self emit (new Instruction opcode Opcode::LeaField operands (mac vec (cast dest i64) (cast current_reg i64) (cast (deref off) i64))))
           {/arm}
           {arm}
+            !pat : PlaceElem::FieldArray(off, count, stride, elem)
+            {body}
+              {flow: array_load}
+                !kind : if
+                !cond : is_last
+                {then}
+                  !do : (call self emit_inline_array_transfer dest current_reg (deref off) (deref count) (deref stride) elem true)
+                {/then}
+                {else}
+                  !do : (call self emit (new Instruction opcode Opcode::LeaField operands (mac vec (cast dest i64) (cast current_reg i64) (cast (deref off) i64))))
+                {/else}
+              {/flow: array_load}
+            {/body}
+          {/arm}
+          {arm}
             !pat : PlaceElem::Index(idx_local, elem_size, trusted)
             {body}
               @idx_reg (call self value_reg_for_local (deref idx_local))
+              {flow: inline_index}
+                !kind : iflet
+                !pat : Some(info)
+                !scrut : (call self inline_array_before (ref (field place projection)) i)
+                {then}
+                  @addr (call self alloc_temp_reg)
+                  !do : (call self emit_inline_array_addr addr current_reg idx_reg (field info 0) (field info 1))
+                  @ety :: Option<Ty> : (fcall Some (field info 2))
+                  !do : (call self emit_declared_field_load dest addr 0 (ref ety))
+                  !set current_reg : dest
+                  !continue
+                {/then}
+              {/flow: inline_index}
               @ops :: Vec<i64> : (mac vec (cast dest i64) (cast current_reg i64) (cast idx_reg i64))
               {flow: stmt}
                 !kind : if
@@ -3293,9 +3425,23 @@ pub {struct: BytecodeLowerer}
             ~body : (call self emit (new Instruction opcode Opcode::LeaField operands (mac vec (cast dest i64) (cast current_reg i64) (cast (deref off) i64))))
           {/arm}
           {arm}
+            !pat : PlaceElem::FieldArray(off, _count, _stride, _elem)
+            ~body : (call self emit (new Instruction opcode Opcode::LeaField operands (mac vec (cast dest i64) (cast current_reg i64) (cast (deref off) i64))))
+          {/arm}
+          {arm}
             !pat : PlaceElem::Index(idx_local, elem_size, trusted)
             {body}
               @idx_reg (call self value_reg_for_local (deref idx_local))
+              {flow: inline_index}
+                !kind : iflet
+                !pat : Some(info)
+                !scrut : (call self inline_array_before (ref (field place projection)) i)
+                {then}
+                  !do : (call self emit_inline_array_addr dest current_reg idx_reg (field info 0) (field info 1))
+                  !set current_reg : dest
+                  !continue
+                {/then}
+              {/flow: inline_index}
               @ops :: Vec<i64> : (mac vec (cast dest i64) (cast current_reg i64) (cast idx_reg i64))
               {flow: stmt}
                 !kind : if
@@ -3396,6 +3542,13 @@ pub {struct: BytecodeLowerer}
             {/body}
           {/arm}
           {arm}
+            !pat : PlaceElem::FieldArray(off, count, stride, elem)
+            {body}
+              !do : (call self emit_inline_array_transfer src_reg base_reg (deref off) (deref count) (deref stride) elem false)
+              !return
+            {/body}
+          {/arm}
+          {arm}
             !pat : PlaceElem::Deref
             {body}
               {flow: stmt}
@@ -3439,6 +3592,27 @@ pub {struct: BytecodeLowerer}
             ~body : (call self emit_declared_field_load dest current_reg (deref off) (ref fty))
           {/arm}
           {arm}
+            !pat : PlaceElem::Index(idx_local, _elem_size, _trusted)
+            {body}
+              {flow: inline_index}
+                !kind : iflet
+                !pat : Some(info)
+                !scrut : (call self inline_array_before (ref (field place projection)) i)
+                {then}
+                  @idx_reg (call self value_reg_for_local (deref idx_local))
+                  !do : (call self emit_inline_array_addr dest current_reg idx_reg (field info 0) (field info 1))
+                  !set current_reg : dest
+                  !continue
+                {/then}
+              {/flow: inline_index}
+              !do : (call self emit (new Instruction opcode Opcode::Mov operands (mac vec (cast dest i64) (cast current_reg i64))))
+            {/body}
+          {/arm}
+          {arm}
+            !pat : PlaceElem::FieldArray(off, _count, _stride, _elem)
+            ~body : (call self emit (new Instruction opcode Opcode::LeaField operands (mac vec (cast dest i64) (cast current_reg i64) (cast (deref off) i64))))
+          {/arm}
+          {arm}
             !pat : PlaceElem::FieldInline(off, _size, _fty)
             ~body : (call self emit (new Instruction opcode Opcode::LeaField operands (mac vec (cast dest i64) (cast current_reg i64) (cast (deref off) i64))))
           {/arm}
@@ -3470,9 +3644,25 @@ pub {struct: BytecodeLowerer}
         ~body : (call self emit_inline_field_store current_reg (deref off) src_reg (deref size))
       {/arm}
       {arm}
+        !pat : PlaceElem::FieldArray(off, count, stride, elem)
+        ~body : (call self emit_inline_array_transfer src_reg current_reg (deref off) (deref count) (deref stride) elem false)
+      {/arm}
+      {arm}
         !pat : PlaceElem::Index(idx_local, elem_size, _trusted)
         {body}
           @idx_reg (call self value_reg_for_local (deref idx_local))
+          {flow: inline_index}
+            !kind : iflet
+            !pat : Some(info)
+            !scrut : (call self inline_array_before (ref (field place projection)) (sub proj_count 1))
+            {then}
+              @addr (call self alloc_temp_reg)
+              !do : (call self emit_inline_array_addr addr current_reg idx_reg (field info 0) (field info 1))
+              @ety :: Option<Ty> : (fcall Some (field info 2))
+              !do : (call self emit_declared_field_store addr 0 src_reg (ref ety))
+              !return
+            {/then}
+          {/flow: inline_index}
           {flow: result}
             !kind : if
             !cond : (eq (deref elem_size) 1)

@@ -126,3 +126,10 @@ oracle tests or OS smoke programs. The baseline records the existing API
 surface and does not certify that every existing function has a direct test.
 Update the baseline after adding tested APIs so future removals are caught.
 Update it deliberately when removing or renaming an API.
+
+### Declared scalar arrays
+
+`reprscalararray` covers direct scalar-array fields in `repr(C)` and
+`repr(packed)` structs, including indexed writes and value copies.
+Indexed writes through nested struct fields remain an open compiler
+correctness issue. The direct-field fixture does not cover that case.
