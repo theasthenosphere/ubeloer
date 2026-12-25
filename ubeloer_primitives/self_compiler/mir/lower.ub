@@ -1592,6 +1592,8 @@ pub {struct: FnLowerer}
   @mutborrow_locals :: Vec<LocalId> :
   @mutborrow_consumed :: Vec<LocalId> :
   @rebind_mode :: bool :
+  @moved_locals :: Vec<LocalId> :
+  @loop_scope_marks :: Vec<usize> :
 {/struct: FnLowerer}
 {impl: FnLowerer}
   pub {fn: new}
@@ -1599,7 +1601,7 @@ pub {struct: FnLowerer}
       @type_ctx :: TypeContext :
     {/params}
     @ret :: FnLowerer :
-    ~result (new FnLowerer body (new MirBody locals (fcall Vec::new) basic_blocks (fcall Vec::new) arg_count 0 return_local 0) current_block 0 type_ctx type_ctx loop_stack (fcall Vec::new) current_loop_label (fcall String::new) loop_result_stack (fcall Vec::new) name_to_local (fcall HashMap::new) local_names (fcall Vec::new) local_name_ids (fcall Vec::new) self_type_name (fcall String::new) as_bytes_locals (fcall Vec::new) scalar_get_float_locals (fcall Vec::new) inferred_vec_local_ids (fcall Vec::new) inferred_vec_elem_tys (fcall Vec::new) closure_queue (fcall Vec::new) current_fn_name (fcall String::new) slice_u8_locals (fcall Vec::new) slice_qword_locals (fcall Vec::new) slice_qword_local_lens (fcall Vec::new) bytepacked_vec_locals (fcall Vec::new) cap_var_locals (fcall Vec::new) cap_var_names (fcall Vec::new) cap_var_ncaps (fcall Vec::new) i128_lo_locals (fcall Vec::new) i128_hi_locals (fcall Vec::new) uninit_local_ids (fcall Vec::new) uninit_cleared_ids (fcall Vec::new) mutborrow_roots (fcall Vec::new) mutborrow_locals (fcall Vec::new) mutborrow_consumed (fcall Vec::new) rebind_mode false)
+    ~result (new FnLowerer body (new MirBody locals (fcall Vec::new) basic_blocks (fcall Vec::new) arg_count 0 return_local 0) current_block 0 type_ctx type_ctx loop_stack (fcall Vec::new) current_loop_label (fcall String::new) loop_result_stack (fcall Vec::new) name_to_local (fcall HashMap::new) local_names (fcall Vec::new) local_name_ids (fcall Vec::new) self_type_name (fcall String::new) as_bytes_locals (fcall Vec::new) scalar_get_float_locals (fcall Vec::new) inferred_vec_local_ids (fcall Vec::new) inferred_vec_elem_tys (fcall Vec::new) closure_queue (fcall Vec::new) current_fn_name (fcall String::new) slice_u8_locals (fcall Vec::new) slice_qword_locals (fcall Vec::new) slice_qword_local_lens (fcall Vec::new) bytepacked_vec_locals (fcall Vec::new) cap_var_locals (fcall Vec::new) cap_var_names (fcall Vec::new) cap_var_ncaps (fcall Vec::new) i128_lo_locals (fcall Vec::new) i128_hi_locals (fcall Vec::new) uninit_local_ids (fcall Vec::new) uninit_cleared_ids (fcall Vec::new) mutborrow_roots (fcall Vec::new) mutborrow_locals (fcall Vec::new) mutborrow_consumed (fcall Vec::new) rebind_mode false moved_locals (fcall Vec::new) loop_scope_marks (fcall Vec::new))
   {/fn: new}
   pub {fn: set_self_type_name}
     {params}
@@ -1700,10 +1702,18 @@ pub {struct: FnLowerer}
               {/then}
             {/flow: stmt}
             !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local 0 projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy rp))))
+            {flow: stmt}
+              !kind : if
+              !cond : (call (field rp projection) is_empty)
+              {then}
+                !do : (call self mark_local_moved (field rp local))
+              {/then}
+            {/flow: stmt}
           {/then}
         {/flow: result}
       {/then}
     {/flow: stmt}
+    !do : (call self scope_drop_to 0)
     !do : (call self set_terminator (field self current_block) Terminator::Return)
     @result (new MirBody locals (fcall Vec::new) basic_blocks (fcall Vec::new) arg_count (field (field self body) arg_count) return_local 0)
     !do : (fcall std::mem::swap_vec (refmut (field result locals)) (refmut (field (field self body) locals)))
@@ -7399,7 +7409,23 @@ pub {struct: FnLowerer}
               !scrut : __wrapped
               {arm}
                 !pat : Some(p)
-                ~body : (call arg_ops push (fcall Operand::Copy p))
+                {body}
+                  {flow: stmt}
+                    !kind : if
+                    !cond : (call (field p projection) is_empty)
+                    {then}
+                      @__p_ty (call self local_ty_at (field p local))
+                      {flow: stmt}
+                        !kind : if
+                        !cond : (call self ty_needs_drop (ref __p_ty) 0)
+                        {then}
+                          !do : (call self mark_local_moved (field p local))
+                        {/then}
+                      {/flow: stmt}
+                    {/then}
+                  {/flow: stmt}
+                  !do : (call arg_ops push (fcall Operand::Copy p))
+                {/body}
               {/arm}
               {arm}
                 !pat : None
@@ -22968,6 +22994,20 @@ pub {struct: FnLowerer}
       !scrut : tail
       {then}
         @__tail_place (call self lower_expr tail_expr)
+        {flow: stmt}
+          !kind : iflet
+          !pat : Some(refbind __tp)
+          !scrut : (ref __tail_place)
+          {then}
+            {flow: stmt}
+              !kind : if
+              !cond : (call (field __tp projection) is_empty)
+              {then}
+                !do : (call self mark_local_moved (field __tp local))
+              {/then}
+            {/flow: stmt}
+          {/then}
+        {/flow: stmt}
         !do : (call (field self type_ctx) pop_scope)
         !do : (call self scope_drop_to __scope_mark)
         !return : __tail_place
@@ -22979,11 +23019,296 @@ pub {struct: FnLowerer}
     !do : (call self scope_drop_to __scope_mark)
     ~result (fcall Some (new Place local tmp projection (fcall Vec::new)))
   {/fn: lower_block}
+  {fn: is_local_moved}
+    {params}
+      @self :: refself :
+      @lid :: LocalId :
+    {/params}
+    @ret :: bool :
+    @i :: usize : 0
+    @n :: usize : (call (field self moved_locals) len)
+    {flow: stmt}
+      !kind : while
+      !cond : (lt i n)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (eq (index (field self moved_locals) i) lid)
+          {then}
+            !return : true
+          {/then}
+        {/flow: stmt}
+        !set i : (add i 1)
+      {/body}
+    {/flow: stmt}
+    ~result false
+  {/fn: is_local_moved}
+  {fn: mark_local_moved}
+    {params}
+      @self :: refmutself :
+      @lid :: LocalId :
+    {/params}
+    {flow: stmt}
+      !kind : if
+      !cond : (not (call self is_local_moved lid))
+      {then}
+        !do : (call (field self moved_locals) push lid)
+      {/then}
+    {/flow: stmt}
+  {/fn: mark_local_moved}
+  {fn: clear_local_moved}
+    {params}
+      @self :: refmutself :
+      @lid :: LocalId :
+    {/params}
+    @i :: usize : 0
+    @n :: usize : (call (field self moved_locals) len)
+    {flow: stmt}
+      !kind : while
+      !cond : (lt i n)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (eq (index (field self moved_locals) i) lid)
+          {then}
+            !set (index (field self moved_locals) i) : 999999999
+          {/then}
+        {/flow: stmt}
+        !set i : (add i 1)
+      {/body}
+    {/flow: stmt}
+  {/fn: clear_local_moved}
+  {fn: ty_needs_drop_inner}
+    {params}
+      @self :: refself :
+      @ty :: &Ty :
+      @visited :: &mut Vec<String> :
+      @depth :: usize :
+    {/params}
+    @ret :: bool :
+    {flow: stmt}
+      !kind : if
+      !cond : (gt depth 16)
+      {then}
+        !return : false
+      {/then}
+    {/flow: stmt}
+    @rty (call (field self type_ctx) resolve ty)
+    {flow: stmt}
+      !kind : iflet
+      !pat : Ty::Path(tname, _)
+      !scrut : (ref rty)
+      {then}
+        @vi :: usize : 0
+        @vn :: usize : (call visited len)
+        {flow: stmt}
+          !kind : while
+          !cond : (lt vi vn)
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (fcall ti_str_eq (ref (index visited vi)) (call tname as_str))
+              {then}
+                !return : false
+              {/then}
+            {/flow: stmt}
+            !set vi : (add vi 1)
+          {/body}
+        {/flow: stmt}
+        !do : (call visited push (call tname clone))
+        {flow: stmt}
+          !kind : if
+          !cond : (call (field self type_ctx) has_drop_impl (call tname as_str))
+          {then}
+            !return : true
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : iflet
+          !pat : Some(flds)
+          !scrut : (call (field (field self type_ctx) struct_fields) get tname)
+          {then}
+            @fi :: usize : 0
+            {flow: stmt}
+              !kind : while
+              !cond : (lt fi (call flds len))
+              {body}
+                @(_ fty) (ref (index flds fi))
+                {flow: stmt}
+                  !kind : if
+                  !cond : (call self ty_needs_drop_inner fty visited (add depth 1))
+                  {then}
+                    !return : true
+                  {/then}
+                {/flow: stmt}
+                !set fi : (add fi 1)
+              {/body}
+            {/flow: stmt}
+          {/then}
+        {/flow: stmt}
+      {/then}
+    {/flow: stmt}
+    ~result false
+  {/fn: ty_needs_drop_inner}
+  {fn: ty_needs_drop}
+    {params}
+      @self :: refself :
+      @ty :: &Ty :
+      @depth :: usize :
+    {/params}
+    @ret :: bool :
+    {flow: stmt}
+      !kind : if
+      !cond : (not (call (field self type_ctx) has_any_drop_impl))
+      {then}
+        !return : false
+      {/then}
+    {/flow: stmt}
+    @visited :: Vec<String> : (fcall Vec::new)
+    ~result (call self ty_needs_drop_inner ty (refmut visited) depth)
+  {/fn: ty_needs_drop}
+  {fn: emit_drop_for_place}
+    {params}
+      @self :: refmutself :
+      @place :: Place :
+      @ty :: &Ty :
+      @depth :: usize :
+    {/params}
+    {flow: stmt}
+      !kind : if
+      !cond : (gt depth 16)
+      {then}
+        !return
+      {/then}
+    {/flow: stmt}
+    @rty (call (field self type_ctx) resolve ty)
+    {flow: stmt}
+      !kind : iflet
+      !pat : Ty::Path(tname, _)
+      !scrut : (ref rty)
+      {then}
+        {flow: stmt}
+          !kind : if
+          !cond : (call (field self type_ctx) has_drop_impl (call tname as_str))
+          {then}
+            @ref_ty (fcall Ty::Ref (new Region name (fcall String::from "'_")) (fcall Box::new (call rty clone)) Mutability::Mut)
+            @ref_tmp (call self new_temp ref_ty)
+            !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local ref_tmp projection (fcall Vec::new)) (fcall Rvalue::Ref (new Region name (fcall String::from "'_")) Mutability::Mut (call place clone))))
+            @drop_sym (fcall mir_join_qualified tname (ref (fcall String::from "drop")))
+            @drop_dest (call self new_temp Ty::Unit)
+            @drop_cont (call self new_block)
+            @drop_args :: Vec<Operand> : (fcall Vec::new)
+            !do : (call drop_args push (fcall Operand::Copy (new Place local ref_tmp projection (fcall Vec::new))))
+            !do : (call self set_terminator (field self current_block) (fcall Terminator::Call (fcall Operand::Constant (fcall Const::Unevaluated drop_sym)) drop_args (fcall Some (new Place local drop_dest projection (fcall Vec::new))) (fcall Some drop_cont)))
+            !set (field self current_block) : drop_cont
+          {/then}
+        {/flow: stmt}
+        @field_tys :: Vec<Ty> : (fcall Vec::new)
+        {flow: stmt}
+          !kind : iflet
+          !pat : Some(flds)
+          !scrut : (call (field (field self type_ctx) struct_fields) get tname)
+          {then}
+            @fi :: usize : 0
+            {flow: stmt}
+              !kind : while
+              !cond : (lt fi (call flds len))
+              {body}
+                @(_ fty) (ref (index flds fi))
+                !do : (call field_tys push (call fty clone))
+                !set fi : (add fi 1)
+              {/body}
+            {/flow: stmt}
+          {/then}
+        {/flow: stmt}
+        @fj :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt fj (call field_tys len))
+          {body}
+            @ft (ref (index field_tys fj))
+            {flow: stmt}
+              !kind : if
+              !cond : (call self ty_needs_drop ft (add depth 1))
+              {then}
+                @fproj :: Vec<PlaceElem> : (call (field place projection) clone)
+                !do : (call fproj push (fcall PlaceElem::Field fj (fcall Some (call ft clone))))
+                @fplace (new Place local (field place local) projection fproj)
+                !do : (call self emit_drop_for_place fplace ft (add depth 1))
+              {/then}
+            {/flow: stmt}
+            !set fj : (add fj 1)
+          {/body}
+        {/flow: stmt}
+      {/then}
+    {/flow: stmt}
+  {/fn: emit_drop_for_place}
+  {fn: emit_drops_down_to}
+    {params}
+      @self :: refmutself :
+      @mark :: usize :
+    {/params}
+    {flow: stmt}
+      !kind : if
+      !cond : (call (field self type_ctx) has_any_drop_impl)
+      {then}
+        @seen :: Vec<LocalId> : (fcall Vec::new)
+        @idx :: usize : (call (field self local_name_ids) len)
+        {flow: stmt}
+          !kind : while
+          !cond : (gt idx mark)
+          {body}
+            !set idx : (sub idx 1)
+            @lid :: LocalId : (index (field self local_name_ids) idx)
+            @already_seen :: bool : false
+            @si :: usize : 0
+            @slen :: usize : (call seen len)
+            {flow: stmt}
+              !kind : while
+              !cond : (lt si slen)
+              {body}
+                {flow: stmt}
+                  !kind : if
+                  !cond : (eq (index seen si) lid)
+                  {then}
+                    !set already_seen : true
+                  {/then}
+                {/flow: stmt}
+                !set si : (add si 1)
+              {/body}
+            {/flow: stmt}
+            {flow: stmt}
+              !kind : if
+              !cond : (and (ne lid 0) (not already_seen))
+              {then}
+                !do : (call seen push lid)
+                {flow: stmt}
+                  !kind : if
+                  !cond : (not (call self is_local_moved lid))
+                  {then}
+                    @lty (call self local_ty_at lid)
+                    {flow: stmt}
+                      !kind : if
+                      !cond : (call self ty_needs_drop (ref lty) 0)
+                      {then}
+                        !do : (call self emit_drop_for_place (new Place local lid projection (fcall Vec::new)) (ref lty) 0)
+                      {/then}
+                    {/flow: stmt}
+                  {/then}
+                {/flow: stmt}
+              {/then}
+            {/flow: stmt}
+          {/body}
+        {/flow: stmt}
+      {/then}
+    {/flow: stmt}
+  {/fn: emit_drops_down_to}
   {fn: scope_drop_to}
     {params}
       @self :: refmutself :
       @mark :: usize :
     {/params}
+    !do : (call self emit_drops_down_to mark)
     {flow: result}
       !kind : while
       !cond : (gt (call (field self local_names) len) mark)
@@ -31561,10 +31886,18 @@ pub {struct: FnLowerer}
               {/then}
             {/flow: stmt}
             !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local 0 projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy rp))))
+            {flow: stmt}
+              !kind : if
+              !cond : (call (field rp projection) is_empty)
+              {then}
+                !do : (call self mark_local_moved (field rp local))
+              {/then}
+            {/flow: stmt}
           {/then}
         {/flow: result}
       {/then}
     {/flow: stmt}
+    !do : (call self emit_drops_down_to 0)
     !do : (call self set_terminator (field self current_block) Terminator::Return)
     @dead (call self new_block)
     !set (field self current_block) : dead
@@ -33239,6 +33572,41 @@ pub {struct: FnLowerer}
       !kind : if
       !cond : (and lp_ok rp_ok)
       {then}
+        {flow: stmt}
+          !kind : if
+          !cond : (call (field lp_val projection) is_empty)
+          {then}
+            @__drop_lty (call self local_ty_at (field lp_val local))
+            {flow: stmt}
+              !kind : if
+              !cond : (call self ty_needs_drop (ref __drop_lty) 0)
+              {then}
+                {flow: stmt}
+                  !kind : if
+                  !cond : (not (call self is_local_moved (field lp_val local)))
+                  {then}
+                    !do : (call self emit_drop_for_place (call lp_val clone) (ref __drop_lty) 0)
+                  {/then}
+                {/flow: stmt}
+                !do : (call self clear_local_moved (field lp_val local))
+              {/then}
+            {/flow: stmt}
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : (call (field rp_val projection) is_empty)
+          {then}
+            @__drop_rty (call self local_ty_at (field rp_val local))
+            {flow: stmt}
+              !kind : if
+              !cond : (call self ty_needs_drop (ref __drop_rty) 0)
+              {then}
+                !do : (call self mark_local_moved (field rp_val local))
+              {/then}
+            {/flow: stmt}
+          {/then}
+        {/flow: stmt}
         !do : (call self push_stmt (field self current_block) (fcall Statement::Assign lp_val (fcall Rvalue::Use (fcall Operand::Copy rp_val))))
       {/then}
     {/flow: stmt}
@@ -35047,6 +35415,13 @@ pub {struct: FnLowerer}
             !scrut : init_place
             {then}
               !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local local_id projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy ip))))
+              {flow: stmt}
+                !kind : if
+                !cond : (and (ge __prop_src 0) (call self ty_needs_drop (ref bound_ty) 0))
+                {then}
+                  !do : (call self mark_local_moved (cast __prop_src usize))
+                {/then}
+              {/flow: stmt}
               {flow: stmt}
                 !kind : if
                 !cond : (ge __prop_src 0)

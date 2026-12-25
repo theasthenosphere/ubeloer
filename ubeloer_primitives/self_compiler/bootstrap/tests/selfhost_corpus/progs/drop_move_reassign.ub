@@ -1,0 +1,53 @@
+static mut LOG: i32 = 0;
+
+struct Guard {
+    code: i32,
+}
+
+impl Drop for Guard {
+    fn drop(&mut self) {
+        unsafe {
+            LOG = LOG * 10 + self.code;
+        }
+    }
+}
+
+fn consume(g: Guard) -> i32 {
+    g.code
+}
+
+fn make_guard_tail(c: i32) -> Guard {
+    let g = Guard { code: c };
+    g
+}
+
+fn make_guard_ret(c: i32) -> Guard {
+    let g = Guard { code: c };
+    return g;
+}
+
+fn main() -> i32 {
+    let g1 = make_guard_tail(3);
+    if unsafe { LOG } != 0 { return 1; }
+    let g2 = make_guard_ret(8);
+    if unsafe { LOG } != 0 { return 2; }
+
+    let c1 = consume(g1);
+    if c1 != 3 { return 3; }
+    if unsafe { LOG } != 3 { return 4; }
+    unsafe { LOG = 0; }
+
+    let c2 = consume(g2);
+    if c2 != 8 { return 5; }
+    if unsafe { LOG } != 8 { return 6; }
+    unsafe { LOG = 0; }
+
+    {
+        let mut x = Guard { code: 4 };
+        x = Guard { code: 5 };
+        if unsafe { LOG } != 4 { return 7; }
+    }
+    if unsafe { LOG } != 45 { return 8; }
+
+    42
+}
