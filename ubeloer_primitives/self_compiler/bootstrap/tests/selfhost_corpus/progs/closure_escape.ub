@@ -1,0 +1,84 @@
+// Escaping capturing closures: impl Fn / Box<dyn Fn>, move |..|, multi-capture,
+// f64 & &str captures, struct field & Vec storage, nested closures, and non-capturing interop.
+fn mk_affine(mult: i32, bias: i32) -> impl Fn(i32) -> i32 {
+    |x| x * mult + bias
+}
+
+fn mk_move_adder(base: i32) -> impl Fn(i32) -> i32 {
+    move |x| x + base
+}
+
+fn mk_float_scaler(k: f64) -> impl Fn(f64) -> f64 {
+    move |x| x * k + 0.5
+}
+
+fn mk_str_checker(needle: &str) -> Box<dyn Fn(&str) -> bool> {
+    Box::new(|s: &str| s == needle)
+}
+
+fn apply_impl(f: impl Fn(i32) -> i32, v: i32) -> i32 {
+    f(v)
+}
+
+fn apply_box(f: Box<dyn Fn(i32) -> i32>, v: i32) -> i32 {
+    f(v)
+}
+
+struct Handler {
+    tag: i32,
+    cb: Box<dyn Fn(i32) -> i32>,
+}
+
+fn mk_noncap() -> impl Fn(i32) -> i32 {
+    |x| x + 7
+}
+
+fn mk_nested(a: i32, b: i32) -> impl Fn(i32) -> i32 {
+    let inner = |y: i32| y + b;
+    move |x| inner(x) * a
+}
+
+fn main() -> i32 {
+    let f1 = mk_affine(2, 10);
+    let f2 = mk_affine(3, 1);
+    let mv = mk_move_adder(40);
+    let v1 = f1(5);
+    let v2 = f2(5);
+    let vm = mv(2);
+    println!("aff {} {} {}", v1, v2, vm);
+    if v1 != 20 || v2 != 16 || vm != 42 { return 1; }
+
+    let sf = mk_float_scaler(2.0);
+    let fv = sf(3.0);
+    if fv <= 6.4 || fv >= 6.6 { return 2; }
+
+    let chk = mk_str_checker("ok");
+    if !chk("ok") || chk("no") { return 3; }
+
+    let off = 100;
+    let hi = apply_impl(|z| z + off, 23);
+    let hb = apply_box(Box::new(|z| z * 2 + off), 11);
+    println!("ho {} {}", hi, hb);
+    if hi != 123 || hb != 122 { return 4; }
+
+    let h = Handler { tag: 9, cb: Box::new(|z| z + off) };
+    let cb_ref = h.cb;
+    if cb_ref(5) != 105 { return 5; }
+
+    let mut cbs: Vec<Box<dyn Fn(i32) -> i32>> = Vec::new();
+    cbs.push(Box::new(|z| z + 1));
+    cbs.push(Box::new(|z| z + off));
+    let c0 = cbs[0];
+    let c1 = cbs[1];
+    if c0(40) != 41 || c1(40) != 140 { return 6; }
+
+    let nc = mk_noncap();
+    if nc(35) != 42 { return 7; }
+
+    let nest = mk_nested(3, 4);
+    let nv = nest(10);
+    println!("nest {}", nv);
+    if nv != 42 { return 8; }
+
+    42
+}

@@ -1697,8 +1697,15 @@ pub {struct: FnLowerer}
               !kind : if
               !cond : (ge (call self cap_find_closure (field rp local)) 0)
               {then}
-                !do : (mac eprintln "ubeloer: error[E0308]: capturing closure cannot be returned or converted to fn pointer")
-                !do : (fcall exit_group 73)
+                @ret0_ty :: Ty : (call (field self type_ctx) resolve (ref (call self local_ty_at 0)))
+                {flow: stmt}
+                  !kind : if
+                  !cond : (match (ref ret0_ty) (arm Ty::Fn(_) true) (arm _ false))
+                  {then}
+                    !do : (mac eprintln "ubeloer: error[E0308]: capturing closure cannot be returned or converted to fn pointer")
+                    !do : (fcall exit_group 73)
+                  {/then}
+                {/flow: stmt}
               {/then}
             {/flow: stmt}
             !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local 0 projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy rp))))
@@ -2473,16 +2480,46 @@ pub {struct: FnLowerer}
     {/flow: stmt}
     @cid2 :: usize : (fcall next_closure_id)
     @cname2 :: String : (fcall closure_synth_name cid2)
+    @wrap_name :: String : (mac format "__closure_wrap_{}" cid2)
+    @cl_self_nm :: String : (call (field self self_type_name) clone)
+    @nc :: usize : (call caps len)
+    @cap_ast_tys :: Vec<ast::Type> : (fcall Vec::new)
     @syn_params :: Vec<ast::Param> : (fcall Vec::new)
     @ci2 :: usize : 0
-    @nc :: usize : (call caps len)
     {flow: stmt}
       !kind : while
       !cond : (lt ci2 nc)
       {body}
         @capnm :: String : (call (index caps ci2) clone)
+        @c_lid :: i64 : (call self lookup_local (call capnm as_str))
+        @c_raw :: Ty : (call (field self type_ctx) fresh_infer)
+        {flow: stmt}
+          !kind : if
+          !cond : (ge c_lid 0)
+          {then}
+            !set c_raw : (call self local_ty_at (cast c_lid usize))
+          {/then}
+        {/flow: stmt}
+        @c_res :: Ty : (call (field self type_ctx) resolve (ref c_raw))
+        {flow: stmt}
+          !kind : iflet
+          !pat : Ty::Infer(_)
+          !scrut : (ref c_res)
+          {then}
+            {flow: stmt}
+              !kind : iflet
+              !pat : Some(lt_cap)
+              !scrut : (call (field self type_ctx) lookup (call capnm as_str))
+              {then}
+                !set c_res : (call (field self type_ctx) resolve (ref lt_cap))
+              {/then}
+            {/flow: stmt}
+          {/then}
+        {/flow: stmt}
+        @c_ast :: ast::Type : (fcall cap_mir_ty_to_ast (ref c_res) (call cl_self_nm as_str))
+        !do : (call cap_ast_tys push (call c_ast clone))
         @cappat :: ast::Pattern : (fcall ast::Pattern::Ident (call capnm clone) false false None)
-        !do : (call syn_params push (new ast::Param name capnm pattern (fcall Some (fcall Box::new cappat)) ty None is_self false is_mut_self false is_ref_self false is_ref_mut_self false span None))
+        !do : (call syn_params push (new ast::Param name capnm pattern (fcall Some (fcall Box::new cappat)) ty (fcall Some (fcall Box::new c_ast)) is_self false is_mut_self false is_ref_self false is_ref_mut_self false span None))
         !set ci2 : (add ci2 1)
       {/body}
     {/flow: stmt}
@@ -2496,10 +2533,114 @@ pub {struct: FnLowerer}
         !set pi2 : (add pi2 1)
       {/body}
     {/flow: stmt}
-    @ret_box2 :: Option<Box<ast::Type>> : (match ret_ty (arm Some(t) (fcall Some (fcall Box::new (call t clone)))) (arm None None))
-    @synth2 :: ast::ItemFn : (new ast::ItemFn name (call cname2 clone) generics (new ast::Generic type_params (fcall Vec::new) lifetime_params (fcall Vec::new) const_params (fcall Vec::new) where_predicates (fcall Vec::new) span None) params syn_params ret_type ret_box2 body (fcall Some (fcall Box::new (call body clone))) vis (new ast::Visibility is_pub false span None) is_async false span None)
+    @inferred_cl :: Ty : (fcall infer_closure (ref syn_params) ret_ty body (refmut (field self type_ctx)))
+    @inferred_out :: Option<Ty> : None
+    {flow: stmt}
+      !kind : iflet
+      !pat : Ty::Fn(isig)
+      !scrut : (ref inferred_cl)
+      {then}
+        @pi3 :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt pi3 np2)
+          {body}
+            @sidx :: usize : (add nc pi3)
+            {flow: stmt}
+              !kind : if
+              !cond : (and (call (field (index syn_params sidx) ty) is_none) (lt sidx (call (field isig inputs) len)))
+              {then}
+                @pty_res :: Ty : (call (field self type_ctx) resolve (ref (index (field isig inputs) sidx)))
+                {flow: stmt}
+                  !kind : if
+                  !cond : (match (ref pty_res) (arm Ty::Infer(_) false) (arm Ty::Error false) (arm _ true))
+                  {then}
+                    !set (field (index syn_params sidx) ty) : (fcall Some (fcall Box::new (fcall cap_mir_ty_to_ast (ref pty_res) (call cl_self_nm as_str))))
+                  {/then}
+                {/flow: stmt}
+              {/then}
+            {/flow: stmt}
+            !set pi3 : (add pi3 1)
+          {/body}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : iflet
+          !pat : Some(iout)
+          !scrut : (ref (field isig output))
+          {then}
+            @out_res :: Ty : (call (field self type_ctx) resolve (ref (deref (deref iout))))
+            {flow: stmt}
+              !kind : if
+              !cond : (match (ref out_res) (arm Ty::Infer(_) false) (arm Ty::Error false) (arm _ true))
+              {then}
+                !set inferred_out : (fcall Some out_res)
+              {/then}
+            {/flow: stmt}
+          {/then}
+        {/flow: stmt}
+      {/then}
+    {/flow: stmt}
+    @ret_box2 :: Option<Box<ast::Type>> : (match ret_ty (arm Some(t) (fcall Some (fcall Box::new (call t clone)))) (arm None (match (ref inferred_out) (arm Some(ot) (fcall Some (fcall Box::new (fcall cap_mir_ty_to_ast ot (call cl_self_nm as_str))))) (arm None None))))
+    @wrap_ret_box :: Option<Box<ast::Type>> : (call ret_box2 clone)
+    @synth2 :: ast::ItemFn : (new ast::ItemFn name (call cname2 clone) generics (new ast::Generic type_params (fcall Vec::new) lifetime_params (fcall Vec::new) const_params (fcall Vec::new) where_predicates (fcall Vec::new) span None) params (call syn_params clone) ret_type ret_box2 body (fcall Some (fcall Box::new (call body clone))) vis (new ast::Visibility is_pub false span None) is_async false span None)
     !do : (call (field self closure_queue) push synth2)
+    @env_tuple_elems :: Vec<ast::Type> : (fcall Vec::new)
+    !do : (call env_tuple_elems push (fcall ast::Type::Path (fcall cap_make_ast_path "usize" (fcall Vec::new))))
+    !do : (call env_tuple_elems push (fcall ast::Type::Path (fcall cap_make_ast_path "usize" (fcall Vec::new))))
+    !do : (call env_tuple_elems push (fcall ast::Type::Path (fcall cap_make_ast_path "usize" (fcall Vec::new))))
+    @ei0 :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt ei0 nc)
+      {body}
+        !do : (call env_tuple_elems push (call (index cap_ast_tys ei0) clone))
+        !set ei0 : (add ei0 1)
+      {/body}
+    {/flow: stmt}
+    @env_ty :: ast::Type : (fcall ast::Type::Tuple env_tuple_elems)
+    @wrap_params :: Vec<ast::Param> : (fcall Vec::new)
+    @env_pat :: ast::Pattern : (fcall ast::Pattern::Ident (fcall String::from "__env") false false None)
+    !do : (call wrap_params push (new ast::Param name (fcall String::from "__env") pattern (fcall Some (fcall Box::new env_pat)) ty (fcall Some (fcall Box::new env_ty)) is_self false is_mut_self false is_ref_self false is_ref_mut_self false span None))
+    @wi :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt wi np2)
+      {body}
+        @wp_nm :: String : (mac format "__wp_{}" wi)
+        @wp_pat :: ast::Pattern : (fcall ast::Pattern::Ident (call wp_nm clone) false false None)
+        @wp_ty :: Option<Box<ast::Type>> : (call (field (index syn_params (add nc wi)) ty) clone)
+        !do : (call wrap_params push (new ast::Param name wp_nm pattern (fcall Some (fcall Box::new wp_pat)) ty wp_ty is_self false is_mut_self false is_ref_self false is_ref_mut_self false span None))
+        !set wi : (add wi 1)
+      {/body}
+    {/flow: stmt}
+    @wrap_call_args :: Vec<ast::Expr> : (fcall Vec::new)
+    @ci4 :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt ci4 nc)
+      {body}
+        @fidx_str :: String : (mac format "{}" (add ci4 3))
+        !do : (call wrap_call_args push (fcall ast::Expr::Field (fcall Box::new (fcall mk_path_expr "__env")) fidx_str))
+        !set ci4 : (add ci4 1)
+      {/body}
+    {/flow: stmt}
+    @wi2 :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt wi2 np2)
+      {body}
+        @wp_arg_nm :: String : (mac format "__wp_{}" wi2)
+        !do : (call wrap_call_args push (fcall mk_path_expr (call wp_arg_nm as_str)))
+        !set wi2 : (add wi2 1)
+      {/body}
+    {/flow: stmt}
+    @wrap_body_expr :: ast::Expr : (fcall ast::Expr::Call (fcall Box::new (fcall mk_path_expr (call cname2 as_str))) wrap_call_args)
+    @wrap_fn :: ast::ItemFn : (new ast::ItemFn name (call wrap_name clone) generics (new ast::Generic type_params (fcall Vec::new) lifetime_params (fcall Vec::new) const_params (fcall Vec::new) where_predicates (fcall Vec::new) span None) params wrap_params ret_type wrap_ret_box body (fcall Some (fcall Box::new wrap_body_expr)) vis (new ast::Visibility is_pub false span None) is_async false span None)
+    !do : (call (field self closure_queue) push wrap_fn)
     @env_ops :: Vec<Operand> : (fcall Vec::new)
+    !do : (call env_ops push (fcall Operand::Constant (fcall Const::Scalar 6143547311083696177 (fcall Ty::UInt UIntTy::U64))))
+    !do : (call env_ops push (fcall Operand::Constant (fcall Const::Scalar 6143547311083696178 (fcall Ty::UInt UIntTy::U64))))
+    !do : (call env_ops push (fcall Operand::Constant (fcall Const::Unevaluated wrap_name)))
     @ei2 :: usize : 0
     {flow: stmt}
       !kind : while
@@ -2536,7 +2677,7 @@ pub {struct: FnLowerer}
       !cond : (lt k ncap)
       {body}
         @proj :: Vec<PlaceElem> : (fcall Vec::new)
-        !do : (call proj push (fcall PlaceElem::Field k None))
+        !do : (call proj push (fcall PlaceElem::Field (add k 3) None))
         !do : (call call_ops push (fcall Operand::Copy (new Place local f_local projection proj)))
         !set k : (add k 1)
       {/body}
@@ -7394,9 +7535,37 @@ pub {struct: FnLowerer}
       !cond : (lt __sai (call args len))
       {body}
         @__capci :: i64 : (call self cap_arg_is_capturing (ref (index args __sai)))
+        @__cap_fn_reject :: bool : false
         {flow: stmt}
           !kind : if
           !cond : (ge __capci 0)
+          {then}
+            {flow: stmt}
+              !kind : iflet
+              !pat : Some(__cfentry)
+              !scrut : (call (field (field self type_ctx) fn_registry) get (ref callee_name))
+              {then}
+                {flow: stmt}
+                  !kind : if
+                  !cond : (lt __sai (call (field __cfentry 0) len))
+                  {then}
+                    @__cpty :: Ty : (call (field self type_ctx) resolve (ref (index (field __cfentry 0) __sai)))
+                    {flow: stmt}
+                      !kind : if
+                      !cond : (match (ref __cpty) (arm Ty::Fn(_) true) (arm _ false))
+                      {then}
+                        !set __cap_fn_reject : true
+                      {/then}
+                    {/flow: stmt}
+                  {/then}
+                {/flow: stmt}
+              {/then}
+            {/flow: stmt}
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : __cap_fn_reject
           {then}
             !do : (mac eprintln "ubeloer: error[E0308]: capturing closure cannot be returned or converted to fn pointer")
             !do : (fcall exit_group 73)
@@ -31923,8 +32092,15 @@ pub {struct: FnLowerer}
               !kind : if
               !cond : (ge (call self cap_find_closure (field rp local)) 0)
               {then}
-                !do : (mac eprintln "ubeloer: error[E0308]: capturing closure cannot be returned or converted to fn pointer")
-                !do : (fcall exit_group 73)
+                @ret0_ty :: Ty : (call (field self type_ctx) resolve (ref (call self local_ty_at 0)))
+                {flow: stmt}
+                  !kind : if
+                  !cond : (match (ref ret0_ty) (arm Ty::Fn(_) true) (arm _ false))
+                  {then}
+                    !do : (mac eprintln "ubeloer: error[E0308]: capturing closure cannot be returned or converted to fn pointer")
+                    !do : (fcall exit_group 73)
+                  {/then}
+                {/flow: stmt}
               {/then}
             {/flow: stmt}
             !do : (call self push_stmt (field self current_block) (fcall Statement::Assign (new Place local 0 projection (fcall Vec::new)) (fcall Rvalue::Use (fcall Operand::Copy rp))))
@@ -36547,6 +36723,153 @@ pub {struct: FnLowerer}
     {/flow: result}
   {/fn: lower_pattern_binding}
 {/impl: FnLowerer}
+{fn: cap_make_ast_path}
+  {params}
+    @name :: &str :
+    @gargs :: Vec<ast::Type> :
+  {/params}
+  @ret :: ast::Path :
+  @seg (new ast::PathSegment ident (fcall String::from name) generic_args gargs span None)
+  ~result (new ast::Path segments (mac vec seg) is_global false span None)
+{/fn: cap_make_ast_path}
+{fn: cap_mir_ty_to_ast}
+  {params}
+    @ty :: &Ty :
+    @self_nm :: &str :
+  {/params}
+  @ret :: ast::Type :
+  {flow: result}
+    !kind : match
+    !scrut : ty
+    {arm}
+      !pat : Ty::Int(it)
+      {body}
+        @nm :: &str : (match (deref it) (arm IntTy::I8 "i8") (arm IntTy::I16 "i16") (arm IntTy::I32 "i32") (arm IntTy::I64 "i64") (arm IntTy::I128 "i128") (arm IntTy::Isize "isize"))
+        ~result (fcall ast::Type::Path (fcall cap_make_ast_path nm (fcall Vec::new)))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Ty::UInt(ut)
+      {body}
+        @nm :: &str : (match (deref ut) (arm UIntTy::U8 "u8") (arm UIntTy::U16 "u16") (arm UIntTy::U32 "u32") (arm UIntTy::U64 "u64") (arm UIntTy::U128 "u128") (arm UIntTy::Usize "usize"))
+        ~result (fcall ast::Type::Path (fcall cap_make_ast_path nm (fcall Vec::new)))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Ty::Float(ft)
+      {body}
+        @nm :: &str : (match (deref ft) (arm FloatTy::F32 "f32") (arm FloatTy::F64 "f64"))
+        ~result (fcall ast::Type::Path (fcall cap_make_ast_path nm (fcall Vec::new)))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Ty::Bool
+      ~body : (fcall ast::Type::Path (fcall cap_make_ast_path "bool" (fcall Vec::new)))
+    {/arm}
+    {arm}
+      !pat : Ty::Char
+      ~body : (fcall ast::Type::Path (fcall cap_make_ast_path "char" (fcall Vec::new)))
+    {/arm}
+    {arm}
+      !pat : Ty::Str
+      ~body : (fcall ast::Type::Path (fcall cap_make_ast_path "str" (fcall Vec::new)))
+    {/arm}
+    {arm}
+      !pat : Ty::Unit
+      ~body : (fcall ast::Type::Tuple (fcall Vec::new))
+    {/arm}
+    {arm}
+      !pat : Ty::Never
+      ~body : ast::Type::Never
+    {/arm}
+    {arm}
+      !pat : Ty::Ref(_, inner, m)
+      ~body : (fcall ast::Type::Ref (fcall Box::new (fcall cap_mir_ty_to_ast (ref (deref (deref inner))) self_nm)) (match (deref m) (arm Mutability::Mut true) (arm _ false)) None)
+    {/arm}
+    {arm}
+      !pat : Ty::RawPtr(inner, m)
+      ~body : (fcall ast::Type::RawPtr (fcall Box::new (fcall cap_mir_ty_to_ast (ref (deref (deref inner))) self_nm)) (match (deref m) (arm Mutability::Mut true) (arm _ false)))
+    {/arm}
+    {arm}
+      !pat : Ty::Slice(inner)
+      ~body : (fcall ast::Type::Slice (fcall Box::new (fcall cap_mir_ty_to_ast (ref (deref (deref inner))) self_nm)))
+    {/arm}
+    {arm}
+      !pat : Ty::Array(inner, n)
+      ~body : (fcall ast::Type::Array (fcall Box::new (fcall cap_mir_ty_to_ast (ref (deref (deref inner))) self_nm)) (fcall Box::new (fcall ast::Expr::Lit (fcall ast::LitKind::Int (cast (deref n) i128) (fcall String::new)))))
+    {/arm}
+    {arm}
+      !pat : Ty::Tuple(elems)
+      {body}
+        @ae :: Vec<ast::Type> : (fcall Vec::new)
+        @ti :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt ti (call elems len))
+          {body}
+            !do : (call ae push (fcall cap_mir_ty_to_ast (ref (index elems ti)) self_nm))
+            !set ti : (add ti 1)
+          {/body}
+        {/flow: stmt}
+        ~result (fcall ast::Type::Tuple ae)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Ty::Fn(sig)
+      {body}
+        @ap :: Vec<ast::Type> : (fcall Vec::new)
+        @fi :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt fi (call (field sig inputs) len))
+          {body}
+            !do : (call ap push (fcall cap_mir_ty_to_ast (ref (index (field sig inputs) fi)) self_nm))
+            !set fi : (add fi 1)
+          {/body}
+        {/flow: stmt}
+        @ar :: Option<Box<ast::Type>> : (match (ref (field sig output)) (arm Some(o) (fcall Some (fcall Box::new (fcall cap_mir_ty_to_ast (ref (deref (deref o))) self_nm)))) (arm None None))
+        ~result (fcall ast::Type::Fn ap ar)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : Ty::Path(pnm, gargs)
+      {body}
+        @ga :: Vec<ast::Type> : (fcall Vec::new)
+        @gi :: usize : 0
+        {flow: stmt}
+          !kind : while
+          !cond : (lt gi (call (field gargs args) len))
+          {body}
+            !do : (call ga push (fcall cap_mir_ty_to_ast (ref (index (field gargs args) gi)) self_nm))
+            !set gi : (add gi 1)
+          {/body}
+        {/flow: stmt}
+        @eff_pnm :: &str : (call pnm as_str)
+        {flow: stmt}
+          !kind : if
+          !cond : (and (fcall str_eq_ub eff_pnm "Self") (not (call self_nm is_empty)))
+          {then}
+            !set eff_pnm : self_nm
+          {/then}
+        {/flow: stmt}
+        {flow: result}
+          !kind : if
+          !cond : (fcall str_eq_ub eff_pnm "Fn")
+          {then}
+            ~result (fcall ast::Type::TraitObj (fcall cap_make_ast_path eff_pnm ga))
+          {/then}
+          {else}
+            ~result (fcall ast::Type::Path (fcall cap_make_ast_path eff_pnm ga))
+          {/else}
+        {/flow: result}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      ~body : ast::Type::Infer
+    {/arm}
+  {/flow: result}
+{/fn: cap_mir_ty_to_ast}
 {fn: mir_ty_is_ref}
   {params}
     @ty :: &Ty :

@@ -3206,3 +3206,4 @@ drop_scope_lifo	42	types-traits	semantic		Drop glue runs in LIFO scope order, on
 drop_move_reassign	42	types-traits	boundary		Drop glue skips moved-out return/call values and drops old value on reassignment
 async_sync_await	42	control-flow	regression-twin	Y	Sync .await in main/impl/mod/compound exprs lowers cleanly and preserves lazy execution order
 async_loop_branch	42	control-flow	regression-twin	Y	Async state-machine control flow (while/loop/for/break/continue/if-return/match/chained await) and Poll::Ready println
+closure_escape	42	closures	regression-twin	Y	Escaping capturing closures via impl Fn / Box<dyn Fn>, move |..|, multi-capture, f64/&str/struct/Vec/nested closures

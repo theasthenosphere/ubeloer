@@ -18692,6 +18692,15 @@ pub {fn: crate_to_elf_executable}
   @final_text :: Vec<u8> : (fcall Vec::new)
   !do : (call final_text extend_from_slice (ref start_stub))
   !do : (call final_text extend_from_slice (ref patched_text_data))
+  @nop_tail :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt nop_tail 16)
+    {body}
+      !do : (call final_text push NOP_BYTE)
+      !set nop_tail : (add nop_tail 1)
+    {/body}
+  {/flow: stmt}
   @rodata_data :: Vec<u8> : (fcall Vec::new)
   {flow: stmt}
     !kind : for

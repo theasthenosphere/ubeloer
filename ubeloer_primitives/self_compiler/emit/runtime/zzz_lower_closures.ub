@@ -27,9 +27,69 @@
   !set __UB_CLOSURE_ID : (add cid 1)
   ~result cid
 {/fn: next_closure_id}
-{fn: cl_walk_expr}
+{fn: cl_collect_pat_idents}
+  {params}
+    @pat :: &ast::Pattern :
+    @out :: &mut Vec<String> :
+  {/params}
+  {flow: stmt}
+    !kind : match
+    !scrut : pat
+    {arm}
+      !pat : ast::Pattern::Ident(id_s, _m, _r, _sub)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (and (not (call id_s is_empty)) (not (fcall cap_vec_contains out (call id_s as_str))))
+          {then}
+            !do : (call out push (call id_s clone))
+          {/then}
+        {/flow: stmt}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Pattern::Tuple(pats)
+      {body}
+        {flow: stmt}
+          !kind : for
+          !pat : sp
+          !iter : pats
+          {body}
+            !do : (fcall cl_collect_pat_idents sp out)
+          {/body}
+        {/flow: stmt}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Pattern::TupleStruct(_p, pats)
+      {body}
+        {flow: stmt}
+          !kind : for
+          !pat : sp
+          !iter : pats
+          {body}
+            !do : (fcall cl_collect_pat_idents sp out)
+          {/body}
+        {/flow: stmt}
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Pattern::Ref(inner, _m)
+      {body}
+        !do : (fcall cl_collect_pat_idents inner out)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : _
+      {body}
+      {/body}
+    {/arm}
+  {/flow: stmt}
+{/fn: cl_collect_pat_idents}
+{fn: cl_walk_expr_scoped}
   {params}
     @expr :: &ast::Expr :
+    @bound :: &Vec<String> :
     @free :: &mut Vec<String> :
   {/params}
   @ret :: bool :
@@ -41,13 +101,24 @@
       ~body : true
     {/arm}
     {arm}
+      !pat : ast::Expr::Continue(_)
+      ~body : true
+    {/arm}
+    {arm}
       !pat : ast::Expr::Path(path)
       {body}
         {flow: stmt}
           !kind : if
           !cond : (eq (call (field path segments) len) 1)
           {then}
-            !do : (call free push (call (field (index (field path segments) 0) ident) clone))
+            @nm :: &str : (call (field (index (field path segments) 0) ident) as_str)
+            {flow: stmt}
+              !kind : if
+              !cond : (not (fcall cap_vec_contains bound nm))
+              {then}
+                !do : (call free push (fcall String::from nm))
+              {/then}
+            {/flow: stmt}
           {/then}
         {/flow: stmt}
         ~result true
@@ -55,25 +126,350 @@
     {/arm}
     {arm}
       !pat : ast::Expr::Binary(_op, l, r)
-      ~body : (and (fcall cl_walk_expr l free) (fcall cl_walk_expr r free))
+      ~body : (and (fcall cl_walk_expr_scoped l bound free) (fcall cl_walk_expr_scoped r bound free))
     {/arm}
     {arm}
       !pat : ast::Expr::Unary(_op, e)
-      ~body : (fcall cl_walk_expr e free)
+      ~body : (fcall cl_walk_expr_scoped e bound free)
     {/arm}
     {arm}
       !pat : ast::Expr::Deref(e)
-      ~body : (fcall cl_walk_expr e free)
+      ~body : (fcall cl_walk_expr_scoped e bound free)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Ref(e, _m)
+      ~body : (fcall cl_walk_expr_scoped e bound free)
     {/arm}
     {arm}
       !pat : ast::Expr::Paren(e)
-      ~body : (fcall cl_walk_expr e free)
+      ~body : (fcall cl_walk_expr_scoped e bound free)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::As(e, _ty)
+      ~body : (fcall cl_walk_expr_scoped e bound free)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Try(e)
+      ~body : (fcall cl_walk_expr_scoped e bound free)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Field(e, _fnm)
+      ~body : (fcall cl_walk_expr_scoped e bound free)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Index(b, ix)
+      ~body : (and (fcall cl_walk_expr_scoped b bound free) (fcall cl_walk_expr_scoped ix bound free))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Repeat(elem, cnt)
+      ~body : (and (fcall cl_walk_expr_scoped elem bound free) (fcall cl_walk_expr_scoped cnt bound free))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Assign(lhs, rhs)
+      ~body : (and (fcall cl_walk_expr_scoped lhs bound free) (fcall cl_walk_expr_scoped rhs bound free))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::AssignOp(_op, lhs, rhs)
+      ~body : (and (fcall cl_walk_expr_scoped lhs bound free) (fcall cl_walk_expr_scoped rhs bound free))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::While(c, b, _lbl)
+      ~body : (and (fcall cl_walk_expr_scoped c bound free) (fcall cl_walk_expr_scoped b bound free))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Loop(b, _lbl)
+      ~body : (fcall cl_walk_expr_scoped b bound free)
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Return(vopt)
+      ~body : (match vopt (arm Some(ve) (fcall cl_walk_expr_scoped ve bound free)) (arm None true))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Break(vopt, _lbl)
+      ~body : (match vopt (arm Some(ve) (fcall cl_walk_expr_scoped ve bound free)) (arm None true))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Range(sopt, eopt, _inc)
+      ~body : (and (match sopt (arm Some(se) (fcall cl_walk_expr_scoped se bound free)) (arm None true)) (match eopt (arm Some(ee) (fcall cl_walk_expr_scoped ee bound free)) (arm None true)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Call(f, args)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (not (fcall cl_walk_expr_scoped f bound free))
+          {then}
+            !return : false
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : for
+          !pat : a
+          !iter : args
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (not (fcall cl_walk_expr_scoped a bound free))
+              {then}
+                !return : false
+              {/then}
+            {/flow: stmt}
+          {/body}
+        {/flow: stmt}
+        ~result true
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::MethodCall(recv, _m, args)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (not (fcall cl_walk_expr_scoped recv bound free))
+          {then}
+            !return : false
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : for
+          !pat : a
+          !iter : args
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (not (fcall cl_walk_expr_scoped a bound free))
+              {then}
+                !return : false
+              {/then}
+            {/flow: stmt}
+          {/body}
+        {/flow: stmt}
+        ~result true
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Tuple(elems)
+      {body}
+        {flow: stmt}
+          !kind : for
+          !pat : el
+          !iter : elems
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (not (fcall cl_walk_expr_scoped el bound free))
+              {then}
+                !return : false
+              {/then}
+            {/flow: stmt}
+          {/body}
+        {/flow: stmt}
+        ~result true
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Array(elems)
+      {body}
+        {flow: stmt}
+          !kind : for
+          !pat : el
+          !iter : elems
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (not (fcall cl_walk_expr_scoped el bound free))
+              {then}
+                !return : false
+              {/then}
+            {/flow: stmt}
+          {/body}
+        {/flow: stmt}
+        ~result true
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Struct(_p, flds, base)
+      {body}
+        {flow: stmt}
+          !kind : for
+          !pat : fe
+          !iter : flds
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (not (fcall cl_walk_expr_scoped (ref (field fe value)) bound free))
+              {then}
+                !return : false
+              {/then}
+            {/flow: stmt}
+          {/body}
+        {/flow: stmt}
+        ~result (match base (arm Some(be) (fcall cl_walk_expr_scoped be bound free)) (arm None true))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::If(c, t, e_opt)
+      ~body : (and (and (fcall cl_walk_expr_scoped c bound free) (fcall cl_walk_expr_scoped t bound free)) (match e_opt (arm Some(ee) (fcall cl_walk_expr_scoped ee bound free)) (arm None true)))
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Block(stmts, tail_opt)
+      {body}
+        @cur_bound :: Vec<String> : (call bound clone)
+        {flow: stmt}
+          !kind : for
+          !pat : st
+          !iter : stmts
+          {body}
+            {flow: stmt}
+              !kind : match
+              !scrut : st
+              {arm}
+                !pat : ast::Stmt::Let(pat, _ty, init_opt)
+                {body}
+                  {flow: stmt}
+                    !kind : iflet
+                    !pat : Some(ie)
+                    !scrut : init_opt
+                    {then}
+                      {flow: stmt}
+                        !kind : if
+                        !cond : (not (fcall cl_walk_expr_scoped ie (ref cur_bound) free))
+                        {then}
+                          !return : false
+                        {/then}
+                      {/flow: stmt}
+                    {/then}
+                  {/flow: stmt}
+                  !do : (fcall cl_collect_pat_idents pat (refmut cur_bound))
+                {/body}
+              {/arm}
+              {arm}
+                !pat : ast::Stmt::Semi(e)
+                {body}
+                  {flow: stmt}
+                    !kind : if
+                    !cond : (not (fcall cl_walk_expr_scoped e (ref cur_bound) free))
+                    {then}
+                      !return : false
+                    {/then}
+                  {/flow: stmt}
+                {/body}
+              {/arm}
+              {arm}
+                !pat : ast::Stmt::Expr(e)
+                {body}
+                  {flow: stmt}
+                    !kind : if
+                    !cond : (not (fcall cl_walk_expr_scoped e (ref cur_bound) free))
+                    {then}
+                      !return : false
+                    {/then}
+                  {/flow: stmt}
+                {/body}
+              {/arm}
+              {arm}
+                !pat : _
+                {body}
+                {/body}
+              {/arm}
+            {/flow: stmt}
+          {/body}
+        {/flow: stmt}
+        ~result (match tail_opt (arm Some(te) (fcall cl_walk_expr_scoped te (ref cur_bound) free)) (arm None true))
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::For(pat, it_e, body, _lbl)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (not (fcall cl_walk_expr_scoped it_e bound free))
+          {then}
+            !return : false
+          {/then}
+        {/flow: stmt}
+        @fb :: Vec<String> : (call bound clone)
+        !do : (fcall cl_collect_pat_idents pat (refmut fb))
+        ~result (fcall cl_walk_expr_scoped body (ref fb) free)
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Match(sc, arms)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (not (fcall cl_walk_expr_scoped sc bound free))
+          {then}
+            !return : false
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : for
+          !pat : arm
+          !iter : arms
+          {body}
+            @ab :: Vec<String> : (call bound clone)
+            !do : (fcall cl_collect_pat_idents (field arm pattern) (refmut ab))
+            {flow: stmt}
+              !kind : iflet
+              !pat : Some(ge)
+              !scrut : (field arm guard)
+              {then}
+                {flow: stmt}
+                  !kind : if
+                  !cond : (not (fcall cl_walk_expr_scoped ge (ref ab) free))
+                  {then}
+                    !return : false
+                  {/then}
+                {/flow: stmt}
+              {/then}
+            {/flow: stmt}
+            {flow: stmt}
+              !kind : if
+              !cond : (not (fcall cl_walk_expr_scoped (field arm body) (ref ab) free))
+              {then}
+                !return : false
+              {/then}
+            {/flow: stmt}
+          {/body}
+        {/flow: stmt}
+        ~result true
+      {/body}
+    {/arm}
+    {arm}
+      !pat : ast::Expr::Closure(cparams, _cr, cbody, _cmv, _cas)
+      {body}
+        @cb :: Vec<String> : (call bound clone)
+        {flow: stmt}
+          !kind : for
+          !pat : cp
+          !iter : cparams
+          {body}
+            {flow: stmt}
+              !kind : if
+              !cond : (and (not (call (field cp name) is_empty)) (not (fcall cap_vec_contains (ref cb) (call (field cp name) as_str))))
+              {then}
+                !do : (call cb push (call (field cp name) clone))
+              {/then}
+            {/flow: stmt}
+          {/body}
+        {/flow: stmt}
+        ~result (fcall cl_walk_expr_scoped cbody (ref cb) free)
+      {/body}
     {/arm}
     {arm}
       !pat : _
       ~body : false
     {/arm}
   {/flow: result}
+{/fn: cl_walk_expr_scoped}
+{fn: cl_walk_expr}
+  {params}
+    @expr :: &ast::Expr :
+    @free :: &mut Vec<String> :
+  {/params}
+  @ret :: bool :
+  @empty_b :: Vec<String> : (fcall Vec::new)
+  ~result (fcall cl_walk_expr_scoped expr (ref empty_b) free)
 {/fn: cl_walk_expr}
 {fn: cap_ty_is_copy_scalar}
   {params}
@@ -101,6 +497,10 @@
     {/arm}
     {arm}
       !pat : Ty::Char
+      ~body : true
+    {/arm}
+    {arm}
+      !pat : Ty::Str | Ty::Unit | Ty::Ref(_, _, _) | Ty::RawPtr(_, _) | Ty::Fn(_) | Ty::Path(_, _) | Ty::Tuple(_) | Ty::Array(_, _) | Ty::Infer(_)
       ~body : true
     {/arm}
     {arm}

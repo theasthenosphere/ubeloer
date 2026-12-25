@@ -888,14 +888,12 @@ pub {struct: OpcodeMapContext}
   @dest_reg (cast (index (field instr operands) 2) usize)
   @result :: Vec<Microop> : (fcall Vec::new)
   @fn_ptr_reg :: PhysReg : (call ctx phys vreg)
-  @call_target :: PhysReg : (call fn_ptr_reg clone)
-  @in_abi :: bool : (or (or (or (or (or (fcall reg_same (ref fn_ptr_reg) (ref RDI)) (fcall reg_same (ref fn_ptr_reg) (ref RSI))) (fcall reg_same (ref fn_ptr_reg) (ref RDX))) (fcall reg_same (ref fn_ptr_reg) (ref RCX))) (fcall reg_same (ref fn_ptr_reg) (ref R8))) (fcall reg_same (ref fn_ptr_reg) (ref R9)))
+  @call_target :: PhysReg : (call R10 clone)
   {flow: stmt}
     !kind : if
-    !cond : in_abi
+    !cond : (not (fcall reg_same (ref fn_ptr_reg) (ref R10)))
     {then}
       !do : (call result push (fcall Microop::with_comment MicroopKind::MovR (mac vec (fcall MopOperand::Reg (call R10 clone)) (fcall MopOperand::Reg (call fn_ptr_reg clone))) (fcall String::from "save fn_ptr -> R10 (pre-arg-setup, #365i)")))
-      !set call_target : (call R10 clone)
     {/then}
   {/flow: stmt}
   @abi :: Vec<PhysReg> : (mac vec RDI RSI RDX RCX R8 R9)
@@ -1015,6 +1013,23 @@ pub {struct: OpcodeMapContext}
       {/flow: result}
     {/body}
   {/flow: stmt}
+  @cbase :: usize : (add (field ctx current_microop_idx) (call result len))
+  @skip_lbl :: usize : (add cbase 15)
+  !do : (call result push (fcall Microop::with_comment MicroopKind::LoadR (mac vec (fcall MopOperand::Reg R11) (fcall MopOperand::Mem (call call_target clone) 0)) (fcall String::from "closure probe MAGIC0")))
+  !do : (call result push (fcall Microop::new MicroopKind::LoadImm (mac vec (fcall MopOperand::Reg RAX) (fcall MopOperand::Imm 6143547311083696177))))
+  !do : (call result push (fcall Microop::new MicroopKind::CmpR (mac vec (fcall MopOperand::Reg R11) (fcall MopOperand::Reg RAX))))
+  !do : (call result push (fcall Microop::new MicroopKind::BrIf (mac vec (fcall MopOperand::Label skip_lbl) (fcall MopOperand::Cond CC_NE))))
+  !do : (call result push (fcall Microop::with_comment MicroopKind::LoadR (mac vec (fcall MopOperand::Reg R11) (fcall MopOperand::Mem (call call_target clone) 8)) (fcall String::from "closure probe MAGIC1")))
+  !do : (call result push (fcall Microop::new MicroopKind::LoadImm (mac vec (fcall MopOperand::Reg RAX) (fcall MopOperand::Imm 6143547311083696178))))
+  !do : (call result push (fcall Microop::new MicroopKind::CmpR (mac vec (fcall MopOperand::Reg R11) (fcall MopOperand::Reg RAX))))
+  !do : (call result push (fcall Microop::new MicroopKind::BrIf (mac vec (fcall MopOperand::Label skip_lbl) (fcall MopOperand::Cond CC_NE))))
+  !do : (call result push (fcall Microop::new MicroopKind::MovR (mac vec (fcall MopOperand::Reg R9) (fcall MopOperand::Reg R8))))
+  !do : (call result push (fcall Microop::new MicroopKind::MovR (mac vec (fcall MopOperand::Reg R8) (fcall MopOperand::Reg RCX))))
+  !do : (call result push (fcall Microop::new MicroopKind::MovR (mac vec (fcall MopOperand::Reg RCX) (fcall MopOperand::Reg RDX))))
+  !do : (call result push (fcall Microop::new MicroopKind::MovR (mac vec (fcall MopOperand::Reg RDX) (fcall MopOperand::Reg RSI))))
+  !do : (call result push (fcall Microop::new MicroopKind::MovR (mac vec (fcall MopOperand::Reg RSI) (fcall MopOperand::Reg RDI))))
+  !do : (call result push (fcall Microop::new MicroopKind::MovR (mac vec (fcall MopOperand::Reg RDI) (fcall MopOperand::Reg (call call_target clone)))))
+  !do : (call result push (fcall Microop::with_comment MicroopKind::LoadR (mac vec (fcall MopOperand::Reg (call call_target clone)) (fcall MopOperand::Mem (call call_target clone) 16)) (fcall String::from "load closure wrapper fn ptr")))
   !do : (call result push (fcall Microop::with_comment MicroopKind::CallIndirect (mac vec (fcall MopOperand::Reg call_target)) (fcall String::from "indirect call (#365i: arg-setup + fn_ptr-preserved)")))
   @dst (call ctx phys dest_reg)
   {flow: stmt}

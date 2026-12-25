@@ -2460,7 +2460,7 @@ pub {struct: Parser}
     {/flow: body}
     {flow: stmt}
       !kind : if
-      !cond : impl_trait_ret
+      !cond : (and impl_trait_ret (match (ref ret_type) (arm Some(rt) (match (ref (deref (deref rt))) (arm Type::TraitObj(_) false) (arm _ true))) (arm None true)))
       {then}
         {flow: result}
           !kind : iflet
@@ -7783,6 +7783,13 @@ pub {struct: Parser}
         ~body : (call self parse_closure_expr)
       {/arm}
       {arm}
+        !pat : TokenKind::Move
+        {body}
+          !do : (call self advance)
+          ~result (call self parse_closure_expr)
+        {/body}
+      {/arm}
+      {arm}
         !pat : TokenKind::LBrace
         ~body : (call self parse_block_expr)
       {/arm}
@@ -7837,6 +7844,14 @@ pub {struct: Parser}
               !do : (call self advance)
               @ab (try (call self parse_block_expr))
               !return : (fcall Ok (fcall Expr::AsyncBlock (fcall Box::new ab) true))
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : (and (call self check (ref TokenKind::Move)) (or (fcall discriminant_eq (ref (field (call self peek_at 1) kind)) (ref TokenKind::Pipe)) (fcall discriminant_eq (ref (field (call self peek_at 1) kind)) (ref TokenKind::PipePipe))))
+            {then}
+              !do : (call self advance)
+              !return : (call self parse_closure_expr)
             {/then}
           {/flow: stmt}
           ~result (fcall Err (fcall ParseError::new (fcall ParseErrorKind::ExpectedExpression (mac format "{:?}" (field (call self current) kind))) (call self current_span) (fcall String::from "expression")))
@@ -8099,6 +8114,14 @@ pub {struct: Parser}
               !do : (call self advance)
               @ab (try (call self parse_block_expr))
               !return : (fcall Ok (fcall Expr::AsyncBlock (fcall Box::new ab) true))
+            {/then}
+          {/flow: stmt}
+          {flow: stmt}
+            !kind : if
+            !cond : (and (call self check (ref TokenKind::Move)) (or (fcall discriminant_eq (ref (field (call self peek_at 1) kind)) (ref TokenKind::Pipe)) (fcall discriminant_eq (ref (field (call self peek_at 1) kind)) (ref TokenKind::PipePipe))))
+            {then}
+              !do : (call self advance)
+              !return : (call self parse_closure_expr)
             {/then}
           {/flow: stmt}
           ~result (fcall Err (fcall ParseError::new (fcall ParseErrorKind::ExpectedExpression (mac format "{:?}" (field (call self current) kind))) (call self current_span) (fcall String::from "expression")))
@@ -11834,6 +11857,92 @@ pub {struct: Parser}
     !do : (try (call self expect (ref TokenKind::RBrace) "struct literal"))
     ~result (fcall Ok (fcall Expr::Struct path fields base))
   {/fn: parse_struct_literal}
+  {fn: parse_fn_sig_params_ret}
+    {params}
+      @self :: refmutself :
+      @ctx :: &str :
+      @ret_vec :: &mut Vec<Type> :
+    {/params}
+    @ret :: Result<Vec<Type>, ParseError> :
+    !do : (try (call self expect (ref TokenKind::LParen) ctx))
+    @params :: Vec<Type> : (fcall Vec::new)
+    {flow: stmt}
+      !kind : while
+      !cond : (and (not (call self check (ref TokenKind::RParen))) (not (call self at_eof)))
+      {body}
+        !do : (call params push (try (call self parse_type)))
+        {flow: result}
+          !kind : if
+          !cond : (not (call self eat (ref TokenKind::Comma)))
+          {then}
+            !break
+          {/then}
+        {/flow: result}
+      {/body}
+    {/flow: stmt}
+    !do : (try (call self expect (ref TokenKind::RParen) ctx))
+    {flow: stmt}
+      !kind : if
+      !cond : (call self eat (ref TokenKind::Arrow))
+      {then}
+        !do : (call ret_vec push (try (call self parse_type)))
+      {/then}
+    {/flow: stmt}
+    ~result (fcall Ok params)
+  {/fn: parse_fn_sig_params_ret}
+  {fn: parse_fn_trait_args}
+    {params}
+      @self :: refmutself :
+      @path :: Path :
+      @ctx :: &str :
+      @fn_flags :: &mut Vec<u8> :
+    {/params}
+    @ret :: Result<Path, ParseError> :
+    @nsegs :: usize : (call (field path segments) len)
+    {flow: stmt}
+      !kind : if
+      !cond : (and (gt nsegs 0) (call self check (ref TokenKind::LParen)))
+      {then}
+        @lname :: &str : (call (field (index (field path segments) (sub nsegs 1)) ident) as_str)
+        {flow: stmt}
+          !kind : if
+          !cond : (or (or (fcall pstr_eq lname "Fn") (fcall pstr_eq lname "FnMut")) (fcall pstr_eq lname "FnOnce"))
+          {then}
+            @ret_vec :: Vec<Type> : (fcall Vec::new)
+            @params (try (call self parse_fn_sig_params_ret ctx (refmut ret_vec)))
+            @gargs :: Vec<Type> : (fcall Vec::new)
+            {flow: stmt}
+              !kind : if
+              !cond : (gt (call ret_vec len) 0)
+              {then}
+                !do : (call gargs push (call (index ret_vec 0) clone))
+              {/then}
+              {else}
+                !do : (call gargs push (fcall Type::Tuple (fcall Vec::new)))
+              {/else}
+            {/flow: stmt}
+            {flow: stmt}
+              !kind : for
+              !pat : pt
+              !iter : params
+              {body}
+                !do : (call gargs push pt)
+              {/body}
+            {/flow: stmt}
+            @new_segs :: Vec<PathSegment> : (call (field path segments) clone)
+            @last_i :: usize : (sub nsegs 1)
+            @old_last :: &PathSegment : (ref (index new_segs last_i))
+            @new_last (new PathSegment ident (call (field old_last ident) clone) generic_args gargs span (call (field old_last span) clone))
+            !set (index new_segs last_i) : new_last
+            @new_path (new Path segments new_segs is_global (field path is_global) span (call (field path span) clone))
+            !do : (call fn_flags push 1)
+            !return : (fcall Ok new_path)
+          {/then}
+        {/flow: stmt}
+      {/then}
+    {/flow: stmt}
+    ~result (fcall Ok path)
+  {/fn: parse_fn_trait_args}
   {fn: parse_type}
     {params}
       @self :: refmutself :
@@ -11936,34 +12045,19 @@ pub {struct: Parser}
         !pat : TokenKind::Fn
         {body}
           !do : (call self advance)
-          !do : (try (call self expect (ref TokenKind::LParen) "fn type"))
-          @params (fcall Vec::new)
-          {flow: stmt}
-            !kind : while
-            !cond : (and (not (call self check (ref TokenKind::RParen))) (not (call self at_eof)))
-            {body}
-              !do : (call params push (try (call self parse_type)))
-              {flow: result}
-                !kind : if
-                !cond : (not (call self eat (ref TokenKind::Comma)))
-                {then}
-                  !break
-                {/then}
-              {/flow: result}
-            {/body}
-          {/flow: stmt}
-          !do : (try (call self expect (ref TokenKind::RParen) "fn type"))
-          {flow: ret}
+          @ret_vec :: Vec<Type> : (fcall Vec::new)
+          @params (try (call self parse_fn_sig_params_ret "fn type" (refmut ret_vec)))
+          {flow: ret_box}
             !kind : if
-            !cond : (call self eat (ref TokenKind::Arrow))
+            !cond : (gt (call ret_vec len) 0)
             {then}
-              ~result (fcall Some (fcall Box::new (try (call self parse_type))))
+              ~result (fcall Some (fcall Box::new (call (index ret_vec 0) clone)))
             {/then}
             {else}
               ~result None
             {/else}
-          {/flow: ret}
-          ~result (fcall Ok (fcall Type::Fn params ret))
+          {/flow: ret_box}
+          ~result (fcall Ok (fcall Type::Fn params ret_box))
         {/body}
       {/arm}
       {arm}
@@ -11971,7 +12065,9 @@ pub {struct: Parser}
         {body}
           !do : (call self advance)
           @path (try (call self parse_path))
-          ~result (fcall Ok (fcall Type::TraitObj path))
+          @fn_flags :: Vec<u8> : (fcall Vec::new)
+          @path2 (try (call self parse_fn_trait_args path "dyn Fn" (refmut fn_flags)))
+          ~result (fcall Ok (fcall Type::TraitObj path2))
         {/body}
       {/arm}
       {arm}
@@ -11979,6 +12075,9 @@ pub {struct: Parser}
         {body}
           !do : (call self advance)
           @path (try (call self parse_path))
+          @fn_flags :: Vec<u8> : (fcall Vec::new)
+          @path2 (try (call self parse_fn_trait_args path "impl Fn" (refmut fn_flags)))
+          @is_fn :: bool : (gt (call fn_flags len) 0)
           {flow: stmt}
             !kind : while
             !cond : (call self eat (ref TokenKind::Plus))
@@ -11986,7 +12085,16 @@ pub {struct: Parser}
               @_extra (try (call self parse_path))
             {/body}
           {/flow: stmt}
-          ~result (fcall Ok (fcall Type::Path path))
+          {flow: result}
+            !kind : if
+            !cond : is_fn
+            {then}
+              ~result (fcall Ok (fcall Type::TraitObj path2))
+            {/then}
+            {else}
+              ~result (fcall Ok (fcall Type::Path path2))
+            {/else}
+          {/flow: result}
         {/body}
       {/arm}
       {arm}

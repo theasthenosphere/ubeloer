@@ -1488,6 +1488,41 @@ pub {struct: TypeContext}
     ~result Ty::Error
   {/fn: record_error}
 {/impl: TypeContext}
+{fn: ti_unify_fn_trait}
+  {params}
+    @sig :: &FnSig :
+    @targs :: &GenericArgs :
+    @ctx :: &mut TypeContext :
+    @span :: &Option<Span> :
+  {/params}
+  @ret :: Option<TypeError> :
+  @sr :: Ty : (match (call (field sig output) as_deref) (arm Some(r) (call r clone)) (arm None Ty::Unit))
+  @rerr (fcall unify (ref sr) (ref (index (field targs args) 0)) ctx (call span clone))
+  {flow: stmt}
+    !kind : if
+    !cond : (call rerr is_some)
+    {then}
+      !return : rerr
+    {/then}
+  {/flow: stmt}
+  @fi :: usize : 0
+  {flow: stmt}
+    !kind : while
+    !cond : (lt fi (call (field sig inputs) len))
+    {body}
+      @perr (fcall unify (ref (index (field sig inputs) fi)) (ref (index (field targs args) (add fi 1))) ctx (call span clone))
+      {flow: stmt}
+        !kind : if
+        !cond : (call perr is_some)
+        {then}
+          !return : perr
+        {/then}
+      {/flow: stmt}
+      !set fi : (add fi 1)
+    {/body}
+  {/flow: stmt}
+  ~result None
+{/fn: ti_unify_fn_trait}
 pub {fn: unify}
   {params}
     @t1 :: &Ty :
@@ -1662,6 +1697,66 @@ pub {fn: unify}
         {/then}
       {/flow: stmt}
       !return : None
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : iflet
+    !pat : (Ty::Fn(a_sig) Ty::Fn(b_sig))
+    !scrut : (tuple (ref a) (ref b))
+    {then}
+      {flow: stmt}
+        !kind : if
+        !cond : (eq (call (field a_sig inputs) len) (call (field b_sig inputs) len))
+        {then}
+          @fi :: usize : 0
+          {flow: stmt}
+            !kind : while
+            !cond : (lt fi (call (field a_sig inputs) len))
+            {body}
+              @ferr (fcall unify (ref (index (field a_sig inputs) fi)) (ref (index (field b_sig inputs) fi)) ctx (call span clone))
+              {flow: stmt}
+                !kind : if
+                !cond : (call ferr is_some)
+                {then}
+                  !return : ferr
+                {/then}
+              {/flow: stmt}
+              !set fi : (add fi 1)
+            {/body}
+          {/flow: stmt}
+          @ar :: Ty : (match (call (field a_sig output) as_deref) (arm Some(r) (call r clone)) (arm None Ty::Unit))
+          @br :: Ty : (match (call (field b_sig output) as_deref) (arm Some(r) (call r clone)) (arm None Ty::Unit))
+          !return : (fcall unify (ref ar) (ref br) ctx (call span clone))
+        {/then}
+      {/flow: stmt}
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : iflet
+    !pat : (Ty::Fn(sig) Ty::Path(tnm, targs))
+    !scrut : (tuple (ref a) (ref b))
+    {then}
+      {flow: stmt}
+        !kind : if
+        !cond : (and (fcall ti_str_eq (call tnm as_str) "Fn") (eq (call (field targs args) len) (add 1 (call (field sig inputs) len))))
+        {then}
+          !return : (fcall ti_unify_fn_trait sig targs ctx (ref span))
+        {/then}
+      {/flow: stmt}
+    {/then}
+  {/flow: stmt}
+  {flow: stmt}
+    !kind : iflet
+    !pat : (Ty::Path(tnm, targs) Ty::Fn(sig))
+    !scrut : (tuple (ref a) (ref b))
+    {then}
+      {flow: stmt}
+        !kind : if
+        !cond : (and (fcall ti_str_eq (call tnm as_str) "Fn") (eq (call (field targs args) len) (add 1 (call (field sig inputs) len))))
+        {then}
+          !return : (fcall ti_unify_fn_trait sig targs ctx (ref span))
+        {/then}
+      {/flow: stmt}
     {/then}
   {/flow: stmt}
   ~result (fcall Some (fcall TypeError::new (mac format "type mismatch: expected `{:?}`, found `{:?}`" a b) span None))
@@ -3232,10 +3327,30 @@ pub {fn: ast_type_to_mir_ty}
     {arm}
       !pat : ast::Type::TraitObj(path)
       {body}
+        @nsegs :: usize : (call (field path segments) len)
         {flow: stmt}
           !kind : if
-          !cond : (not (call (field path segments) is_empty))
+          !cond : (gt nsegs 0)
           {then}
+            @lseg :: &ast::PathSegment : (ref (index (field path segments) (sub nsegs 1)))
+            @lname :: &str : (call (field lseg ident) as_str)
+            {flow: stmt}
+              !kind : if
+              !cond : (and (or (or (fcall ti_str_eq lname "Fn") (fcall ti_str_eq lname "FnMut")) (fcall ti_str_eq lname "FnOnce")) (not (call (field lseg generic_args) is_empty)))
+              {then}
+                @margs :: Vec<Ty> : (fcall Vec::new)
+                @gai :: usize : 0
+                {flow: stmt}
+                  !kind : while
+                  !cond : (lt gai (call (field lseg generic_args) len))
+                  {body}
+                    !do : (call margs push (fcall ast_type_to_mir_ty (ref (index (field lseg generic_args) gai)) ctx))
+                    !set gai : (add gai 1)
+                  {/body}
+                {/flow: stmt}
+                !return : (fcall Ty::Path (fcall String::from "Fn") (new GenericArgs args margs))
+              {/then}
+            {/flow: stmt}
             @name (call (field (index (field path segments) 0) ident) clone)
             !return : (fcall Ty::Path name (new GenericArgs args (fcall Vec::new)))
           {/then}
@@ -4768,10 +4883,10 @@ pub {fn: ti_lookup_field_ty}
         {/flow: stmt}
         {flow: result}
           !kind : match
-          !scrut : (ref (field sig output))
+          !scrut : (call (field sig output) as_deref)
           {arm}
             !pat : Some(ret)
-            ~body : (deref (call ret clone))
+            ~body : (call ret clone)
           {/arm}
           {arm}
             !pat : None
@@ -4781,7 +4896,7 @@ pub {fn: ti_lookup_field_ty}
       {/body}
     {/arm}
     {arm}
-      !pat : Ty::Path(name, _)
+      !pat : Ty::Path(name, p_args)
       {body}
         {flow: stmt}
           !kind : if
@@ -4798,6 +4913,77 @@ pub {fn: ti_lookup_field_ty}
               {/else}
             {/flow: wrapper}
             !return : (fcall Ty::Path wrapper (new GenericArgs args arg_tys))
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : (and (fcall ti_str_eq (call name as_str) "Fn") (eq (add 1 (call arg_tys len)) (call (field p_args args) len)))
+          {then}
+            {flow: stmt}
+              !kind : for
+              !pat : i
+              !iter : (range 0 (call arg_tys len))
+              {body}
+                !do : (fcall unify (ref (index arg_tys i)) (ref (index (field p_args args) (add i 1))) ctx None)
+              {/body}
+            {/flow: stmt}
+            !return : (call (index (field p_args args) 0) clone)
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : (and (fcall ti_str_eq (call name as_str) "Box") (eq (call (field p_args args) len) 1))
+          {then}
+            @box_inner (call ctx resolve (ref (index (field p_args args) 0)))
+            {flow: stmt}
+              !kind : match
+              !scrut : box_inner
+              {arm}
+                !pat : Ty::Fn(bsig)
+                {body}
+                  {flow: stmt}
+                    !kind : if
+                    !cond : (eq (call (field bsig inputs) len) (call arg_tys len))
+                    {then}
+                      {flow: stmt}
+                        !kind : for
+                        !pat : i
+                        !iter : (range 0 (call arg_tys len))
+                        {body}
+                          !do : (fcall unify (ref (index arg_tys i)) (ref (index (field bsig inputs) i)) ctx None)
+                        {/body}
+                      {/flow: stmt}
+                      !return : (match (call (field bsig output) as_deref) (arm Some(bret) (call bret clone)) (arm None Ty::Unit))
+                    {/then}
+                  {/flow: stmt}
+                {/body}
+              {/arm}
+              {arm}
+                !pat : Ty::Path(bname, bargs)
+                {body}
+                  {flow: stmt}
+                    !kind : if
+                    !cond : (and (fcall ti_str_eq (call bname as_str) "Fn") (eq (add 1 (call arg_tys len)) (call (field bargs args) len)))
+                    {then}
+                      {flow: stmt}
+                        !kind : for
+                        !pat : i
+                        !iter : (range 0 (call arg_tys len))
+                        {body}
+                          !do : (fcall unify (ref (index arg_tys i)) (ref (index (field bargs args) (add i 1))) ctx None)
+                        {/body}
+                      {/flow: stmt}
+                      !return : (call (index (field bargs args) 0) clone)
+                    {/then}
+                  {/flow: stmt}
+                {/body}
+              {/arm}
+              {arm}
+                !pat : _
+                {body}
+                {/body}
+              {/arm}
+            {/flow: stmt}
           {/then}
         {/flow: stmt}
         ~result (call ctx fresh_infer)
