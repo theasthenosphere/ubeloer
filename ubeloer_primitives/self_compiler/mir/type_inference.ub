@@ -209,6 +209,53 @@ pub {struct: TypeContext}
     {/flow: stmt}
     ~result false
   {/fn: has_trait_impl}
+  pub {fn: has_drop_impl}
+    {params}
+      @self :: refself :
+      @type_name :: &str :
+    {/params}
+    @ret :: bool :
+    @n (call (field self trait_impl_names) len)
+    @i :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt i n)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (and (fcall ti_str_eq (ref (index (field self trait_impl_names) i)) "Drop") (fcall ti_str_eq (ref (index (field self trait_impl_types) i)) type_name))
+          {then}
+            !return : true
+          {/then}
+        {/flow: stmt}
+        !set i : (add i 1)
+      {/body}
+    {/flow: stmt}
+    ~result false
+  {/fn: has_drop_impl}
+  pub {fn: has_any_drop_impl}
+    {params}
+      @self :: refself :
+    {/params}
+    @ret :: bool :
+    @n (call (field self trait_impl_names) len)
+    @i :: usize : 0
+    {flow: stmt}
+      !kind : while
+      !cond : (lt i n)
+      {body}
+        {flow: stmt}
+          !kind : if
+          !cond : (fcall ti_str_eq (ref (index (field self trait_impl_names) i)) "Drop")
+          {then}
+            !return : true
+          {/then}
+        {/flow: stmt}
+        !set i : (add i 1)
+      {/body}
+    {/flow: stmt}
+    ~result false
+  {/fn: has_any_drop_impl}
   pub {fn: record_method_ret}
     {params}
       @self :: refmutself :

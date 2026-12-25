@@ -3200,3 +3200,7 @@ reprstructarray	42	types-traits	regression-twin		Declared arrays of structs reta
 async_state_machine	42	control-flow	semantic		Async fn and capturing async block lower to Poll state machines with suspension/resumption
 
 async_early_return	42	control-flow	boundary		Async fn early return, nested async awaits, and async move block capture
+
+drop_scope_lifo	42	types-traits	semantic		Drop glue runs in LIFO scope order, on early return, and recursively on struct fields
+
+drop_move_reassign	42	types-traits	boundary		Drop glue skips moved-out return/call values and drops old value on reassignment

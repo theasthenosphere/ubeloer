@@ -1,0 +1,48 @@
+static mut LOG: i32 = 0;
+
+struct Guard {
+    code: i32,
+}
+
+impl Drop for Guard {
+    fn drop(&mut self) {
+        unsafe {
+            LOG = LOG * 10 + self.code;
+        }
+    }
+}
+
+struct Outer {
+    a: Guard,
+    b: Guard,
+}
+
+fn early_ret(flag: bool) -> i32 {
+    let _g1 = Guard { code: 1 };
+    if flag {
+        let _g2 = Guard { code: 2 };
+        return 7;
+    }
+    9
+}
+
+fn main() -> i32 {
+    {
+        let _a = Guard { code: 1 };
+        let _b = Guard { code: 2 };
+    }
+    if unsafe { LOG } != 21 { return 1; }
+    unsafe { LOG = 0; }
+
+    let er = early_ret(true);
+    if er != 7 { return 2; }
+    if unsafe { LOG } != 21 { return 3; }
+    unsafe { LOG = 0; }
+
+    {
+        let _o = Outer { a: Guard { code: 6 }, b: Guard { code: 7 } };
+    }
+    if unsafe { LOG } != 67 { return 4; }
+
+    42
+}
