@@ -1098,7 +1098,7 @@ pub {fn: encode_microop}
     {/arm}
     {arm}
       !pat : MicroopKind::Syscall
-      ~body : (fcall EncodedMicroop::just_bytes (fcall I::emit_syscall))
+      ~body : (fcall EncodedMicroop::just_bytes (if (fcall is_os_target_mode) (mac vec 205u8 128u8) (fcall I::emit_syscall)))
     {/arm}
     {arm}
       !pat : MicroopKind::Trap

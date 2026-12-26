@@ -16367,6 +16367,10 @@ pub {fn: set_os_target_mode}
   {/params}
   !set __ub_os_target : v
 {/fn: set_os_target_mode}
+pub {fn: is_os_target_mode}
+  @ret :: bool :
+  ~result __ub_os_target
+{/fn: is_os_target_mode}
 pub {fn: crate_to_elf_executable}
   {params}
     @crate_ :: &MicroopCrate :
@@ -16784,36 +16788,19 @@ pub {fn: crate_to_elf_executable}
         !kind : if
         !cond : os_mode
         {then}
-          !do : (call text_data push 191)
-          !do : (call text_data push 0)
-          !do : (call text_data push 0)
-          !do : (call text_data push 1)
-          !do : (call text_data push 0)
+          // AsthenOS ring3 heap inside the kernel's [0x04000000, 0x05000000) I/O window:
+          // base = 0x04500000 (above ELF+stack and 0x04400000 app buffers), size = 10 MiB (0x00A00000).
+          // mov eax, 0x04500000; mov esi, 0x00A00000
           !do : (call text_data push 184)
-          !do : (call text_data push 5)
           !do : (call text_data push 0)
           !do : (call text_data push 0)
-          !do : (call text_data push 0)
-          !do : (call text_data push 205)
-          !do : (call text_data push 128)
+          !do : (call text_data push 80)
+          !do : (call text_data push 4)
           !do : (call text_data push 190)
           !do : (call text_data push 0)
           !do : (call text_data push 0)
-          !do : (call text_data push 1)
+          !do : (call text_data push 160)
           !do : (call text_data push 0)
-          !do : (call text_data push 72)
-          !do : (call text_data push 133)
-          !do : (call text_data push 192)
-          !do : (call text_data push 121)
-          !do : (call text_data push 8)
-          !do : (call text_data push 106)
-          !do : (call text_data push 1)
-          !do : (call text_data push 95)
-          !do : (call text_data push 49)
-          !do : (call text_data push 192)
-          !do : (call text_data push 205)
-          !do : (call text_data push 128)
-          !do : (call text_data push 244)
         {/then}
         {else}
           !do : (call text_data push 184)
