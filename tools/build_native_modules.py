@@ -7,14 +7,16 @@ import re
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = {
-    "native_inference": ["ubeloer_primitives/native_inference/inference.ub"],
+    "native_inference": ["ubeloer_primitives/native_inference/inference.ub",
+                         "ubeloer_primitives/native_inference/llama2.ub"],
     "native_ledger": ["ubeloer_primitives/native_ledger/sha256.ub",
                       "ubeloer_primitives/native_ledger/ledger.ub"],
     "native_blocks": ["ubeloer_primitives/native_blocks/header.ub"],
     "native_merkle": ["ubeloer_primitives/native_merkle/merkle.ub"],
     "native_crypto": ["ubeloer_primitives/native_crypto/hmac_hkdf.ub",
                       "ubeloer_primitives/native_crypto/chacha_poly.ub",
-                      "ubeloer_primitives/native_crypto/rsa_verify.ub"],
+                      "ubeloer_primitives/native_crypto/rsa_verify.ub",
+                      "ubeloer_primitives/native_crypto/ed25519.ub"],
     "native_transactions": ["ubeloer_primitives/native_transactions/transfer.ub"],
     "native_chain": ["ubeloer_primitives/native_chain/state.ub"],
     "native_hashes": ["ubeloer_primitives/native_hashes/sponge.ub"],

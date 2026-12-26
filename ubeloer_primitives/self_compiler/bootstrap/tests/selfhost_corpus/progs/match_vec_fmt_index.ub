@@ -1,0 +1,39 @@
+fn make_opt_bytes() -> Option<Vec<u8>> {
+    let mut v: Vec<u8> = Vec::new();
+    v.push(10u8); v.push(20u8); v.push(30u8); v.push(40u8);
+    Some(v)
+}
+
+fn make_res_ok() -> Result<Vec<u8>, i32> {
+    let mut v: Vec<u8> = Vec::new();
+    v.push(11u8); v.push(22u8); v.push(33u8); v.push(44u8);
+    Ok(v)
+}
+
+fn make_res_err() -> Result<i32, Vec<u8>> {
+    let mut v: Vec<u8> = Vec::new();
+    v.push(99u8); v.push(88u8);
+    Err(v)
+}
+
+fn main() -> i32 {
+    // 1. Unannotated match bindings over Option<Vec<u8>> and Result<Vec<u8>, _> / Result<_, Vec<u8>>
+    let w1 = match make_opt_bytes() { Some(b) => b, None => { return 1; } };
+    if w1[0] != 10u8 || w1[1] != 20u8 || w1[2] != 30u8 || w1[3] != 40u8 { return 10; }
+    let w2 = match make_res_ok() { Ok(b) => b, Err(_) => { return 2; } };
+    if w2[0] != 11u8 || w2[1] != 22u8 || w2[2] != 33u8 || w2[3] != 44u8 { return 11; }
+    let w3 = match make_res_err() { Ok(_) => { return 3; }, Err(e) => e };
+    if w3[0] != 99u8 || w3[1] != 88u8 { return 12; }
+
+    // 2. format! and println! with nested Vec indexing and string-returning method calls
+    let mut vocab: Vec<String> = Vec::new();
+    vocab.push(String::from("he"));
+    vocab.push(String::from("llo"));
+    let mut toks: Vec<usize> = Vec::new();
+    toks.push(0); toks.push(1);
+    let m = format!("{}{}", vocab[toks[0]].as_str(), vocab[toks[1]].as_str());
+    if m.as_str() != "hello" { return 13; }
+    let ti: usize = 1;
+    println!("tok[{}]={} word={} byte={}", ti, toks[ti], vocab[toks[0]].as_str(), w1[2]);
+    42
+}

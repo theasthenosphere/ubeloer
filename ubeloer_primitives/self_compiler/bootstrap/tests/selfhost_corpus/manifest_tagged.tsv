@@ -3211,3 +3211,4 @@ utf8_string_surface	42	strings	regression-twin	Y	UTF-8 String::push encoding, ch
 math_hyper_inv	42	floats	regression-twin	Y	Inverse/hyperbolic float math (asin, acos, sinh, cosh) and powf negative/zero edge cases
 regex_alt_group	42	strings	regression-twin	Y	std::regex::Regex top/grouped alternation, nested group quantifiers, and Unicode \w/char decoding
 struct_copy_clone_mem	42	memory	regression-twin	Y	Independent repr(C)/repr(packed) struct value copy and .clone(), custom clone precedence, and native memcpy/memmove/memset/memcmp
+match_vec_fmt_index	42	types-traits	regression-twin	Y	Unannotated Option/Result match bindings preserve Vec<u8> 1-byte stride, and format!/println! handle Vec indexing and string-returning method calls

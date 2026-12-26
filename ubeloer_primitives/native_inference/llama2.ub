@@ -1,0 +1,671 @@
+// External Llama-2 (llama2.c v0 binary checkpoint + tokenizer.bin) inference engine.
+// Supports: IEEE-754 f32 LE weight loading, RMSNorm, RoPE, Grouped-Query Attention (GQA)
+// with multi-layer KV cache, SwiGLU FFN, BPE tokenizer encode/decode, and greedy /
+// temperature / top-p (nucleus) sampling.
+
+fn llama2_u32_le(blob: &Vec<u8>, off: usize) -> u32 {
+    let b0: u32 = blob[off] as u32;
+    let b1: u32 = blob[off + 1] as u32;
+    let b2: u32 = blob[off + 2] as u32;
+    let b3: u32 = blob[off + 3] as u32;
+    b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+}
+
+fn llama2_i32_le(blob: &Vec<u8>, off: usize) -> i32 {
+    llama2_u32_le(blob, off) as i32
+}
+
+// Exact IEEE-754 binary32 -> f64 conversion (normal, subnormal, signed zero).
+// Returns 0.0 for NaN/Inf? Wait: callers validate finite weights via infer_f32_is_finite.
+fn llama2_f32_is_finite(bits: u32) -> bool {
+    let exp: u32 = (bits >> 23) & 255u32;
+    exp != 255u32
+}
+
+pub fn infer_f32_bits_to_f64(bits: u32) -> f64 {
+    let sign: u32 = (bits >> 31) & 1u32;
+    let exp_raw: u32 = (bits >> 23) & 255u32;
+    let frac: u32 = bits & 8388607u32;
+    if exp_raw == 255u32 {
+        return 0.0;
+    }
+    if exp_raw == 0u32 && frac == 0u32 {
+        if sign != 0u32 { return -0.0; }
+        return 0.0;
+    }
+    let mut val: f64 = 0.0;
+    let mut shift: i32 = 0;
+    if exp_raw == 0u32 {
+        // Subnormal: frac * 2^(-149)
+        val = frac as f64;
+        shift = -149;
+    } else {
+        // Normal: (2^23 + frac) * 2^(exp_raw - 127 - 23)
+        val = (8388608u32 + frac) as f64;
+        shift = (exp_raw as i32) - 150;
+    }
+    while shift >= 32 {
+        val = val * 4294967296.0;
+        shift = shift - 32;
+    }
+    while shift <= -32 {
+        val = val / 4294967296.0;
+        shift = shift + 32;
+    }
+    while shift > 0 {
+        val = val * 2.0;
+        shift = shift - 1;
+    }
+    while shift < 0 {
+        val = val * 0.5;
+        shift = shift + 1;
+    }
+    if sign != 0u32 { val = -val; }
+    val
+}
+
+pub fn infer_rmsnorm(x: &Vec<f64>, weight: &Vec<f64>, w_off: usize, eps: f64) -> Option<Vec<f64>> {
+    let n: usize = x.len();
+    if n == 0 || eps <= 0.0 || w_off + n > weight.len() {
+        return None;
+    }
+    let mut ss: f64 = 0.0;
+    let mut i: usize = 0;
+    while i < n {
+        ss = ss + x[i] * x[i];
+        i = i + 1;
+    }
+    ss = ss / (n as f64) + eps;
+    let inv: f64 = 1.0 / ss.sqrt();
+    let mut out: Vec<f64> = Vec::new();
+    let mut j: usize = 0;
+    while j < n {
+        out.push(weight[w_off + j] * (inv * x[j]));
+        j = j + 1;
+    }
+    Some(out)
+}
+
+pub fn infer_silu(x: f64) -> f64 {
+    if x < -80.0 {
+        return 0.0;
+    }
+    x / (1.0 + (-x).exp())
+}
+
+// Rotary positional embedding (Llama-2 convention) applied in-place to q (len dim)
+// and k (len kv_dim).
+pub fn infer_rope_apply(q: &mut Vec<f64>, k: &mut Vec<f64>, dim: usize, kv_dim: usize,
+                        head_size: usize, pos: usize) -> bool {
+    if dim == 0 || kv_dim == 0 || head_size == 0 || head_size % 2 != 0 ||
+       dim % head_size != 0 || kv_dim % head_size != 0 ||
+       q.len() != dim || k.len() != kv_dim {
+        return false;
+    }
+    let mut i: usize = 0;
+    while i < dim {
+        let head_dim: usize = i % head_size;
+        let freq: f64 = 1.0 / (10000.0).powf((head_dim as f64) / (head_size as f64));
+        let val: f64 = (pos as f64) * freq;
+        let fcr: f64 = val.cos();
+        let fci: f64 = val.sin();
+        let q0: f64 = q[i];
+        let q1: f64 = q[i + 1];
+        q[i] = q0 * fcr - q1 * fci;
+        q[i + 1] = q0 * fci + q1 * fcr;
+        if i < kv_dim {
+            let k0: f64 = k[i];
+            let k1: f64 = k[i + 1];
+            k[i] = k0 * fcr - k1 * fci;
+            k[i + 1] = k0 * fci + k1 * fcr;
+        }
+        i = i + 2;
+    }
+    true
+}
+
+fn llama2_matmul(x: &Vec<f64>, w: &Vec<f64>, w_off: usize, n: usize, d: usize) -> Vec<f64> {
+    let mut out: Vec<f64> = Vec::new();
+    let mut i: usize = 0;
+    while i < d {
+        let mut sum: f64 = 0.0;
+        let row: usize = w_off + i * n;
+        let mut j: usize = 0;
+        while j < n {
+            sum = sum + w[row + j] * x[j];
+            j = j + 1;
+        }
+        out.push(sum);
+        i = i + 1;
+    }
+    out
+}
+
+// Parse llama2.c 28-byte binary header.
+// Returns [dim, hidden_dim, n_layers, n_heads, n_kv_heads, vocab_size, seq_len, shared_weights].
+pub fn infer_llama2_parse_config(blob: &Vec<u8>) -> Option<Vec<usize>> {
+    if blob.len() < 28 {
+        return None;
+    }
+    let dim_i: i32 = llama2_i32_le(blob, 0);
+    let hidden_i: i32 = llama2_i32_le(blob, 4);
+    let layers_i: i32 = llama2_i32_le(blob, 8);
+    let heads_i: i32 = llama2_i32_le(blob, 12);
+    let kv_heads_i: i32 = llama2_i32_le(blob, 16);
+    let vocab_raw: i32 = llama2_i32_le(blob, 20);
+    let seq_i: i32 = llama2_i32_le(blob, 24);
+    if dim_i <= 0 || hidden_i <= 0 || layers_i <= 0 || heads_i <= 0 ||
+       kv_heads_i <= 0 || vocab_raw == 0 || seq_i <= 0 {
+        return None;
+    }
+    let mut shared: usize = 1;
+    let mut vocab_i: i32 = vocab_raw;
+    if vocab_raw < 0 {
+        shared = 0;
+        vocab_i = -vocab_raw;
+    }
+    let dim: usize = dim_i as usize;
+    let hidden: usize = hidden_i as usize;
+    let layers: usize = layers_i as usize;
+    let heads: usize = heads_i as usize;
+    let kv_heads: usize = kv_heads_i as usize;
+    let vocab: usize = vocab_i as usize;
+    let seq_len: usize = seq_i as usize;
+    if dim > 8192 || hidden > 32768 || layers > 128 || heads > dim ||
+       dim % heads != 0 || kv_heads > heads || heads % kv_heads != 0 ||
+       (dim / heads) % 2 != 0 || vocab > 131072 || seq_len > 8192 {
+        return None;
+    }
+    let mut cfg: Vec<usize> = Vec::new();
+    cfg.push(dim);
+    cfg.push(hidden);
+    cfg.push(layers);
+    cfg.push(heads);
+    cfg.push(kv_heads);
+    cfg.push(vocab);
+    cfg.push(seq_len);
+    cfg.push(shared);
+    Some(cfg)
+}
+
+// Decode llama2.c float32 weights into contiguous f64 array:
+// [tok_emb, rms_att, wq, wk, wv, wo, rms_ffn, w1, w2, w3, rms_final, (optional wcls)]
+pub fn infer_llama2_load_weights(blob: &Vec<u8>, cfg: &Vec<usize>) -> Option<Vec<f64>> {
+    if cfg.len() != 8 { return None; }
+    let dim: usize = cfg[0];
+    let hidden: usize = cfg[1];
+    let layers: usize = cfg[2];
+    let heads: usize = cfg[3];
+    let kv_heads: usize = cfg[4];
+    let vocab: usize = cfg[5];
+    let seq_len: usize = cfg[6];
+    let shared: usize = cfg[7];
+    let head_size: usize = dim / heads;
+    let kv_dim: usize = (dim * kv_heads) / heads;
+
+    let base_floats: usize = vocab * dim
+        + layers * dim
+        + layers * dim * dim
+        + layers * dim * kv_dim
+        + layers * dim * kv_dim
+        + layers * dim * dim
+        + layers * dim
+        + layers * dim * hidden
+        + layers * hidden * dim
+        + layers * dim * hidden
+        + dim;
+
+    let skip_freq: usize = seq_len * head_size;
+    let mut needed_bytes: usize = 28 + base_floats * 4;
+    if shared == 0 {
+        needed_bytes = 28 + (base_floats + skip_freq + vocab * dim) * 4;
+    }
+    if blob.len() < needed_bytes {
+        return None;
+    }
+
+    let mut weights: Vec<f64> = Vec::new();
+    let mut i: usize = 0;
+    while i < base_floats {
+        let bits: u32 = llama2_u32_le(blob, 28 + i * 4);
+        if !llama2_f32_is_finite(bits) { return None; }
+        weights.push(infer_f32_bits_to_f64(bits));
+        i = i + 1;
+    }
+    if shared == 0 {
+        let wcls_start: usize = 28 + (base_floats + skip_freq) * 4;
+        let mut j: usize = 0;
+        let wcls_n: usize = vocab * dim;
+        while j < wcls_n {
+            let bits: u32 = llama2_u32_le(blob, wcls_start + j * 4);
+            if !llama2_f32_is_finite(bits) { return None; }
+            weights.push(infer_f32_bits_to_f64(bits));
+            j = j + 1;
+        }
+    }
+    Some(weights)
+}
+
+// Single-token Llama-2 forward pass with RMSNorm, RoPE, GQA KV-cache, and SwiGLU.
+// key_cache and val_cache must be pre-allocated to n_layers * seq_len * kv_dim.
+pub fn infer_llama2_forward(token: usize, pos: usize, cfg: &Vec<usize>, weights: &Vec<f64>,
+                            key_cache: &mut Vec<f64>, val_cache: &mut Vec<f64>) -> Option<Vec<f64>> {
+    if cfg.len() != 8 { return None; }
+    let dim: usize = cfg[0];
+    let hidden: usize = cfg[1];
+    let layers: usize = cfg[2];
+    let heads: usize = cfg[3];
+    let kv_heads: usize = cfg[4];
+    let vocab: usize = cfg[5];
+    let seq_len: usize = cfg[6];
+    let shared: usize = cfg[7];
+    if token >= vocab || pos >= seq_len { return None; }
+
+    let head_size: usize = dim / heads;
+    let kv_dim: usize = (dim * kv_heads) / heads;
+    let kv_mul: usize = heads / kv_heads;
+    let cache_need: usize = layers * seq_len * kv_dim;
+    if key_cache.len() != cache_need || val_cache.len() != cache_need { return None; }
+
+    // Weight offsets
+    let off_tok: usize = 0;
+    let off_rms_att: usize = off_tok + vocab * dim;
+    let off_wq: usize = off_rms_att + layers * dim;
+    let off_wk: usize = off_wq + layers * dim * dim;
+    let off_wv: usize = off_wk + layers * dim * kv_dim;
+    let off_wo: usize = off_wv + layers * dim * kv_dim;
+    let off_rms_ffn: usize = off_wo + layers * dim * dim;
+    let off_w1: usize = off_rms_ffn + layers * dim;
+    let off_w2: usize = off_w1 + layers * dim * hidden;
+    let off_w3: usize = off_w2 + layers * hidden * dim;
+    let off_rms_final: usize = off_w3 + layers * dim * hidden;
+    let mut off_wcls: usize = off_tok;
+    if shared == 0 {
+        off_wcls = off_rms_final + dim;
+    }
+
+    // Copy token embedding into x
+    let mut x: Vec<f64> = Vec::new();
+    let mut ci: usize = 0;
+    while ci < dim {
+        x.push(weights[off_tok + token * dim + ci]);
+        ci = ci + 1;
+    }
+
+    let eps: f64 = 0.00001;
+    let inv_sqrt_hs: f64 = 1.0 / (head_size as f64).sqrt();
+
+    let mut l: usize = 0;
+    while l < layers {
+        // 1. Attention RMSNorm
+        let xb = match infer_rmsnorm(&x, weights, off_rms_att + l * dim, eps) {
+            Some(v) => v,
+            None => { return None; },
+        };
+
+        // 2. QKV projections
+        let mut q = llama2_matmul(&xb, weights, off_wq + l * dim * dim, dim, dim);
+        let mut k = llama2_matmul(&xb, weights, off_wk + l * dim * kv_dim, dim, kv_dim);
+        let v = llama2_matmul(&xb, weights, off_wv + l * dim * kv_dim, dim, kv_dim);
+
+        // 3. RoPE on Q and K
+        if !infer_rope_apply(&mut q, &mut k, dim, kv_dim, head_size, pos) {
+            return None;
+        }
+
+        // 4. Write K and V into layer KV cache at pos
+        let loff: usize = l * seq_len * kv_dim;
+        let pos_off: usize = loff + pos * kv_dim;
+        let mut kvi: usize = 0;
+        while kvi < kv_dim {
+            key_cache[pos_off + kvi] = k[kvi];
+            val_cache[pos_off + kvi] = v[kvi];
+            kvi = kvi + 1;
+        }
+
+        // 5. Multi-head / GQA attention
+        let mut att_out: Vec<f64> = Vec::new();
+        let mut h: usize = 0;
+        while h < heads {
+            let q_off: usize = h * head_size;
+            let kv_head: usize = h / kv_mul;
+            let kv_h_off: usize = kv_head * head_size;
+            let mut scores: Vec<f64> = Vec::new();
+            let mut t: usize = 0;
+            while t <= pos {
+                let k_base: usize = loff + t * kv_dim + kv_h_off;
+                let mut dot: f64 = 0.0;
+                let mut d: usize = 0;
+                while d < head_size {
+                    dot = dot + q[q_off + d] * key_cache[k_base + d];
+                    d = d + 1;
+                }
+                scores.push(dot * inv_sqrt_hs);
+                t = t + 1;
+            }
+            let probs = match infer_softmax(&scores) {
+                Some(p) => p,
+                None => { return None; },
+            };
+            let mut d2: usize = 0;
+            while d2 < head_size {
+                let mut acc: f64 = 0.0;
+                let mut t2: usize = 0;
+                while t2 <= pos {
+                    let v_base: usize = loff + t2 * kv_dim + kv_h_off;
+                    acc = acc + probs[t2] * val_cache[v_base + d2];
+                    t2 = t2 + 1;
+                }
+                att_out.push(acc);
+                d2 = d2 + 1;
+            }
+            h = h + 1;
+        }
+
+        // 6. Output projection + residual
+        let xb2 = llama2_matmul(&att_out, weights, off_wo + l * dim * dim, dim, dim);
+        let mut ri: usize = 0;
+        while ri < dim {
+            x[ri] = x[ri] + xb2[ri];
+            ri = ri + 1;
+        }
+
+        // 7. FFN RMSNorm + SwiGLU: w2(silu(w1(xb)) * w3(xb))
+        let xb_ffn = match infer_rmsnorm(&x, weights, off_rms_ffn + l * dim, eps) {
+            Some(v) => v,
+            None => { return None; },
+        };
+        let mut hb = llama2_matmul(&xb_ffn, weights, off_w1 + l * dim * hidden, dim, hidden);
+        let hb2 = llama2_matmul(&xb_ffn, weights, off_w3 + l * dim * hidden, dim, hidden);
+        let mut hi: usize = 0;
+        while hi < hidden {
+            hb[hi] = infer_silu(hb[hi]) * hb2[hi];
+            hi = hi + 1;
+        }
+        let ffn_out = llama2_matmul(&hb, weights, off_w2 + l * hidden * dim, hidden, dim);
+        let mut r2: usize = 0;
+        while r2 < dim {
+            x[r2] = x[r2] + ffn_out[r2];
+            r2 = r2 + 1;
+        }
+
+        l = l + 1;
+    }
+
+    // Final RMSNorm + classifier logits
+    let x_final = match infer_rmsnorm(&x, weights, off_rms_final, eps) {
+        Some(v) => v,
+        None => { return None; },
+    };
+    Some(llama2_matmul(&x_final, weights, off_wcls, dim, vocab))
+}
+
+// Parse llama2.c tokenizer.bin into parallel vocab and scores vectors.
+pub fn infer_bpe_load(blob: &Vec<u8>, vocab_size: usize,
+                      vocab_out: &mut Vec<String>, scores_out: &mut Vec<f64>) -> bool {
+    if blob.len() < 4 || vocab_size == 0 { return false; }
+    let _max_len: i32 = llama2_i32_le(blob, 0);
+    let mut off: usize = 4;
+    let mut i: usize = 0;
+    while i < vocab_size {
+        if off + 8 > blob.len() { return false; }
+        let score_bits: u32 = llama2_u32_le(blob, off);
+        let len_i: i32 = llama2_i32_le(blob, off + 4);
+        off = off + 8;
+        if len_i < 0 || off + (len_i as usize) > blob.len() { return false; }
+        let len_u: usize = len_i as usize;
+        let mut piece: String = String::new();
+        let mut k: usize = 0;
+        while k < len_u {
+            piece.push(blob[off + k] as char);
+            k = k + 1;
+        }
+        off = off + len_u;
+        vocab_out.push(piece);
+        scores_out.push(infer_f32_bits_to_f64(score_bits));
+        i = i + 1;
+    }
+    true
+}
+
+fn llama2_str_lookup(target: &str, vocab: &Vec<String>) -> i32 {
+    let mut i: usize = 0;
+    while i < vocab.len() {
+        if vocab[i].as_str() == target {
+            return i as i32;
+        }
+        i = i + 1;
+    }
+    -1
+}
+
+// Exact llama2.c greedy BPE encoder.
+pub fn infer_bpe_encode(text: &str, vocab: &Vec<String>, scores: &Vec<f64>, bos: bool) -> Vec<usize> {
+    let mut tokens: Vec<usize> = Vec::new();
+    if bos {
+        tokens.push(1);
+    }
+    let bytes = text.as_bytes();
+    let n: usize = text.len();
+    let mut i: usize = 0;
+    while i < n {
+        // Group UTF-8 continuation bytes with leading byte
+        let mut end: usize = i + 1;
+        while end < n && (bytes[end] & 192u8) == 128u8 {
+            end = end + 1;
+        }
+        let ch_str = &text[i..end];
+        let id: i32 = llama2_str_lookup(ch_str, vocab);
+        if id != -1 {
+            tokens.push(id as usize);
+        } else {
+            // Byte fallback: byte + 3 (SentencePiece convention)
+            let mut bi: usize = i;
+            while bi < end {
+                tokens.push((bytes[bi] as usize) + 3);
+                bi = bi + 1;
+            }
+        }
+        i = end;
+    }
+
+    // Merge highest-scoring adjacent pairs iteratively
+    loop {
+        if tokens.len() < 2 { break; }
+        let mut best_score: f64 = -10000000000.0;
+        let mut best_id: i32 = -1;
+        let mut best_idx: usize = 0;
+        let mut j: usize = 0;
+        while j + 1 < tokens.len() {
+            let mut merged: String = String::new();
+            let tj0: usize = tokens[j];
+            let tj1: usize = tokens[j + 1];
+            merged.push_str(vocab[tj0].as_str());
+            merged.push_str(vocab[tj1].as_str());
+            let id: i32 = llama2_str_lookup(merged.as_str(), vocab);
+            if id != -1 {
+                let sc: f64 = scores[id as usize];
+                if sc > best_score {
+                    best_score = sc;
+                    best_id = id;
+                    best_idx = j;
+                }
+            }
+            j = j + 1;
+        }
+        if best_id == -1 { break; }
+        tokens[best_idx] = best_id as usize;
+        // Remove tokens[best_idx + 1]
+        let mut next_tokens: Vec<usize> = Vec::new();
+        let mut k: usize = 0;
+        while k < tokens.len() {
+            if k != best_idx + 1 {
+                next_tokens.push(tokens[k]);
+            }
+            k = k + 1;
+        }
+        tokens = next_tokens;
+    }
+    tokens
+}
+
+fn llama2_random_f64(rng_state: &mut u64) -> f64 {
+    let mut s: u64 = *rng_state;
+    s = s ^ (s >> 12);
+    s = s ^ (s << 25);
+    s = s ^ (s >> 27);
+    *rng_state = s;
+    let r: u32 = ((s * 2685821657736338717u64) >> 32) as u32;
+    ((r >> 8) as f64) / 16777216.0
+}
+
+// Greedy (temperature == 0.0) or temperature + top-p (nucleus) sampler.
+pub fn infer_sample_top_p(logits: &Vec<f64>, temperature: f64, topp: f64, rng_state: &mut u64) -> Option<usize> {
+    let n: usize = logits.len();
+    if n == 0 { return None; }
+    if temperature <= 0.0 {
+        return infer_argmax(logits);
+    }
+    let mut scaled: Vec<f64> = Vec::new();
+    let mut i: usize = 0;
+    while i < n {
+        scaled.push(logits[i] / temperature);
+        i = i + 1;
+    }
+    let probs = match infer_softmax(&scaled) {
+        Some(p) => p,
+        None => { return None; },
+    };
+    let coin: f64 = llama2_random_f64(rng_state);
+    if topp <= 0.0 || topp >= 1.0 {
+        let mut cdf: f64 = 0.0;
+        let mut j: usize = 0;
+        while j < n {
+            cdf = cdf + probs[j];
+            if coin < cdf { return Some(j); }
+            j = j + 1;
+        }
+        return Some(n - 1);
+    }
+    // Top-p: collect candidates above cutoff, sort descending by prob
+    let cutoff: f64 = (1.0 - topp) / ((n - 1) as f64);
+    let mut cand_idx: Vec<usize> = Vec::new();
+    let mut cand_p: Vec<f64> = Vec::new();
+    let mut k: usize = 0;
+    while k < n {
+        if probs[k] >= cutoff {
+            cand_idx.push(k);
+            cand_p.push(probs[k]);
+        }
+        k = k + 1;
+    }
+    if cand_idx.len() == 0 {
+        return infer_argmax(logits);
+    }
+    // Simple insertion sort descending on cand_p
+    let mut a: usize = 1;
+    while a < cand_p.len() {
+        let key_p: f64 = cand_p[a];
+        let key_i: usize = cand_idx[a];
+        let mut b: usize = a;
+        while b > 0 && cand_p[b - 1] < key_p {
+            cand_p[b] = cand_p[b - 1];
+            cand_idx[b] = cand_idx[b - 1];
+            b = b - 1;
+        }
+        cand_p[b] = key_p;
+        cand_idx[b] = key_i;
+        a = a + 1;
+    }
+    let mut cum: f64 = 0.0;
+    let mut last_idx: usize = cand_p.len() - 1;
+    let mut m: usize = 0;
+    while m < cand_p.len() {
+        cum = cum + cand_p[m];
+        if cum > topp {
+            last_idx = m;
+            break;
+        }
+        m = m + 1;
+    }
+    let r: f64 = coin * cum;
+    let mut cdf2: f64 = 0.0;
+    let mut m2: usize = 0;
+    while m2 <= last_idx {
+        cdf2 = cdf2 + cand_p[m2];
+        if r < cdf2 { return Some(cand_idx[m2]); }
+        m2 = m2 + 1;
+    }
+    Some(cand_idx[last_idx])
+}
+
+// End-to-end Llama-2 text generation from binary model + tokenizer blobs.
+pub fn infer_llama2_generate(model_blob: &Vec<u8>, tok_blob: &Vec<u8>, prompt: &str,
+                             steps: usize, temperature: f64, topp: f64, seed: u64) -> Option<String> {
+    let cfg = match infer_llama2_parse_config(model_blob) {
+        Some(c) => c,
+        None => { return None; },
+    };
+    let weights = match infer_llama2_load_weights(model_blob, &cfg) {
+        Some(w) => w,
+        None => { return None; },
+    };
+    let dim: usize = cfg[0];
+    let layers: usize = cfg[2];
+    let heads: usize = cfg[3];
+    let kv_heads: usize = cfg[4];
+    let vocab_size: usize = cfg[5];
+    let seq_len: usize = cfg[6];
+    let kv_dim: usize = (dim * kv_heads) / heads;
+
+    let mut vocab: Vec<String> = Vec::new();
+    let mut scores: Vec<f64> = Vec::new();
+    if !infer_bpe_load(tok_blob, vocab_size, &mut vocab, &mut scores) {
+        return None;
+    }
+
+    let prompt_tokens = infer_bpe_encode(prompt, &vocab, &scores, true);
+    if prompt_tokens.len() == 0 { return None; }
+
+    let mut total_steps: usize = steps;
+    if total_steps == 0 || total_steps > seq_len {
+        total_steps = seq_len;
+    }
+
+    let cache_len: usize = layers * seq_len * kv_dim;
+    let mut key_cache: Vec<f64> = Vec::new();
+    let mut val_cache: Vec<f64> = Vec::new();
+    let mut ci: usize = 0;
+    while ci < cache_len {
+        key_cache.push(0.0);
+        val_cache.push(0.0);
+        ci = ci + 1;
+    }
+
+    let mut rng_state: u64 = seed;
+    let mut out_text: String = String::new();
+    let mut token: usize = prompt_tokens[0];
+    let mut pos: usize = 0;
+    while pos < total_steps {
+        let logits = match infer_llama2_forward(token, pos, &cfg, &weights, &mut key_cache, &mut val_cache) {
+            Some(l) => l,
+            None => { return None; },
+        };
+        let next: usize = if pos + 1 < prompt_tokens.len() {
+            prompt_tokens[pos + 1]
+        } else {
+            match infer_sample_top_p(&logits, temperature, topp, &mut rng_state) {
+                Some(t) => t,
+                None => { return None; },
+            }
+        };
+        pos = pos + 1;
+        if next == 1 { break; } // BOS delimiter stops generation
+        if next < vocab.len() {
+            let piece = vocab[next].as_str();
+            out_text.push_str(piece);
+        }
+        token = next;
+    }
+    Some(out_text)
+}

@@ -1,0 +1,58 @@
+// Standalone Llama-2 (llama2.c) inference CLI compiled with UBELoER.
+// Usage: llama2_cli <model.bin> <tokenizer.bin> <steps> <temp_milli> <prompt>
+// (temp_milli: 0 for greedy, 800 for temperature=0.8)
+use std::fs;
+
+fn parse_usize(s: &str) -> usize {
+    let bytes = s.as_bytes();
+    let mut val: usize = 0;
+    let mut i: usize = 0;
+    while i < s.len() {
+        let b: u8 = bytes[i];
+        if b >= 48u8 && b <= 57u8 {
+            val = val * 10 + ((b - 48u8) as usize);
+        }
+        i = i + 1;
+    }
+    val
+}
+
+fn main() -> i32 {
+    let args = std::env::args();
+    if args.len() < 6 {
+        println!("usage: llama2_cli <model.bin> <tokenizer.bin> <steps> <temp_milli> <prompt>");
+        return 1;
+    }
+    let model_path = args[1].as_str();
+    let tok_path = args[2].as_str();
+    let steps: usize = parse_usize(args[3].as_str());
+    let temp_milli: usize = parse_usize(args[4].as_str());
+    let temp: f64 = (temp_milli as f64) / 1000.0;
+    let prompt = args[5].as_str();
+
+    let model_blob = match fs::read(model_path) {
+        Ok(b) => b,
+        Err(e) => {
+            println!("ERR read model: {}", e);
+            return 2;
+        },
+    };
+    let tok_blob = match fs::read(tok_path) {
+        Ok(b) => b,
+        Err(e) => {
+            println!("ERR read tokenizer: {}", e);
+            return 3;
+        },
+    };
+
+    match native_inference::infer_llama2_generate(&model_blob, &tok_blob, prompt, steps, temp, 0.9, 1337u64) {
+        Some(text) => {
+            println!("{}", text);
+            0
+        },
+        None => {
+            println!("ERR inference failed");
+            4
+        },
+    }
+}

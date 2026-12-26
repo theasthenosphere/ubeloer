@@ -1,0 +1,343 @@
+// Standalone UBELoER Blockchain Node CLI (Ed25519 + PoW + Merkle/StateRoot + Disk Checkpoint + TCP P2P Sync).
+// Usage:
+//   node_cli serve <port> <ckpt_file>
+//   node_cli sync  <port> <ckpt_file>
+use std::alloc;
+use std::fs;
+
+fn parse_usize(s: &str) -> usize {
+    let bytes = s.as_bytes();
+    let mut val: usize = 0;
+    let mut i: usize = 0;
+    while i < s.len() {
+        let b: u8 = bytes[i];
+        if b >= 48u8 && b <= 57u8 {
+            val = val * 10 + ((b - 48u8) as usize);
+        }
+        i = i + 1;
+    }
+    val
+}
+
+fn push_u64_be(out: &mut Vec<u8>, v: u64) {
+    let mut i: usize = 0;
+    while i < 8 {
+        out.push(((v >> ((7 - i) * 8)) & 255u64) as u8);
+        i = i + 1;
+    }
+}
+
+fn read_u64_be(buf: &Vec<u8>, off: usize) -> u64 {
+    let mut v: u64 = 0u64;
+    let mut i: usize = 0;
+    while i < 8 {
+        v = (v << 8u64) | (buf[off + i] as u64);
+        i = i + 1;
+    }
+    v
+}
+
+fn push_words(out: &mut Vec<u8>, w: &[u32; 8]) {
+    let d = native_ledger::ledger_digest_bytes(w);
+    let mut i: usize = 0;
+    while i < 32 { out.push(d[i]); i = i + 1; }
+}
+
+fn read_words(buf: &Vec<u8>, off: usize) -> [u32; 8] {
+    let mut w: [u32; 8] = [0u32; 8];
+    let mut i: usize = 0;
+    while i < 8 {
+        let mut word: u32 = 0u32;
+        let mut j: usize = 0;
+        while j < 4 {
+            word = (word << 8u32) | (buf[off + i * 4 + j] as u32);
+            j = j + 1;
+        }
+        w[i] = word;
+        i = i + 1;
+    }
+    w
+}
+
+fn to_hex(data: &Vec<u8>) -> String {
+    let digits = "0123456789abcdef".as_bytes();
+    let mut s: String = String::new();
+    let mut i: usize = 0;
+    while i < data.len() {
+        let b: usize = data[i] as usize;
+        s.push(digits[(b >> 4) & 15] as char);
+        s.push(digits[b & 15] as char);
+        i = i + 1;
+    }
+    s
+}
+
+fn make_seed(tag: u8) -> Vec<u8> {
+    let mut s: Vec<u8> = Vec::new();
+    let mut i: usize = 0;
+    while i < 32 {
+        s.push(((i as u8) * 7u8 + tag) & 255u8);
+        i = i + 1;
+    }
+    s
+}
+
+fn mine_nonce(chain_id: u64, height: u64, prev: &[u32; 8], root: &[u32; 8],
+              ts: u64, target: &[u32; 8]) -> u64 {
+    let mut nonce: u64 = 0u64;
+    while nonce < 1000000u64 {
+        let h = native_blocks::block_header_hash(chain_id, height, prev, root, ts, nonce);
+        if native_blocks::block_meets_target(&h, target) {
+            return nonce;
+        }
+        nonce = nonce + 1u64;
+    }
+    0u64
+}
+
+fn make_sockaddr_loopback(port: usize) -> *mut u8 {
+    let sa: *mut u8 = alloc::alloc(16);
+    let base: usize = sa as usize;
+    let mut i: usize = 0;
+    while i < 16 {
+        let p: *mut u8 = (base + i) as *mut u8;
+        *p = 0u8;
+        i = i + 1;
+    }
+    *((base + 0) as *mut u8) = 2u8; // AF_INET
+    *((base + 2) as *mut u8) = ((port >> 8) & 255) as u8;
+    *((base + 3) as *mut u8) = (port & 255) as u8;
+    *((base + 4) as *mut u8) = 127u8;
+    *((base + 7) as *mut u8) = 1u8;
+    sa
+}
+
+fn tcp_write_all(fd: usize, data: &Vec<u8>) -> bool {
+    let n: usize = data.len();
+    let buf: *mut u8 = alloc::alloc(n + 1);
+    let base: usize = buf as usize;
+    let mut i: usize = 0;
+    while i < n {
+        *((base + i) as *mut u8) = data[i];
+        i = i + 1;
+    }
+    let mut sent: usize = 0;
+    while sent < n {
+        let rc: i64 = __ubeloer_syscall3(1, fd, base + sent, n - sent) as i64;
+        if rc <= 0 { return false; }
+        sent = sent + (rc as usize);
+    }
+    true
+}
+
+fn tcp_read_exact(fd: usize, n: usize) -> Option<Vec<u8>> {
+    let buf: *mut u8 = alloc::alloc(n + 1);
+    let base: usize = buf as usize;
+    let mut got: usize = 0;
+    while got < n {
+        let rc: i64 = __ubeloer_syscall3(0, fd, base + got, n - got) as i64;
+        if rc <= 0 { return None; }
+        got = got + (rc as usize);
+    }
+    let mut out: Vec<u8> = Vec::new();
+    let mut i: usize = 0;
+    while i < n {
+        out.push(*((base + i) as *const u8));
+        i = i + 1;
+    }
+    Some(out)
+}
+
+// Wire block record: 168 bytes
+// [height:8, ts:8, nonce:8, root:32, sender:8, recip:8, tx_nonce:8, amount:8, pubkey:32, sig:64] = 184 bytes
+fn encode_block_rec(out: &mut Vec<u8>, height: u64, ts: u64, nonce: u64, root: &[u32; 8],
+                    sender: u64, recip: u64, tx_nonce: u64, amount: u64,
+                    pk: &Vec<u8>, sig: &Vec<u8>) {
+    push_u64_be(out, height);
+    push_u64_be(out, ts);
+    push_u64_be(out, nonce);
+    push_words(out, root);
+    push_u64_be(out, sender);
+    push_u64_be(out, recip);
+    push_u64_be(out, tx_nonce);
+    push_u64_be(out, amount);
+    let mut i: usize = 0;
+    while i < 32 { out.push(pk[i]); i = i + 1; }
+    i = 0;
+    while i < 64 { out.push(sig[i]); i = i + 1; }
+}
+
+fn run_serve(port: usize, ckpt_path: &str) -> i32 {
+    let chain_id: u64 = 777u64;
+    let target: [u32; 8] = [16777215u32, 4294967295u32, 4294967295u32, 4294967295u32,
+                            4294967295u32, 4294967295u32, 4294967295u32, 4294967295u32];
+    let genesis_hash: [u32; 8] = [0u32; 8];
+
+    let seed0 = make_seed(11u8);
+    let seed1 = make_seed(22u8);
+    let pk0: Vec<u8> = match native_crypto::ed25519_public_key(&seed0) { Some(v) => v, None => { return 10; } };
+    let pk1: Vec<u8> = match native_crypto::ed25519_public_key(&seed1) { Some(v) => v, None => { return 11; } };
+
+    let mut balances: Vec<u64> = Vec::new();
+    balances.push(100u64); balances.push(0u64); balances.push(0u64);
+    let mut nonces: Vec<u64> = Vec::new();
+    nonces.push(0u64); nonces.push(0u64); nonces.push(0u64);
+
+    // Block 1: Alice (0) -> Bob (1), amount 25, nonce 0
+    let p1 = native_transactions::transfer_payload(0, 1, chain_id, 0u64, 25u64);
+    let sig1: Vec<u8> = match native_crypto::ed25519_sign(&seed0, &p1) { Some(v) => v, None => { return 12; } };
+    let mut nb1: Vec<u64> = Vec::new(); nb1.push(75u64); nb1.push(25u64); nb1.push(0u64);
+    let mut nn1: Vec<u64> = Vec::new(); nn1.push(1u64); nn1.push(0u64); nn1.push(0u64);
+    let root1 = match native_chain::chain_state_root(chain_id, &nb1, &nn1) { Some(r) => r, None => { return 13; } };
+    let nonce1: u64 = mine_nonce(chain_id, 1u64, &genesis_hash, &root1, 1001u64, &target);
+    let h1 = match native_chain::chain_apply_block_ed25519(
+        &mut balances, &mut nonces, chain_id, 0u64, 1000u64, &genesis_hash,
+        1u64, 1001u64, &root1, nonce1, &target, 0, 1, 0u64, 25u64, &pk0, &sig1
+    ) { Some(h) => h, None => { return 14; } };
+
+    // Block 2: Bob (1) -> Carol (2), amount 10, nonce 0
+    let p2 = native_transactions::transfer_payload(1, 2, chain_id, 0u64, 10u64);
+    let sig2: Vec<u8> = match native_crypto::ed25519_sign(&seed1, &p2) { Some(v) => v, None => { return 15; } };
+    let mut nb2: Vec<u64> = Vec::new(); nb2.push(75u64); nb2.push(15u64); nb2.push(10u64);
+    let mut nn2: Vec<u64> = Vec::new(); nn2.push(1u64); nn2.push(1u64); nn2.push(0u64);
+    let root2 = match native_chain::chain_state_root(chain_id, &nb2, &nn2) { Some(r) => r, None => { return 16; } };
+    let nonce2: u64 = mine_nonce(chain_id, 2u64, &h1, &root2, 1002u64, &target);
+    let h2 = match native_chain::chain_apply_block_ed25519(
+        &mut balances, &mut nonces, chain_id, 1u64, 1001u64, &h1,
+        2u64, 1002u64, &root2, nonce2, &target, 1, 2, 0u64, 10u64, &pk1, &sig2
+    ) { Some(h) => h, None => { return 17; } };
+
+    // Persist checkpoint to disk
+    let ckpt = match native_chain::chain_checkpoint_encode(chain_id, 2u64, 1002u64, &h2, &balances, &nonces) {
+        Some(c) => c, None => { return 18; }
+    };
+    let ckpt_digest = native_ledger::sha256(&ckpt);
+    let ckpt_hex = to_hex(&ckpt);
+    match fs::write(ckpt_path, ckpt_hex.as_str()) { Ok(_) => {}, Err(_) => { return 19; } }
+
+    // Wire payload: 2 * 184 bytes + 32-byte checkpoint digest = 400 bytes
+    let mut wire: Vec<u8> = Vec::new();
+    encode_block_rec(&mut wire, 1u64, 1001u64, nonce1, &root1, 0u64, 1u64, 0u64, 25u64, &pk0, &sig1);
+    encode_block_rec(&mut wire, 2u64, 1002u64, nonce2, &root2, 1u64, 2u64, 0u64, 10u64, &pk1, &sig2);
+    push_words(&mut wire, &ckpt_digest);
+
+    // TCP listen on 127.0.0.1:port
+    let lfd: i64 = __ubeloer_syscall3(41, 2, 1, 0) as i64;
+    if lfd < 0 { return 20; }
+    let one: *mut u8 = alloc::alloc(4);
+    *(one as *mut u8) = 1u8;
+    __ubeloer_syscall6(54, lfd as usize, 1, 2, one as usize, 4, 0);
+    let sa = make_sockaddr_loopback(port);
+    if (__ubeloer_syscall3(49, lfd as usize, sa as usize, 16) as i64) < 0 { return 21; }
+    if (__ubeloer_syscall3(50, lfd as usize, 4, 0) as i64) < 0 { return 22; }
+
+    let cfd: i64 = __ubeloer_syscall3(43, lfd as usize, 0, 0) as i64;
+    if cfd < 0 { return 23; }
+    if !tcp_write_all(cfd as usize, &wire) { return 24; }
+    __ubeloer_syscall3(3, cfd as usize, 0, 0);
+    __ubeloer_syscall3(3, lfd as usize, 0, 0);
+    println!("NODE_SERVE_OK height=2 nonce1={} nonce2={}", nonce1, nonce2);
+    0
+}
+
+fn run_sync(port: usize, ckpt_path: &str) -> i32 {
+    let chain_id: u64 = 777u64;
+    let target: [u32; 8] = [16777215u32, 4294967295u32, 4294967295u32, 4294967295u32,
+                            4294967295u32, 4294967295u32, 4294967295u32, 4294967295u32];
+    let genesis_hash: [u32; 8] = [0u32; 8];
+
+    let fd: i64 = __ubeloer_syscall3(41, 2, 1, 0) as i64;
+    if fd < 0 { return 30; }
+    let sa = make_sockaddr_loopback(port);
+    if (__ubeloer_syscall3(42, fd as usize, sa as usize, 16) as i64) < 0 { return 31; }
+    let wire: Vec<u8> = match tcp_read_exact(fd as usize, 400) { Some(b) => b, None => { return 32; } };
+    __ubeloer_syscall3(3, fd as usize, 0, 0);
+
+    let mut balances: Vec<u64> = Vec::new();
+    balances.push(100u64); balances.push(0u64); balances.push(0u64);
+    let mut nonces: Vec<u64> = Vec::new();
+    nonces.push(0u64); nonces.push(0u64); nonces.push(0u64);
+
+    let mut prev_h: u64 = 0u64;
+    let mut prev_ts: u64 = 1000u64;
+    let mut prev_hash: [u32; 8] = genesis_hash;
+    let mut h1_saved: [u32; 8] = genesis_hash;
+
+    let mut bidx: usize = 0;
+    while bidx < 2 {
+        let base: usize = bidx * 184;
+        let height: u64 = read_u64_be(&wire, base);
+        let ts: u64 = read_u64_be(&wire, base + 8);
+        let nonce: u64 = read_u64_be(&wire, base + 16);
+        let root: [u32; 8] = read_words(&wire, base + 24);
+        let sender: usize = read_u64_be(&wire, base + 56) as usize;
+        let recip: usize = read_u64_be(&wire, base + 64) as usize;
+        let tx_nonce: u64 = read_u64_be(&wire, base + 72);
+        let amount: u64 = read_u64_be(&wire, base + 80);
+        let mut pk: Vec<u8> = Vec::new();
+        let mut sig: Vec<u8> = Vec::new();
+        let mut k: usize = 0;
+        while k < 32 { pk.push(wire[base + 88 + k]); k = k + 1; }
+        k = 0;
+        while k < 64 { sig.push(wire[base + 120 + k]); k = k + 1; }
+
+        let next_hash = match native_chain::chain_apply_block_ed25519(
+            &mut balances, &mut nonces, chain_id, prev_h, prev_ts, &prev_hash,
+            height, ts, &root, nonce, &target, sender, recip, tx_nonce, amount, &pk, &sig
+        ) {
+            Some(h) => h,
+            None => { return 40 + (bidx as i32); },
+        };
+        if bidx == 0 { h1_saved = next_hash; }
+        prev_h = height;
+        prev_ts = ts;
+        prev_hash = next_hash;
+        bidx = bidx + 1;
+    }
+
+    // Fork choice: height 2 preferred over height 1
+    if !native_chain::chain_prefer_tip(2u64, &prev_hash, 1u64, &h1_saved) { return 45; }
+
+    // Adversarial replay / forged-signature rejection check: balances must stay unchanged
+    let mut forged_sig: Vec<u8> = Vec::new();
+    let mut fi: usize = 0;
+    while fi < 64 { forged_sig.push(0u8); fi = fi + 1; }
+    let mut pk0_copy: Vec<u8> = Vec::new();
+    fi = 0;
+    while fi < 32 { pk0_copy.push(wire[88 + fi]); fi = fi + 1; }
+    let bad = native_chain::chain_apply_block_ed25519(
+        &mut balances, &mut nonces, chain_id, 2u64, 1002u64, &prev_hash,
+        3u64, 1003u64, &prev_hash, 0u64, &target, 0, 1, 1u64, 5u64, &pk0_copy, &forged_sig
+    );
+    if bad.is_some() { return 46; }
+
+    // Authenticate checkpoint digest against peer's digest & persist
+    let peer_digest: [u32; 8] = read_words(&wire, 368);
+    let ckpt = match native_chain::chain_checkpoint_encode(chain_id, 2u64, 1002u64, &prev_hash, &balances, &nonces) {
+        Some(c) => c, None => { return 47; }
+    };
+    let my_digest = native_ledger::sha256(&ckpt);
+    if !native_ledger::ledger_equal(&my_digest, &peer_digest) { return 48; }
+    let ckpt_hex = to_hex(&ckpt);
+    match fs::write(ckpt_path, ckpt_hex.as_str()) { Ok(_) => {}, Err(_) => { return 49; } }
+
+    let b0: u64 = balances[0];
+    let b1: u64 = balances[1];
+    let b2: u64 = balances[2];
+    println!("NODE_SYNC_OK height=2 bal0={} bal1={} bal2={}", b0, b1, b2);
+    0
+}
+
+fn main() -> i32 {
+    let args = std::env::args();
+    if args.len() < 4 {
+        println!("usage: node_cli <serve|sync> <port> <ckpt_file>");
+        return 1;
+    }
+    let mode = args[1].as_str();
+    let port: usize = parse_usize(args[2].as_str());
+    let ckpt = args[3].as_str();
+    if mode == "serve" { return run_serve(port, ckpt); }
+    if mode == "sync" { return run_sync(port, ckpt); }
+    2
+}

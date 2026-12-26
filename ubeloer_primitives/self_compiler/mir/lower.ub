@@ -6971,6 +6971,34 @@ pub {struct: FnLowerer}
               {/then}
             {/flow: stmt}
             {flow: stmt}
+              !kind : iflet
+              !pat : ast::Expr::Index(_pfib, _pfii)
+              !scrut : (ref (index args pfk))
+              {then}
+                {flow: stmt}
+                  !kind : if
+                  !cond : (or (or (call self fmt_expr_is_int (ref (index args pfk))) (call self fmt_expr_is_str (ref (index args pfk)))) (or (call self fmt_expr_is_bool (ref (index args pfk))) (call self fmt_expr_is_char (ref (index args pfk)))))
+                  {then}
+                    !set pf_has_field_printable : true
+                  {/then}
+                {/flow: stmt}
+              {/then}
+            {/flow: stmt}
+            {flow: stmt}
+              !kind : iflet
+              !pat : ast::Expr::MethodCall(_pfmr, _pfmm, _pfma)
+              !scrut : (ref (index args pfk))
+              {then}
+                {flow: stmt}
+                  !kind : if
+                  !cond : (or (or (call self fmt_expr_is_int (ref (index args pfk))) (call self fmt_expr_is_str (ref (index args pfk)))) (or (call self fmt_expr_is_bool (ref (index args pfk))) (call self fmt_expr_is_char (ref (index args pfk)))))
+                  {then}
+                    !set pf_has_field_printable : true
+                  {/then}
+                {/flow: stmt}
+              {/then}
+            {/flow: stmt}
+            {flow: stmt}
               !kind : if
               !cond : (call self fmt_expr_is_wide_int (ref (index args pfk)))
               {then}
@@ -7938,6 +7966,42 @@ pub {struct: FnLowerer}
         {flow: stmt}
           !kind : if
           !cond : (fcall Self::ty_is_stringy (ref sfdt))
+          {then}
+            !return : true
+          {/then}
+        {/flow: stmt}
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : iflet
+      !pat : ast::Expr::Index(ibase, _iidx)
+      !scrut : e
+      {then}
+        @iet (call self vec_source_elem_type (ref (deref (deref ibase))))
+        {flow: stmt}
+          !kind : if
+          !cond : (fcall Self::ty_is_stringy (ref iet))
+          {then}
+            !return : true
+          {/then}
+        {/flow: stmt}
+      {/then}
+    {/flow: stmt}
+    {flow: stmt}
+      !kind : iflet
+      !pat : ast::Expr::MethodCall(mrecv, mmethod, _margs)
+      !scrut : e
+      {then}
+        {flow: stmt}
+          !kind : if
+          !cond : (or (or (or (fcall str_eq_ub (call mmethod as_str) "as_str") (fcall str_eq_ub (call mmethod as_str) "to_string")) (or (fcall str_eq_ub (call mmethod as_str) "trim") (fcall str_eq_ub (call mmethod as_str) "trim_start"))) (or (or (fcall str_eq_ub (call mmethod as_str) "trim_end") (fcall str_eq_ub (call mmethod as_str) "to_lowercase")) (or (fcall str_eq_ub (call mmethod as_str) "to_uppercase") (or (fcall str_eq_ub (call mmethod as_str) "replace") (fcall str_eq_ub (call mmethod as_str) "repeat")))))
+          {then}
+            !return : true
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : (and (fcall str_eq_ub (call mmethod as_str) "clone") (call self fmt_expr_is_str (ref (deref (deref mrecv)))))
           {then}
             !return : true
           {/then}
@@ -24939,6 +25003,20 @@ pub {struct: FnLowerer}
             !cond : (fcall mir_ty_is_integer (ref fdt2))
             {then}
               !return : fdt2
+            {/then}
+          {/flow: stmt}
+          ~result Ty::Unit
+        {/body}
+      {/arm}
+      {arm}
+        !pat : ast::Expr::Index(ibase, _iidx)
+        {body}
+          @iet (call self vec_source_elem_type (ref (deref (deref ibase))))
+          {flow: stmt}
+            !kind : if
+            !cond : (fcall mir_ty_is_integer (ref iet))
+            {then}
+              !return : iet
             {/then}
           {/flow: stmt}
           ~result Ty::Unit

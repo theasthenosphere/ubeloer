@@ -1,0 +1,725 @@
+// Native SHA-512 (FIPS 180-4) and Ed25519 (RFC 8032) public-key signing and verification.
+// Field arithmetic uses 16x16-bit signed limbs (TweetNaCl gf representation),
+// avoiding u128 while staying strictly within i64 headroom.
+
+fn sha512_rotr(x: u64, n: u64) -> u64 {
+    (x >> n) | (x << (64u64 - n))
+}
+
+fn sha512_k(i: usize) -> u64 {
+    if i == 0 { return 4794697086780616226u64; }
+    if i == 1 { return 8158064640168781261u64; }
+    if i == 2 { return 13096744586834688815u64; }
+    if i == 3 { return 16840607885511220156u64; }
+    if i == 4 { return 4131703408338449720u64; }
+    if i == 5 { return 6480981068601479193u64; }
+    if i == 6 { return 10538285296894168987u64; }
+    if i == 7 { return 12329834152419229976u64; }
+    if i == 8 { return 15566598209576043074u64; }
+    if i == 9 { return 1334009975649890238u64; }
+    if i == 10 { return 2608012711638119052u64; }
+    if i == 11 { return 6128411473006802146u64; }
+    if i == 12 { return 8268148722764581231u64; }
+    if i == 13 { return 9286055187155687089u64; }
+    if i == 14 { return 11230858885718282805u64; }
+    if i == 15 { return 13951009754708518548u64; }
+    if i == 16 { return 16472876342353939154u64; }
+    if i == 17 { return 17275323862435702243u64; }
+    if i == 18 { return 1135362057144423861u64; }
+    if i == 19 { return 2597628984639134821u64; }
+    if i == 20 { return 3308224258029322869u64; }
+    if i == 21 { return 5365058923640841347u64; }
+    if i == 22 { return 6679025012923562964u64; }
+    if i == 23 { return 8573033837759648693u64; }
+    if i == 24 { return 10970295158949994411u64; }
+    if i == 25 { return 12119686244451234320u64; }
+    if i == 26 { return 12683024718118986047u64; }
+    if i == 27 { return 13788192230050041572u64; }
+    if i == 28 { return 14330467153632333762u64; }
+    if i == 29 { return 15395433587784984357u64; }
+    if i == 30 { return 489312712824947311u64; }
+    if i == 31 { return 1452737877330783856u64; }
+    if i == 32 { return 2861767655752347644u64; }
+    if i == 33 { return 3322285676063803686u64; }
+    if i == 34 { return 5560940570517711597u64; }
+    if i == 35 { return 5996557281743188959u64; }
+    if i == 36 { return 7280758554555802590u64; }
+    if i == 37 { return 8532644243296465576u64; }
+    if i == 38 { return 9350256976987008742u64; }
+    if i == 39 { return 10552545826968843579u64; }
+    if i == 40 { return 11727347734174303076u64; }
+    if i == 41 { return 12113106623233404929u64; }
+    if i == 42 { return 14000437183269869457u64; }
+    if i == 43 { return 14369950271660146224u64; }
+    if i == 44 { return 15101387698204529176u64; }
+    if i == 45 { return 15463397548674623760u64; }
+    if i == 46 { return 17586052441742319658u64; }
+    if i == 47 { return 1182934255886127544u64; }
+    if i == 48 { return 1847814050463011016u64; }
+    if i == 49 { return 2177327727835720531u64; }
+    if i == 50 { return 2830643537854262169u64; }
+    if i == 51 { return 3796741975233480872u64; }
+    if i == 52 { return 4115178125766777443u64; }
+    if i == 53 { return 5681478168544905931u64; }
+    if i == 54 { return 6601373596472566643u64; }
+    if i == 55 { return 7507060721942968483u64; }
+    if i == 56 { return 8399075790359081724u64; }
+    if i == 57 { return 8693463985226723168u64; }
+    if i == 58 { return 9568029438360202098u64; }
+    if i == 59 { return 10144078919501101548u64; }
+    if i == 60 { return 10430055236837252648u64; }
+    if i == 61 { return 11840083180663258601u64; }
+    if i == 62 { return 13761210420658862357u64; }
+    if i == 63 { return 14299343276471374635u64; }
+    if i == 64 { return 14566680578165727644u64; }
+    if i == 65 { return 15097957966210449927u64; }
+    if i == 66 { return 16922976911328602910u64; }
+    if i == 67 { return 17689382322260857208u64; }
+    if i == 68 { return 500013540394364858u64; }
+    if i == 69 { return 748580250866718886u64; }
+    if i == 70 { return 1242879168328830382u64; }
+    if i == 71 { return 1977374033974150939u64; }
+    if i == 72 { return 2944078676154940804u64; }
+    if i == 73 { return 3659926193048069267u64; }
+    if i == 74 { return 4368137639120453308u64; }
+    if i == 75 { return 4836135668995329356u64; }
+    if i == 76 { return 5532061633213252278u64; }
+    if i == 77 { return 6448918945643986474u64; }
+    if i == 78 { return 6902733635092675308u64; }
+    7801388544844847127u64
+}
+
+pub fn sha512(msg: &Vec<u8>) -> Vec<u8> {
+    let mut h: Vec<u64> = Vec::new();
+    h.push(7640891576956012808u64);
+    h.push(13503953896175478587u64);
+    h.push(4354685564936845355u64);
+    h.push(11912009170470909681u64);
+    h.push(5840696475078001361u64);
+    h.push(11170449401992604703u64);
+    h.push(2270897969802886507u64);
+    h.push(6620516959819538809u64);
+
+    let mut padded: Vec<u8> = Vec::new();
+    let mut i: usize = 0;
+    while i < msg.len() {
+        padded.push(msg[i]);
+        i = i + 1;
+    }
+    padded.push(128u8);
+    while (padded.len() % 128) != 112 {
+        padded.push(0u8);
+    }
+    // 128-bit big-endian bit length (high 64 bits = 0 for < 2^61 bytes)
+    let mut z: usize = 0;
+    while z < 8 { padded.push(0u8); z = z + 1; }
+    let bit_len: u64 = (msg.len() as u64) * 8u64;
+    let mut b: usize = 0;
+    while b < 8 {
+        padded.push(((bit_len >> ((7 - b) * 8)) & 255u64) as u8);
+        b = b + 1;
+    }
+
+    let mut w: Vec<u64> = Vec::new();
+    let mut wi: usize = 0;
+    while wi < 80 { w.push(0u64); wi = wi + 1; }
+
+    let mut off: usize = 0;
+    while off < padded.len() {
+        let mut t: usize = 0;
+        while t < 16 {
+            let mut word: u64 = 0u64;
+            let mut k: usize = 0;
+            while k < 8 {
+                word = (word << 8u64) | (padded[off + t * 8 + k] as u64);
+                k = k + 1;
+            }
+            w[t] = word;
+            t = t + 1;
+        }
+        while t < 80 {
+            let s0: u64 = sha512_rotr(w[t - 15], 1u64) ^ sha512_rotr(w[t - 15], 8u64) ^ (w[t - 15] >> 7u64);
+            let s1: u64 = sha512_rotr(w[t - 2], 19u64) ^ sha512_rotr(w[t - 2], 61u64) ^ (w[t - 2] >> 6u64);
+            w[t] = w[t - 16] + s0 + w[t - 7] + s1;
+            t = t + 1;
+        }
+        let mut a: u64 = h[0];
+        let mut bv: u64 = h[1];
+        let mut c: u64 = h[2];
+        let mut d: u64 = h[3];
+        let mut e: u64 = h[4];
+        let mut f: u64 = h[5];
+        let mut g: u64 = h[6];
+        let mut hv: u64 = h[7];
+        let mut r: usize = 0;
+        while r < 80 {
+            let sig1: u64 = sha512_rotr(e, 14u64) ^ sha512_rotr(e, 18u64) ^ sha512_rotr(e, 41u64);
+            let ch: u64 = (e & f) ^ ((e ^ 18446744073709551615u64) & g);
+            let temp1: u64 = hv + sig1 + ch + sha512_k(r) + w[r];
+            let sig0: u64 = sha512_rotr(a, 28u64) ^ sha512_rotr(a, 34u64) ^ sha512_rotr(a, 39u64);
+            let maj: u64 = (a & bv) ^ (a & c) ^ (bv & c);
+            let temp2: u64 = sig0 + maj;
+            hv = g;
+            g = f;
+            f = e;
+            e = d + temp1;
+            d = c;
+            c = bv;
+            bv = a;
+            a = temp1 + temp2;
+            r = r + 1;
+        }
+        h[0] = h[0] + a;
+        h[1] = h[1] + bv;
+        h[2] = h[2] + c;
+        h[3] = h[3] + d;
+        h[4] = h[4] + e;
+        h[5] = h[5] + f;
+        h[6] = h[6] + g;
+        h[7] = h[7] + hv;
+        off = off + 128;
+    }
+
+    let mut out: Vec<u8> = Vec::new();
+    let mut hi: usize = 0;
+    while hi < 8 {
+        let hv2: u64 = h[hi];
+        let mut k: usize = 0;
+        while k < 8 {
+            out.push(((hv2 >> ((7 - k) * 8)) & 255u64) as u8);
+            k = k + 1;
+        }
+        hi = hi + 1;
+    }
+    out
+}
+
+// ---- GF(2^255 - 19) using 16 x 16-bit signed limbs ----
+fn gf_zero() -> Vec<i64> {
+    let mut r: Vec<i64> = Vec::new();
+    let mut i: usize = 0;
+    while i < 16 { r.push(0i64); i = i + 1; }
+    r
+}
+
+fn gf_one() -> Vec<i64> {
+    let mut r = gf_zero();
+    r[0] = 1i64;
+    r
+}
+
+fn gf_d() -> Vec<i64> {
+    let mut r = gf_zero();
+    r[0] = 30883i64; r[1] = 4953i64; r[2] = 19914i64; r[3] = 30187i64;
+    r[4] = 55467i64; r[5] = 16705i64; r[6] = 2637i64; r[7] = 112i64;
+    r[8] = 59544i64; r[9] = 30585i64; r[10] = 16505i64; r[11] = 36039i64;
+    r[12] = 65139i64; r[13] = 11119i64; r[14] = 27886i64; r[15] = 20995i64;
+    r
+}
+
+fn gf_d2() -> Vec<i64> {
+    let mut r = gf_zero();
+    r[0] = 61785i64; r[1] = 9906i64; r[2] = 39828i64; r[3] = 60374i64;
+    r[4] = 45398i64; r[5] = 33411i64; r[6] = 5274i64; r[7] = 224i64;
+    r[8] = 53552i64; r[9] = 61171i64; r[10] = 33010i64; r[11] = 6542i64;
+    r[12] = 64743i64; r[13] = 22239i64; r[14] = 55772i64; r[15] = 9222i64;
+    r
+}
+
+fn gf_I() -> Vec<i64> {
+    let mut r = gf_zero();
+    r[0] = 41136i64; r[1] = 18958i64; r[2] = 6951i64; r[3] = 50414i64;
+    r[4] = 58488i64; r[5] = 44335i64; r[6] = 6150i64; r[7] = 12099i64;
+    r[8] = 55207i64; r[9] = 15867i64; r[10] = 153i64; r[11] = 11085i64;
+    r[12] = 57099i64; r[13] = 20417i64; r[14] = 9344i64; r[15] = 11139i64;
+    r
+}
+
+fn gf_X() -> Vec<i64> {
+    let mut r = gf_zero();
+    r[0] = 54554i64; r[1] = 36645i64; r[2] = 11616i64; r[3] = 51542i64;
+    r[4] = 42930i64; r[5] = 38181i64; r[6] = 51040i64; r[7] = 26924i64;
+    r[8] = 56412i64; r[9] = 64982i64; r[10] = 57905i64; r[11] = 49316i64;
+    r[12] = 21502i64; r[13] = 52590i64; r[14] = 14035i64; r[15] = 8553i64;
+    r
+}
+
+fn gf_Y() -> Vec<i64> {
+    let mut r = gf_zero();
+    r[0] = 26200i64; r[1] = 26214i64; r[2] = 26214i64; r[3] = 26214i64;
+    r[4] = 26214i64; r[5] = 26214i64; r[6] = 26214i64; r[7] = 26214i64;
+    r[8] = 26214i64; r[9] = 26214i64; r[10] = 26214i64; r[11] = 26214i64;
+    r[12] = 26214i64; r[13] = 26214i64; r[14] = 26214i64; r[15] = 26214i64;
+    r
+}
+
+fn gf_car(o: &mut Vec<i64>) {
+    let mut i: usize = 0;
+    while i < 16 {
+        o[i] = o[i] + 65536i64;
+        let c: i64 = o[i] >> 16;
+        if i < 15 {
+            o[i + 1] = o[i + 1] + (c - 1i64);
+        } else {
+            o[0] = o[0] + 38i64 * (c - 1i64);
+        }
+        o[i] = o[i] - (c << 16);
+        i = i + 1;
+    }
+}
+
+fn gf_add(a: &Vec<i64>, b: &Vec<i64>) -> Vec<i64> {
+    let mut o = gf_zero();
+    let mut i: usize = 0;
+    while i < 16 { o[i] = a[i] + b[i]; i = i + 1; }
+    o
+}
+
+fn gf_sub(a: &Vec<i64>, b: &Vec<i64>) -> Vec<i64> {
+    let mut o = gf_zero();
+    let mut i: usize = 0;
+    while i < 16 { o[i] = a[i] - b[i]; i = i + 1; }
+    o
+}
+
+fn gf_mul(a: &Vec<i64>, b: &Vec<i64>) -> Vec<i64> {
+    let mut t: Vec<i64> = Vec::new();
+    let mut k: usize = 0;
+    while k < 31 { t.push(0i64); k = k + 1; }
+    let mut i: usize = 0;
+    while i < 16 {
+        let mut j: usize = 0;
+        while j < 16 {
+            t[i + j] = t[i + j] + a[i] * b[j];
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    let mut m: usize = 0;
+    while m < 15 {
+        t[m] = t[m] + 38i64 * t[m + 16];
+        m = m + 1;
+    }
+    let mut o = gf_zero();
+    let mut n: usize = 0;
+    while n < 16 { o[n] = t[n]; n = n + 1; }
+    gf_car(&mut o);
+    gf_car(&mut o);
+    o
+}
+
+fn gf_sq(a: &Vec<i64>) -> Vec<i64> {
+    gf_mul(a, a)
+}
+
+fn gf_inv(a: &Vec<i64>) -> Vec<i64> {
+    let mut c = gf_zero();
+    let mut i: usize = 0;
+    while i < 16 { c[i] = a[i]; i = i + 1; }
+    let mut bit: i32 = 253;
+    while bit >= 0 {
+        c = gf_sq(&c);
+        if bit != 2 && bit != 4 {
+            c = gf_mul(&c, a);
+        }
+        bit = bit - 1;
+    }
+    c
+}
+
+fn gf_pow2523(a: &Vec<i64>) -> Vec<i64> {
+    let mut c = gf_zero();
+    let mut i: usize = 0;
+    while i < 16 { c[i] = a[i]; i = i + 1; }
+    let mut bit: i32 = 250;
+    while bit >= 0 {
+        c = gf_sq(&c);
+        if bit != 1 {
+            c = gf_mul(&c, a);
+        }
+        bit = bit - 1;
+    }
+    c
+}
+
+fn gf_pack(n: &Vec<i64>) -> Vec<u8> {
+    let mut t = gf_zero();
+    let mut m = gf_zero();
+    let mut i: usize = 0;
+    while i < 16 { t[i] = n[i]; i = i + 1; }
+    gf_car(&mut t);
+    gf_car(&mut t);
+    gf_car(&mut t);
+    let mut j: usize = 0;
+    while j < 2 {
+        m[0] = t[0] - 65517i64;
+        let mut k: usize = 1;
+        while k < 15 {
+            m[k] = t[k] - 65535i64 - ((m[k - 1] >> 16) & 1i64);
+            m[k - 1] = m[k - 1] & 65535i64;
+            k = k + 1;
+        }
+        m[15] = t[15] - 32767i64 - ((m[14] >> 16) & 1i64);
+        let b: i64 = (m[15] >> 16) & 1i64;
+        m[14] = m[14] & 65535i64;
+        let mask: i64 = b - 1i64; // -1 if b==0 (use m), 0 if b==1 (keep t)
+        let mut idx: usize = 0;
+        while idx < 16 {
+            let diff: i64 = (t[idx] ^ m[idx]) & mask;
+            t[idx] = t[idx] ^ diff;
+            idx = idx + 1;
+        }
+        j = j + 1;
+    }
+    let mut out: Vec<u8> = Vec::new();
+    let mut p: usize = 0;
+    while p < 16 {
+        out.push((t[p] & 255i64) as u8);
+        out.push(((t[p] >> 8) & 255i64) as u8);
+        p = p + 1;
+    }
+    out
+}
+
+fn gf_unpack(n: &Vec<u8>) -> Vec<i64> {
+    let mut o = gf_zero();
+    let mut i: usize = 0;
+    while i < 16 {
+        o[i] = (n[2 * i] as i64) + ((n[2 * i + 1] as i64) << 8);
+        i = i + 1;
+    }
+    o[15] = o[15] & 32767i64;
+    o
+}
+
+fn gf_eq(a: &Vec<i64>, b: &Vec<i64>) -> bool {
+    let pa = gf_pack(a);
+    let pb = gf_pack(b);
+    let mut i: usize = 0;
+    while i < 32 {
+        if pa[i] != pb[i] { return false; }
+        i = i + 1;
+    }
+    true
+}
+
+fn gf_parity(a: &Vec<i64>) -> u8 {
+    let p = gf_pack(a);
+    p[0] & 1u8
+}
+
+// ---- Extended Twisted Edwards Point: packed as Vec<i64> of length 64 (X, Y, Z, T) ----
+fn pt_slice(p: &Vec<i64>, idx: usize) -> Vec<i64> {
+    let mut r = gf_zero();
+    let base: usize = idx * 16;
+    let mut i: usize = 0;
+    while i < 16 { r[i] = p[base + i]; i = i + 1; }
+    r
+}
+
+fn pt_make(x: &Vec<i64>, y: &Vec<i64>, z: &Vec<i64>, t: &Vec<i64>) -> Vec<i64> {
+    let mut p: Vec<i64> = Vec::new();
+    let mut i: usize = 0;
+    while i < 16 { p.push(x[i]); i = i + 1; }
+    i = 0; while i < 16 { p.push(y[i]); i = i + 1; }
+    i = 0; while i < 16 { p.push(z[i]); i = i + 1; }
+    i = 0; while i < 16 { p.push(t[i]); i = i + 1; }
+    p
+}
+
+fn pt_neutral() -> Vec<i64> {
+    let z = gf_zero();
+    let o = gf_one();
+    pt_make(&z, &o, &o, &z)
+}
+
+fn pt_base() -> Vec<i64> {
+    let x = gf_X();
+    let y = gf_Y();
+    let z = gf_one();
+    let t = gf_mul(&x, &y);
+    pt_make(&x, &y, &z, &t)
+}
+
+fn pt_add(p: &Vec<i64>, q: &Vec<i64>) -> Vec<i64> {
+    let px = pt_slice(p, 0); let py = pt_slice(p, 1); let pz = pt_slice(p, 2); let pt = pt_slice(p, 3);
+    let qx = pt_slice(q, 0); let qy = pt_slice(q, 1); let qz = pt_slice(q, 2); let qt = pt_slice(q, 3);
+    let a = gf_mul(&gf_sub(&py, &px), &gf_sub(&qy, &qx));
+    let b = gf_mul(&gf_add(&py, &px), &gf_add(&qy, &qx));
+    let c = gf_mul(&gf_mul(&pt, &qt), &gf_d2());
+    let zz = gf_mul(&pz, &qz);
+    let d = gf_add(&zz, &zz);
+    let e = gf_sub(&b, &a);
+    let f = gf_sub(&d, &c);
+    let g = gf_add(&d, &c);
+    let h = gf_add(&b, &a);
+    let rx = gf_mul(&e, &f);
+    let ry = gf_mul(&g, &h);
+    let rz = gf_mul(&f, &g);
+    let rt = gf_mul(&e, &h);
+    pt_make(&rx, &ry, &rz, &rt)
+}
+
+fn pt_scalarmult(q: &Vec<i64>, s: &Vec<u8>) -> Vec<i64> {
+    let mut p = pt_neutral();
+    let mut bit: i32 = 255;
+    while bit >= 0 {
+        p = pt_add(&p, &p);
+        let byte_idx: usize = (bit / 8) as usize;
+        let bit_idx: u8 = (bit % 8) as u8;
+        if ((s[byte_idx] >> bit_idx) & 1u8) != 0u8 {
+            p = pt_add(&p, q);
+        }
+        bit = bit - 1;
+    }
+    p
+}
+
+fn pt_pack(p: &Vec<i64>) -> Vec<u8> {
+    let px = pt_slice(p, 0);
+    let py = pt_slice(p, 1);
+    let pz = pt_slice(p, 2);
+    let zi = gf_inv(&pz);
+    let tx = gf_mul(&px, &zi);
+    let ty = gf_mul(&py, &zi);
+    let mut r = gf_pack(&ty);
+    r[31] = r[31] ^ (gf_parity(&tx) << 7u8);
+    r
+}
+
+fn pt_unpack(p: &Vec<u8>) -> Option<Vec<i64>> {
+    if p.len() != 32 { return None; }
+    let y = gf_unpack(p);
+    // Reject non-canonical y >= p (2^255 - 19)
+    let py = gf_pack(&y);
+    let mut ci: usize = 0;
+    while ci < 31 {
+        if py[ci] != p[ci] { return None; }
+        ci = ci + 1;
+    }
+    if py[31] != (p[31] & 127u8) { return None; }
+
+    let num = gf_sub(&gf_sq(&y), &gf_one());
+    let den = gf_add(&gf_mul(&gf_d(), &gf_sq(&y)), &gf_one());
+    let den2 = gf_sq(&den);
+    let den4 = gf_sq(&den2);
+    let den6 = gf_mul(&den2, &den4);
+    let t = gf_mul(&gf_mul(&den6, &den), &num);
+    let mut x = gf_mul(&gf_mul(&gf_pow2523(&t), &num), &gf_mul(&den2, &den));
+    let chk = gf_mul(&gf_sq(&x), &den);
+    if !gf_eq(&chk, &num) {
+        x = gf_mul(&x, &gf_I());
+        let chk2 = gf_mul(&gf_sq(&x), &den);
+        if !gf_eq(&chk2, &num) {
+            return None;
+        }
+    }
+    let sign_bit: u8 = p[31] >> 7u8;
+    let zero = gf_zero();
+    if gf_eq(&x, &zero) && sign_bit != 0u8 {
+        return None;
+    }
+    if gf_parity(&x) != sign_bit {
+        x = gf_sub(&zero, &x);
+    }
+    let z = gf_one();
+    let pt_t = gf_mul(&x, &y);
+    Some(pt_make(&x, &y, &z, &pt_t))
+}
+
+// ---- Scalar mod L = 2^252 + 27742317777372353535851937790883648493 ----
+fn sc_L(i: usize) -> i64 {
+    if i == 0 { return 237i64; }
+    if i == 1 { return 211i64; }
+    if i == 2 { return 245i64; }
+    if i == 3 { return 92i64; }
+    if i == 4 { return 26i64; }
+    if i == 5 { return 99i64; }
+    if i == 6 { return 18i64; }
+    if i == 7 { return 88i64; }
+    if i == 8 { return 214i64; }
+    if i == 9 { return 156i64; }
+    if i == 10 { return 247i64; }
+    if i == 11 { return 162i64; }
+    if i == 12 { return 222i64; }
+    if i == 13 { return 249i64; }
+    if i == 14 { return 222i64; }
+    if i == 15 { return 20i64; }
+    if i == 31 { return 16i64; }
+    0i64
+}
+
+fn sc_is_canonical(s: &Vec<u8>, off: usize) -> bool {
+    let mut i: i32 = 31;
+    while i >= 0 {
+        let sb: i64 = s[off + (i as usize)] as i64;
+        let lb: i64 = sc_L(i as usize);
+        if sb < lb { return true; }
+        if sb > lb { return false; }
+        i = i - 1;
+    }
+    false
+}
+
+fn sc_mod_L(x_in: &Vec<i64>) -> Vec<u8> {
+    let mut x: Vec<i64> = Vec::new();
+    let mut xi: usize = 0;
+    while xi < 64 { x.push(x_in[xi]); xi = xi + 1; }
+    let mut i: i32 = 63;
+    while i >= 32 {
+        let mut carry: i64 = 0i64;
+        let ui: usize = i as usize;
+        let mut j: usize = ui - 32;
+        let mut k: usize = ui - 12;
+        while j < k {
+            x[j] = x[j] + carry - 16i64 * x[ui] * sc_L(j - (ui - 32));
+            carry = (x[j] + 128i64) >> 8;
+            x[j] = x[j] - (carry << 8);
+            j = j + 1;
+        }
+        x[j] = x[j] + carry;
+        x[ui] = 0i64;
+        i = i - 1;
+    }
+    let mut carry2: i64 = 0i64;
+    let mut j2: usize = 0;
+    while j2 < 32 {
+        x[j2] = x[j2] + carry2 - (x[31] >> 4) * sc_L(j2);
+        carry2 = x[j2] >> 8;
+        x[j2] = x[j2] & 255i64;
+        j2 = j2 + 1;
+    }
+    let mut j3: usize = 0;
+    while j3 < 32 {
+        x[j3] = x[j3] - carry2 * sc_L(j3);
+        j3 = j3 + 1;
+    }
+    let mut out: Vec<u8> = Vec::new();
+    let mut j4: usize = 0;
+    while j4 < 32 {
+        if j4 + 1 < 32 {
+            x[j4 + 1] = x[j4 + 1] + (x[j4] >> 8);
+        }
+        out.push((x[j4] & 255i64) as u8);
+        j4 = j4 + 1;
+    }
+    out
+}
+
+fn sc_reduce(h: &Vec<u8>) -> Vec<u8> {
+    let mut x: Vec<i64> = Vec::new();
+    let mut i: usize = 0;
+    while i < 64 { x.push(h[i] as i64); i = i + 1; }
+    sc_mod_L(&x)
+}
+
+pub fn ed25519_public_key(seed: &Vec<u8>) -> Option<Vec<u8>> {
+    if seed.len() != 32 { return None; }
+    let mut d = sha512(seed);
+    d[0] = d[0] & 248u8;
+    d[31] = (d[31] & 127u8) | 64u8;
+    let mut a: Vec<u8> = Vec::new();
+    let mut i: usize = 0;
+    while i < 32 { a.push(d[i]); i = i + 1; }
+    let bp = pt_base();
+    let pub_pt = pt_scalarmult(&bp, &a);
+    Some(pt_pack(&pub_pt))
+}
+
+pub fn ed25519_sign(seed: &Vec<u8>, msg: &Vec<u8>) -> Option<Vec<u8>> {
+    if seed.len() != 32 { return None; }
+    let mut d = sha512(seed);
+    d[0] = d[0] & 248u8;
+    d[31] = (d[31] & 127u8) | 64u8;
+    let mut a: Vec<u8> = Vec::new();
+    let mut i: usize = 0;
+    while i < 32 { a.push(d[i]); i = i + 1; }
+    let bp = pt_base();
+    let pk = pt_pack(&pt_scalarmult(&bp, &a));
+
+    // r = SHA512(d[32..64] || msg) mod L
+    let mut r_in: Vec<u8> = Vec::new();
+    let mut ri: usize = 32;
+    while ri < 64 { r_in.push(d[ri]); ri = ri + 1; }
+    let mut mi: usize = 0;
+    while mi < msg.len() { r_in.push(msg[mi]); mi = mi + 1; }
+    let r_sc = sc_reduce(&sha512(&r_in));
+    let r_bytes = pt_pack(&pt_scalarmult(&bp, &r_sc));
+
+    // k = SHA512(R || pk || msg) mod L
+    let mut k_in: Vec<u8> = Vec::new();
+    let mut ki: usize = 0;
+    while ki < 32 { k_in.push(r_bytes[ki]); ki = ki + 1; }
+    ki = 0;
+    while ki < 32 { k_in.push(pk[ki]); ki = ki + 1; }
+    mi = 0;
+    while mi < msg.len() { k_in.push(msg[mi]); mi = mi + 1; }
+    let k_sc = sc_reduce(&sha512(&k_in));
+
+    // S = (r + k * a) mod L
+    let mut x: Vec<i64> = Vec::new();
+    let mut xi: usize = 0;
+    while xi < 64 { x.push(0i64); xi = xi + 1; }
+    let mut s1: usize = 0;
+    while s1 < 32 { x[s1] = r_sc[s1] as i64; s1 = s1 + 1; }
+    let mut u: usize = 0;
+    while u < 32 {
+        let mut v: usize = 0;
+        while v < 32 {
+            x[u + v] = x[u + v] + (k_sc[u] as i64) * (a[v] as i64);
+            v = v + 1;
+        }
+        u = u + 1;
+    }
+    let s_bytes = sc_mod_L(&x);
+
+    let mut sig: Vec<u8> = Vec::new();
+    let mut si: usize = 0;
+    while si < 32 { sig.push(r_bytes[si]); si = si + 1; }
+    si = 0;
+    while si < 32 { sig.push(s_bytes[si]); si = si + 1; }
+    Some(sig)
+}
+
+pub fn ed25519_verify(pubkey: &Vec<u8>, msg: &Vec<u8>, sig: &Vec<u8>) -> bool {
+    if pubkey.len() != 32 || sig.len() != 64 { return false; }
+    if !sc_is_canonical(sig, 32) { return false; }
+    let a_pt = match pt_unpack(pubkey) {
+        Some(p) => p,
+        None => { return false; },
+    };
+    let mut r_bytes: Vec<u8> = Vec::new();
+    let mut s_bytes: Vec<u8> = Vec::new();
+    let mut i: usize = 0;
+    while i < 32 {
+        r_bytes.push(sig[i]);
+        s_bytes.push(sig[32 + i]);
+        i = i + 1;
+    }
+    let r_pt = match pt_unpack(&r_bytes) {
+        Some(p) => p,
+        None => { return false; },
+    };
+
+    let mut k_in: Vec<u8> = Vec::new();
+    let mut ki: usize = 0;
+    while ki < 32 { k_in.push(r_bytes[ki]); ki = ki + 1; }
+    ki = 0;
+    while ki < 32 { k_in.push(pubkey[ki]); ki = ki + 1; }
+    let mut mi: usize = 0;
+    while mi < msg.len() { k_in.push(msg[mi]); mi = mi + 1; }
+    let k_sc = sc_reduce(&sha512(&k_in));
+
+    // Check [S]B == R + [k]A
+    let bp = pt_base();
+    let lhs = pt_pack(&pt_scalarmult(&bp, &s_bytes));
+    let ka = pt_scalarmult(&a_pt, &k_sc);
+    let rhs = pt_pack(&pt_add(&r_pt, &ka));
+    let mut eq: bool = true;
+    let mut c: usize = 0;
+    while c < 32 {
+        if lhs[c] != rhs[c] { eq = false; }
+        c = c + 1;
+    }
+    eq
+}

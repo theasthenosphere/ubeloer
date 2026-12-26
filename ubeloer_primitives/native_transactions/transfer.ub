@@ -57,3 +57,21 @@ pub fn transfer_apply_rsa(balances: &mut Vec<u64>, nonces: &mut Vec<u64>,
     nonces[sender] = nonce + 1;
     true
 }
+
+// Publicly verifiable Ed25519 (RFC 8032) transfer variant.
+pub fn transfer_apply_ed25519(balances: &mut Vec<u64>, nonces: &mut Vec<u64>,
+                              sender: usize, recipient: usize, chain_id: u64, nonce: u64,
+                              amount: u64, pubkey: &Vec<u8>, signature: &Vec<u8>) -> bool {
+    if balances.len() != nonces.len() || sender >= balances.len() ||
+       recipient >= balances.len() || sender == recipient || amount == 0 { return false; }
+    if nonces[sender] != nonce || nonce == 18446744073709551615u64 ||
+       balances[sender] < amount || balances[recipient] > 18446744073709551615u64 - amount {
+        return false;
+    }
+    let payload = transfer_payload(sender, recipient, chain_id, nonce, amount);
+    if !native_crypto::ed25519_verify(pubkey, &payload, signature) { return false; }
+    balances[sender] = balances[sender] - amount;
+    balances[recipient] = balances[recipient] + amount;
+    nonces[sender] = nonce + 1;
+    true
+}

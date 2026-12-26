@@ -176,3 +176,39 @@ pub fn chain_checkpoint_load(data: &Vec<u8>, chain_id: u64, trusted_digest: &[u3
     }
     Some([height, timestamp])
 }
+
+// Validate and apply one Ed25519-authenticated transfer block atomically.
+pub fn chain_apply_block_ed25519(balances: &mut Vec<u64>, nonces: &mut Vec<u64>,
+    chain_id: u64, previous_height: u64, previous_timestamp: u64, previous_hash: &[u32; 8],
+    height: u64, timestamp: u64, root: &[u32; 8], nonce: u64, target: &[u32; 8],
+    sender: usize, recipient: usize, transfer_nonce: u64, amount: u64,
+    pubkey: &Vec<u8>, signature: &Vec<u8>) -> Option<[u32; 8]> {
+    if previous_height == 18446744073709551615u64 || height != previous_height + 1 ||
+       timestamp <= previous_timestamp || balances.len() != nonces.len() || balances.len() > 65536 {
+        return None;
+    }
+    if !native_blocks::block_validate(chain_id, height, previous_hash, root, timestamp, nonce,
+                                      height, previous_hash, target) { return None; }
+    let mut next_balances: Vec<u64> = Vec::new();
+    let mut next_nonces: Vec<u64> = Vec::new();
+    let mut i: usize = 0;
+    while i < balances.len() {
+        next_balances.push(balances[i]); next_nonces.push(nonces[i]); i = i + 1;
+    }
+    if !native_transactions::transfer_apply_ed25519(&mut next_balances, &mut next_nonces,
+                                                    sender, recipient, chain_id, transfer_nonce,
+                                                    amount, pubkey, signature) {
+        return None;
+    }
+    match chain_state_root(chain_id, &next_balances, &next_nonces) {
+        Some(expected) => {
+            if !native_ledger::ledger_equal(&expected, root) { return None; }
+        },
+        None => { return None; },
+    }
+    i = 0;
+    while i < balances.len() {
+        balances[i] = next_balances[i]; nonces[i] = next_nonces[i]; i = i + 1;
+    }
+    Some(native_blocks::block_header_hash(chain_id, height, previous_hash, root, timestamp, nonce))
+}

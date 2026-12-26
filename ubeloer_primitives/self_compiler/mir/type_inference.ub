@@ -1542,14 +1542,14 @@ pub {fn: unify}
   {/flow: stmt}
   {flow: stmt}
     !kind : if
-    !cond : (or (mac matches (ref a) Ty::Error) (mac matches (ref b) Ty::Error))
+    !cond : (or (match (ref a) (arm Ty::Error true) (arm _ false)) (match (ref b) (arm Ty::Error true) (arm _ false)))
     {then}
       !return : None
     {/then}
   {/flow: stmt}
   {flow: stmt}
     !kind : if
-    !cond : (or (mac matches (ref a) Ty::Never) (mac matches (ref b) Ty::Never))
+    !cond : (or (match (ref a) (arm Ty::Never true) (arm _ false)) (match (ref b) (arm Ty::Never true) (arm _ false)))
     {then}
       !return : None
     {/then}
@@ -6855,12 +6855,35 @@ pub {fn: builtin_container_ret_ty}
   {/params}
   @ret :: Ty :
   !do : (call ctx push_scope)
+  @diverges :: bool : false
   {flow: stmt}
     !kind : for
     !pat : stmt
     !iter : stmts
     {body}
-      !do : (fcall infer_stmt stmt ctx)
+      {flow: stmt}
+        !kind : match
+        !scrut : stmt
+        {arm}
+          !pat : ast::Stmt::Expr(se) | ast::Stmt::Semi(se)
+          {body}
+            @(st_ty _) (fcall infer_expr se ctx None)
+            {flow: stmt}
+              !kind : if
+              !cond : (match (ref st_ty) (arm Ty::Never true) (arm _ false))
+              {then}
+                !set diverges : true
+              {/then}
+            {/flow: stmt}
+          {/body}
+        {/arm}
+        {arm}
+          !pat : _
+          {body}
+            !do : (fcall infer_stmt stmt ctx)
+          {/body}
+        {/arm}
+      {/flow: stmt}
     {/body}
   {/flow: stmt}
   {flow: result_ty}
@@ -6871,7 +6894,16 @@ pub {fn: builtin_container_ret_ty}
       ~result (field (fcall infer_expr tail_expr ctx None) 0)
     {/then}
     {else}
-      ~result Ty::Unit
+      {flow: result}
+        !kind : if
+        !cond : diverges
+        {then}
+          ~result Ty::Never
+        {/then}
+        {else}
+          ~result Ty::Unit
+        {/else}
+      {/flow: result}
     {/else}
   {/flow: result_ty}
   !do : (call ctx pop_scope)
@@ -6888,6 +6920,7 @@ pub {fn: builtin_container_ret_ty}
   @(cond_ty _) (fcall infer_expr cond ctx None)
   !do : (fcall unify (ref cond_ty) (ref Ty::Bool) ctx None)
   @(then_ty _) (fcall infer_expr then_branch ctx None)
+  @if_res :: Ty : (call then_ty clone)
   {flow: stmt}
     !kind : iflet
     !pat : Some(else_expr)
@@ -6895,12 +6928,20 @@ pub {fn: builtin_container_ret_ty}
     {then}
       @(else_ty _) (fcall infer_expr else_expr ctx None)
       !do : (fcall unify (ref then_ty) (ref else_ty) ctx None)
+      @then_res (call ctx resolve (ref then_ty))
+      {flow: stmt}
+        !kind : if
+        !cond : (match (ref then_res) (arm Ty::Never true) (arm _ false))
+        {then}
+          !set if_res : else_ty
+        {/then}
+      {/flow: stmt}
     {/then}
     {else}
       !do : (fcall unify (ref then_ty) (ref Ty::Unit) ctx None)
     {/else}
   {/flow: stmt}
-  ~result (call ctx resolve (ref then_ty))
+  ~result (call ctx resolve (ref if_res))
 {/fn: infer_if}
 {fn: infer_match}
   {params}
@@ -7482,6 +7523,68 @@ pub {fn: infer_pattern}
             @enum_nm :: String : (fcall ti_enum_from_path ctx path)
             @variant_nm (call (field (index (field path segments) (sub nseg 1)) ident) clone)
             !set field_tys : (call ctx lookup_variant_field_tys (call enum_nm as_str) (call variant_nm as_str))
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : (and (call field_tys is_empty) (ge nseg 1))
+          {then}
+            @ts_vname (call (field (index (field path segments) (sub nseg 1)) ident) clone)
+            @ts_exp (call ctx resolve expected_ty)
+            @ts_is_ref :: bool : false
+            @ts_ref_mut :: Mutability : Mutability::Immut
+            @ts_inner :: Ty : (call ts_exp clone)
+            {flow: stmt}
+              !kind : iflet
+              !pat : Ty::Ref(_, r_inner, r_mut)
+              !scrut : (ref ts_exp)
+              {then}
+                !set ts_is_ref : true
+                !set ts_ref_mut : (deref r_mut)
+                !set ts_inner : (call ctx resolve (call r_inner as_ref))
+              {/then}
+            {/flow: stmt}
+            {flow: stmt}
+              !kind : iflet
+              !pat : Ty::Path(_ename, gargs)
+              !scrut : (ref ts_inner)
+              {then}
+                {flow: stmt}
+                  !kind : if
+                  !cond : (and (or (fcall ti_str_eq (call ts_vname as_str) "Some") (fcall ti_str_eq (call ts_vname as_str) "Ok")) (ge (call (field gargs args) len) 1))
+                  {then}
+                    @pt0 :: Ty : (call ctx resolve (ref (index (field gargs args) 0)))
+                    {flow: stmt}
+                      !kind : if
+                      !cond : ts_is_ref
+                      {then}
+                        !do : (call field_tys push (fcall Ty::Ref (new Region name (fcall String::from "'_")) (fcall Box::new pt0) ts_ref_mut))
+                      {/then}
+                      {else}
+                        !do : (call field_tys push pt0)
+                      {/else}
+                    {/flow: stmt}
+                  {/then}
+                {/flow: stmt}
+                {flow: stmt}
+                  !kind : if
+                  !cond : (and (fcall ti_str_eq (call ts_vname as_str) "Err") (ge (call (field gargs args) len) 2))
+                  {then}
+                    @pt1 :: Ty : (call ctx resolve (ref (index (field gargs args) 1)))
+                    {flow: stmt}
+                      !kind : if
+                      !cond : ts_is_ref
+                      {then}
+                        !do : (call field_tys push (fcall Ty::Ref (new Region name (fcall String::from "'_")) (fcall Box::new pt1) ts_ref_mut))
+                      {/then}
+                      {else}
+                        !do : (call field_tys push pt1)
+                      {/else}
+                    {/flow: stmt}
+                  {/then}
+                {/flow: stmt}
+              {/then}
+            {/flow: stmt}
           {/then}
         {/flow: stmt}
         {flow: result}
