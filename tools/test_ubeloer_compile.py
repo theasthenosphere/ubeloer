@@ -2,6 +2,7 @@
 """Regression tests for the production compile wrapper."""
 from pathlib import Path
 import struct
+import json
 import subprocess
 import sys
 import tempfile
@@ -96,6 +97,47 @@ class CompileTests(unittest.TestCase):
         self.output.write_bytes(image(62, 4))
         with self.assertRaisesRegex(ValueError, "executable entry"):
             compiler.validate_linux_elf(self.output)
+
+    def test_json_success_and_input_error(self):
+        result = self.cli("--diagnostics-format", "json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["schema_version"], 1)
+        self.assertEqual(report["status"], "ok")
+        self.assertEqual(report["output"], str(self.output))
+        self.assertEqual(report["diagnostics"], [])
+        self.source.unlink()
+        result = self.cli("--diagnostics-format", "json", "--force")
+        self.assertNotEqual(result.returncode, 0)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["diagnostics"][0]["code"], "U1002")
+        self.assertIsNone(report["output"])
+        self.assertEqual(result.stderr, "")
+
+    def test_json_preserves_native_diagnostics_and_exit(self):
+        fake = self.root / "fake"
+        fake.write_text("#!/usr/bin/env python3\nimport sys\nprint('trace')\nprint('error[E0308]: type mismatch', file=sys.stderr)\nsys.exit(67)\n")
+        fake.chmod(0o755)
+        result = self.cli("--compiler", fake, "--diagnostics-format", "json")
+        self.assertEqual(result.returncode, 67)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["diagnostics"][0]["code"], "E0308")
+        self.assertEqual(report["compiler_output"]["exit_code"], 67)
+        self.assertIn("type mismatch", report["compiler_output"]["stderr"])
+        self.assertEqual(report["compiler_output"]["stdout"], "trace\n")
+        self.assertFalse(self.output.exists())
+
+    def test_json_timeout_preserves_existing_output(self):
+        fake = self.root / "slow"
+        fake.write_text("#!/usr/bin/env python3\nimport time\ntime.sleep(3)\n")
+        fake.chmod(0o755)
+        self.output.write_bytes(b"previous")
+        result = self.cli("--compiler", fake, "--timeout", "1", "--force",
+                          "--diagnostics-format", "json")
+        self.assertNotEqual(result.returncode, 0)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["diagnostics"][0]["code"], "U2002")
+        self.assertEqual(self.output.read_bytes(), b"previous")
 
 
 if __name__ == "__main__":

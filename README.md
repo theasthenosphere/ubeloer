@@ -29,6 +29,23 @@ and validates the generated x86-64 ELF before publishing it. Existing output
 is preserved unless `--force` is supplied. Use `--compiler` only for a
 separately trusted compiler. This wrapper does not sandbox source or output.
 
+For build tools and editors, request a JSON result.
+
+```sh
+python3 tools/ubeloer_compile.py path/to/program.ub -o path/to/program --diagnostics-format json
+```
+
+The wrapper writes one JSON object to stdout with `schema_version` 1,
+`status` (`ok` or `error`), `output`, `diagnostics`, and
+`compiler_output`. Diagnostics contain a code, severity, phase and message.
+The compiler's original stdout, stderr and exit code are retained in
+`compiler_output`. The process exit status is nonzero on failure. Native
+error codes are preserved when present. Wrapper errors use `U1001`–`U1006`
+for platform, input and configuration errors, `U2001`–`U2003` for compile,
+timeout and artifact errors, and `U3001` for I/O errors. Argument parsing
+errors still use the standard command-line usage message. Source spans are
+not yet available in this wrapper format.
+
 ## Verification
 
 From the repository root run
