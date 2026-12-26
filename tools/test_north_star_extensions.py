@@ -414,6 +414,67 @@ match native_inference::infer_llama2_generate(&mblob, &tblob, "hi", 4, 0.0, 0.9,
     None => false,
 }}
 """))
+    # Llama2 BPE dummy prefix, raw UTF-8 vocab fidelity (2/3/4-byte + malformed), and <0xHH> byte-fallback decode
+    utf8_pieces = [
+        (0.0, b"<unk>"),
+        (0.0, b"<s>"),
+        (0.0, b"</s>"),
+        (-1.0, b" "),
+        (-1.0, b"O"),
+        (-1.0, b"n"),
+        (-1.0, b"c"),
+        (-1.0, b"e"),
+        (-0.5, b" O"),
+        (-0.4, b" On"),
+        (-0.3, b" Onc"),
+        (-0.2, b" Once"),
+        (-1.0, b"\xc3\xa9"),              # 2-byte UTF-8: U+00E9 'é'
+        (-1.0, b"\xe2\x80\x9c"),          # 3-byte UTF-8: U+201C '“' (exact tok512.bin case)
+        (-1.0, b"\xf0\x9f\x98\x80"),      # 4-byte UTF-8: U+1F600 '😀'
+        (-1.0, b"<0x0A>"),                # byte-fallback newline
+        (-1.0, b"<0xE2>"),                # byte-fallback UTF-8 byte 0
+        (-1.0, b"<0x80>"),                # byte-fallback UTF-8 byte 1
+        (-1.0, b"<0x9C>"),                # byte-fallback UTF-8 byte 2
+        (-1.0, b"A\xffB"),                # malformed UTF-8 -> A + U+FFFD (EF BF BD) + B
+    ]
+    u_tok_blob = bytearray(struct.pack("<i", 8))
+    for sc, pc in utf8_pieces:
+        u_tok_blob.extend(struct.pack("<fi", sc, len(pc)))
+        u_tok_blob.extend(pc)
+    cases.append(("llama2_bpe_utf8_prefix_and_byte_fallback", f"""
+{bvec("utblob", u_tok_blob)}
+let mut vocab: Vec<String> = Vec::new();
+let mut scores: Vec<f64> = Vec::new();
+if !native_inference::infer_bpe_load(&utblob, 20, &mut vocab, &mut scores) {{ return false; }}
+// 1. Dummy prefix: empty -> [1], nonempty "Once" -> [1, 11] (" Once"), leading space " Once" -> [1, 3, 11]
+let e_empty = native_inference::infer_bpe_encode("", &vocab, &scores, true);
+if e_empty.len() != 1 || e_empty[0] != 1 {{ return false; }}
+let e_once = native_inference::infer_bpe_encode("Once", &vocab, &scores, true);
+if e_once.len() != 2 || e_once[0] != 1 || e_once[1] != 11 {{ return false; }}
+let e_lead = native_inference::infer_bpe_encode(" Once", &vocab, &scores, true);
+if e_lead.len() != 3 || e_lead[0] != 1 || e_lead[1] != 3 || e_lead[2] != 11 {{ return false; }}
+// 2. BOS leading-space strip on decode: prev=1 strips single space, prev!=1 preserves it
+let d_bos = native_inference::infer_bpe_decode_piece(&vocab, 1, 11);
+if d_bos.len() != 4 || d_bos[0] != 79u8 || d_bos[1] != 110u8 || d_bos[2] != 99u8 || d_bos[3] != 101u8 {{ return false; }}
+let d_mid = native_inference::infer_bpe_decode_piece(&vocab, 4, 11);
+if d_mid.len() != 5 || d_mid[0] != 32u8 || d_mid[1] != 79u8 {{ return false; }}
+// 3. Raw UTF-8 vocab fidelity: 2-byte, 3-byte (tok512.bin), 4-byte, and malformed -> U+FFFD
+let b2 = vocab[12].as_bytes();
+if b2.len() != 2 || b2[0] != 195u8 || b2[1] != 169u8 {{ return false; }}
+let b3 = vocab[13].as_bytes();
+if b3.len() != 3 || b3[0] != 226u8 || b3[1] != 128u8 || b3[2] != 156u8 {{ return false; }}
+let b4 = vocab[14].as_bytes();
+if b4.len() != 4 || b4[0] != 240u8 || b4[1] != 159u8 || b4[2] != 152u8 || b4[3] != 128u8 {{ return false; }}
+let bm = vocab[19].as_bytes();
+if bm.len() != 5 || bm[0] != 65u8 || bm[1] != 239u8 || bm[2] != 191u8 || bm[3] != 189u8 || bm[4] != 66u8 {{ return false; }}
+// 4. <0xHH> byte-fallback decoding
+let bf_nl = native_inference::infer_bpe_decode_piece(&vocab, 4, 15);
+if bf_nl.len() != 1 || bf_nl[0] != 10u8 {{ return false; }}
+let bf0 = native_inference::infer_bpe_decode_piece(&vocab, 4, 16);
+let bf1 = native_inference::infer_bpe_decode_piece(&vocab, 16, 17);
+let bf2 = native_inference::infer_bpe_decode_piece(&vocab, 17, 18);
+bf0.len() == 1 && bf0[0] == 226u8 && bf1.len() == 1 && bf1[0] == 128u8 && bf2.len() == 1 && bf2[0] == 156u8
+"""))
     # FIPS 180-4 SHA-512 + RFC 8032 Ed25519 + Ed25519-authenticated transfer & block transition
     sha512_abc = hashlib.sha512(b"abc").digest()
     rfc_seed1 = bytes.fromhex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")

@@ -30,14 +30,14 @@ fn main() -> i32 {
     let temp: f64 = (temp_milli as f64) / 1000.0;
     let prompt = args[5].as_str();
 
-    let model_blob = match fs::read(model_path) {
+    let model_blob = match fs::read_bounded(model_path, 67108864) {
         Ok(b) => b,
         Err(e) => {
             println!("ERR read model: {}", e);
             return 2;
         },
     };
-    let tok_blob = match fs::read(tok_path) {
+    let tok_blob = match fs::read_bounded(tok_path, 16777216) {
         Ok(b) => b,
         Err(e) => {
             println!("ERR read tokenizer: {}", e);
