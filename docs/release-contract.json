@@ -1,0 +1,7 @@
+{
+  "contract_version": 1,
+  "target": "linux-x86_64",
+  "artifact_format": "elf64",
+  "diagnostics_schema_version": 1,
+  "build_manifest_schema_version": 1
+}

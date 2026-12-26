@@ -3556,6 +3556,72 @@ pub {struct: FnLowerer}
     {/flow: stmt}
     ~result false
   {/fn: eqne_place_needs_structural_compare}
+  // Whole aggregate equality cannot use the scalar comparison instruction.
+  // Projected places may have scalar types, so leave them to their existing lowering.
+  {fn: eqne_place_is_unsupported_aggregate}
+    {params}
+      @self :: refself :
+      @p :: &Option<Place> :
+    {/params}
+    @ret :: bool :
+    {flow: result}
+      !kind : iflet
+      !pat : Some(pl)
+      !scrut : p
+      {then}
+        {flow: stmt}
+          !kind : if
+          !cond : (not (call (field pl projection) is_empty))
+          {then}
+            !return : false
+          {/then}
+        {/flow: stmt}
+        @lt (call self local_ty_at (field pl local))
+        {flow: result}
+          !kind : match
+          !scrut : (ref lt)
+          {arm}
+            !pat : Ty::Array(_, _)
+            ~body : true
+          {/arm}
+          {arm}
+            !pat : Ty::Tuple(_)
+            ~body : true
+          {/arm}
+          {arm}
+            !pat : Ty::Path(name, _args)
+            ~body : (fcall str_eq_ub (call name as_str) "Vec")
+          {/arm}
+          {arm}
+            !pat : _
+            ~body : false
+          {/arm}
+        {/flow: result}
+      {/then}
+      {else}
+        ~result false
+      {/else}
+    {/flow: result}
+  {/fn: eqne_place_is_unsupported_aggregate}
+  // Lowered temporaries can retain the type of an enclosing aggregate.
+  // Restrict this check to direct local names until projected types are reliable.
+  {fn: eqne_operand_is_local_name}
+    {params}
+      @e :: &ast::Expr :
+    {/params}
+    @ret :: bool :
+    {flow: result}
+      !kind : iflet
+      !pat : ast::Expr::Path(p)
+      !scrut : e
+      {then}
+        ~result (eq (call (field p segments) len) 1)
+      {/then}
+      {else}
+        ~result false
+      {/else}
+    {/flow: result}
+  {/fn: eqne_operand_is_local_name}
   {fn: eqne_operand_is_stringy}
     {params}
       @self :: refmutself :
@@ -5397,6 +5463,15 @@ pub {struct: FnLowerer}
           !cond : (or (call self eqne_place_needs_structural_compare (ref lhs_place)) (call self eqne_place_needs_structural_compare (ref rhs_place)))
           {then}
             !do : (mac eprintln "ubeloer: error: Option and Result equality is unsupported; use match")
+            !do : (mac eprintln "  while lowering {}" (field self current_fn_name))
+            !do : (fcall exit_group 67)
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : (and (and (fcall Self::eqne_operand_is_local_name lhs) (fcall Self::eqne_operand_is_local_name rhs)) (or (call self eqne_place_is_unsupported_aggregate (ref lhs_place)) (call self eqne_place_is_unsupported_aggregate (ref rhs_place))))
+          {then}
+            !do : (mac eprintln "ubeloer: error: aggregate equality is unsupported; compare elements explicitly")
             !do : (mac eprintln "  while lowering {}" (field self current_fn_name))
             !do : (fcall exit_group 67)
           {/then}

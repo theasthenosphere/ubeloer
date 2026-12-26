@@ -101,6 +101,8 @@ def build(a, compiler_output):
         if result.returncode:
             match = re.search(r"\bE\d{4}\b", result.stderr)
             code = match.group(0) if match else "U2001"
+            if not match and "aggregate equality is unsupported" in result.stderr:
+                code = "U2101"
             message = next((line.strip() for line in result.stderr.splitlines()
                             if "error" in line.lower()), f"Compiler exited with status {result.returncode}")
             raise BuildError(code, "compile", message,

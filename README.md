@@ -42,9 +42,26 @@ The compiler's original stdout, stderr and exit code are retained in
 `compiler_output`. The process exit status is nonzero on failure. Native
 error codes are preserved when present. Wrapper errors use `U1001`–`U1006`
 for platform, input and configuration errors, `U2001`–`U2003` for compile,
-timeout and artifact errors, and `U3001` for I/O errors. Argument parsing
+timeout and artifact errors, `U2101` for unsupported aggregate equality,
+and `U3001` for I/O errors. Argument parsing
 errors still use the standard command-line usage message. Source spans are
 not yet available in this wrapper format.
+
+## Reproducible builds
+
+Create a `build.toml` next to the trusted entry source.
+
+```toml
+schema_version = 1
+entry = "main.ub"
+inputs = ["main.ub"]
+```
+
+Run `python3 tools/ubeloer_build.py path/to/build.toml -o path/to/new-release`.
+The new directory contains `program` and a versioned `build.json` with
+input, compiler and artifact hashes. List all inputs used to create the entry
+source. Existing output directories are preserved. See the
+[language contract](docs/LANGUAGE_CONTRACT.md) for compatibility and limitations.
 
 ## Verification
 

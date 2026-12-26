@@ -1380,10 +1380,12 @@ Two more edge cases:
 
 > **Composite values.** User-defined enum equality compares discriminants.
 > Payloads are not compared. Match and compare payload fields when needed.
-> Option and Result equality is unsupported in the updated compiler and
-> should be expressed with match. Older compilers can silently give wrong
-> answers. Avoid comparing arrays, vectors, tuples and structs with these
-> operators, as structural equality is not implemented.
+> Option and Result equality is unsupported and should be expressed with
+> match. Structural equality for arrays, vectors, tuples and structs is also
+> unsupported. The compiler rejects detected whole aggregate comparisons.
+> Type information may be incomplete for projected or inferred expressions,
+> so compare individual elements or fields explicitly. Older compilers can
+> silently give wrong answers.
 
 
 Each comparison yields a `bool`, which you can use in a condition or store in a variable.
