@@ -15,6 +15,20 @@ sha256sum -c SHA256SUMS
 
 The seed accepts a source path and an output path. Run it only on trusted source.
 
+## Compile a trusted program
+
+On Linux x86-64, use the checksum-pinned compiler wrapper from the repository
+root. Set the output path to a writable location in your workspace.
+
+```sh
+python3 tools/ubeloer_compile.py path/to/program.ub -o path/to/program
+```
+
+The wrapper checks the seed checksum, enforces the native source-size limit,
+and validates the generated x86-64 ELF before publishing it. Existing output
+is preserved unless `--force` is supplied. Use `--compiler` only for a
+separately trusted compiler. This wrapper does not sandbox source or output.
+
 ## Verification
 
 From the repository root run

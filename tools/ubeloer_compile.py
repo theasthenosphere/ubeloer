@@ -5,13 +5,14 @@ import hashlib
 import os
 from pathlib import Path
 import platform
+import struct
 import subprocess
 import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPILER_ROOT = ROOT / "ubeloer_primitives/self_compiler"
-MAX_SOURCE_BYTES = 4194300
+MAX_SOURCE_BYTES = 16777212
 
 
 def default_compiler():
@@ -25,6 +26,33 @@ def default_compiler():
     if not expected or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
         raise ValueError("Compiler checksum does not match SHA256SUMS")
     return path
+
+
+def validate_linux_elf(path):
+    """Check the executable header and load segments before publishing output."""
+    size = path.stat().st_size
+    with path.open("rb") as f:
+        header = f.read(64)
+        if len(header) != 64 or header[:7] != b"\x7fELF\x02\x01\x01":
+            raise ValueError("Compiler output is not a little-endian ELF64 executable")
+        fields = struct.unpack("<16sHHIQQQIHHHHHH", header)
+        _, kind, machine, version, entry, phoff, _, _, ehsize, phsize, phnum, _, _, _ = fields
+        if kind not in (2, 3) or machine != 62 or version != 1 or ehsize != 64:
+            raise ValueError("Compiler output is not an x86-64 ELF executable")
+        if phsize != 56 or not 0 < phnum <= 4096 or phoff < 64 or phoff + phsize * phnum > size:
+            raise ValueError("Compiler output has an invalid ELF program header table")
+        f.seek(phoff)
+        executable_entry = False
+        for _ in range(phnum):
+            ptype, flags, offset, address, _, filesz, memsz, _ = struct.unpack("<IIQQQQQQ", f.read(56))
+            if ptype != 1:
+                continue
+            if filesz > memsz or offset + filesz > size:
+                raise ValueError("Compiler output has an invalid ELF load segment")
+            if flags & 1 and address <= entry < address + filesz:
+                executable_entry = True
+        if not executable_entry:
+            raise ValueError("Compiler output has no file-backed executable entry point")
 
 
 def main():
@@ -62,6 +90,7 @@ def main():
                 return result.returncode if result.returncode > 0 else 1
             if not binary.is_file():
                 raise ValueError("Compiler produced no output")
+            validate_linux_elf(binary)
             binary.chmod(0o755)
             if a.force:
                 os.replace(binary, out)

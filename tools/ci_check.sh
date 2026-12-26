@@ -10,6 +10,7 @@ case "${1:-}" in
   proof)
     python3 tools/test_ubeloer_antt.py
     python3 tools/test_annotated_verifier.py
+    python3 tools/test_ubeloer_compile.py
     ;;
   *) echo "Usage: bash tools/ci_check.sh inventory|proof" >&2; exit 2 ;;
 esac
