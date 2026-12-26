@@ -19978,6 +19978,69 @@ pub {struct: FnLowerer}
         {/flow: result}
       {/then}
     {/flow: stmt}
+    @clone_size_bytes :: u64 : 0
+    {flow: stmt}
+      !kind : if
+      !cond : (fcall str_eq_ub method "clone")
+      {then}
+        @size_type_name (fcall extract_type_name (ref resolved_recv_ty))
+        {flow: stmt}
+          !kind : if
+          !cond : (call size_type_name is_empty)
+          {then}
+            !set size_type_name : (fcall extract_inner_type_name (ref resolved_recv_ty))
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : (not (call size_type_name is_empty))
+          {then}
+            {flow: result}
+              !kind : if
+              !cond : (call (field self type_ctx) struct_fields_contains (ref size_type_name))
+              {then}
+                @fields (call (call (field self type_ctx) struct_fields_get (ref size_type_name)) unwrap)
+                !set clone_size_bytes : (cast (if (call (field self type_ctx) is_union_name (ref size_type_name)) 8 (if (or (ne (call (field self type_ctx) struct_repr_mask (ref size_type_name)) 0) (ne (call (field self type_ctx) struct_repr_align (ref size_type_name)) 0)) (fcall mir_struct_size (ref (field self type_ctx)) (ref size_type_name)) (mul (call fields len) 8))) u64)
+              {/then}
+              {else}
+                {flow: result}
+                  !kind : if
+                  !cond : (call (field self type_ctx) enum_variants_contains (ref size_type_name))
+                  {then}
+                    @variants (call (call (field self type_ctx) enum_variants_get (ref size_type_name)) unwrap)
+                    @max_fields :: usize : 0
+                    @vi :: usize : 0
+                    {flow: stmt}
+                      !kind : while
+                      !cond : (lt vi (call variants len))
+                      {body}
+                        @vf_len (call (field (index variants vi) 2) len)
+                        {flow: stmt}
+                          !kind : if
+                          !cond : (gt vf_len max_fields)
+                          {then}
+                            !set max_fields : vf_len
+                          {/then}
+                        {/flow: stmt}
+                        !set vi : (add vi 1)
+                      {/body}
+                    {/flow: stmt}
+                    !set clone_size_bytes : (cast (mul (add 1 max_fields) 8) u64)
+                  {/then}
+                {/flow: result}
+              {/else}
+            {/flow: result}
+          {/then}
+        {/flow: stmt}
+        {flow: stmt}
+          !kind : if
+          !cond : (and (gt clone_size_bytes 0) (not (call (field self type_ctx) is_known_fn (call qualified_name as_str))))
+          {then}
+            !set qualified_name : (fcall String::from "__ubeloer_clone")
+          {/then}
+        {/flow: stmt}
+      {/then}
+    {/flow: stmt}
     @func_op (fcall Operand::Constant (fcall Const::Unevaluated (fcall container_method_symbol (ref (field self type_ctx)) (call qualified_name as_str))))
     @recv_place_for_writeback (call recv_place clone)
     @all_args :: Vec<Operand> : (fcall Vec::new)
@@ -20008,56 +20071,6 @@ pub {struct: FnLowerer}
       !kind : if
       !cond : (fcall str_eq_ub method "clone")
       {then}
-        @clone_size_bytes :: u64 : 0
-        @size_type_name (fcall extract_type_name (ref resolved_recv_ty))
-        {flow: stmt}
-          !kind : if
-          !cond : (call size_type_name is_empty)
-          {then}
-            !set size_type_name : (fcall extract_inner_type_name (ref resolved_recv_ty))
-          {/then}
-        {/flow: stmt}
-        {flow: stmt}
-          !kind : if
-          !cond : (not (call size_type_name is_empty))
-          {then}
-            {flow: result}
-              !kind : if
-              !cond : (call (field self type_ctx) struct_fields_contains (ref size_type_name))
-              {then}
-                @fields (call (call (field self type_ctx) struct_fields_get (ref size_type_name)) unwrap)
-                !set clone_size_bytes : (cast (if (call (field self type_ctx) is_union_name (ref size_type_name)) 8 (if (or (ne (call (field self type_ctx) struct_repr_mask (ref size_type_name)) 0) (ne (call (field self type_ctx) struct_repr_align (ref size_type_name)) 0)) (fcall mir_struct_size (ref (field self type_ctx)) (ref size_type_name)) (mul (call fields len) 8))) u64)
-              {/then}
-              {else}
-                {flow: result}
-                  !kind : if
-                  !cond : (call (field self type_ctx) enum_variants_contains (ref size_type_name))
-                  {then}
-                @variants (call (call (field self type_ctx) enum_variants_get (ref size_type_name)) unwrap)
-                    @max_fields :: usize : 0
-                    @vi :: usize : 0
-                    {flow: stmt}
-                      !kind : while
-                      !cond : (lt vi (call variants len))
-                      {body}
-                        @vf_len (call (field (index variants vi) 2) len)
-                        {flow: stmt}
-                          !kind : if
-                          !cond : (gt vf_len max_fields)
-                          {then}
-                            !set max_fields : vf_len
-                          {/then}
-                        {/flow: stmt}
-                        !set vi : (add vi 1)
-                      {/body}
-                    {/flow: stmt}
-                    !set clone_size_bytes : (cast (mul (add 1 max_fields) 8) u64)
-                  {/then}
-                {/flow: result}
-              {/else}
-            {/flow: result}
-          {/then}
-        {/flow: stmt}
         !do : (call all_args push (fcall Operand::Constant (fcall Const::Scalar (cast clone_size_bytes u128) (fcall Ty::UInt UIntTy::U64))))
       {/then}
     {/flow: stmt}

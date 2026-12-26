@@ -1,0 +1,75 @@
+// Regression test for struct value copy/clone independence (repr(C)/repr(packed)/plain) and native memcpy/memmove/memset/memcmp.
+#[repr(C)]
+struct Inner {
+    x: u8,
+    y: u32,
+}
+
+#[repr(packed)]
+struct Packed {
+    a: u8,
+    b: Inner,
+    c: u8,
+}
+
+struct Custom {
+    v: i64,
+}
+
+impl Custom {
+    fn clone(&self) -> Custom {
+        Custom { v: self.v + 100 }
+    }
+}
+
+fn main() -> i32 {
+    // 1. Top-level repr(C) struct .clone() must not alias
+    let mut i0 = Inner { x: 2, y: 3 };
+    let i1 = i0.clone();
+    i0.y = 99;
+    if i1.y != 3 || i0.y != 99 || i1.x != 2 { return 1; }
+
+    // 2. Inline repr(packed) field value copy (let q = p.b) must not alias
+    let mut p0 = Packed { a: 1, b: Inner { x: 2, y: 3 }, c: 4 };
+    let q0 = p0.b;
+    p0.b.y = 99;
+    if q0.y != 3 || p0.b.y != 99 || p0.a != 1 || p0.c != 4 { return 2; }
+
+    // 3. Inline repr(packed) field .clone() must not alias
+    let mut p1 = Packed { a: 5, b: Inner { x: 6, y: 7 }, c: 8 };
+    let q1 = p1.b.clone();
+    p1.b.y = 88;
+    if q1.y != 7 || p1.b.y != 88 || p1.a != 5 || p1.c != 8 { return 3; }
+
+    // 4. User-defined clone() takes precedence over default struct clone
+    let c0 = Custom { v: 7 };
+    let c1 = c0.clone();
+    if c1.v != 107 { return 4; }
+
+    // 5. Native memcpy, memmove (overlapping), memset, memcmp
+    let base: usize = __ubeloer_syscall6(9, 0, 4096, 3, 34, 0 - 1, 0) as usize;
+    let src: *mut u8 = base as *mut u8;
+    let dst: *mut u8 = (base + 64) as *mut u8;
+    *src = 11;
+    *(src.offset(1)) = 22;
+    *(src.offset(2)) = 33;
+    *(src.offset(3)) = 44;
+    memcpy(dst, src as *const u8, 4);
+    if *dst != 11 || *(dst.offset(1)) != 22 || *(dst.offset(2)) != 33 || *(dst.offset(3)) != 44 { return 5; }
+
+    // Overlapping forward move: dst[1..4] <- dst[0..3] => [11, 11, 22, 33]
+    memmove(dst.offset(1), dst as *const u8, 3);
+    if *dst != 11 || *(dst.offset(1)) != 11 || *(dst.offset(2)) != 22 || *(dst.offset(3)) != 33 { return 6; }
+
+    // memset & memcmp
+    memset(src, 171, 4);
+    if *src != 171 || *(src.offset(3)) != 171 { return 7; }
+    if memcmp(src as *const u8, src as *const u8, 4) != 0 { return 8; }
+    *(dst) = 127;
+    *(src) = 128;
+    if memcmp(dst as *const u8, src as *const u8, 1) >= 0 { return 9; }
+    if memcmp(src as *const u8, dst as *const u8, 1) <= 0 { return 10; }
+
+    println!("copy_clone_mem_ok=1");
+    42
+}

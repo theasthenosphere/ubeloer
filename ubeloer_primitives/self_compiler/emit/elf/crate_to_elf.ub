@@ -9852,6 +9852,45 @@ pub {fn: crate_to_elf_relocatable}
   // C-oracle verified against glibc sinh() (169 bytes).
   ~result (fcall emit_hex_fn_body text_data fn_offsets "__ubeloer_sinh" "48b900000000000000804989f84921c848f7d14889f84821c848ba000000000000f07f4839d0736348ba00000000003486404839d07764dbe35048ba000000000000e03f4839d07221dd0424d9eadec9d9c0d9fcdce9d9c9d9f0d9e8dec1d9fdddd9d9e8d8f1dee9eb11dd0424d9eadec9d9f0d9e8d8c1d8f9dec1d9e8d9e8dec1def9dd1c24584c09c0c3740e48b800000000000008004809f8c348b8000000000000f07f4c09c0c3")
 {/fn: emit_sinh_body}
+{fn: emit_mem_intrinsic_bodies}
+  {params}
+    @text_data :: &mut Vec<u8> :
+    @fn_offsets :: &mut HashMap<String, (usize, usize)> :
+  {/params}
+  // C-oracle verified libc memory primitives; only registered when user code did not define them.
+  @k_memcpy :: String : (fcall String::from "memcpy")
+  {flow: stmt}
+    !kind : if
+    !cond : (not (call fn_offsets contains_key (ref k_memcpy)))
+    {then}
+      !do : (fcall emit_hex_fn_body text_data fn_offsets "memcpy" "4889f84889d1fcf3a4c3")
+    {/then}
+  {/flow: stmt}
+  @k_memmove :: String : (fcall String::from "memmove")
+  {flow: stmt}
+    !kind : if
+    !cond : (not (call fn_offsets contains_key (ref k_memmove)))
+    {then}
+      !do : (fcall emit_hex_fn_body text_data fn_offsets "memmove" "4889f84885d274284839f77423721b4c8d04164c39c77312488d7c17ff488d7416ff4889d1fdf3a4fcc34889d1fcf3a4c3")
+    {/then}
+  {/flow: stmt}
+  @k_memset :: String : (fcall String::from "memset")
+  {flow: stmt}
+    !kind : if
+    !cond : (not (call fn_offsets contains_key (ref k_memset)))
+    {then}
+      !do : (fcall emit_hex_fn_body text_data fn_offsets "memset" "4989f889f04889d1fcf3aa4c89c0c3")
+    {/then}
+  {/flow: stmt}
+  @k_memcmp :: String : (fcall String::from "memcmp")
+  {flow: stmt}
+    !kind : if
+    !cond : (not (call fn_offsets contains_key (ref k_memcmp)))
+    {then}
+      !do : (fcall emit_hex_fn_body text_data fn_offsets "memcmp" "31c04885d274194831c90fb6040f440fb6040e4c29c0750848ffc14839d172eac3")
+    {/then}
+  {/flow: stmt}
+{/fn: emit_mem_intrinsic_bodies}
 {fn: emit_cos_body}
   {params}
     @text_data :: &mut Vec<u8> :
@@ -17504,6 +17543,7 @@ pub {fn: crate_to_elf_executable}
       !do : (fcall emit_acos_body (refmut text_data) (refmut fn_offsets))
       !do : (fcall emit_cosh_body (refmut text_data) (refmut fn_offsets))
       !do : (fcall emit_sinh_body (refmut text_data) (refmut fn_offsets))
+      !do : (fcall emit_mem_intrinsic_bodies (refmut text_data) (refmut fn_offsets))
       !do : (fcall emit_cos_body (refmut text_data) (refmut fn_offsets))
       !do : (fcall emit_tanh_body (refmut text_data) (refmut fn_offsets))
       !do : (fcall emit_fabs_body (refmut text_data) (refmut fn_offsets))

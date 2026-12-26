@@ -3263,8 +3263,19 @@ pub {struct: BytecodeLowerer}
             {/body}
           {/arm}
           {arm}
-            !pat : PlaceElem::FieldInline(off, _size, _fty)
-            ~body : (call self emit (new Instruction opcode Opcode::LeaField operands (mac vec (cast dest i64) (cast current_reg i64) (cast (deref off) i64))))
+            !pat : PlaceElem::FieldInline(off, size, _fty)
+            {body}
+              {flow: inline_load}
+                !kind : if
+                !cond : is_last
+                {then}
+                  !do : (call self emit_inline_struct_load dest current_reg (deref off) (deref size))
+                {/then}
+                {else}
+                  !do : (call self emit (new Instruction opcode Opcode::LeaField operands (mac vec (cast dest i64) (cast current_reg i64) (cast (deref off) i64))))
+                {/else}
+              {/flow: inline_load}
+            {/body}
           {/arm}
           {arm}
             !pat : PlaceElem::FieldArray(off, count, stride, elem)
